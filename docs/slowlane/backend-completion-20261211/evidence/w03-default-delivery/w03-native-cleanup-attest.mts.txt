@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import postgres from '/Users/mf/.codex/worktrees/research-planning-default-delivery-20261211/fastlane-proj/apps/web/node_modules/postgres/src/index.js';
+import { nativeAllocationForUrl,assertNativeDatabaseIdentity } from '/Users/mf/.codex/worktrees/research-planning-default-delivery-20261211/fastlane-proj/apps/web/src/test/native-database-allocation.ts';
+const url='postgresql://backend_test@127.0.0.1:55486/test_creative_final_20261211';
+const allocation=nativeAllocationForUrl(url);assert(allocation);
+const sql=postgres(url,{max:1,prepare:false,connection:{default_transaction_read_only:true}});
+try{
+const [identity]=await sql`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
+assertNativeDatabaseIdentity(allocation,identity);assert.equal(identity.oid,'620256');
+const namespaces=await sql`SELECT nspname FROM pg_namespace WHERE nspname LIKE 'research_foundation_%'`;
+const sessions=await sql`SELECT pid,usename,state FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()`;
+assert.equal(namespaces.length,0);assert.equal(sessions.length,0);
+await writeFile('/Users/mf/.codex/verification/backend-planning-20261211/w03-native-cleanup.json',JSON.stringify({identity,namespaces,sessions,ownConnectionClosedAfterAttestation:true},null,2)+'\n');
+}finally{await sql.end({timeout:5});}

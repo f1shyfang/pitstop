@@ -45,4 +45,21 @@ export async function applyPublishingSnapshotComponentColumns(db: {
   if (canonical.split(statement).length !== 2)
     throw new Error("publishing_snapshot_component_column_changed");
   await db.exec(statement);
+  // Query shape only; canonical native tests own DCR admission and provenance.
+  const dcr = await readFile(
+    new URL(
+      "../../../../drizzle/0049_generated_distribution_content_revision.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  for (const column of [
+    'distribution_revision_id" uuid',
+    'distribution_content_digest" text',
+  ]) {
+    const statement = `ALTER TABLE "publishing_placement_snapshots" ADD COLUMN "${column};`;
+    if (dcr.split(statement).length !== 2)
+      throw new Error("publishing_dcr_component_column_changed");
+    await db.exec(statement);
+  }
 }

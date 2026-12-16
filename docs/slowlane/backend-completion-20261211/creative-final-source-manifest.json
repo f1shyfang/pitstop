@@ -1,0 +1,591 @@
+{
+  "base": "195a850c",
+  "head": "ca62367e3d27323e381c84005517438fa141d8fb",
+  "phase": "uncommitted production freeze; not final committed-head attestation",
+  "prior_sql_snapshot_count": 73,
+  "prior_changed": [],
+  "prior_files": [
+    {
+      "path": "apps/web/drizzle/0000_create_users.sql",
+      "base_sha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "current_sha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0001_sudden_salo.sql",
+      "base_sha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "current_sha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0002_identity_foundation.sql",
+      "base_sha256": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+      "current_sha256": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0002_wakeful_mongu.sql",
+      "base_sha256": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926",
+      "current_sha256": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0003_brand.sql",
+      "base_sha256": "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
+      "current_sha256": "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0003_identity_foundation.sql",
+      "base_sha256": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13",
+      "current_sha256": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0004_identity_dataset_bridge.sql",
+      "base_sha256": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1",
+      "current_sha256": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0004_intelligence.sql",
+      "base_sha256": "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
+      "current_sha256": "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0005_chat_history.sql",
+      "base_sha256": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f",
+      "current_sha256": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0005_planning.sql",
+      "base_sha256": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
+      "current_sha256": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0006_creative.sql",
+      "base_sha256": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
+      "current_sha256": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0006_recovery_domains.sql",
+      "base_sha256": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815",
+      "current_sha256": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0007_publishing.sql",
+      "base_sha256": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
+      "current_sha256": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0008_advertising.sql",
+      "base_sha256": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
+      "current_sha256": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0009_performance.sql",
+      "base_sha256": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
+      "current_sha256": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0010_billing.sql",
+      "base_sha256": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+      "current_sha256": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0011_provisioning.sql",
+      "base_sha256": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
+      "current_sha256": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0012_billing_resource_allocation_workspace_id_unique.sql",
+      "base_sha256": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
+      "current_sha256": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0013_brand_demo_refresh_admission.sql",
+      "base_sha256": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825",
+      "current_sha256": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0014_billing_pilot_storage_enrollment.sql",
+      "base_sha256": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04",
+      "current_sha256": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0015_publishing_scheduling.sql",
+      "base_sha256": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441",
+      "current_sha256": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0016_publishing_review_authors.sql",
+      "base_sha256": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d",
+      "current_sha256": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0017_relay_spending.sql",
+      "base_sha256": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00",
+      "current_sha256": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0018_relay_pricing_validation.sql",
+      "base_sha256": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6",
+      "current_sha256": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0019_generated_output_capacity.sql",
+      "base_sha256": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb",
+      "current_sha256": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0020_generated_output_terminal.sql",
+      "base_sha256": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f",
+      "current_sha256": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0021_pilot_competitor_archive_lineage.sql",
+      "base_sha256": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991",
+      "current_sha256": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0022_pilot_competitor_recovery.sql",
+      "base_sha256": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009",
+      "current_sha256": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0023_pilot_research_protocol.sql",
+      "base_sha256": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+      "current_sha256": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0026_pilot_publishing_connections.sql",
+      "base_sha256": "e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62",
+      "current_sha256": "e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0027_publishing_oauth_expiry_progress.sql",
+      "base_sha256": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666",
+      "current_sha256": "abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0028_advertising_local_cancellation.sql",
+      "base_sha256": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+      "current_sha256": "8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0029_pilot_publishing_posts.sql",
+      "base_sha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a",
+      "current_sha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0030_configured_metrics.sql",
+      "base_sha256": "288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5",
+      "current_sha256": "288ab1f9c85379a0b6a6e575b6b93eeffa571ff1ede0e96d2427daef7ea363a5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0031_advertising_remote_pause.sql",
+      "base_sha256": "9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728",
+      "current_sha256": "9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0032_provider_aware_publication_v2.sql",
+      "base_sha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+      "current_sha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0033_instagram_publication_v3.sql",
+      "base_sha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+      "current_sha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0034_pilot_creative_actions.sql",
+      "base_sha256": "4872a37ce845b8e1e2067b8a6d274075f360b61ad85bae22dafd4962c63c996b",
+      "current_sha256": "4872a37ce845b8e1e2067b8a6d274075f360b61ad85bae22dafd4962c63c996b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0035_pilot_advertising_campaign_capacity.sql",
+      "base_sha256": "297f4933bf3895e4376dbc49a6376fc52d6990b1fff80382fee9d74a24d5cb98",
+      "current_sha256": "297f4933bf3895e4376dbc49a6376fc52d6990b1fff80382fee9d74a24d5cb98",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0036_pilot_planning_campaign_capacity.sql",
+      "base_sha256": "64a7ead1f4cdc8f950061c857aa5ceb7a0286ea22024b9e987800fe298538d6b",
+      "current_sha256": "64a7ead1f4cdc8f950061c857aa5ceb7a0286ea22024b9e987800fe298538d6b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0037_pilot_planning_campaign_recovery.sql",
+      "base_sha256": "7f46dec7cb67375a73fc965002a97f18d14e3ded112f642998c6ee63a0c2765d",
+      "current_sha256": "7f46dec7cb67375a73fc965002a97f18d14e3ded112f642998c6ee63a0c2765d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/0044_research_planning_use.sql",
+      "base_sha256": "c09529668e9841606dfe5a13be7be44af29af977d5fc3b4ee2d857a9a446f54d",
+      "current_sha256": "c09529668e9841606dfe5a13be7be44af29af977d5fc3b4ee2d857a9a446f54d",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0000_snapshot.json",
+      "base_sha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+      "current_sha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0001_snapshot.json",
+      "base_sha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+      "current_sha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0002_snapshot.json",
+      "base_sha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124",
+      "current_sha256": "6a2980e8adf6003890a1e061379814aed116f0f2e80a63e34eada689c52c6124",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0003_snapshot.json",
+      "base_sha256": "6c8e63b7e3fe840c2b1c80767877a7c6c7a03a7be0968256ed29edb4e4199484",
+      "current_sha256": "6c8e63b7e3fe840c2b1c80767877a7c6c7a03a7be0968256ed29edb4e4199484",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0004_snapshot.json",
+      "base_sha256": "7b87343e98b887e55b37fba0391e60f0677d08fd4a347c3aae86fcdc68ce7d0c",
+      "current_sha256": "7b87343e98b887e55b37fba0391e60f0677d08fd4a347c3aae86fcdc68ce7d0c",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0005_snapshot.json",
+      "base_sha256": "5525dc9544600beff60f04cd225927cc138297838cd9031ac9e8f6328eb801c1",
+      "current_sha256": "5525dc9544600beff60f04cd225927cc138297838cd9031ac9e8f6328eb801c1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0006_snapshot.json",
+      "base_sha256": "bbff7179e5064220f17ffac9bcf72f5d0e2cf9e3dc1507bff805b10ca59e2719",
+      "current_sha256": "bbff7179e5064220f17ffac9bcf72f5d0e2cf9e3dc1507bff805b10ca59e2719",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0007_snapshot.json",
+      "base_sha256": "6d6306ff2d0fc9ec306a85e8b6ec2f9485f27786cd041239e0572967a10cab01",
+      "current_sha256": "6d6306ff2d0fc9ec306a85e8b6ec2f9485f27786cd041239e0572967a10cab01",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0008_snapshot.json",
+      "base_sha256": "829a9961d4b3a177cc852eca4dc24f09ed3cb489c057599900cdbbcaeec51ee4",
+      "current_sha256": "829a9961d4b3a177cc852eca4dc24f09ed3cb489c057599900cdbbcaeec51ee4",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0009_snapshot.json",
+      "base_sha256": "b0ac3514b1bba04d45876ab8d1a30b813ba88e389e33746e52a404668ce4f392",
+      "current_sha256": "b0ac3514b1bba04d45876ab8d1a30b813ba88e389e33746e52a404668ce4f392",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0010_snapshot.json",
+      "base_sha256": "427f866e66adadc30b5c3d897ec16415bbceb03cbb9ed815e6734e6ed9af88e3",
+      "current_sha256": "427f866e66adadc30b5c3d897ec16415bbceb03cbb9ed815e6734e6ed9af88e3",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0011_snapshot.json",
+      "base_sha256": "ecbf579608529c4395f489508c2d3bff8fb556364a2117be0d95ed8352aec208",
+      "current_sha256": "ecbf579608529c4395f489508c2d3bff8fb556364a2117be0d95ed8352aec208",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0012_snapshot.json",
+      "base_sha256": "bbb0b34d3642e3ed53e39468833e6c68980035b14c12618d797c065c8f2ae230",
+      "current_sha256": "bbb0b34d3642e3ed53e39468833e6c68980035b14c12618d797c065c8f2ae230",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0013_snapshot.json",
+      "base_sha256": "286ccdfe39a12614a1e1c4c98cdedd46e7c62e850f7f55b137f1af9181f47e8b",
+      "current_sha256": "286ccdfe39a12614a1e1c4c98cdedd46e7c62e850f7f55b137f1af9181f47e8b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0014_snapshot.json",
+      "base_sha256": "dd2a16b08a81713289f2e4c3425878005df434a45160729e540ccc0df6bb3c56",
+      "current_sha256": "dd2a16b08a81713289f2e4c3425878005df434a45160729e540ccc0df6bb3c56",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0015_snapshot.json",
+      "base_sha256": "b8fdb59423ba111cc480b1c1e2d45393470e803cf5d345f0d0607564d5a048a0",
+      "current_sha256": "b8fdb59423ba111cc480b1c1e2d45393470e803cf5d345f0d0607564d5a048a0",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0016_snapshot.json",
+      "base_sha256": "ccf70487553bb4c8bb59c7947d9bf4228162cacf7c5bfb6665c7e2d21c77a590",
+      "current_sha256": "ccf70487553bb4c8bb59c7947d9bf4228162cacf7c5bfb6665c7e2d21c77a590",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0017_snapshot.json",
+      "base_sha256": "f5fc5e1ec1e4a5dfd85e8375c66db42186da03f114f3c83c9e25562f421206e1",
+      "current_sha256": "f5fc5e1ec1e4a5dfd85e8375c66db42186da03f114f3c83c9e25562f421206e1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0018_snapshot.json",
+      "base_sha256": "78f6a55a1c7d64f9ffc976fa258ebda66ea38c4f43a0a280f7d9f7b71cac7eb2",
+      "current_sha256": "78f6a55a1c7d64f9ffc976fa258ebda66ea38c4f43a0a280f7d9f7b71cac7eb2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0019_snapshot.json",
+      "base_sha256": "057dba4f1060dddc5cb4ce35fe7c7ae16db49afd35e54bc348e598c790c753e5",
+      "current_sha256": "057dba4f1060dddc5cb4ce35fe7c7ae16db49afd35e54bc348e598c790c753e5",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0020_snapshot.json",
+      "base_sha256": "c5c8ac762542073d9ed2efc6206a044e0279fabd7522ef3a47e191aafd197344",
+      "current_sha256": "c5c8ac762542073d9ed2efc6206a044e0279fabd7522ef3a47e191aafd197344",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0021_snapshot.json",
+      "base_sha256": "a0b65742ba64a46e3b663ef1fc3019952037234a5af6dbaa29cd7eeaff1ebc47",
+      "current_sha256": "a0b65742ba64a46e3b663ef1fc3019952037234a5af6dbaa29cd7eeaff1ebc47",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0022_snapshot.json",
+      "base_sha256": "31d40a3aa42d247f564c00b6e9f13fac57a6f4a54b438bebdeb1f2af1f397bff",
+      "current_sha256": "31d40a3aa42d247f564c00b6e9f13fac57a6f4a54b438bebdeb1f2af1f397bff",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0023_snapshot.json",
+      "base_sha256": "c5d27e9d3b126dd1696a313f01e83c7c5aaf06a795d3b0143f67c97b36cb4cd2",
+      "current_sha256": "c5d27e9d3b126dd1696a313f01e83c7c5aaf06a795d3b0143f67c97b36cb4cd2",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0024_snapshot.json",
+      "base_sha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+      "current_sha256": "c2c00f107108ba5a150ce3786b3d22b91cf4a5ae96d21b339ee07a931e38e43b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0025_snapshot.json",
+      "base_sha256": "5fb093d8c9652825e8f7654178b3c643527fa459049b0ecd94db252f4f73493b",
+      "current_sha256": "5fb093d8c9652825e8f7654178b3c643527fa459049b0ecd94db252f4f73493b",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0026_snapshot.json",
+      "base_sha256": "eafca0e70bd7eed73df43dbaca9c548708e82ccbe290594871cbd4c303693f48",
+      "current_sha256": "eafca0e70bd7eed73df43dbaca9c548708e82ccbe290594871cbd4c303693f48",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0027_snapshot.json",
+      "base_sha256": "61cb811f76848d660e4727f4f0ae4a9e48a3c1d24d16d3fafb977c9ed3756bc1",
+      "current_sha256": "61cb811f76848d660e4727f4f0ae4a9e48a3c1d24d16d3fafb977c9ed3756bc1",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0028_snapshot.json",
+      "base_sha256": "31dd22b846bb9e1fb309bdbebcb5aec8a2a122d82668d4da2aa57e0a6bafc45e",
+      "current_sha256": "31dd22b846bb9e1fb309bdbebcb5aec8a2a122d82668d4da2aa57e0a6bafc45e",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0029_snapshot.json",
+      "base_sha256": "cef5e07562a0e725c93bb10f3498ab9f3de16cd28008ba07945ac62413ea44a3",
+      "current_sha256": "cef5e07562a0e725c93bb10f3498ab9f3de16cd28008ba07945ac62413ea44a3",
+      "unchanged": true
+    },
+    {
+      "path": "apps/web/drizzle/meta/0030_snapshot.json",
+      "base_sha256": "8a703b5bd05c000a6d3a5b2cce359c8dc5b721313df008b326702106bf1b1a80",
+      "current_sha256": "8a703b5bd05c000a6d3a5b2cce359c8dc5b721313df008b326702106bf1b1a80",
+      "unchanged": true
+    }
+  ],
+  "journal_old_count": 31,
+  "journal_new_count": 32,
+  "journal_prefix_unchanged": true,
+  "journal_new_entry": {
+    "idx": 31,
+    "version": "7",
+    "when": 1796974195668,
+    "tag": "0045_creative_generated_output_deletion",
+    "breakpoints": true
+  },
+  "files": [
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "84b8096055974c3a55903255ee26971821b7789a524b1fe7acf9e3289e5f7203"
+    },
+    {
+      "path": "apps/web/drizzle-native-baseline.json",
+      "sha256": "fd285ac99d13b20e9d4c775ed0a65c3673fab1b92ee4045cf4c6dd8576a06449"
+    },
+    {
+      "path": "apps/web/drizzle/0045_creative_generated_output_deletion.sql",
+      "sha256": "e5bca99d2901dd8c25110497c50eeea56f2fa2c44c4cb4d16adb92784a38fe05"
+    },
+    {
+      "path": "apps/web/drizzle/meta/0031_snapshot.json",
+      "sha256": "47cdca42913137fa53df066d37c8624ca70dd0a1a7314810e0a1e9bdbd4935b1"
+    },
+    {
+      "path": "apps/web/drizzle/meta/_journal.json",
+      "sha256": "fcf505f9dfdbccd539d9fa0aceeaddc251f17a95a5a06eec505155eaf1e38d27"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route.ts",
+      "sha256": "454c362e0a97600aac561205d7d1e73c0bf48d67e11c6d88a41981d5068ec738"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/existing-effect-policy.test.ts",
+      "sha256": "c1417ece214483968aebf72453525b9312a413ec2833c6e40c89e6f61f3b65e7"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "f039205cbcd25ef161d48d9ede0f45a13b2f5bc10c54a060e15cc6540202087f"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/generated-output-deletion.test.ts",
+      "sha256": "808b248143e7c56932b96f43942c0d67310e49ce7f88994d0fe89ebc3ef5e9fd"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/generated-output-deletion.ts",
+      "sha256": "5e2e8737610854028363d30d94dcf984441516e7b797bbe2a9bba490343df468"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/generation-jobs.test.ts",
+      "sha256": "c55a067c835274798dcdad02707cdda9ef430f2a61f572a0840ef7b39aff2806"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "cd1d406dfa0e07e67a55395539abb1a346ee0dcce4ea6d147adcf810c16dbd3d"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "38036b26aadfbb8d398cec78b135d9cbca6fc160b947523e6b1f293b29cfedcb"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "ad580bfed6932d704edb768a956216296b958e124d06c96b9d985fc16026f5cc"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion-guards.pglite.test.ts",
+      "sha256": "db3eb3849ff6937d31648ed0fe569608bb29ec05f3eff1a2ece5e906d77e1154"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion-holds.pglite.test.ts",
+      "sha256": "0151e7f1738fddb9453ad10d922e03a92332f11a5aac05d7f71b0e66a379dee0"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion-repository.ts",
+      "sha256": "20117a7d061dec515b76cd008d261781b3d6ee35ff1cfe28e7a4339b6c349bdd"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion-schema.ts",
+      "sha256": "2e66d83cf9b09fa69c5d9b814f1afd4cf1ec86758366c76d0f13bc946e64ded7"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion.native-fixture.ts",
+      "sha256": "a3e446617b1ae0a2db495dd0dce80e1cd656c8f2458359e812285561fc4b1fdc"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts",
+      "sha256": "3b8e30c2772879bd885ae3fb45702d97c9f03b530b499c0ea9f79e579d650cf2"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.pglite.test.ts",
+      "sha256": "47757388d9fbc54c43788609c56bbac6291ab3addc90fff3ac2083f803cfeb32"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "7963a95af9780428e0cc2d03460f97c430b9d6978a652ea4843a4fbb586ec809"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/generation-recovery.test.ts",
+      "sha256": "d1bb0f04c23e7551ef5510ae13a6f2dda4f94bd94009a5fbc465bef9757f2626"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/postgres-generation-repository.cleanup.pglite.test.ts",
+      "sha256": "59d5580204555be66ee156f42e7579dcf78df5edfed471287ffc58a99d7ecd3e"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d7f3325abeed6c71dca9c2e0c75e0775c2299e85216de1c7037a67f7adf6a3dc"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "83d0064db055b04fb551631c1835b2bf05590f2ab8959798d91763b881aa6edf"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/schema.ts",
+      "sha256": "8aec6c5247444f02fa7b2f7f7c7747addc181f0f90b2f876c44de91598ede6c0"
+    },
+    {
+      "path": "apps/web/src/modules/creative/presentation/generated-output-deletion-handlers.test.ts",
+      "sha256": "82aff06dcda7508714898faa3a7a9ed221240a427be4e12d6aab2e4e8101905a"
+    },
+    {
+      "path": "apps/web/src/modules/creative/presentation/generated-output-deletion-handlers.ts",
+      "sha256": "105107496a54b3434b5281a3678fa7239958649d7926e048c7b2a08fff7ab1af"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts",
+      "sha256": "a1c3d90f7be4f3f8452d5b193fddeaf30ad20607a1e2a658f24b494cbc079e9a"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-research-schema.postgres.integration.test.ts",
+      "sha256": "dc0b8164b2586f641e67ebed3c43e0fdf68a15e5442f638b69a66570b3b0bf41"
+    },
+    {
+      "path": "apps/web/src/test/creative-deletion-native-target.test.ts",
+      "sha256": "017052b1c6936d0e3403307e59d5535612a194bf2e86a4d19d0c3faed37b8520"
+    },
+    {
+      "path": "apps/web/src/test/creative-deletion-native-target.ts",
+      "sha256": "f76ddb7fde3abeefe7e9e0eba27562528fc63f15ecd07ca15872c5fdb2513955"
+    }
+  ]
+}

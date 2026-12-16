@@ -1,0 +1,42 @@
+[
+  {
+    "path": "/Users/mf/.codex/worktrees/creative-upgrade-rehearsal-20261211/fastlane-proj/apps/web/src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts",
+    "sha256": "0ece0d0aeb1679569e53865eb340715ab4e2d6853ccfafc967687d88ea037cc8"
+  },
+  {
+    "path": "/Users/mf/.codex/worktrees/creative-upgrade-rehearsal-20261211/fastlane-proj/apps/web/src/modules/creative/infrastructure/generated-output-upgrade.rehearsal.ts",
+    "sha256": "b204184b0731fc6547b9290b1c6e37fd798d6ad1350394b5081527ca4cd36067"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-31-to32-upgrade.json",
+    "sha256": "73585899675efce6b9f45da306114fc4fbaed8c4d1be78182a7836fab6fe2b8a"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-final.log",
+    "sha256": "580cd4c4bb73a6734a17f90ad853d28d2e7c3010c05f27f999b9de6bcbfcdfa9"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-attested-final.log",
+    "sha256": "d48328dc8d3fd8012a4e8598ce0ab86d627817c8dc32bebcec8e9fd937b0edd4"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-cleanup.json",
+    "sha256": "799482e649bc526012fb52487e3dcc0089c3e97bcb8d982b04c3d174c4e9f3e8"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-invocation.json",
+    "sha256": "74040b3a5add5c8c4085f2e2e30afb9ee68c81f82ad5adaf59648bb34e572626"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-test.patch",
+    "sha256": "13d88e3c0683fece18db64e038c07425b63d71796d584faa678fb20600721e60"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-helper.ts",
+    "sha256": "b204184b0731fc6547b9290b1c6e37fd798d6ad1350394b5081527ca4cd36067"
+  },
+  {
+    "path": "/Users/mf/.codex/verification/backend-planning-20261211/creative-populated-upgrade-report.md",
+    "sha256": "2be2098adc0f75b0ae9d1c7400518f4e3631fb41cc606ebfc3c076b0996a3d14"
+  }
+]

@@ -18,11 +18,25 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { createIntelligenceErasurePort } from "./erasure-repository";
 import { readIntelligencePilotCapacityEvidenceInTransaction } from "./pilot-capacity-evidence";
 import { createPilotSourceRuntime } from "./pilot-research-composition";
 import { researchProviderConfigRevision } from "./provider-config";
 
 registerAuditActions("intelligence", {
+  "opportunity.created": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["created"] } },
+  },
+  "opportunity.updated": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["updated"] } },
+  },
+  "opportunity.archived": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["archived"] } },
+  },
+
   "competitor.created": {
     targetType: "competitor",
     metadata: { outcome: { kind: "enum", values: ["created"] } },
@@ -104,7 +118,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
     return withWorkspaceMutation(actor, workspaceId, "owner", (tx) =>
       run(tx as unknown as AppTxExecutor),
     );
-  });
+  }, createIntelligenceErasurePort());
   return {
     async requireActor() {
       return requireActor();

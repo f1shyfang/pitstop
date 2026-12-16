@@ -4,6 +4,13 @@ import { readPublicSourceConfiguration } from "./public-source-configuration";
 describe("public source deployment prerequisites", () => {
   beforeEach(() => {
     vi.stubEnv(
+      "INTELLIGENCE_ERASURE_HMAC_KEYRING",
+      JSON.stringify({
+        active: Buffer.alloc(32, 19).toString("base64url"),
+        retained: [],
+      }),
+    );
+    vi.stubEnv(
       "INTELLIGENCE_RESEARCH_HMAC_KEYRING",
       JSON.stringify({
         active: Buffer.alloc(32, 13).toString("base64url"),
@@ -64,6 +71,7 @@ describe("public source deployment prerequisites", () => {
     ["INTELLIGENCE_RUNNER_ENABLED", "false"],
     ["INTELLIGENCE_IDEMPOTENCY_HMAC_KEY", "short"],
     ["INTELLIGENCE_RESEARCH_HMAC_KEYRING", "{}"],
+    ["INTELLIGENCE_ERASURE_HMAC_KEYRING", "{}"],
     ["TAVILY_API_KEY", " "],
   ])("rejects missing actual %s configuration", (name, value) => {
     vi.stubEnv(name, value);

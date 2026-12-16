@@ -1,0 +1,15 @@
+{
+  "pr": 125,
+  "url": "https://github.com/f1shyfang/pitstop/pull/125",
+  "reviewed_head": "e03890e547fed55c2fcd7a312524fb303c49ecdd",
+  "main_commit": "79a4f26d711606d3faf2ac82b2c3928a4eb83454",
+  "workflow_runs": [
+    48749997020,
+    48749997019,
+    48749997056
+  ],
+  "all_checks": "SUCCESS",
+  "unresolved_review_threads": 0,
+  "independent_attestation": "evidence/w03-retry/backend-w03-e038-final-head-attestation-20261211.md",
+  "resolved_finding": "Actual40P01 deadlock reproduced and fixed with workspace/state-before-event lock order; native11PASS before exactheadCI."
+}

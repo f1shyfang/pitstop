@@ -99,7 +99,7 @@ export function createPilotResearchExecutionService(input: {
   ports: PilotResearchPorts;
   repository: Pick<
     IntelligenceRepository,
-    "lockWorkspace" | "persistResearchObservations"
+    "lockWorkspace" | "persistResearchObservations" | "requireContentAvailable"
   >;
   readConfiguration: (type: z.infer<typeof sourceType>) => {
     config: ResearchConfig;
@@ -211,21 +211,24 @@ export function createPilotResearchExecutionService(input: {
       digests?.queryDigest === row.query_digest &&
       digests?.requestDigest === row.request_digest;
 
-    return {
-      current,
-      allowed:
-        Boolean(input.digestSecret) &&
-        commandCurrent &&
-        row.owner_current &&
-        members.length === 1 &&
-        row.grant_active &&
-        !row.cancel_requested &&
-        row.generation === row.current_generation &&
-        row.config_revision === current.revision &&
-        current.config.tavilyReady === true &&
-        current.config.workerReady === true &&
-        current.config.privacyReady === true,
-    };
+    const allowed =
+      Boolean(input.digestSecret) &&
+      commandCurrent &&
+      row.owner_current &&
+      members.length === 1 &&
+      row.grant_active &&
+      !row.cancel_requested &&
+      row.generation === row.current_generation &&
+      row.config_revision === current.revision &&
+      current.config.tavilyReady === true &&
+      current.config.workerReady === true &&
+      current.config.privacyReady === true;
+    if (allowed)
+      await input.repository.requireContentAvailable(
+        executor(tx, cap),
+        row.workspace_id,
+      );
+    return { current, allowed };
   }
   async function seal(
     tx: AppTx,

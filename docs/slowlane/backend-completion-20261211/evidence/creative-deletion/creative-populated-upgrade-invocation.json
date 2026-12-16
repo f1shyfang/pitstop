@@ -1,0 +1,16 @@
+{
+  "cwd": "/Users/mf/.codex/worktrees/creative-upgrade-rehearsal-20261211/fastlane-proj/apps/web",
+  "argv": [
+    "/opt/homebrew/opt/node@24/bin/node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts"
+  ],
+  "environment": {
+    "CREATIVE_TERMINAL_TEST_DATABASE_URL": "postgresql://backend_test@127.0.0.1:55486/test_creative_upgrade_20261211",
+    "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST": "/Users/mf/.codex/verification/backend-planning-20261211/allocation17.json",
+    "CREATIVE_UPGRADE_REHEARSAL_EVIDENCE_DIRECTORY": "/Users/mf/.codex/verification/backend-planning-20261211",
+    "CREATIVE_UPGRADE_CURRENT_DRIZZLE": "/Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web/drizzle",
+    "CREATIVE_UPGRADE_EXPECTED_SQL_HASH": "e5bca99d2901dd8c25110497c50eeea56f2fa2c44c4cb4d16adb92784a38fe05"
+  }
+}

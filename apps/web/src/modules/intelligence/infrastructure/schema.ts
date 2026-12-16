@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
+import { intelligenceAudienceOpportunities } from "./audience-opportunity-schema";
 
 const tenantId = () => uuid("workspace_id").notNull();
 const created = (name = "created_at") =>
@@ -843,6 +844,11 @@ export const intelligenceInvalidationOutbox = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    eventProtocol: varchar("event_protocol", { length: 24 })
+      .default("research_use_v1")
+      .notNull(),
+    audienceId: uuid("audience_id"),
+    opportunityId: uuid("opportunity_id"),
     eventType: varchar("event_type", { length: 16 }).notNull(),
     evidenceId: uuid("evidence_id"),
     insightId: uuid("insight_id"),
@@ -852,9 +858,44 @@ export const intelligenceInvalidationOutbox = pgTable(
     consumerGeneration: integer("consumer_generation"),
     attempts: integer("attempts").default(0).notNull(),
     safeError: varchar("safe_error", { length: 64 }),
+    nextAttemptAt: created("next_attempt_at"),
     createdAt: created(),
   },
   (t): ParityExtraConfig[] => [
+    parityUniqueIndex("intelligence_outbox_tenant_event_uq").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("intelligence_outbox_planning_retry_due_idx")
+      .on(t.nextAttemptAt, t.attempts, t.createdAt, t.id)
+      .where(
+        paritySql`${t.acknowledgedAt} IS NULL AND ${t.destination}::text = 'planning'::text`,
+      ),
+    parityCheck(
+      "intelligence_outbox_protocol_ck",
+      paritySql`${t.eventProtocol} IN ('legacy','research_use_v1')`,
+    ),
+    parityCheck(
+      "intelligence_outbox_v1_locator_ck",
+      paritySql`${t.eventProtocol}='legacy' OR (num_nonnulls(${t.evidenceId},${t.insightId},${t.audienceId},${t.opportunityId})=1 AND ((${t.eventType} IN ('corrected','redacted') AND (${t.evidenceId} IS NOT NULL OR ${t.insightId} IS NOT NULL)) OR (${t.eventType}='invalidated' AND (${t.insightId} IS NOT NULL OR ${t.audienceId} IS NOT NULL OR ${t.opportunityId} IS NOT NULL))))`,
+    ),
+    parityForeignKey({
+      name: "intelligence_outbox_audience_fk",
+      columns: [t.workspaceId, t.audienceId],
+      foreignColumns: [
+        intelligenceAudiences.workspaceId,
+        intelligenceAudiences.id,
+      ],
+    }),
+    parityForeignKey({
+      name: "intelligence_outbox_opportunity_fk",
+      columns: [t.workspaceId, t.opportunityId],
+      foreignColumns: [
+        intelligenceAudienceOpportunities.workspaceId,
+        intelligenceAudienceOpportunities.id,
+      ],
+    }),
+
     parityCheck(
       "intelligence_invalidation_outbox_check",
       paritySql.raw(
@@ -862,9 +903,9 @@ export const intelligenceInvalidationOutbox = pgTable(
       ),
     ),
     parityCheck(
-      "intelligence_invalidation_outbox_event_type_check",
+      "intelligence_outbox_event_ck",
       paritySql.raw(
-        "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying]::text[])",
+        "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying, 'invalidated'::character varying]::text[])",
       ),
     ),
     parityPrimaryKey({
@@ -904,4 +945,129 @@ export const intelligenceInvalidationOutbox = pgTable(
   ],
 );
 
+export const intelligenceEvidenceErasures = pgTable(
+  "intelligence_evidence_erasures",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    protocol: varchar("protocol", { length: 32 })
+      .default("intelligence-erasure-v1")
+      .notNull(),
+    reason: varchar("reason", { length: 24 }).default("redacted").notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_evidence_erasures_pkey",
+      columns: [t.workspaceId, t.evidenceId],
+    }),
+    parityUnique("intelligence_erasure_key_binding_uq").on(
+      t.workspaceId,
+      t.evidenceId,
+      t.keyId,
+    ),
+    parityForeignKey({
+      name: "intelligence_erasure_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_erasure_evidence_fk",
+      columns: [t.workspaceId, t.evidenceId],
+      foreignColumns: [
+        intelligenceEvidence.workspaceId,
+        intelligenceEvidence.id,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_erasure_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_protocol_check",
+      paritySql.raw("protocol = 'intelligence-erasure-v1'"),
+    ),
+    parityCheck(
+      "intelligence_erasure_reason_check",
+      paritySql.raw("reason = 'redacted'"),
+    ),
+    parityIndex("intelligence_erasure_required_keys_idx").on(
+      t.workspaceId,
+      t.keyId,
+    ),
+  ],
+);
+
+export const intelligenceErasureTombstones = pgTable(
+  "intelligence_erasure_tombstones",
+  {
+    workspaceId: tenantId(),
+    evidenceId: uuid("evidence_id").notNull(),
+    keyId: varchar("key_id", { length: 64 }).notNull(),
+    tokenKind: varchar("token_kind", { length: 24 }).notNull(),
+    provider: varchar("provider", { length: 48 }).default("").notNull(),
+    providerVersion: varchar("provider_version", { length: 64 })
+      .default("")
+      .notNull(),
+    digest: varchar("digest", { length: 64 }).notNull(),
+    createdAt: created(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "intelligence_erasure_tombstones_pkey",
+      columns: [
+        t.workspaceId,
+        t.evidenceId,
+        t.tokenKind,
+        t.provider,
+        t.providerVersion,
+        t.digest,
+      ],
+    }),
+    parityForeignKey({
+      name: "intelligence_tombstone_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
+    parityForeignKey({
+      name: "intelligence_tombstone_coverage_fk",
+      columns: [t.workspaceId, t.evidenceId, t.keyId],
+      foreignColumns: [
+        intelligenceEvidenceErasures.workspaceId,
+        intelligenceEvidenceErasures.evidenceId,
+        intelligenceEvidenceErasures.keyId,
+      ],
+    }).onDelete("cascade"),
+    parityCheck(
+      "intelligence_tombstone_key_check",
+      paritySql.raw("key_id ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_digest_check",
+      paritySql.raw("digest ~ '^[0-9a-f]{64}$'"),
+    ),
+    parityCheck(
+      "intelligence_tombstone_kind_check",
+      paritySql.raw(
+        "token_kind IN ('external_id','source_url','excerpt','content')",
+      ),
+    ),
+    parityCheck(
+      "intelligence_tombstone_scope_check",
+      paritySql.raw(
+        "(token_kind = 'external_id' AND length(provider) > 0) OR (token_kind <> 'external_id' AND provider = '' AND provider_version = '')",
+      ),
+    ),
+    parityIndex("intelligence_tombstone_lookup_idx").on(
+      t.workspaceId,
+      t.keyId,
+      t.tokenKind,
+      t.provider,
+      t.digest,
+    ),
+  ],
+);
+
+export * from "./audience-opportunity-schema";
 export * from "./pilot-research-schema";

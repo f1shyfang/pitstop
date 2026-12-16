@@ -123,6 +123,9 @@ function fixture() {
     }),
   } as unknown as AppTx;
   const repository = {
+    // This unit fixture isolates the existing admission/terminal protocol. The
+    // dedicated erasure adapter and canonical native suite own suppression proof.
+    requireContentAvailable: vi.fn(async () => {}),
     lockWorkspace: vi.fn(async (wid, actualTx) => {
       expect(wid).toBe(workspace);
       expect(actualTx).toBe(tx);
@@ -485,4 +488,14 @@ describe("controlled source research admission (no native transaction proof)", (
     ).rejects.toThrow("research_keyring_unavailable");
     expect(f.events).toHaveLength(0);
   });
+});
+
+it("rejects unavailable erasure content dependency before preparing or committing a new hold", async () => {
+  const f = fixture();
+  f.input.repository.requireContentAvailable.mockRejectedValueOnce(
+    Error("erasure_required_key_unavailable"),
+  );
+  await expect(f.run()).rejects.toThrow("erasure_required_key_unavailable");
+  expect(f.events).not.toContain("billing-commit");
+  expect(f.receipts).toHaveLength(0);
 });

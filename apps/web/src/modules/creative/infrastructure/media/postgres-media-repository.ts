@@ -731,15 +731,16 @@ export function createPostgresMediaUploadRepository(
         height: number | null;
         duration_ms: number | null;
         version: number;
-        created_at: Date | string;
+        created_at: string;
       }>(
-        `SELECT id, context, byte_size, mime, checksum_sha256, width, height, duration_ms, version, created_at
+        `SELECT id, context, byte_size, mime, checksum_sha256, width, height, duration_ms, version,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
            FROM creative_media
           WHERE workspace_id = $1 AND status = 'ready'
             AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
             AND ($4::text IS NULL OR id::text ILIKE '%' || $4 || '%' OR context ILIKE '%' || $4 || '%' OR mime ILIKE '%' || $4 || '%')
             AND ($5::text IS NULL OR context = $5)
-          ORDER BY created_at DESC, id DESC LIMIT $6`,
+          ORDER BY creative_media.created_at DESC, id DESC LIMIT $6`,
         [
           input.workspaceId,
           input.cursor?.createdAt ?? null,
@@ -760,7 +761,8 @@ export function createPostgresMediaUploadRepository(
         height: row.height,
         durationMs: row.duration_ms,
         version: Number(row.version),
-        createdAt: new Date(row.created_at).toISOString(),
+        // Preserve all six fractional digits for the next keyset predicate.
+        createdAt: row.created_at,
       }));
     },
   };

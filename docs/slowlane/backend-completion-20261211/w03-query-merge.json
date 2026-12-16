@@ -1,0 +1,16 @@
+{
+  "repository": "f1shyfang/pitstop",
+  "pr": 127,
+  "url": "https://github.com/f1shyfang/pitstop/pull/127",
+  "head": "853751782c97a8ea15f868ec9a8eed0c7fdba34d",
+  "base_branch": "main",
+  "base_head": "a413e2cab50e16c20556f728d0daa49d9783f949",
+  "state": "merged after exact853head independent attestation and CI3SUCCESS; actualremote/main+head+zero reviewthreads rechecked",
+  "worktree": "/Users/mf/.codex/worktrees/research-terminal-query-retention-20261211/fastlane-proj",
+  "ci_runs": [
+    48764304771,
+    48764304718,
+    48764305037
+  ],
+  "merge_commit": "5fcfd558a0ffb6f2fb60dc2927695f6a516fdc61"
+}

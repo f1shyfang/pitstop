@@ -31,6 +31,8 @@ export type SchedulingOptions = {
   mandatoryDisclosures: string[];
 };
 export type PlacementReviewRequest = {
+  distributionRevisionId?: string;
+  draft?: Readonly<{ id: string; expectedRevision: number }>;
   instagramReview?: InstagramReviewSelection;
   duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
   tiktokDirectConsent?: TikTokDirectConsent;

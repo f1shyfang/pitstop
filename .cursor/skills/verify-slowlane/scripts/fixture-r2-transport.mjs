@@ -33,7 +33,7 @@ export function fixtureR2Transport(config) {
           decodeURIComponent(request.path),
       );
       if (!object) throw Error("Unknown controlled R2 object.");
-      const ownedDirectory = `${path.dirname(manifest)}/producer-fixtures/`;
+      const ownedDirectory = `${realpathSync(path.dirname(manifest))}/producer-fixtures/`;
       const filepath = realpathSync(object.filepath);
       if (!filepath.startsWith(ownedDirectory))
         throw Error("Controlled R2 bytes escaped owned fixture storage.");

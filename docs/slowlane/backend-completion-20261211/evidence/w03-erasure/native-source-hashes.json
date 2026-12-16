@@ -1,0 +1,45 @@
+{
+  "checkout": "/Users/mf/.codex/worktrees/research-erasure-suppression-20261211/fastlane-proj",
+  "files": [
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts",
+      "sha256": "ce042c46f9401078cf6f0c7db49f78998fef05ef2f8f0f6398d70dafbc4215b1"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/erasure-suppression.test-fixture.ts",
+      "sha256": "8fc8262d9b0b36566715489355f558eacb03087c28755f52786b834922170984"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts",
+      "sha256": "4d2ce9191471df8ebd4de667b7a5ce07b46344678621c4a4e74f9d9a15bac7fd"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts",
+      "sha256": "0cd906baa7f498e1775b8f7a5d742d576816172eb0808d609ab5d0fe313abd9d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+      "sha256": "8fce4391f67a31730d5b7defda3e1e332e8e13535077672246a83b57399b9f6d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-research-workflow.postgres.integration.test.ts",
+      "sha256": "b9442bf16f3d4b13556e62442537e3123b44860d1d1700f4cbf57a62d68c7db1"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-retry.postgres.integration.test.ts",
+      "sha256": "84fd08b472758e025386045a1c8fd04787a6d36f36c2fed28dfe56bdc1825f83"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts",
+      "sha256": "f9fad7c444d48a6e417bbf9612ac548961105251a90efa0d16c51c2c382b7458"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/database.integration.test.ts",
+      "sha256": "417513711525485774c2a0a21b953c0ef65b22502e8927e62cb6e869fbb688a5"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/pilot-research-execution.postgres.integration.test.ts",
+      "sha256": "a4f7d82e196b237c2149beeea4f1b7a576ce5fd3ca07688a95aa33ff89e2ea79"
+    }
+  ]
+}

@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/client/api-fetch";
 import { Extras } from "./extras";
 
 const fixture = vi.hoisted(() => ({
+  request: vi.fn(
+    async (_path: string, _init?: RequestInit): Promise<unknown> => [],
+  ),
   workspace: {
     status: "ready",
     actor: { id: "actor-1" },
@@ -13,7 +23,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => fixture.workspace,
+  useWorkspace: () => ({ ...fixture.workspace, current: currentWorkspace }),
 }));
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
@@ -42,6 +52,11 @@ vi.mock("@/modules/intelligence/presentation/client", async () => {
     RadarClient: () => <p>Radar content</p>,
   };
 });
+const currentWorkspace = () => fixture.workspace;
+vi.mock("@/lib/client/api-fetch", async (original) => ({
+  ...(await original<typeof import("@/lib/client/api-fetch")>()),
+  useWorkspaceApi: () => ({ request: fixture.request }),
+}));
 vi.mock("./brand", () => ({
   Competitors: () => <p>Competitor editor</p>,
 }));
@@ -54,6 +69,7 @@ vi.mock("@/modules/performance/client/AnalyticsDashboard", () => ({
 
 afterEach(() => {
   cleanup();
+  fixture.request.mockReset();
   fixture.workspace = {
     status: "ready",
     actor: { id: "actor-1" },
@@ -70,6 +86,9 @@ describe("Radar research audience entrypoint", () => {
       screen.getByRole("button", { name: "Your competitors" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: /Add competitor/ })).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Manual evidence" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
     expect(
       screen.getByRole("dialog", { name: "Research audiences" }),
@@ -93,6 +112,11 @@ describe("Radar research audience entrypoint", () => {
     expect(
       screen.queryByRole("button", { name: "Research audiences" }),
     ).toBeNull();
+
+    expect(screen.queryByRole("button", { name: /Add competitor/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Your competitors" }),
+    ).toBeTruthy();
 
     fixture.workspace.selectedWorkspace.role = "owner";
     rerender(<Extras path="/radar" notify={vi.fn()} />);
@@ -152,6 +176,9 @@ describe("Radar research audience entrypoint", () => {
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     view.rerender(<Extras path="/analytics" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Manual evidence" }),
+    ).toBeNull();
     view.rerender(<Extras path="/refer" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     expect(getSpy).not.toHaveBeenCalled();
@@ -163,3 +190,76 @@ describe("Radar research audience entrypoint", () => {
     expect(setSpy).not.toHaveBeenCalled();
   });
 });
+
+it.each(["manual removal", "redacted receipt"])(
+  "clears both Radar panels after %s",
+  async (scenario) => {
+    const source = {
+      id: "11111111-1111-4111-8111-111111111111",
+      kind: "manual_customer",
+      origin: "manual",
+      sourceClass: "manual_observation",
+      excerpt: "Private source statement",
+      current_revision: 1,
+      version: 1,
+    };
+    const insight = {
+      id: "22222222-2222-4222-8222-222222222222",
+      kind: "customer",
+      derivation: "manual",
+      title: "Interpretation",
+      body: "Private derived statement",
+      status: "draft",
+      version: 1,
+      sources: [{ evidence_id: source.id, revision: 1 }],
+    };
+    let removed = false;
+    fixture.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return { research: { privacy: true } };
+      if (init?.method === "DELETE") {
+        removed = true;
+        return { localComplete: true, pendingDestinations: [] };
+      }
+      if (init?.method === "PATCH") {
+        removed = true;
+        throw new ApiError("CONFLICT", "Unavailable", 409, {
+          receipt: "redacted",
+        });
+      }
+      if (path.endsWith("/insights")) return removed ? [] : [insight];
+      if (path.endsWith("/evidence")) return removed ? [] : [source];
+      if (path.endsWith(source.id)) return source;
+      if (path.endsWith(insight.id)) return insight;
+      throw Error("Unexpected Radar request");
+    });
+    render(<Extras path="/radar" notify={vi.fn()} />);
+    const sources = within(
+      screen.getByRole("region", { name: "Manual evidence" }),
+    );
+    const insights = within(
+      screen.getByRole("region", { name: "Customer insights" }),
+    );
+    await sources.findByText("Private source statement");
+    fireEvent.click(
+      await insights.findByRole("button", { name: "Open insight" }),
+    );
+    await insights.findByText("Private derived statement");
+    if (scenario === "manual removal") {
+      fireEvent.click(sources.getByRole("button", { name: "Redact evidence" }));
+      fireEvent.click(
+        await sources.findByRole("button", { name: "Confirm redaction" }),
+      );
+    } else {
+      fireEvent.click(insights.getByRole("button", { name: "Accept insight" }));
+      fireEvent.click(
+        await insights.findByRole("button", { name: "Confirm acceptance" }),
+      );
+    }
+    await sources.findByText("No recent manual evidence.");
+    await insights.findByText("No recent customer insights.");
+    expect(screen.queryByText(/Private source statement/)).toBeNull();
+    expect(screen.queryByText("Private derived statement")).toBeNull();
+    expect(screen.queryByText("Interpretation")).toBeNull();
+  },
+);

@@ -1,0 +1,26 @@
+{
+  "w03-description-red.log": {
+    "raw": "243c4d6d71aaf9922b90e2b12f0e3123d8ae15a252c2e5fee17c86605d303cad",
+    "gzip": "285c4d30b0407b6105e5fe47f7d6dfb5b82ffa0208be4ecd42b621c34958a436"
+  },
+  "w03-description-member-red.log": {
+    "raw": "2d48652ece11f39b1fe8c7eed4bf99678caea4052b7cbc2dc79e003f9a878bb2",
+    "gzip": "167d79584ee4453372deca3de7605ddf4bcc8b1f055d57237e4f9aec9b8eb6eb"
+  },
+  "w03-radar-member-create-entry-red.log": {
+    "raw": "4122dfddf4568a4f60f39b911653259ed0af60b0a4686b81a129e03e65754bc9",
+    "gzip": "f76515a9e7d54e6742b1b39a2dd46f12d1474d9a77e885b01bf4104a68d86a57"
+  },
+  "w03-archive-confirmation-red.log": {
+    "raw": "5afe45a4f1780ab358b9c4cb8d7950e6c54dc4e234d408f614b5e3bee9fa021b",
+    "gzip": "ab83d1d1d69f072abc5809f3b2b4453ed985c5e2251aee31b30015fd29d44a73"
+  },
+  "w03-archive-lost-response-red.log": {
+    "raw": "e0d2a579e2a1818687ffaa0660bf87e186dad1dae5afaf313d9c34b2ee7bd032",
+    "gzip": "4b3a5f3637b2858e022467b686fa9508e7f9f8eb6b2a2a4de36f03b2448aaf0c"
+  },
+  "w03-competitor-archive-combined.log": {
+    "raw": "a870ac9ed6d23e8f80f0b3a688e16feff45ee1876c5c5c574fd19e71b8f06f25",
+    "gzip": "1684ba6a86fccf27812f0070e40641c51b094b401ce520ec3a184b99df4603f6"
+  }
+}

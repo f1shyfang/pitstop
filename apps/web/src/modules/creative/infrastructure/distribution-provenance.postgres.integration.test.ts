@@ -472,6 +472,38 @@ describe.skipIf(!enabled)(
         );
         await connection.unsafe(contents);
       }
+      // This historical suite proves original-caption provenance only. Current
+      // adapter queries still need the canonical nullable DCR query shapes;
+      // no revision rows, birth guards or publication admission are simulated.
+      const dcr = await readFile(
+        `${migrationRoot}/0049_generated_distribution_content_revision.sql`,
+        "utf8",
+      );
+      const boundary = "--> statement-breakpoint";
+      const table = dcr.slice(0, dcr.indexOf(boundary));
+      if (
+        !table.startsWith(
+          'CREATE TABLE "creative_distribution_content_revisions" (',
+        ) ||
+        (table.match(/CREATE TABLE/g) ?? []).length !== 1 ||
+        /CREATE FUNCTION|CREATE TRIGGER|FOREIGN KEY/i.test(table)
+      )
+        throw new Error("creative_provenance_dcr_query_shape_changed");
+      await connection.unsafe(table);
+      for (const name of [
+        "creative_distribution_retentions",
+        "publishing_placement_snapshots",
+      ]) {
+        for (const [column, type] of [
+          ["distribution_revision_id", "uuid"],
+          ["distribution_content_digest", "text"],
+        ]) {
+          const statement = `ALTER TABLE "${name}" ADD COLUMN "${column}" ${type};`;
+          if (dcr.split(statement).length !== 2)
+            throw new Error("creative_provenance_dcr_column_changed");
+          await connection.unsafe(statement);
+        }
+      }
       database = drizzle(connection, { schema: dbSchema });
       dbHarness.database = database;
     }, 30_000);

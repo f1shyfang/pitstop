@@ -1,6 +1,10 @@
 import { IdentityError } from "@/lib/api/errors";
 import { BillingError } from "@/modules/billing/domain/contracts";
 
+// Ten sets of 100 versioned UUIDs, plus a 10k-character prompt that the
+// draft can also store as a script. Allow for JSON escaping in both copies.
+export const MEDIA_SELECTION_MAX_BYTES = 224_000;
+
 export class BoundedBodyError extends Error {
   constructor() {
     super("Request body is too large.");

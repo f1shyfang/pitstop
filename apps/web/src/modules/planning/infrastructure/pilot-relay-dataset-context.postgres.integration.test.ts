@@ -103,7 +103,7 @@ it.skipIf(!url)(
   "admits explicit Dataset selection through send and retry and rechecks current source access",
   async () => {
     if (!url) throw new Error("Explicit owned source database required.");
-    const owned = await openResearchFixture(url, 36);
+    const owned = await openResearchFixture(url);
     session.db = owned.db;
     const scoped = new URL(url);
     scoped.searchParams.set(

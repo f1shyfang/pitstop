@@ -1,0 +1,230 @@
+Migration ledger accepted: 0 registered, 31 pending.
+No config path provided, using default 'drizzle.config.ts'
+Reading config file '/Users/mf/.codex/worktrees/backend-mvp-resume-20261211/fastlane-proj/apps/web/drizzle.config.ts'
+Using 'postgres' driver for database querying
+[⣷] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42710',
+  message: 'extension "vector" already exists, skipping',
+  file: 'extension.c',
+  line: '2062',
+  routine: 'CreateExtension'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_evidence_workspace_id_recording_id_generation_occurrence_key_unique" will be truncated to "dataset_evidence_workspace_id_recording_id_generation_occurrenc"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_unique" will be truncated to "dataset_jobs_workspace_id_subject_id_stage_generation_manifest_"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_duplicates_workspace_id_left_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_duplicates_workspace_id_left_id_dataset_posts_workspace"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_duplicates_workspace_id_right_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_duplicates_workspace_id_right_id_dataset_posts_workspac"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_embeddings_workspace_id_revision_id_dataset_revisions_workspace_id_id_fk" will be truncated to "dataset_embeddings_workspace_id_revision_id_dataset_revisions_w"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_evidence_workspace_id_post_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_evidence_workspace_id_post_id_dataset_posts_workspace_i"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_evidence_workspace_id_recording_id_dataset_recordings_workspace_id_id_fk" will be truncated to "dataset_evidence_workspace_id_recording_id_dataset_recordings_w"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_jobs_workspace_id_recording_id_dataset_recordings_workspace_id_id_fk" will be truncated to "dataset_jobs_workspace_id_recording_id_dataset_recordings_works"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_posts_workspace_id_canonical_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_posts_workspace_id_canonical_id_dataset_posts_workspace"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_revisions_workspace_id_post_id_dataset_posts_workspace_id_id_fk" will be truncated to "dataset_revisions_workspace_id_post_id_dataset_posts_workspace_"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_member_preferences_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_member_preferences_workspace_id_identity_workspaces_id"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_operations_result_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_operations_result_workspace_id_identity_workspaces_id_"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_preferences_selected_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_preferences_selected_workspace_id_identity_workspaces_"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_workspace_preferences_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_workspace_preferences_workspace_id_identity_workspaces"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_dataset_bindings_workspace_id_identity_workspaces_id_fk" will be truncated to "identity_dataset_bindings_workspace_id_identity_workspaces_id_f"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "identity_dataset_bindings_dataset_workspace_id_dataset_workspaces_id_fk" will be truncated to "identity_dataset_bindings_dataset_workspace_id_dataset_workspac"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+[2K[1G[⣯] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '00000',
+  message: 'constraint "publishing_accounts_credential_fk" of relation "publishing_accounts" does not exist, skipping',
+  file: 'tablecmds.c',
+  line: '13290',
+  routine: 'ATExecDropConstraint'
+}
+[2K[1G[⣟] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42710',
+  message: 'extension "pgcrypto" already exists, skipping',
+  file: 'extension.c',
+  line: '2062',
+  routine: 'CreateExtension'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "publishing_placement_snapshots_review_author_user_id_users_id_fk" will be truncated to "publishing_placement_snapshots_review_author_user_id_users_id_f"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "dataset_spending_requests_workspace_id_dataset_spending_workspace_id_fk" will be truncated to "dataset_spending_requests_workspace_id_dataset_spending_workspa"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+[2K[1G[⡿] applying migrations...[2K[1G[⢿] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "planning_campaign_research_review_bindings_workspace_id_brief_id_pk" will be truncated to "planning_campaign_research_review_bindings_workspace_id_brief_i"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "planning_campaign_research_use_sources_workspace_id_campaign_id_use_version_evidence_id_revision_pk" will be truncated to "planning_campaign_research_use_sources_workspace_id_campaign_id"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "planning_campaign_research_uses_workspace_id_campaign_id_version_pk" will be truncated to "planning_campaign_research_uses_workspace_id_campaign_id_versio"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42622',
+  message: 'identifier "intelligence_audience_opportunities_workspace_id_identity_workspaces_id_fk" will be truncated to "intelligence_audience_opportunities_workspace_id_identity_works"',
+  file: 'scansup.c',
+  line: '102',
+  routine: 'truncate_identifier'
+}
+[2K[1G[✓] migrations applied successfully!Migration ledger postflight verified: complete registered prefix applied.

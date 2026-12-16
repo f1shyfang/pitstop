@@ -60,7 +60,7 @@ The missing Guido and Meta launch integrations are deferred from PR #119. Their 
 
 ### Guido runner and settlement
 
-Migration `0038_pilot_planning_relay` adds immutable records for the original
+Migration `0052_pilot_planning_relay` adds immutable records for the original
 request, gateway effects and observations. The internal route
 `POST /api/planning/internal/run` uses its existing service capability to
 take eligible Pilot work. It commits the original prepare and execute
@@ -78,7 +78,7 @@ contention, recovery before prepare, lost acknowledgements, funded retry,
 and current-owner recovery. The cases used the saved message and retry
 admission hooks in the fixture.
 
-Migration `0039_pilot_planning_relay_cancellation` connects cancellation to
+Migration `0053_pilot_planning_relay_cancellation` connects cancellation to
 the existing Planning request endpoint. The command records a current
 workspace member's intent against the original operation, returns a pending
 receipt, and replays that receipt for the same key. The worker releases queued
@@ -106,7 +106,7 @@ transports, the saved admission fixture, and real ownership transfer and
 membership removal. They verified original-only release and capture, including
 a completed receipt replay after gateway configuration was removed.
 
-Migration `0040_pilot_planning_relay_writing_language` binds the workspace's
+Migration `0054_pilot_planning_relay_writing_language` binds the workspace's
 writing language and preference version to the hashed prompt. A missing row
 and a stored English preference have distinct receipts. New originals require
 the current receipt. If it changes before prepare, the worker releases the
@@ -128,7 +128,7 @@ their own Dataset membership. A PostgreSQL test exercised the adapter with
 real corpus admission, membership changes, recording permissions, revised
 posts and workspace rebinding.
 
-Migration `0041_pilot_planning_relay_dataset_lineage` binds direct Dataset
+Migration `0055_pilot_planning_relay_dataset_lineage` binds direct Dataset
 receipts and the source operations inherited through selected assistant
 messages to each original. The private lineage stays in the hashed admission
 intent. The gateway receives the excerpts needed for the prompt. Native
@@ -159,7 +159,7 @@ hold. The test of the last unit used two mounted sends and recorded exactly
 100 holds. It also checked recovery of a previously unfunded request and
 release through mounted cancellation with no gateway calls.
 
-Migration `0042_pilot_planning_relay_dataset_selection` connects explicit
+Migration `0056_pilot_planning_relay_dataset_selection` connects explicit
 Dataset search to the general chat send handler. An API caller can supply
 `datasetQuery` with up to 2,000 UTF-16 code units after trimming. The request
 and send key bind that query, and retry repeats it under current permissions.
@@ -168,7 +168,7 @@ recorded as unavailable and places no hold. A funded selection requires a
 direct source receipt validated against the bound Dataset. The existing
 lineage checks govern later execution and answer reads.
 
-Migration `0043_pilot_planning_relay_brand_context` adds the existing
+Migration `0057_pilot_planning_relay_brand_context` adds the existing
 `brandRef` to opt-in Guido general chat. The request binds the expected
 current Brand revision. Guido can use its text facts, rules, and active
 product or service descriptions, with optional Dataset excerpts on the same

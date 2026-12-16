@@ -1,0 +1,34 @@
+
+ RUN  v4.1.12 /Users/mf/.codex/worktrees/creative-upgrade-rehearsal-20261211/fastlane-proj/apps/web
+
+ ❯ src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts (22 tests | 1 failed) 46470ms
+     × preserves genuine old paid/Pilot captures, unknown submit and real set/persona holds through 31 to 32 12223ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts > Atomic generated-output quota and original credit settlement > preserves genuine old paid/Pilot captures, unknown submit and real set/persona holds through 31 to 32
+AssertionError: Expected values to be strictly deep-equal:
++ actual - expected
+
++ [
+- Result(31) [
+    {
+      created_at: '1792724930550',
+      hash: 'f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f',
+      id: 1
+    },
+
+
+Compared values have no visual difference.
+
+ ❯ Object.upgrade src/modules/creative/infrastructure/generated-output-upgrade.rehearsal.ts:56:178
+
+ ❯ src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts:2610:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 21 passed (22)
+   Start at  19:22:17
+   Duration  47.81s (transform 728ms, setup 0ms, import 1.25s, tests 46.47s, environment 0ms)

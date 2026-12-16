@@ -10,6 +10,7 @@ import {
 } from "../domain/contracts";
 import {
   errorResponse,
+  MEDIA_SELECTION_MAX_BYTES,
   readBoundedJson,
   sharedIdentityErrorResponse,
   successResponse,
@@ -282,7 +283,7 @@ export function createCreativeVariantHandler(dependencies: {
       }
       let body: unknown;
       try {
-        body = await readBoundedJson(request);
+        body = await readBoundedJson(request, MEDIA_SELECTION_MAX_BYTES);
       } catch (error) {
         return jsonError(
           error instanceof Error &&

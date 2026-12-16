@@ -42,6 +42,19 @@ export async function schedulingOptionsHandler(request: Request) {
 const review = z
   .object({
     requestKey: z.string().uuid(),
+    distributionRevisionId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+    draft: z
+      .strictObject({
+        id: z
+          .string()
+          .uuid()
+          .transform((value) => value.toLowerCase()),
+        expectedRevision: z.number().int().min(1).max(2_147_483_646),
+      })
+      .optional(),
     duplicateRiskAcknowledgement: duplicateRiskAcknowledgementSchema.optional(),
     tiktokDirectConsent: tiktokDirectConsentSchema.optional(),
     instagramReview: instagramReviewSelectionSchema.optional(),

@@ -54,13 +54,20 @@ export function pilotExistingEffectIsEligible(
   const cleanup =
     work.kind === "cleanup" &&
     work.operation_key === `creative:${job.id}:output-cleanup` &&
-    ["failed_definitive", "cancelled_confirmed"].includes(
-      job.execution_state,
-    ) &&
-    Object.values(job.materialization_intents ?? {}).some(
-      (intent) =>
-        intent.cleanupState === "pending" || intent.cleanupState === "complete",
-    );
+    ((job.has_captured_output_deletion === true &&
+      job.execution_state === "output_verified" &&
+      job.settlement_state === "captured" &&
+      ["pending", "complete"].includes(
+        String(job.materialization_intents?.["0"]?.cleanupState),
+      )) ||
+      (["failed_definitive", "cancelled_confirmed"].includes(
+        job.execution_state,
+      ) &&
+        Object.values(job.materialization_intents ?? {}).some(
+          (intent) =>
+            intent.cleanupState === "pending" ||
+            intent.cleanupState === "complete",
+        )));
   const terminalCompletion =
     job.has_terminal_failure_receipt === true &&
     job.execution_state === "failed_definitive" &&

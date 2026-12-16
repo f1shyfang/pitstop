@@ -49,6 +49,25 @@ export interface CampaignReviewRepository {
 
 /** These adapters must verify current Intelligence/Publishing state in the caller's AppTx. */
 export interface CampaignReviewReferencePort<Tx> {
+  lockResearchPrefix(tx: Tx, scope: CampaignReviewScope): Promise<void>;
+  prepareResearchReview(
+    tx: Tx,
+    scope: CampaignReviewScope,
+    campaignId: string,
+  ): Promise<object>;
+  persistResearchReview(
+    tx: Tx,
+    scope: CampaignReviewScope,
+    campaignId: string,
+    briefId: string,
+    draft: object,
+  ): Promise<void>;
+  verifyResearchReview(
+    tx: Tx,
+    scope: CampaignReviewScope,
+    campaignId: string,
+    briefId: string,
+  ): Promise<boolean>;
   createVerifiedSnapshot(
     tx: Tx,
     scope: CampaignReviewScope,
@@ -82,6 +101,7 @@ export function createCampaignReviewService<Tx>(
       brandRef: CurrentBrandKitReference;
       authorizedWorkspace: WorkspaceContext;
     }) {
+      await references.lockResearchPrefix(input.tx, input.scope);
       const replay = await input.repository.replayCampaignReview({
         workspaceId: input.scope.workspaceId,
         campaignId: input.campaignId,
@@ -90,7 +110,27 @@ export function createCampaignReviewService<Tx>(
         idempotencyKey: input.idempotencyKey,
         brandReference: input.brandRef,
       });
-      if (replay) return replay;
+      if (replay) {
+        if (
+          !(await references.verifyResearchReview(
+            input.tx,
+            input.scope,
+            input.campaignId,
+            replay.briefId,
+          ))
+        )
+          throw new PlanningError(
+            "VERSION_CONFLICT",
+            "Reviewed research references changed.",
+            409,
+          );
+        return replay;
+      }
+      const researchDraft = await references.prepareResearchReview(
+        input.tx,
+        input.scope,
+        input.campaignId,
+      );
 
       const snapshot = await references.createVerifiedSnapshot(
         input.tx,
@@ -115,7 +155,7 @@ export function createCampaignReviewService<Tx>(
           "Brand kit not found in this workspace.",
           404,
         );
-      return input.repository.submitCampaignReview({
+      const result = await input.repository.submitCampaignReview({
         workspaceId: input.scope.workspaceId,
         campaignId: input.campaignId,
         actorId: input.scope.actorId,
@@ -125,6 +165,14 @@ export function createCampaignReviewService<Tx>(
         brandSnapshot,
         brandReference: input.brandRef,
       });
+      await references.persistResearchReview(
+        input.tx,
+        input.scope,
+        input.campaignId,
+        result.briefId,
+        researchDraft,
+      );
+      return result;
     },
     async approve(input: {
       tx: Tx;
@@ -135,6 +183,7 @@ export function createCampaignReviewService<Tx>(
       briefId: string;
       idempotencyKey: string;
     }) {
+      await references.lockResearchPrefix(input.tx, input.scope);
       const replay = await input.repository.replayCampaignApproval?.({
         ...input.scope,
         campaignId: input.campaignId,
@@ -142,6 +191,19 @@ export function createCampaignReviewService<Tx>(
         briefId: input.briefId,
         idempotencyKey: input.idempotencyKey,
       });
+      if (
+        !(await references.verifyResearchReview(
+          input.tx,
+          input.scope,
+          input.campaignId,
+          input.briefId,
+        ))
+      )
+        throw new PlanningError(
+          "VERSION_CONFLICT",
+          "Reviewed research references changed.",
+          409,
+        );
       if (replay) return replay;
       const authorization = await references.verifyApproval(
         input.tx,

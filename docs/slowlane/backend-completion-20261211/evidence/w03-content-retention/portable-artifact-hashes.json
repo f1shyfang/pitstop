@@ -1,0 +1,30 @@
+{
+  "backend-w03-content-portable-focused-20261211.log": {
+    "sha256": "99390b8b4dafb3ee1dbfd1587ef5c1cc9454eb1fb0de3109c266487142c09fab",
+    "gzip_sha256": "9c43f22abc7b2a93126f0d204350714070fdf5431abb97918f00c6ec8fc87a7b"
+  },
+  "backend-w03-content-portable-refined-20261211.log": {
+    "sha256": "85098ac7d440a3df1912278f30993ca08a982d4be54f42cb44c7761d0c6a8ebd",
+    "gzip_sha256": "643137362d67869d6f84658f18df733fdbeb31f82fc6d12f0cc2c363bd16ddb9"
+  },
+  "backend-w03-content-portable-final-20261211.log": {
+    "sha256": "5ba72bbbfaba23bce2d65385be26a0cc67984b21a32f872557edd7fa581fdf91",
+    "gzip_sha256": "d5b58f67ddfa809ac23743e492715032e02e31adaaba73a39067f33866dfd8e0"
+  },
+  "backend-w03-content-types-20261211.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "backend-w03-content-typegen-20261211.log": {
+    "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip_sha256": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "backend-w03-content-next-build-final-20261211.log": {
+    "sha256": "fa73ea8dc778f0e7d3d3db3097446c72ef660ab9f3fdb92ea101b65144bb0636",
+    "gzip_sha256": "daf3afe688c955014366467cfb44f9dd2abbcbc044d16e77ffe80458e144228d"
+  },
+  "backend-w03-content-biome-20261211.log": {
+    "sha256": "33b629a85b216eec3faa223014a43228a45b0d9ad3e5060e59d3afa478409da9",
+    "gzip_sha256": "86cb3b5aa05d9ea3de053aad18004b95e58bd9ce2c19de8cd93066dc47d08aee"
+  }
+}

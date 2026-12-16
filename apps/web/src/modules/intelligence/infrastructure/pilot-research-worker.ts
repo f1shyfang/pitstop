@@ -1,3 +1,4 @@
+import { createIntelligenceErasurePort } from "./erasure-repository";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -61,7 +62,7 @@ export async function runPilotSourceResearchBatch(
   };
   const repository = new IntelligenceRepository(async () => {
     throw new Error("worker_requires_trusted_service_transaction");
-  });
+  }, createIntelligenceErasurePort());
   for (const raw of candidates) {
     if (options.signal.aborted || Date.now() >= options.deadline) {
       result.continuation = true;

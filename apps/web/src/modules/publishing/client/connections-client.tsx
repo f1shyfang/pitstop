@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
-import type { AccountSummary } from "../contracts";
+import type { AccountListPage, AccountSummary } from "../contracts";
 import { ConnectionRecoveryList } from "./connection-recovery-list";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
@@ -25,10 +25,24 @@ export function ConnectionsClient({
 }: {
   notify: (message: string) => void;
 }) {
+  const workspace = useWorkspace();
+  const scope = JSON.stringify([
+    workspace.status,
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+    workspace.generation,
+  ]);
+  return <ScopedConnectionsClient key={scope} notify={notify} />;
+}
+
+function ScopedConnectionsClient({
+  notify,
+}: {
+  notify: (message: string) => void;
+}) {
   const { request } = useWorkspaceApi();
   const workspace = useWorkspace();
   const owner = workspace.selectedWorkspace?.role === "owner";
-  const scope = `${workspace.actor?.id}:${workspace.selectedWorkspace?.id}:${workspace.generation}`;
   const commandKeys = useRef(new Map<string, string>());
   const [opening, setOpening] = useState<PilotConnectionOpeningSummary | null>(
     null,
@@ -37,6 +51,33 @@ export function ConnectionsClient({
   const [openingUnavailable, setOpeningUnavailable] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const live = useRef(true);
+  const loadVersion = useRef(0);
+  const moreBusy = useRef(false);
+  const pageController = useRef<AbortController | null>(null);
+  const actorId = workspace.actor?.id;
+  const workspaceId = workspace.selectedWorkspace?.id;
+  const generation = workspace.generation;
+  const current = useCallback(() => {
+    const actual = workspace.current();
+    return (
+      live.current &&
+      actual.status === "ready" &&
+      actual.actor?.id === actorId &&
+      actual.selectedWorkspace?.id === workspaceId &&
+      actual.generation === generation
+    );
+  }, [workspace, actorId, workspaceId, generation]);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      pageController.current?.abort();
+    };
+  }, []);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -56,52 +97,114 @@ export function ConnectionsClient({
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [recoveryVersion, setRecoveryVersion] = useState(0);
   const load = useCallback(async () => {
+    if (!current()) return;
+    const version = ++loadVersion.current;
+    pageController.current?.abort();
+    const controller = new AbortController();
+    pageController.current = controller;
+    moreBusy.current = false;
+    setLoadingMore(false);
+    setPageError(false);
+    setAccounts([]);
+    setNextCursor(null);
     setStatus("loading");
     try {
-      setAccounts(
-        await request<AccountSummary[]>(
-          "/api/publishing/workspaces/:workspaceId/accounts",
-        ),
+      const page = await request<AccountListPage>(
+        "/api/publishing/workspaces/:workspaceId/accounts",
+        { signal: controller.signal },
       );
+      if (
+        !current() ||
+        version !== loadVersion.current ||
+        controller.signal.aborted
+      )
+        return;
+      setAccounts(page.items);
+      setNextCursor(page.nextCursor);
       setStatus("ready");
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (
+        !current() ||
+        version !== loadVersion.current ||
+        controller.signal.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      )
+        return;
       setStatus("error");
       return;
     }
     if (owner) {
       try {
-        setOpening(
-          await request<PilotConnectionOpeningSummary>(
-            "/api/publishing/workspaces/:workspaceId/connection-capacity",
-          ),
+        const summary = await request<PilotConnectionOpeningSummary>(
+          "/api/publishing/workspaces/:workspaceId/connection-capacity",
         );
+        if (!current() || version !== loadVersion.current) return;
+        setOpening(summary);
         setOpeningUnavailable(false);
       } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return;
+        if (
+          !current() ||
+          version !== loadVersion.current ||
+          (error instanceof Error && error.name === "AbortError")
+        )
+          return;
         setOpening(null);
         setOpeningUnavailable(true);
       }
     }
-  }, [owner, request]);
-  useEffect(() => {
-    void scope;
-    commandKeys.current.clear();
-    setAccounts([]);
-    setOpening(null);
-    setOpeningReviewed(false);
-    setOpeningUnavailable(false);
-    setOAuthCandidates(null);
-    setSelectedCandidate("");
-    setConnectingProvider(null);
-    setDisconnectingAccount(null);
-    setRecoveryVersion(0);
-  }, [scope]);
+  }, [current, owner, request]);
+  const loadMore = async () => {
+    if (!current() || !nextCursor || moreBusy.current || status !== "ready")
+      return;
+    const cursor = nextCursor;
+    const version = loadVersion.current;
+    const controller = new AbortController();
+    pageController.current = controller;
+    moreBusy.current = true;
+    setLoadingMore(true);
+    setPageError(false);
+    try {
+      const page = await request<AccountListPage>(
+        `/api/publishing/workspaces/:workspaceId/accounts?cursor=${encodeURIComponent(cursor)}`,
+        { signal: controller.signal },
+      );
+      if (
+        !current() ||
+        version !== loadVersion.current ||
+        controller.signal.aborted
+      )
+        return;
+      setAccounts((previous) => [
+        ...new Map(
+          [...previous, ...page.items].map((item) => [item.id, item]),
+        ).values(),
+      ]);
+      setNextCursor(page.nextCursor);
+    } catch (error) {
+      if (
+        !current() ||
+        version !== loadVersion.current ||
+        controller.signal.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      )
+        return;
+      setPageError(true);
+    } finally {
+      if (
+        current() &&
+        version === loadVersion.current &&
+        !controller.signal.aborted
+      ) {
+        moreBusy.current = false;
+        setLoadingMore(false);
+      }
+    }
+  };
   useEffect(() => {
     void load();
   }, [load]);
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || !current()) return;
     const flowId = new URLSearchParams(window.location.search).get(
       "publishingFlow",
     );
@@ -111,19 +214,26 @@ export function ConnectionsClient({
       `/api/publishing/oauth/:workspaceId/${encodeURIComponent(flowId)}`,
     )
       .then((result) => {
+        if (!current()) return;
         setOAuthCandidates(result);
         setSelectedCandidate(result.candidates[0]?.providerSubject ?? "");
       })
       .catch((error) => {
-        if (error instanceof Error && error.name === "AbortError") return;
+        if (
+          !current() ||
+          (error instanceof Error && error.name === "AbortError")
+        )
+          return;
         notify(
           "Account choices could not be loaded. Restart connection to try again.",
         );
       })
-      .finally(() => setLoadingCandidates(false));
-  }, [notify, owner, request]);
+      .finally(() => {
+        if (current()) setLoadingCandidates(false);
+      });
+  }, [current, notify, owner, request]);
   const connect = async (provider: string, account?: AccountSummary) => {
-    if (!owner) return;
+    if (!owner || !current()) return;
     setConnectingProvider(provider);
     const identity = `connect:${provider}:${account?.id ?? ""}:${account?.revision ?? ""}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
@@ -145,6 +255,7 @@ export function ConnectionsClient({
           ),
         },
       );
+      if (!current()) return;
       const url = new URL(result.authorizationUrl);
       const origins: Record<string, string> = {
         tiktok: "https://www.tiktok.com",
@@ -161,7 +272,8 @@ export function ConnectionsClient({
         throw new Error("Invalid authorization destination");
       window.location.assign(result.authorizationUrl);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       setRecoveryVersion((value) => value + 1);
       notify(
         `${provider} connection is not available. Check provider setup and workspace access.`,
@@ -170,7 +282,7 @@ export function ConnectionsClient({
     }
   };
   const selectCandidate = async () => {
-    if (!oauthCandidates || !selectedCandidate) return;
+    if (!current() || !oauthCandidates || !selectedCandidate) return;
     setSaving(true);
     try {
       await request(
@@ -183,21 +295,23 @@ export function ConnectionsClient({
           }),
         },
       );
+      if (!current()) return;
       window.history.replaceState({}, "", window.location.pathname);
       setOAuthCandidates(null);
       notify("Social account connected.");
       await load();
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       notify(
         "Account could not be connected. Refresh the choices or reconnect.",
       );
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
   const disconnect = async (account: AccountSummary) => {
-    if (!owner) return;
+    if (!owner || !current()) return;
     setDisconnectingAccount(account.id);
     const identity = `disconnect:${account.id}:${account.revision}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
@@ -213,17 +327,19 @@ export function ConnectionsClient({
           }),
         },
       );
+      if (!current()) return;
       notify("Social account disconnected.");
       await load();
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       notify("Social account could not be disconnected.");
     } finally {
-      setDisconnectingAccount(null);
+      if (current()) setDisconnectingAccount(null);
     }
   };
   const cancelSelection = async () => {
-    if (!owner || !oauthCandidates) return;
+    if (!current() || !owner || !oauthCandidates) return;
     setSaving(true);
     try {
       await request(
@@ -235,65 +351,73 @@ export function ConnectionsClient({
           }),
         },
       );
+      if (!current()) return;
       window.history.replaceState({}, "", window.location.pathname);
       setOAuthCandidates(null);
       notify("Connection authorization cancelled.");
       await load();
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       notify(
         "The authorization changed. Reload its current choices before cancelling.",
       );
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
   const recover = async () => {
-    if (!owner || !openingReviewed || !opening?.snapshotSequence) return;
+    if (!current() || !owner || !openingReviewed || !opening?.snapshotSequence)
+      return;
     setRecovering(true);
     const identity = `opening:${opening.snapshotSequence}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
     commandKeys.current.set(identity, key);
     try {
-      setOpening(
-        await request<PilotConnectionOpeningSummary>(
-          "/api/publishing/workspaces/:workspaceId/connection-capacity",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              operationId: key,
-              expectedSnapshotSequence: opening.snapshotSequence,
-              disclosureVersion: "current-publishing-connections-v1",
-            }),
-          },
-        ),
+      const summary = await request<PilotConnectionOpeningSummary>(
+        "/api/publishing/workspaces/:workspaceId/connection-capacity",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            operationId: key,
+            expectedSnapshotSequence: opening.snapshotSequence,
+            disclosureVersion: "current-publishing-connections-v1",
+          }),
+        },
       );
+      if (!current()) return;
+      setOpening(summary);
       setOpeningReviewed(false);
       await load();
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       notify(
         "Connection capacity could not be verified. Existing accounts and unfinished authorizations remain counted.",
       );
     } finally {
-      setRecovering(false);
+      if (current()) setRecovering(false);
     }
   };
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!current()) return;
     setSaving(true);
     try {
       await request("/api/publishing/workspaces/:workspaceId/requests", {
         method: "POST",
         body: JSON.stringify({ platform, details }),
       });
+      if (!current()) return;
       notify("Platform request saved.");
       setDetails("");
       setRequestOpen(false);
-    } catch {
+    } catch (error) {
+      if (!current() || (error instanceof Error && error.name === "AbortError"))
+        return;
       notify("Platform request could not be saved. Try again.");
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
   return (
@@ -301,9 +425,12 @@ export function ConnectionsClient({
       <section className="surface section-space">
         <h2 className="label">Where Guido posts</h2>
         <ConnectionRecoveryList
-          notify={notify}
+          notify={(message) => {
+            if (current()) notify(message);
+          }}
           refreshKey={recoveryVersion}
           onChanged={async (closedFlowId) => {
+            if (!current()) return;
             if (oauthCandidates?.flowId === closedFlowId) {
               setOAuthCandidates(null);
               setSelectedCandidate("");
@@ -388,9 +515,13 @@ export function ConnectionsClient({
         )}
         {status === "ready" &&
           providers.map((provider) => {
-            const owned = accounts.filter(
-              (account) => account.provider === provider.toLowerCase(),
-            );
+            const owned = accounts
+              .filter((account) => account.provider === provider.toLowerCase())
+              .sort(
+                (a, b) =>
+                  a.displayName.localeCompare(b.displayName) ||
+                  a.id.localeCompare(b.id),
+              );
             return (
               <div className="info-row" key={provider}>
                 <div>
@@ -405,7 +536,9 @@ export function ConnectionsClient({
                   <p>
                     {owned.length
                       ? "Connected accounts"
-                      : "No connected accounts"}
+                      : nextCursor
+                        ? "No accounts in the loaded results"
+                        : "No connected accounts"}
                   </p>
                   {owned.map((account) => {
                     const unavailable = account.capabilities.find(
@@ -467,6 +600,21 @@ export function ConnectionsClient({
               </div>
             );
           })}
+        {status === "ready" && nextCursor && (
+          <div>
+            {pageError && (
+              <p role="alert">More accounts could not load. Try again.</p>
+            )}
+            <button
+              type="button"
+              className="button compact"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? "Loading more accounts…" : "Load more accounts"}
+            </button>
+          </div>
+        )}
         <p>
           Provider connections become available when administrator credentials
           and required permissions are configured.

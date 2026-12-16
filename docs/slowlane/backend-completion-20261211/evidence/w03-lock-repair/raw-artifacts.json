@@ -1,0 +1,26 @@
+[
+  {
+    "archive": "w03-retry-native-lock-real-red.log.gz",
+    "originalSha256": "b6996b09e7b472ad69379a3b3d9d0c3091428786f1b8a66ffc9ce5233e9c2035"
+  },
+  {
+    "archive": "w03-lock-pr125-native-frozen-green.log.gz",
+    "originalSha256": "542704bdd7afc27fde6a5e9398bd89645026307a93c3bea157cb3d317a03a1aa"
+  },
+  {
+    "archive": "w03-lock-portable-green.log.gz",
+    "originalSha256": "5f535ce6325f67c87daf3d4f0a94ccac556d6dd9086197e584e5021d4b5f4e4e"
+  },
+  {
+    "archive": "w03-lock-types.log.gz",
+    "originalSha256": "e372e2b7e2f68e96538933c6d487b0e314f79eb489ba2b8041f31e07d315c56e"
+  },
+  {
+    "archive": "w03-lock-types-final.log.gz",
+    "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "archive": "w03-lock-biome.log.gz",
+    "originalSha256": "1197305840619ba8b3c012732a5c1bbc3d0cbb5d3b026ebe1ac764ae3d7d3fe2"
+  }
+]

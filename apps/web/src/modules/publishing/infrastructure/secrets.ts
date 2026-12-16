@@ -43,7 +43,10 @@ const credentialRefPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keyIdPattern = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function publishingKeyringFromEnvironment(): KeyringPort | null {
+export type ConfiguredPublishingKeyring = KeyringPort &
+  Readonly<{ hasKey: (keyId: string) => boolean }>;
+
+export function publishingKeyringFromEnvironment(): ConfiguredPublishingKeyring | null {
   const activeId = process.env.PUBLISHING_KEYRING_ACTIVE_ID;
   const source = process.env.PUBLISHING_KEYRING_KEYS;
   if (!activeId || !source) return null;
@@ -63,7 +66,10 @@ export function publishingKeyringFromEnvironment(): KeyringPort | null {
       keys.set(id, bytes);
     }
     if (!keys.has(activeId)) return null;
-    return { getKey: async (keyId) => keys.get(keyId) ?? null };
+    return {
+      getKey: async (keyId) => keys.get(keyId) ?? null,
+      hasKey: (keyId) => keys.has(keyId),
+    };
   } catch {
     return null;
   }

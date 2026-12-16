@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -73,7 +74,8 @@ describe("main Guido library stream", () => {
     );
     render(<ChatThread id={saved.id} workspace="harbourhack" />);
     await screen.findByText("Original saved response");
-    window.dispatchEvent(new Event("focus"));
+    await act(async () => {});
+    fireEvent.focus(window);
     await waitFor(() => expect(status).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledTimes(1);
     saved = {
@@ -87,7 +89,7 @@ describe("main Guido library stream", () => {
         },
       ],
     };
-    window.dispatchEvent(new Event("focus"));
+    fireEvent.focus(window);
     await screen.findByText("Response saved on another device");
     expect(get).toHaveBeenCalledTimes(2);
   });
@@ -142,7 +144,9 @@ describe("main Guido library stream", () => {
     await screen.findByText(
       "This post library answer is no longer available. Its sources or your access have changed.",
     );
-    window.dispatchEvent(new Event("focus"));
+    // Let the loaded chat install its focus listener before simulating focus.
+    await act(async () => {});
+    fireEvent.focus(window);
     await screen.findByText("Library access recovered");
     expect(read).toHaveBeenCalledTimes(2);
     expect(saved.version).toBe(1);

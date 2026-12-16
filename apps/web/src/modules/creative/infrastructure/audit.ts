@@ -4,6 +4,16 @@ import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 
 const actions = {
+  "custom_attachment.created": {
+    targetType: "creative_custom_attachment",
+    metadata: {},
+  },
+  "distribution_revision.created": {
+    targetType: "distribution_revision",
+    metadata: {
+      protocol: { kind: "enum", values: ["creative_generated_content_v1"] },
+    },
+  },
   created: { targetType: "creative", metadata: {} },
   title_updated: { targetType: "creative", metadata: {} },
   archived: { targetType: "creative", metadata: {} },

@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/validation";
+import { parseAccountListQuery } from "../application/account-list";
 import { parsePublishingCalendarQuery } from "../application/calendar";
 import { parseDraftListQuery } from "../application/draft-list";
 import {
@@ -135,7 +136,11 @@ export async function connectionOpeningRecoveryHandler(request: Request) {
 }
 
 export async function accountsHandler(request: Request) {
-  return listAccounts(workspaceFrom(request));
+  const workspaceId = workspaceFrom(request);
+  return listAccounts(
+    workspaceId,
+    parseAccountListQuery(new URL(request.url).searchParams, workspaceId),
+  );
 }
 
 export async function calendarHandler(request: Request) {
@@ -176,8 +181,16 @@ export async function draftsHandler(request: Request) {
       .object({
         requestKey: z.string().uuid(),
         caption: z.string().max(5000).default(""),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
         creativeVersionId: z.string().uuid().nullable().default(null),
         mediaId: z.string().uuid().nullable().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
@@ -210,16 +223,25 @@ export async function draftEditHandler(request: Request) {
           .transform((value) => value.toLowerCase()),
         expectedRevision: z.number().int().min(1).max(2_147_483_646),
         caption: z.string().max(5000),
-        creativeVersionId: z.null().optional().default(null),
-        mediaId: z.null().optional().default(null),
+        distributionRevisionId: z
+          .uuid()
+          .transform((value) => value.toLowerCase())
+          .optional(),
+        creativeVersionId: z
+          .string()
+          .uuid()
+          .nullable()
+          .optional()
+          .default(null),
+        mediaId: z.string().uuid().nullable().optional().default(null),
+        assetVersion: z
+          .string()
+          .regex(/^[1-9][0-9]{0,9}$/)
+          .optional(),
       })
       .strict(),
   );
-  return editDraft(workspaceId.data, draftId.data, {
-    ...input,
-    creativeVersionId: null,
-    mediaId: null,
-  });
+  return editDraft(workspaceId.data, draftId.data, input);
 }
 
 export async function draftDetailHandler(request: Request) {

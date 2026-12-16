@@ -1,0 +1,82 @@
+{
+  "w06-linked-draft-native-final-affected.log": {
+    "sha256": "b01571f656daf45056becc967ba27e39c047884e0bccd4456a71bafd1604d637",
+    "gzip_sha256": "a6ed08d18c5b0c55dd5c5029dd3c5e792f919fe094340f809b9bdc10d395a439"
+  },
+  "w06-linked-draft-native-final-cleanup.json": {
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "gzip_sha256": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92"
+  },
+  "w06-linked-draft-native-final-source-hashes.json": {
+    "sha256": "ce169f035b7207b43d7c335a8f04440532b68f01649bbcadcd0ac338d8328f5d",
+    "gzip_sha256": "6bcdf306c25884bed7db11ea0d315edfe648eb6e9ee33bc67d68d882d8a42c8f"
+  },
+  "w06-linked-draft-native-first-green-attempt.log": {
+    "sha256": "646f201aed2850199064ee5f802655b0b97925da9aa27ec84567cdaa7c7b697e",
+    "gzip_sha256": "ba0a6fabd97b6f16a19beb3026df5be7d7dee022cfc544b5a6b2f573b6fd7bc1"
+  },
+  "w06-linked-draft-native-first.log": {
+    "sha256": "3bb359465ae0e1a41ac4da160f35e033b91f38c8c9fb06d134ff3a7ca5cb40ca",
+    "gzip_sha256": "0dc4e1efd40ba8e078a9d0f3a654e135de6cd7ce974f7b44780c7c94f458683f"
+  },
+  "w06-linked-draft-native-frozen-green.log": {
+    "sha256": "f690efff5f87a8e97c617e8c075937f2e5119e2d84a231aebc5a94869deac913",
+    "gzip_sha256": "b066c8b207b19862f1de9d6c6e81b4676dd34e2a3e644b963d4bc44781d30f85"
+  },
+  "w06-linked-draft-native-full-second.log": {
+    "sha256": "c8463172d92dca380d4edb49075e33d2efcbf6d98fe2985a2cba602bef25347b",
+    "gzip_sha256": "086a9fe4e895ad515f0aff2225f964207aee67ecffa08602b04a033b9569741e"
+  },
+  "w06-linked-draft-native-full-third.log": {
+    "sha256": "cfe21e0cbd4d266e47d13148f8277be178bbebce480fe9f3b31d3f239209b47b",
+    "gzip_sha256": "1bf1b71a2eaeeab0a8ca8d50fc9fc3dc96bad303b6dc47030bc85fe7992d02d1"
+  },
+  "w06-linked-draft-native-preflight.json": {
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "gzip_sha256": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92"
+  },
+  "w06-linked-draft-native-red-cleanup.json": {
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "gzip_sha256": "38dc1adf903df3ba0611911ab84ce667226e126a5563e60fe63fbbcd537c2d92"
+  },
+  "w06-linked-draft-native-red-source-hashes.json": {
+    "sha256": "34153c26dbacc6b7c5048f1c0529d90f48386b6207ac7a2a963ba3980e4f116b",
+    "gzip_sha256": "f9f5262e6788af1f313cb92b52c1b04ed1114963006d8d264d1f9d66b9f66ea3"
+  },
+  "w06-linked-draft-native-second.log": {
+    "sha256": "b8b35167e50229a71cc4fac8198721e64ce6d1dda59e74d2faa2d01b2e3693c7",
+    "gzip_sha256": "ec418daa3e3d6ca14420e473b6993e27ebd9dfe72f8929a33e6c6e8607871a8e"
+  },
+  "w06-linked-draft-native-terminal-confirm-fixed.log": {
+    "sha256": "403f08b9409d856f57f23287dca575afe35604a20ce3d2accec89e806bcd47fa",
+    "gzip_sha256": "5ca1430540247799dcc929de31b90e69e35d950fdc10119f292a601a0d6e7d64"
+  },
+  "w06-linked-draft-native-terminal-focused.log": {
+    "sha256": "114dc32b1cbac383ca6e4ac9c02c8eb4e475b1c847c9677f3ee4f0556f8e9839",
+    "gzip_sha256": "18cc09f08d9b46f11121cce0d976ba82967ca7fc26652539ae6df00dea93d70d"
+  },
+  "w06-linked-draft-native-terminal-green.log": {
+    "sha256": "081f71a7eda80436f6a1d92616b893cf0b8750794b85510ae4c91e262202cbda",
+    "gzip_sha256": "a754fb102a0f4a52a5335799c60783faa9fab640cf8210de70a1e09c65cfa512"
+  },
+  "w06-linked-draft-native-third.log": {
+    "sha256": "f892b94f8c09ccdb70b7b94ff87430a1a16e5a0e4462d9e385944ce6f72001f4",
+    "gzip_sha256": "5e58dbb9b8eac1b012d3a5bf8a667d9606c9df767cddfec1fff29b508be5a011"
+  },
+  "w06-linked-draft-native-types-final.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w06-linked-draft-native-types-first.log": {
+    "sha256": "c632377dfb42da25febca84c0d05f220ea54aa8085e2ebd029cc6a91fcc8f2f1",
+    "gzip_sha256": "85beb9c6f31df82552500c03ecdce7074519758d286183ba13881a3dc51ecfdc"
+  },
+  "w06-red-linked-draft-workflow.postgres.integration.test.ts": {
+    "sha256": "5bd45fc5e3c51fa15c6f3304fc6a35c997cbc76b010f8a5c4f3854fbbf024032",
+    "gzip_sha256": "c98527d26afbc0e0281cc4c280ad18e5c046f4966f0dd8648ace085cc7313fb5"
+  },
+  "w06-red-linked-draft-workflow.test-fixture.ts": {
+    "sha256": "7b9ecd92a8ce7756fc2a06db31525fe65623d1345bc17fe97b9b534d05910d5a",
+    "gzip_sha256": "cff8fc844e3d2678a04198d85a820c3addaa2f4c8aad39f1b1400e5351449f1c"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "sourceBase": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+  "files": [
+    {
+      "path": ".github/workflows/brand-kit-native.yml",
+      "sha256": "d2b57a8380dd9f90265ec9493c8e62c1a30a62edbd49d7082f81160face67762"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+      "sha256": "5a2ef7c2ce38d6f5f4b5ab41419407521e357b5598795503c779f4da4678b353"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+      "sha256": "b0c8798e6e071aea34b957b7a09ebf6c4d86a5c34bdeff1bdd517e1c2b4e52d9"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/worker-runtime-composition.test.ts",
+      "sha256": "cddf64aa3952e8d79b01c4d34f69b53310005c68e032c0467c91a57689f9ee4d"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-invalidation-dispatch.pglite.test.ts",
+      "sha256": "d4e11c82779f540b8fa098d9d12e1348dee0b60b7537000ef0cc7858beef6f1c"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.postgres.integration.test.ts",
+      "sha256": "c1caa981609af76c2b719165fac3c2ed5ade99c0de26c8d7d143e59eb4fa08b6"
+    },
+    {
+      "path": "apps/web/src/modules/intelligence/infrastructure/planning-default-delivery.test-fixture.ts",
+      "sha256": "0a4ac7c52ad9132dc7c1b32e37f41f906c7ed57c328b29cedf3ef03a6cb3841c"
+    }
+  ]
+}

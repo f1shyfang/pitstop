@@ -9,6 +9,7 @@ import type {
   CreativeVariantRecord,
 } from "@/modules/creative/domain/contracts";
 import { CreativeNotFoundError } from "@/modules/creative/domain/contracts";
+import { checkDraftMedia } from "./draft-media";
 
 export type CreativeSqlTransaction = CreativeTransaction;
 export type CreativeExistingEffect =
@@ -104,7 +105,28 @@ function toCreative(row: CreativeRow): CreativeRecord {
   };
 }
 
-const creativeSelect = `c.id,c.workspace_id,c.title,c.format_key,c.mode_key,c.origin,c.version,c.created_at,c.updated_at,
+// Early Studio saved F02 as video. Correct only the read identity of untouched
+// drafts; quoted/submitted/job history keeps its original meaning and bytes.
+const creativeReadMode = `CASE WHEN c.format_key='wall-of-text' AND c.mode_key='video'
+  THEN CASE WHEN NOT EXISTS (SELECT 1 FROM creative_variants v
+    WHERE v.workspace_id=$1 AND v.workspace_id=c.workspace_id AND v.creative_id=c.id
+      AND (v.lifecycle<>'draft' OR v.submitted_input IS NOT NULL
+        OR v.input_hash IS NOT NULL OR v.result_manifest IS NOT NULL))
+  AND NOT EXISTS (SELECT 1 FROM creative_quotes q
+    WHERE q.workspace_id=$1 AND q.workspace_id=c.workspace_id
+      AND (q.input_snapshot->>'creativeId'=c.id::text OR EXISTS (
+        SELECT 1 FROM creative_variants quoted
+        WHERE quoted.workspace_id=$1 AND quoted.workspace_id=c.workspace_id
+          AND quoted.creative_id=c.id AND quoted.id::text=q.input_snapshot->>'variantId')))
+  AND NOT EXISTS (SELECT 1 FROM creative_jobs history
+    WHERE history.workspace_id=$1 AND history.workspace_id=c.workspace_id
+      AND (history.input_snapshot->>'creativeId'=c.id::text OR EXISTS (
+        SELECT 1 FROM creative_variants submitted
+        WHERE submitted.workspace_id=$1 AND submitted.workspace_id=c.workspace_id
+          AND submitted.creative_id=c.id AND submitted.id::text=history.input_snapshot->>'variantId')))
+  THEN 'image' ELSE c.mode_key END ELSE c.mode_key END`;
+
+const creativeSelect = `c.id,c.workspace_id,c.title,c.format_key,${creativeReadMode} AS mode_key,c.origin,c.version,c.created_at,c.updated_at,
   j.id AS latest_job_id,j.execution_state AS latest_execution_state,j.settlement_state AS latest_settlement_state,
   (j.execution_state='output_verified' AND j.output_quota_state='committed' AND j.result_manifest IS NOT NULL) AS latest_has_verified_output`;
 const latestJobJoin = `LEFT JOIN LATERAL (
@@ -147,9 +169,9 @@ export function createPostgresCreativeRepository(): CreativeRepository {
       title,
     ) {
       const [row] = await tx.unsafe<CreativeRow>(
-        `UPDATE creative_creatives SET title=$4,version=version+1,updated_by=$5,updated_at=now()
+        `UPDATE creative_creatives c SET title=$4,version=version+1,updated_by=$5,updated_at=now()
           WHERE workspace_id=$1 AND id=$2 AND version=$3 AND archived_at IS NULL
-          RETURNING id,workspace_id,title,format_key,mode_key,origin,version,created_at`,
+          RETURNING id,workspace_id,title,format_key,${creativeReadMode} AS mode_key,origin,version,created_at`,
         [
           principal.workspaceId,
           creativeId,
@@ -239,8 +261,8 @@ export function createPostgresCreativeRepository(): CreativeRepository {
             AND ($2::text IS NULL OR c.title ILIKE '%' || $2 || '%')
             AND ($3::text IS NULL OR c.format_key=$3)
             AND ($4::text IS NULL OR
-                 ($4='image' AND c.mode_key IN ('image','ai:image')) OR
-                 ($4='video' AND c.mode_key IN ('video','ai:video')) OR
+                 ($4='image' AND (${creativeReadMode}) IN ('image','ai:image')) OR
+                 ($4='video' AND (${creativeReadMode}) IN ('video','ai:video')) OR
                  ($4='slideshow' AND c.mode_key='slideshow'))
             AND ($5::timestamptz IS NULL OR (c.created_at,c.id) < ($5::timestamptz,$6::uuid))
           ORDER BY c.created_at DESC, c.id DESC
@@ -266,8 +288,8 @@ export function createPostgresCreativeRepository(): CreativeRepository {
     },
 
     async listVariants(tx, principal, creativeId) {
-      const [exists] = await tx.unsafe<{ id: string }>(
-        `SELECT id FROM creative_creatives WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL`,
+      const [exists] = await tx.unsafe<{ id: string; format_key: string }>(
+        `SELECT id,format_key FROM creative_creatives WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL`,
         [principal.workspaceId, creativeId],
       );
       if (!exists) return null;
@@ -328,6 +350,14 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         createdAt: new Date(row.created_at).toISOString(),
         version: Number(row.version),
         submittedInput: row.submitted_input,
+        ...(exists.format_key === "custom" &&
+        row.result_manifest?.kind === "custom_attachment" &&
+        typeof row.result_manifest.attachmentId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          row.result_manifest.attachmentId,
+        )
+          ? { customAttachmentId: row.result_manifest.attachmentId }
+          : {}),
         script: row.script_id
           ? {
               id: row.script_id,
@@ -357,8 +387,12 @@ export function createPostgresCreativeRepository(): CreativeRepository {
     },
 
     async createVariant(tx, principal, creativeId, input) {
-      const [parent] = await tx.unsafe<{ id: string }>(
-        `SELECT id FROM creative_creatives
+      const [parent] = await tx.unsafe<{
+        id: string;
+        format_key: string;
+        mode_key: string;
+      }>(
+        `SELECT id,format_key,mode_key FROM creative_creatives
             WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
             FOR UPDATE`,
         [principal.workspaceId, creativeId],
@@ -373,6 +407,7 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         );
         if (!variant) throw new CreativeNotFoundError();
       }
+      await checkDraftMedia(tx, principal.workspaceId, parent, input.input);
       const draftInput = { ...input.input };
       delete draftInput.snapshotHash;
       const draftHash = digest({

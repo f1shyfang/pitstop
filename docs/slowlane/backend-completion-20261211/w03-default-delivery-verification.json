@@ -1,0 +1,221 @@
+{
+  "scope": "Seven finite existing-event delivery criteria in w03-retention-dependency.md",
+  "status": "Lock finding reproduced and repaired; final localtypes/37portable/11native and independentreviewPASS, newheadCIpending",
+  "source_manifest": "w03-source-manifest.json",
+  "results": {
+    "native_passed": 11,
+    "native_skipped": 0,
+    "native_seconds": 21.66,
+    "focused_portable_passed": 37,
+    "broader_portable_passed": 481,
+    "broader_portable_skipped": 140,
+    "typescript": "PASS final frozen source",
+    "biome": "PASS6changedsourcefiles",
+    "next_production_build": "PASS; same production hashes, later native assertion strings separately typechecked"
+  },
+  "reviews": [
+    "evidence/w03-default-delivery/backend-w03-default-delivery-production-review-20261211.md",
+    "evidence/w03-default-delivery/backend-w03-default-delivery-native-review-20261211.md"
+  ],
+  "limitations": [
+    "Controlled Clerk/getDb bindings; real owned PostgreSQL transactions, producers, coordinator, receipts and audits.",
+    "CLI entry module and argv/stdout executed inVitest; not subprocessdeployment proof.",
+    "Legacy ambiguous event with live newuses cannot be produced through retained realports; nativeold30zero-use plus realACKfaultfairness, conservativeportablecoverage qualified.",
+    "Native foreignevent/unknownreceipt/foreignlocator guards verified; no fabricated persistedforeignreceipt.",
+    "Mounted opportunity/Planning link remain503; Scheduling resolver unchanged/unbound, separatemountedScheduling not claimed.",
+    "No liveprovider/browser/deployment/backupTTL/restoregate orwhole112MVP acceptance.",
+    "Persistent exponentialbackoff/age reporting, newsharing andotherretention requirements remain separate unfinishedapprovedwork."
+  ],
+  "retained_failures": [
+    "Actual mounteddefaultRED0delivery beforebinding",
+    "PortableRED5FAIL2PASS beforebinding/selection",
+    "Firstnative5PASS4fixturefailures; later9PASS1HTTPerrorcodeexpectation; final10PASS",
+    "InitialtypecheckcaughtnativeRequestarity andtestbridge typing; repaired",
+    "InitialBiomeinvocationpathmissing; corrected actualcommandPASS"
+  ],
+  "cleanup": "Nativelease returned; root reattested zero namespaces/clients and stopped owneddata17 server.",
+  "artifacts": [
+    {
+      "path": "evidence/w03-default-delivery/allocation17.json",
+      "sha256": "6374ac977662216133e209149c058bb736c2e88352e8ec30fc788658fa9c9f26"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-creative-dc38-final-head-attestation-20261211.md",
+      "sha256": "1d00cf7d12151de3ed85611ce846cabe84bd4bac905fcaa1e4ed91282dd7ada0"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-delivery-design-review-20261211.md",
+      "sha256": "ea66efb887cf5e0216dca2b752ee341ba09ba1840af90ad78cf2eb17e155e8fb"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-delivery-implementation-20261211.md",
+      "sha256": "ccd6005867420f8dff0511b9dbf58e7d78b587a2e41f1ad51d91b0d8f59819cc"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-delivery-native-review-20261211.md",
+      "sha256": "6f92ce69e238cea9db0d97b6671805f6e23a538dff0fd1f52919f14f30e43394"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-delivery-production-review-20261211.md",
+      "sha256": "ee231f5907492985426d6ed8fb63f336c6f76dd9c8c153d457e5ad551437ba61"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-delivery-review-hashes-20261211.json",
+      "sha256": "e5e2c39472cf4703084a34cca49f72a943e65fe37f75d0828eff41b830d7ba61"
+    },
+    {
+      "path": "evidence/w03-default-delivery/backend-w03-default-native-verification-20261211.md",
+      "sha256": "47a2772d15169056773f21df21f3b7c1f69eb0231db3bc5cafc9a0516d0ca7b6"
+    },
+    {
+      "path": "evidence/w03-default-delivery/raw-artifacts.json",
+      "sha256": "5ec13825f6958fc71a680c4057cdbb9e7ff4541f0dae5d763448ab60c6ad991c"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-changed-biome-final.log.gz",
+      "sha256": "f773e1bc2fe4696e535c51e536e43d2cba3a9e64db7bc64202f713bbbe5d5918"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-changed-biome.log.gz",
+      "sha256": "b9dbf3a4bc512b2526be3b45cf7e0b85c64d96dbfd1f425823faca2baa1a5633"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-native-final.log.gz",
+      "sha256": "80123065627de155e2ad3825bc5c8ebcda9993bb0eb222487d5b69f8af62866b"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-native-first-matrix.log.gz",
+      "sha256": "513008a8d5870b156fa004a02717753ec69f361b141d584ab02ebbfed85ede87"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-native-frozen-green.log.gz",
+      "sha256": "68f290a0fc970c52521e3a0f81b5033c776a3866e5d21f7f12ab0e63b1c0b351"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-native-red.log.gz",
+      "sha256": "c47f53880b69393825685d2c0c9348b7c0440f4847964f1c006b084d471db18b"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-native-second-matrix.log.gz",
+      "sha256": "77c2bfbc0971495900a496dce51bb48a42678a5050912d29f56499ae01a32dae"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-portable-expanded-20261211.log.gz",
+      "sha256": "7e80fd863b04d17720cee25129700e64a9b226aa4d44978ca2984a5b7f882796"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-portable-final-20261211.log.gz",
+      "sha256": "f9006d213301089961cf8848dd27282915fc1fb46b0636ae296958003bd3e345"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-portable-green-20261211.log.gz",
+      "sha256": "d17c01f549be9e441f7e61700437aa867a18c4cb25523d6219dcb6e8bd59c037"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-default-portable-red-20261211.log.gz",
+      "sha256": "e9b92c52d6252cd7b4ed5036d29f11bd3d6f8b3bfe40501e0743df97afc1e264"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-intelligence-planning-portable.log.gz",
+      "sha256": "35e3e1d6d2c613a18f253783412db506bbd9e07ca95a0e74dfa45d7c17e91d3f"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-biome-final.log.gz",
+      "sha256": "7db854f659d451ecddd5c084015f8bea811ffd669eecb56ba80eaf04a3f8b209"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-biome.log.gz",
+      "sha256": "4e18572f8b1f75df38f5fc39488f583ae5d630c67e7e005de68dd3a091a89965"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-cleanup-attest.mts.txt",
+      "sha256": "f46a57182175ac73263e6dd0ea308735d4e2d264e4f0c74681644ee81220fcc6"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-cleanup.json",
+      "sha256": "5895a087d7d0155eb90222c55595dca5c671fcb79a928bbb86fc5552aa33820f"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-invocation.json",
+      "sha256": "965365c2d30dde30a7ac555edf7e9ee077e8fa0285cebc5717ed705efd03f5cd"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-native-source-sha256.txt",
+      "sha256": "748dff3a7277c1089f532aafafc4316415b76cba93099bec9c3057b29aeb012d"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-production-build-final.log.gz",
+      "sha256": "e538e0458d665ca5e5ecc105ed0ab83337dc96ce385604f33fbc5ef7446f07e3"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-production-build.log.gz",
+      "sha256": "1dc691e636cf8351f45f9404566ca9de8aff375818c9f4249e617b953307890e"
+    },
+    {
+      "path": "evidence/w03-default-delivery/w03-types-final.log.gz",
+      "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-final-head-attestation-20261211.md",
+      "sha256": "16c372fc54e60f9b7c1d209797852f51adb00dbc0246c39b0d1eb241c2aa476d"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-20261211.md",
+      "sha256": "5a2bb379236caa3f8e8d3335d7513c145f6c3255b5eef326e47518db245c5463"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-hashes-20261211.json",
+      "sha256": "496e5669590c238bf45f9fd8716af06ef05730a9934b1496c4a9323287704534"
+    },
+    {
+      "path": "evidence/w03-lock-repair/backend-w03-retry-failure-lock-order-finding-20261211.md",
+      "sha256": "18a0a43c6e9487af3b0bb31d8972b31599713fdde76de0bd60c09e9132f51a47"
+    },
+    {
+      "path": "evidence/w03-lock-repair/previous-source-manifest.json",
+      "sha256": "04a46f164f01af23fe955b3b96c0fbad2c035080e653678e72ee9d569d98f751"
+    },
+    {
+      "path": "evidence/w03-lock-repair/raw-artifacts.json",
+      "sha256": "88ab84bb930f95dc8f3f878182e7e89872c363c73fb05d7b9cd3301563194b9e"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-biome.log.gz",
+      "sha256": "70af02e21117561f32c7882edcb01db8442989795f8a5da3b8e3455e627953d1"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-portable-green.log.gz",
+      "sha256": "289a8f78bf60627e1bdb7cb163b82d31077f70efbc7bd91be1a15989cf658bf3"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-pr125-native-frozen-green.log.gz",
+      "sha256": "0234e9bd7f45e0bc2a0afe05c266cc322e71848c0fa7923aae672584cec89124"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-types-final.log.gz",
+      "sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-lock-types.log.gz",
+      "sha256": "bb28bbdfb60777ef6a5a1a47d249ae48907496d13ea1277c3403efc365b8f3e4"
+    },
+    {
+      "path": "evidence/w03-lock-repair/w03-retry-native-lock-real-red.log.gz",
+      "sha256": "9cc04d92ffbc0b735c35ac5003ef15572cd8e2d4068d97665ce173ef1df59694"
+    }
+  ],
+  "base_main": "e66d7a9f3cadbb7aa95d9ef9d739a8b31b794bf1",
+  "lock_repair": {
+    "original_reviewed_head": "760f9e14c212230d51ac28b8bb45a8491767f3e4",
+    "finding": "Actual PostgreSQL40P01: failure UPDATE acquired event row before trigger workspace/state prefix; coordinator acquired prefix first.",
+    "repair": "Explicit workspace then state FORUPDATE before failure metadata UPDATE. No0046/retry/reporting dependency.",
+    "native_passed": 11,
+    "native_skipped": 0,
+    "native_seconds": 21.66,
+    "portable_passed": 37,
+    "typescript": "PASS final type-only bridge",
+    "biome": "PASS changed source",
+    "review": "evidence/w03-lock-repair/backend-w03-pr125-lock-repair-review-20261211.md",
+    "qualification": "11native passes at d5f6949 test; finala68d19d9 adds erased unknown type cast only, runtime/production/assertions unchanged. Hosted exactheadCI pending. Earlier local build predates this server SQL lock repair; hosted build must pass."
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "identity": {
+    "directory": "/Users/mf/.codex/verification/backend-planning-20261211/data17",
+    "version": "170012",
+    "database": "test_planning_workflow_20261211",
+    "role": "backend_test",
+    "address": "127.0.0.1",
+    "port": 55486,
+    "oid": "16384"
+  },
+  "removedTimedOutFixture": "creative_deletion_7d1686f4026f465896dab5806e250d36",
+  "namespaces": [],
+  "sessions": [],
+  "scope": "Only owned workflow DB; canonical/model allocations untouched; native lease still active for final reader verification"
+}

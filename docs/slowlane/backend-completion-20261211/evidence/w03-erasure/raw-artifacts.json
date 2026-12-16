@@ -1,0 +1,260 @@
+[
+  {
+    "file": "w03-erasure-canonical-fresh34.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-canonical-fresh34.log",
+    "sha256": "73e31311795278feb677e31e21b87ef14776a1f32ec122a765a0025752d39529",
+    "bytes": 8468
+  },
+  {
+    "file": "w03-erasure-canonical-repeat34.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-canonical-repeat34.log",
+    "sha256": "d248601e8035cd2c570409ffb578b1b1a15bab4dcd8cc68cb9d60b1cdbea516a",
+    "bytes": 850
+  },
+  {
+    "file": "w03-erasure-parity34.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-parity34.log",
+    "sha256": "e00f1f3929c8954ebaa520be4bfd638a6bfe0e90da4b0779654e0fd40b6deedd",
+    "bytes": 19874
+  },
+  {
+    "file": "w03-erasure-history34.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-history34.log",
+    "sha256": "bf83a41cf5e243c6bbb95aed35e4e8adf13f2f976c6e90068a4c33f1a41a76a6",
+    "bytes": 16032
+  },
+  {
+    "file": "w03-erasure-baseline-record.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-baseline-record.log",
+    "sha256": "a701f11f1f1e7a593bbf31dbd41bb4b7c6fa3a21919cb8a4d9c93a3aee3e813a",
+    "bytes": 761
+  },
+  {
+    "file": "w03-erasure-baseline-record-final.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-baseline-record-final.log",
+    "sha256": "c1d67276483ca92b2862794e4890bfc585746f30197e3e290e42ebfceff87e80",
+    "bytes": 88
+  },
+  {
+    "file": "w03-erasure-generation-noop.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-generation-noop.log",
+    "sha256": "a985f6862e88555f347acf80609e9255f74192f4bf5246d68cadb4cb0f254447",
+    "bytes": 13227
+  },
+  {
+    "file": "parity-catalog-report.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-parity34/parity-catalog-report.json",
+    "sha256": "1642f6a25cee6c7c200e061b8811924d6a00757068c2626d8790f40ab91beb1d",
+    "bytes": 6247434
+  },
+  {
+    "file": "parity-generated-snapshot.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-parity34/parity-generated-snapshot.json",
+    "sha256": "75fa8af3787aa281c16de52fb7d27db0b662831259e8eb09372687d7a03163c0",
+    "bytes": 1275061
+  },
+  {
+    "file": "parity-generated.sql.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-parity34/parity-generated.sql",
+    "sha256": "b84cf056dff0d91bfad5fba850661c99279ff014c4fb37f2ae7b449a244b6816",
+    "bytes": 495122
+  },
+  {
+    "file": "w03-erasure-generation-20261211.log.gz",
+    "original": "/tmp/w03-erasure-generation-20261211.log",
+    "sha256": "93d767208c92c615d836b68e566b7dc2161237707a8261d69656eca7551ff252",
+    "bytes": 13264
+  },
+  {
+    "file": "w03-erasure-next-build-20261211.log.gz",
+    "original": "/tmp/w03-erasure-next-build-20261211.log",
+    "sha256": "03703fd189a3a55cb8d0a82900ba6a011373d643bf755977759e5a816196110b",
+    "bytes": 12047
+  },
+  {
+    "file": "w03-erasure-portable-red-20261211.log.gz",
+    "original": "/tmp/w03-erasure-portable-red-20261211.log",
+    "sha256": "3be4845dd3dd32aa389ec66297170ef6ad2ba908a4f6fcbd4ff7186efd863937",
+    "bytes": 1103
+  },
+  {
+    "file": "w03-erasure-portable-core-20261211.log.gz",
+    "original": "/tmp/w03-erasure-portable-core-20261211.log",
+    "sha256": "44b9e345fed66e316217e5a96688b6fa79db28f66a25ca5499f38f11d08e3960",
+    "bytes": 273
+  },
+  {
+    "file": "w03-erasure-adapter-portable-20261211.log.gz",
+    "original": "/tmp/w03-erasure-adapter-portable-20261211.log",
+    "sha256": "361089fb07000a4fd0c94b89fb2926b49ac69549ade050733ea9f158afd69a52",
+    "bytes": 271
+  },
+  {
+    "file": "w03-erasure-intelligence-portable-first-20261211.log.gz",
+    "original": "/tmp/w03-erasure-intelligence-portable-first-20261211.log",
+    "sha256": "889dbb7617ea3ca7883d05e9c24f3223ddbbde16b92347fb50e56f54bca8f004",
+    "bytes": 2924
+  },
+  {
+    "file": "w03-erasure-intelligence-portable-second-20261211.log.gz",
+    "original": "/tmp/w03-erasure-intelligence-portable-second-20261211.log",
+    "sha256": "5c7204dbdea4e4334b183557c0b472bdcb0b76c02657c16e53b20f555bebb59a",
+    "bytes": 14828
+  },
+  {
+    "file": "w03-erasure-intelligence-portable-third-20261211.log.gz",
+    "original": "/tmp/w03-erasure-intelligence-portable-third-20261211.log",
+    "sha256": "e3cb70189106ce09eddadf6912fcae7329745dcb61e21bee954b966eb1a34a78",
+    "bytes": 305
+  },
+  {
+    "file": "w03-erasure-types-first-20261211.log.gz",
+    "original": "/tmp/w03-erasure-types-first-20261211.log",
+    "sha256": "09d1ab44f07208f38d2c83571e04bde44cf1141ca9876e56b689325381038887",
+    "bytes": 7185
+  },
+  {
+    "file": "w03-erasure-types-current-20261211.log.gz",
+    "original": "/tmp/w03-erasure-types-current-20261211.log",
+    "sha256": "08b285c04c0097ba29e3da2e8b474204aed7c2b97efb4bffc9e8c1dc1c872520",
+    "bytes": 1833
+  },
+  {
+    "file": "w03-erasure-types-third-20261211.log.gz",
+    "original": "/tmp/w03-erasure-types-third-20261211.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w03-erasure-intelligence-planning-portable-20261211.log.gz",
+    "original": "/tmp/w03-erasure-intelligence-planning-portable-20261211.log",
+    "sha256": "7815bf5986b4b0f74504126c32621b8e19e2aa49c2494f17946e75cc58e8233a",
+    "bytes": 14267
+  },
+  {
+    "file": "w03-erasure-schema-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-schema-cleanup.json",
+    "sha256": "7e33aae04782181972f0756d6ca55255715de0495ca28813176a3251adf4de5e",
+    "bytes": 604
+  },
+  {
+    "file": "w03-erasure-types-native-final-20261211.log.gz",
+    "original": "/tmp/w03-erasure-types-native-final-20261211.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w03-erasure-native-red.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-red.log",
+    "sha256": "38d0880972a610b95b092cb2c2b7d95cbbec11bd51971c76547c855f17fa4383",
+    "bytes": 16579
+  },
+  {
+    "file": "w03-erasure-native-all-three-red.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-all-three-red.log",
+    "sha256": "3c70388fb0004fbc6e5ed24b81ceda316339c84053c4c6b35e54b44663d3c7e7",
+    "bytes": 16054
+  },
+  {
+    "file": "w03-erasure-native-old-generation-baseline.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-old-generation-baseline.log",
+    "sha256": "e9ca2d709757e5e84174449994d80de65ca6bfe847be3d0397cfb523286ccb00",
+    "bytes": 284
+  },
+  {
+    "file": "w03-erasure-native-core-first-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-core-first-green.log",
+    "sha256": "9c8f1aa760bad36dca588f07f752a94538ef5c46219ac123f45881ebbc530574",
+    "bytes": 272
+  },
+  {
+    "file": "w03-erasure-native-expanded-first.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-expanded-first.log",
+    "sha256": "3f8af7f071d32f98598dbb26d601d74d56aa8f68f908356896a10892bc1fdf34",
+    "bytes": 12916
+  },
+  {
+    "file": "w03-erasure-native-expanded-second.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-expanded-second.log",
+    "sha256": "df9504a10c310731863cdcd9754d6aaa70dab824fe8124935b32b479eeb737d8",
+    "bytes": 276
+  },
+  {
+    "file": "w03-erasure-native-final-regression.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-final-regression.log",
+    "sha256": "59b334bb2d8ad027f50969fb331363c591c430bd2ca4b1656d3654ecc56e5f99",
+    "bytes": 6451
+  },
+  {
+    "file": "w03-erasure-native-frozen-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-frozen-green.log",
+    "sha256": "ab35e909ac41379118c1b961a0c178f44128ea8dfdf4216d298e8259825cd827",
+    "bytes": 280
+  },
+  {
+    "file": "w03-erasure-native-final-10-source-hashes.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-final-10-source-hashes.json",
+    "sha256": "09717765f8138af8430dc88235592e159154d3061620ed7d8bf16fb83dab4f31",
+    "bytes": 2219
+  },
+  {
+    "file": "w03-erasure-native-final-10-source-sha256.txt.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-final-10-source-sha256.txt",
+    "sha256": "fb7fcc8145fb1a357a22c26476121baaf351be1d5863fd8949a5227f8db1d07e",
+    "bytes": 1633
+  },
+  {
+    "file": "w03-erasure-native-final-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-final-cleanup.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w03-erasure-purge-pre0047-owner-block.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-purge-pre0047-owner-block.log",
+    "sha256": "f6d43c683c5e99477548e589e78b629f1dfbc4eca48e17c0e9e963c93c25c147",
+    "bytes": 286
+  },
+  {
+    "file": "w03-erasure-native-preflight.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-preflight.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w03-erasure-populated33to34.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-populated33to34.json",
+    "sha256": "02eeb4fac11aa120290164ebaedb3262e70c5f0b714509f34d708be63eb759f6",
+    "bytes": 34425
+  },
+  {
+    "file": "w03-erasure-historical32to33-compat.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-historical32to33-compat.log",
+    "sha256": "a5f48348f8ae0a5065abc1f76e72b1869ecd35696adf7068aea62a881f887c4f",
+    "bytes": 286
+  },
+  {
+    "file": "w03-erasure-execution-actual-redaction-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-execution-actual-redaction-green.log",
+    "sha256": "e585d4ff24d94f5ef635790dac608b99fb926b52cdb7c6e8427122433cf6f580",
+    "bytes": 274
+  },
+  {
+    "file": "w03-erasure-native-types.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-types.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w03-erasure-native-biome.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w03-erasure-native-biome.log",
+    "sha256": "1f070d31167a0d3bee3096b375190fa0227903a9357590d205db984ebc319cb5",
+    "bytes": 39
+  },
+  {
+    "file": "w03-erasure-final-biome-20261211.log.gz",
+    "original": "/tmp/w03-erasure-final-biome-20261211.log",
+    "sha256": "1834a611d3d3224b475e52018f23266b4d1ef8f1333f227387b5e2dfd0d79605",
+    "bytes": 43
+  }
+]

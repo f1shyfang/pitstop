@@ -13,7 +13,10 @@ import {
 } from "../domain/attribution";
 import {
   type PerformanceActorContext,
+  type PerformanceConsentPurgeStatus,
+  type PerformanceConsentState,
   PerformanceError,
+  type PerformancePlanningDestination,
   type PlanningHandoffPort,
 } from "../domain/contracts";
 import { cumulativeBoundaryDelta } from "../domain/cumulative";
@@ -36,6 +39,11 @@ import type { ProviderPage } from "./provider-adapter";
 
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+const LEARNING_FRESHNESS_MS = 24 * 60 * 60 * 1000;
+function learningExpired(computedAt: unknown, now = Date.now()): boolean {
+  return now - performanceDate(computedAt).getTime() > LEARNING_FRESHNESS_MS;
+}
 
 type ImportBatchResult = {
   accepted: number;
@@ -2375,40 +2383,89 @@ export async function persistProviderPage(input: {
   });
 }
 
-export async function getConsent(context: PerformanceActorContext) {
-  const [row] = await withPerformanceTx(
-    context.transaction,
-    (sql) =>
-      sql`SELECT enabled,generation,changed_at FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`,
-  );
-  return row
-    ? {
-        enabled: row.enabled,
-        generation: String(row.generation),
-        changedAt: row.changed_at,
-      }
-    : { enabled: false, generation: "0", changedAt: null };
+/** Completed erasure jobs may expire under retention. Absence means no
+ * outstanding erasure proof, rather than a claim about historical completion. */
+async function consentPurgeStatus(
+  sql: PerformanceQuery,
+  workspace: string,
+  generation: string,
+): Promise<PerformanceConsentPurgeStatus> {
+  const [row] = await sql`SELECT CASE
+    WHEN bool_or(status='blocked') THEN 'blocked'
+    WHEN bool_or(status<>'done') THEN 'pending'
+    WHEN count(*)>0 THEN 'complete'
+    ELSE 'none' END AS purge_status
+    FROM performance_consent_jobs WHERE workspace_id=${workspace}
+      AND generation<=${generation}::bigint AND job_kind='erase_linkage'`;
+  return row.purge_status as PerformanceConsentPurgeStatus;
+}
+
+export async function getConsent(
+  context: PerformanceActorContext,
+): Promise<PerformanceConsentState> {
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const [row] = await sql`SELECT enabled,generation,changed_at
+      FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`;
+    const generation = row ? String(row.generation) : "0";
+    return {
+      enabled: row ? Boolean(row.enabled) : false,
+      generation,
+      changedAt: row?.changed_at
+        ? performanceDate(row.changed_at).toISOString()
+        : null,
+      purgeStatus: await consentPurgeStatus(
+        sql,
+        context.workspaceId,
+        generation,
+      ),
+    };
+  });
 }
 
 export async function updateConsent(
   context: PerformanceActorContext,
   enabled: boolean,
-) {
+): Promise<PerformanceConsentState & { changed: boolean }> {
   return withPerformanceTx(context.transaction, async (sql) => {
-    const [consent] =
-      await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation,changed_by)
-      VALUES(${context.workspaceId},false,0,${context.actorId}) ON CONFLICT(workspace_id) DO UPDATE SET updated_at=now()
-      RETURNING enabled,generation`;
+    // The owning HTTP/service context already holds the workspace lock. Match
+    // the privacy worker's workspace -> consent -> job order before deciding
+    // whether an erase obligation permits a new consent generation.
+    // Preserve atomic initialization for supported standalone transactions,
+    // without writing an already-existing consent row on a no-op request.
+    await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation,changed_by)
+      VALUES(${context.workspaceId},false,0,${context.actorId}) ON CONFLICT(workspace_id) DO NOTHING`;
+    const [consent] = await sql`SELECT enabled,generation,changed_at
+      FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId} FOR UPDATE`;
+    const priorGeneration = String(consent.generation);
+    const purgeStatus = await consentPurgeStatus(
+      sql,
+      context.workspaceId,
+      priorGeneration,
+    );
+    if (
+      enabled &&
+      !consent.enabled &&
+      (purgeStatus === "pending" || purgeStatus === "blocked")
+    )
+      throw new PerformanceError(
+        "CONFLICT",
+        "Attribution cannot be enabled until prior linkage erasure completes.",
+        409,
+      );
     if (Boolean(consent.enabled) === enabled)
       return {
         enabled: Boolean(consent.enabled),
         generation: String(consent.generation),
+        changedAt: consent.changed_at
+          ? performanceDate(consent.changed_at).toISOString()
+          : null,
+        purgeStatus,
         changed: false,
       };
     const generation = Number(consent.generation) + 1;
     const [updated] =
       await sql`UPDATE performance_attribution_consent SET enabled=${enabled},generation=${generation},changed_by=${context.actorId},changed_at=now(),updated_at=now()
-      WHERE workspace_id=${context.workspaceId} RETURNING enabled,generation`;
+      WHERE workspace_id=${context.workspaceId} RETURNING enabled,generation,changed_at`;
     if (!enabled) {
       await sql`INSERT INTO performance_consent_jobs(workspace_id,generation,job_kind,status)
         VALUES(${context.workspaceId},${generation},'erase_linkage','queued') ON CONFLICT DO NOTHING`;
@@ -2441,6 +2498,14 @@ export async function updateConsent(
     return {
       enabled: Boolean(updated.enabled),
       generation: String(updated.generation),
+      changedAt: updated.changed_at
+        ? performanceDate(updated.changed_at).toISOString()
+        : null,
+      purgeStatus: await consentPurgeStatus(
+        sql,
+        context.workspaceId,
+        String(updated.generation),
+      ),
       changed: true,
     };
   });
@@ -2640,12 +2705,14 @@ export async function computeLearning(
 
 export async function listLearnings(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
+    const now = Date.now();
     const rows =
       await sql`SELECT id,canonical_query,policy_version,evidence_hash,numerator,denominator,status,computed_at,evidence_revision_ids FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`;
     const result = [];
     for (const row of rows) {
       const { evidence_revision_ids, ...dto } = row;
       if (
+        (dto.status === "ready" && learningExpired(dto.computed_at, now)) ||
         !(await currentLearningEvidence(
           context,
           (evidence_revision_ids as string[]) ?? [],
@@ -2660,10 +2727,19 @@ export async function listLearnings(context: PerformanceActorContext) {
 export async function listDecisions(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
     const rows =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error FROM performance_decisions d LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id
+      FROM performance_decisions d
+      LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+      LEFT JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
+        AND d.state='handed_off' AND o.status='acknowledged'
+        AND r.id::text=o.acknowledgment_id AND r.request_key::text=o.request_key
+        AND r.recommendation_id=d.id AND r.source_version=o.evidence_hash
+      LEFT JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
+      JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
+      WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
     const result = [];
     for (const row of rows) {
-      const { evidence_revision_ids, ...dto } = row;
+      const { evidence_revision_ids, planning_campaign_id, ...dto } = row;
       if (
         !(await currentLearningEvidence(
           context,
@@ -2674,7 +2750,13 @@ export async function listDecisions(context: PerformanceActorContext) {
         if (dto.state === "proposed" || dto.state === "accepted")
           dto.state = "blocked";
       }
-      result.push(dto);
+      const destination: PerformancePlanningDestination = {
+        planningCampaignId:
+          typeof planning_campaign_id === "string"
+            ? planning_campaign_id
+            : null,
+      };
+      result.push({ ...dto, ...destination });
     }
     return result;
   });
@@ -2723,7 +2805,7 @@ export async function transitionDecision(
   expectedVersion: number,
   nextState: "accepted" | "dismissed",
   planningHandoff?: PlanningHandoffPort,
-) {
+): Promise<Record<string, unknown> & PerformancePlanningDestination> {
   return withPerformanceTx(context.transaction, async (sql) => {
     const [evidence] =
       await sql`SELECT l.evidence_revision_ids,l.canonical_query,l.status
@@ -2781,11 +2863,11 @@ export async function transitionDecision(
           targetId: decisionId,
           metadata: { to: "dismissed" },
         });
-      return row;
+      return { ...row, planningCampaignId: null };
     }
     if (
       decision.learning_status !== "ready" ||
-      Date.now() - performanceDate(decision.computed_at).getTime() > 86400000
+      learningExpired(decision.computed_at)
     )
       throw new PerformanceError("CONFLICT", "Learning evidence is stale", 409);
     if (!from || !to || evidenceIds.length === 0)
@@ -2890,8 +2972,26 @@ export async function transitionDecision(
         targetId: decisionId,
         metadata: { to: "handed_off" },
       });
+    // Resolve the real receipt in the same AppTx. Acknowledgment IDs identify
+    // receipts, and legacy unmatched acknowledgments never become draft IDs.
+    const [destinationRow] = await sql`SELECT c.id AS planning_campaign_id
+      FROM performance_decisions d
+      JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+      JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
+        AND r.id::text=o.acknowledgment_id AND r.request_key::text=o.request_key
+        AND r.recommendation_id=d.id AND r.source_version=o.evidence_hash
+      JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
+      WHERE d.workspace_id=${context.workspaceId} AND d.id=${decisionId}
+        AND d.state='handed_off' AND o.status='acknowledged'`;
+    const destination: PerformancePlanningDestination = {
+      planningCampaignId:
+        typeof destinationRow?.planning_campaign_id === "string"
+          ? destinationRow.planning_campaign_id
+          : null,
+    };
     return {
       ...row,
+      ...destination,
       acknowledgmentId: ack.acknowledgmentId,
       replayed: ack.replayed,
     };

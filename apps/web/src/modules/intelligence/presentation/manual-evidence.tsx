@@ -1,0 +1,579 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "@/components/fastlane/ui";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+
+type Evidence = {
+  id: string;
+  kind: string;
+  origin: string;
+  sourceClass: string | null;
+  excerpt: string;
+  reference_url: string | null;
+  observed_at: string | null;
+  captured_at: string;
+  current_revision: number;
+  version: number;
+  provider: string | null;
+  provider_version: string | null;
+};
+type Editor = {
+  mode: "create" | "correct" | "redact";
+  evidence: Evidence | null;
+  excerpt: string;
+  referenceUrl: string;
+  observedAt: string;
+};
+type Command = { path: string; method: string; body: string; key: string };
+const path = "/api/intelligence/workspaces/:workspaceId/evidence";
+const manual = (item: Evidence) =>
+  item.kind === "manual_customer" && item.origin === "manual";
+const correctable = (item: Evidence) =>
+  manual(item) &&
+  ["manual_observation", "manual_review"].includes(item.sourceClass ?? "") &&
+  item.provider === null &&
+  item.provider_version === null;
+function referenceLink(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+function message(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Evidence is unavailable. Try again.";
+}
+
+/** Private state belongs to exactly one actor/workspace generation. */
+export function ManualEvidenceClient({
+  onChanged,
+  onPendingChange,
+  invalidation = 0,
+}: {
+  invalidation?: number;
+  onChanged?: (redactedEvidenceId?: string) => void;
+  onPendingChange?: (pending: boolean) => void;
+}) {
+  const workspace = useWorkspace();
+  if (
+    workspace.status !== "ready" ||
+    !workspace.actor ||
+    !workspace.selectedWorkspace
+  )
+    return null;
+  const scope = [
+    workspace.actor.id,
+    workspace.selectedWorkspace.id,
+    workspace.generation,
+    workspace.selectedWorkspace.role,
+  ].join("\u0000");
+  return (
+    <ManualEvidence
+      key={scope}
+      invalidation={invalidation}
+      onChanged={onChanged}
+      onPendingChange={onPendingChange}
+    />
+  );
+}
+
+function ManualEvidence({
+  onChanged,
+  onPendingChange,
+  invalidation = 0,
+}: {
+  invalidation?: number;
+  onChanged?: (redactedEvidenceId?: string) => void;
+  onPendingChange?: (pending: boolean) => void;
+}) {
+  const workspace = useWorkspace();
+  const { request } = useWorkspaceApi();
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const actorId = workspace.actor?.id;
+  const workspaceId = workspace.selectedWorkspace?.id;
+  const generation = workspace.generation;
+  const canManage = workspace.selectedWorkspace?.role === "owner";
+  const alive = useRef(true);
+  const sequence = useRef(0);
+  const busyRef = useRef(false);
+  const privacyRef = useRef(false);
+  const [privacyReady, setPrivacyReady] = useState(false);
+  const [items, setItems] = useState<Evidence[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [pending, setPending] = useState<Command | null>(null);
+  const [conflicted, setConflicted] = useState(false);
+  const isCurrent = (owner = false) => {
+    const current = workspace.current();
+    return (
+      alive.current &&
+      current.status === "ready" &&
+      current.actor?.id === actorId &&
+      current.selectedWorkspace?.id === workspaceId &&
+      current.generation === generation &&
+      (!owner || current.selectedWorkspace?.role === "owner")
+    );
+  };
+  const reload = useCallback(async () => {
+    const attempt = ++sequence.current;
+    setLoading(true);
+    setReadError("");
+    privacyRef.current = false;
+    setPrivacyReady(false);
+    try {
+      // Capability absence or failure never activates private authoring. Reads
+      // and removal remain independent of readiness for new customer content.
+      const [evidence, capabilities] = await Promise.allSettled([
+        requestRef.current<Evidence[]>(path),
+        requestRef.current<{ research?: { privacy?: boolean } }>(
+          "/api/intelligence/workspaces/:workspaceId/capabilities",
+        ),
+      ]);
+      if (!alive.current || sequence.current !== attempt) return;
+      const ready =
+        capabilities.status === "fulfilled" &&
+        capabilities.value.research?.privacy === true;
+      privacyRef.current = ready;
+      setPrivacyReady(ready);
+      if (evidence.status === "fulfilled")
+        setItems(evidence.value.filter(manual));
+      else {
+        setItems([]);
+        setReadError(message(evidence.reason));
+      }
+    } finally {
+      if (alive.current && sequence.current === attempt) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    void reload();
+    return () => {
+      alive.current = false;
+      sequence.current++;
+    };
+  }, [reload]);
+
+  const lastInvalidation = useRef(invalidation);
+  useLayoutEffect(() => {
+    if (lastInvalidation.current === invalidation) return;
+    lastInvalidation.current = invalidation;
+    setItems([]);
+    setEditor((value) => (value?.mode === "create" ? value : null));
+    setConflicted(false);
+    setError("");
+    setNotice("A cited source was removed. Refreshing evidence.");
+    void reload();
+  }, [invalidation, reload]);
+
+  async function open(item: Evidence, mode: "correct" | "redact") {
+    if (
+      !isCurrent(true) ||
+      busyRef.current ||
+      pending ||
+      (mode === "correct" && !privacyRef.current)
+    )
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    setEditor(null);
+    setError("");
+    setNotice("");
+    try {
+      const current = await requestRef.current<Evidence>(
+        `${path}/${encodeURIComponent(item.id)}`,
+      );
+      if (
+        lastInvalidation.current !== invalidation ||
+        !isCurrent(true) ||
+        (mode === "correct" && !privacyRef.current)
+      )
+        return;
+      if (!manual(current) || (mode === "correct" && !correctable(current)))
+        throw new Error(
+          "This evidence cannot be corrected here. Refresh the list.",
+        );
+      setConflicted(false);
+      setEditor({
+        mode,
+        evidence: current,
+        excerpt: current.excerpt,
+        referenceUrl: current.reference_url ?? "",
+        observedAt: current.observed_at ?? "",
+      });
+    } catch (cause) {
+      if (lastInvalidation.current === invalidation && isCurrent())
+        setError(message(cause));
+    } finally {
+      if (isCurrent()) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function execute(command: Command) {
+    if (
+      !isCurrent(true) ||
+      busyRef.current ||
+      (command.method !== "DELETE" && !privacyRef.current)
+    )
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setPending(command);
+    // Invalidate dependent local views before an outcome can become uncertain.
+    onPendingChange?.(true);
+    try {
+      const result = await requestRef.current<{
+        localComplete?: boolean;
+        pendingDestinations?: string[];
+      }>(command.path, {
+        method: command.method,
+        body: command.body,
+        headers: { "Idempotency-Key": command.key },
+      });
+      if (!isCurrent(true)) return;
+      setPending(null);
+      setEditor(null);
+      if (command.method === "DELETE") {
+        if (result.localComplete === true) {
+          const deletedId = command.path.split("/").at(-1);
+          setItems((current) =>
+            current.filter((item) => item.id !== deletedId),
+          );
+        }
+        setNotice(
+          result.localComplete === true
+            ? result.pendingDestinations?.length
+              ? "Removed locally. Downstream updates are pending."
+              : "Removed locally. No downstream updates are pending."
+            : "Redaction was received. Refresh to check the current evidence.",
+        );
+      } else setNotice("Evidence saved.");
+      onChanged?.(
+        command.method === "DELETE" && result.localComplete === true
+          ? command.path.split("/").at(-1)
+          : undefined,
+      );
+      onPendingChange?.(false);
+      await reload();
+    } catch (cause) {
+      if (!isCurrent()) return;
+      setError(message(cause));
+      if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500
+      ) {
+        setPending(null);
+        if (cause.fields?.receipt === "redacted") {
+          setItems([]);
+          setEditor(null);
+          setConflicted(false);
+          setError("");
+          setNotice(
+            "Evidence was redacted. The saved request is no longer available.",
+          );
+          onChanged?.(
+            command.method === "POST"
+              ? undefined
+              : command.path.split("/").at(-1),
+          );
+          onPendingChange?.(false);
+          await reload();
+          return;
+        }
+        onChanged?.();
+        onPendingChange?.(false);
+        if (cause.status === 409) setConflicted(true);
+      }
+    } finally {
+      if (isCurrent()) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  function save() {
+    if (!editor || !isCurrent(true) || busyRef.current || conflicted || pending)
+      return;
+    if (editor.mode !== "redact" && !privacyRef.current) return;
+    let body: unknown;
+    if (editor.mode === "redact")
+      body = { expectedVersion: editor.evidence?.version };
+    else {
+      let observedAt: string | null = null;
+      if (editor.observedAt.trim()) {
+        const date = new Date(editor.observedAt);
+        if (!Number.isFinite(date.getTime())) {
+          setError("Enter a valid observation date and time.");
+          return;
+        }
+        observedAt = date.toISOString();
+      }
+      body = {
+        excerpt: editor.excerpt.trim(),
+        referenceUrl: editor.referenceUrl.trim() || null,
+        observedAt,
+        ...(editor.evidence
+          ? { expectedVersion: editor.evidence.version }
+          : {}),
+      };
+    }
+    void execute({
+      path: editor.evidence
+        ? `${path}/${encodeURIComponent(editor.evidence.id)}`
+        : path,
+      method:
+        editor.mode === "create"
+          ? "POST"
+          : editor.mode === "correct"
+            ? "PATCH"
+            : "DELETE",
+      body: JSON.stringify(body),
+      key: crypto.randomUUID(),
+    });
+  }
+  return (
+    <section className="surface section-space" aria-label="Manual evidence">
+      <div className="split-heading">
+        <h2>Manual evidence</h2>
+        <div className="inline">
+          <Button
+            disabled={loading || busy}
+            onClick={() => {
+              if (!pending) onChanged?.();
+              void reload();
+            }}
+          >
+            Refresh evidence
+          </Button>
+          {canManage && privacyReady && (
+            <Button
+              disabled={busy || !!pending}
+              onClick={() => {
+                if (!isCurrent(true) || !privacyRef.current) return;
+                setError("");
+                setNotice("");
+                setConflicted(false);
+                setEditor({
+                  mode: "create",
+                  evidence: null,
+                  excerpt: "",
+                  referenceUrl: "",
+                  observedAt: "",
+                });
+              }}
+            >
+              Add manual evidence
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="muted">
+        Manual entries from the most recent 100 evidence records in this
+        workspace. Entries are unverified and are not shared publicly.
+      </p>
+      {!privacyReady && (
+        <p className="muted">
+          Private evidence authoring is currently unavailable. Existing evidence
+          can still be read or redacted by its workspace owner.
+        </p>
+      )}
+      {loading && <p role="status">Loading evidence…</p>}
+      {readError && <p role="alert">{readError}</p>}
+      {!loading && !readError && items.length === 0 && (
+        <p>No recent manual evidence.</p>
+      )}
+      {items.map((item) => {
+        const href = referenceLink(item.reference_url);
+        return (
+          <article className="surface section-space" key={item.id}>
+            <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
+            <p className="muted">
+              Unverified manual evidence · Revision {item.current_revision}
+            </p>
+            {item.observed_at && (
+              <p>
+                Observed: <time>{item.observed_at}</time>
+              </p>
+            )}
+            <p>
+              Captured: <time>{item.captured_at}</time>
+            </p>
+            {href && (
+              <a href={href} target="_blank" rel="noreferrer">
+                Source reference
+              </a>
+            )}
+            {canManage && (
+              <div className="inline">
+                {privacyReady && correctable(item) && (
+                  <Button
+                    disabled={busy || !!pending}
+                    onClick={() => void open(item, "correct")}
+                  >
+                    Correct evidence
+                  </Button>
+                )}
+                <Button
+                  disabled={busy || !!pending}
+                  onClick={() => void open(item, "redact")}
+                >
+                  Redact evidence
+                </Button>
+              </div>
+            )}
+          </article>
+        );
+      })}
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status">Checking or saving evidence…</p>}
+      {editor && (
+        <section
+          className="surface section-space"
+          aria-label={
+            editor.mode === "redact"
+              ? "Confirm evidence redaction"
+              : "Evidence editor"
+          }
+        >
+          {editor.mode === "redact" ? (
+            <>
+              <h3>Redact this evidence?</h3>
+              <p>
+                This removes its local text and references, including earlier
+                revisions and dependent insights. Downstream updates may remain
+                pending.
+              </p>
+              <Button disabled={busy || !!pending || conflicted} onClick={save}>
+                Confirm redaction
+              </Button>
+            </>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                save();
+              }}
+            >
+              <h3>
+                {editor.mode === "create"
+                  ? "Add manual evidence"
+                  : "Correct manual evidence"}
+              </h3>
+              <label>
+                Evidence excerpt
+                <textarea
+                  required
+                  maxLength={10000}
+                  value={editor.excerpt}
+                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  onChange={(event) =>
+                    setEditor({ ...editor, excerpt: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Source URL (optional)
+                <input
+                  maxLength={2048}
+                  value={editor.referenceUrl}
+                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  onChange={(event) =>
+                    setEditor({ ...editor, referenceUrl: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Observed at (optional, include timezone)
+                <input
+                  placeholder="2026-12-13T10:00:00+11:00"
+                  value={editor.observedAt}
+                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  onChange={(event) =>
+                    setEditor({ ...editor, observedAt: event.target.value })
+                  }
+                />
+              </label>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  !!pending ||
+                  conflicted ||
+                  !privacyReady ||
+                  !editor.excerpt.trim()
+                }
+              >
+                Save evidence
+              </Button>
+            </form>
+          )}
+          {conflicted && (
+            <p>
+              The evidence changed or this command conflicts. Close and reopen
+              the current evidence before trying again.
+            </p>
+          )}
+          <Button
+            disabled={busy || !!pending}
+            onClick={() => {
+              setEditor(null);
+              setConflicted(false);
+              setError("");
+            }}
+          >
+            Close evidence editor
+          </Button>
+        </section>
+      )}
+      {pending &&
+        !busy &&
+        !loading &&
+        pending.method !== "DELETE" &&
+        !privacyReady && (
+          <p role="status">
+            The outcome is uncertain. Refresh evidence to recheck whether the
+            same request can be retried.
+          </p>
+        )}
+      {pending &&
+        !busy &&
+        !loading &&
+        (pending.method === "DELETE" || privacyReady) && (
+          <p>
+            The outcome is uncertain. Retry the same command before starting
+            another change.{" "}
+            <Button onClick={() => void execute(pending)}>
+              Retry exact command
+            </Button>
+          </p>
+        )}
+    </section>
+  );
+}

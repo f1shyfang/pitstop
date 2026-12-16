@@ -52,12 +52,12 @@ const url = process.env.PILOT_CONNECTION_TEST_DATABASE_URL;
 if (process.env.PILOT_CONNECTION_NATIVE_REQUIRED === "true" && !url)
   throw new Error("PILOT_CONNECTION_TEST_DATABASE_URL_required");
 const native = url ? describe : describe.skip;
-native("actual registered20 operational OAuth expiry progress", () => {
+native.each([20, undefined])("OAuth expiry progress prefix %s", (prefix) => {
   let h: ResearchFixture;
   const origin = "http://localhost:3107";
   beforeEach(async () => {
     if (!url) throw new Error("explicit owned database required");
-    h = await openResearchFixture(url, 20);
+    h = await openResearchFixture(url, prefix);
     state.db = h.db;
     vi.stubEnv("APP_ORIGIN", origin);
     vi.stubEnv("GOOGLE_CLIENT_ID", "controlled-progress-client");

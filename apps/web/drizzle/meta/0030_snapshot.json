@@ -1,5 +1,5 @@
 {
-  "id": "1c86340e-d855-4c6f-9209-7bbf7133baa0",
+  "id": "d74ec74b-c66e-484c-a649-cf2febabaafb",
   "prevId": "daf8d593-15ac-434a-b2e5-478a404bba52",
   "version": "7",
   "dialect": "postgresql",
@@ -5345,6 +5345,25 @@
           "primaryKey": false,
           "notNull": true
         },
+        "event_protocol": {
+          "name": "event_protocol",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'research_use_v1'"
+        },
+        "audience_id": {
+          "name": "audience_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opportunity_id": {
+          "name": "opportunity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "event_type": {
           "name": "event_type",
           "type": "varchar(16)",
@@ -5409,6 +5428,27 @@
         }
       },
       "indexes": {
+        "intelligence_outbox_tenant_event_uq": {
+          "name": "intelligence_outbox_tenant_event_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "intelligence_outbox_pending_idx": {
           "name": "intelligence_outbox_pending_idx",
           "columns": [
@@ -5427,6 +5467,36 @@
         }
       },
       "foreignKeys": {
+        "intelligence_outbox_audience_fk": {
+          "name": "intelligence_outbox_audience_fk",
+          "tableFrom": "intelligence_invalidation_outbox",
+          "tableTo": "intelligence_audiences",
+          "columnsFrom": [
+            "workspace_id",
+            "audience_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_outbox_opportunity_fk": {
+          "name": "intelligence_outbox_opportunity_fk",
+          "tableFrom": "intelligence_invalidation_outbox",
+          "tableTo": "intelligence_audience_opportunities",
+          "columnsFrom": [
+            "workspace_id",
+            "opportunity_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "intelligence_outbox_evidence_fk": {
           "name": "intelligence_outbox_evidence_fk",
           "tableFrom": "intelligence_invalidation_outbox",
@@ -5482,13 +5552,21 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "intelligence_outbox_protocol_ck": {
+          "name": "intelligence_outbox_protocol_ck",
+          "value": "\"intelligence_invalidation_outbox\".\"event_protocol\" IN ('legacy','research_use_v1')"
+        },
+        "intelligence_outbox_v1_locator_ck": {
+          "name": "intelligence_outbox_v1_locator_ck",
+          "value": "\"intelligence_invalidation_outbox\".\"event_protocol\"='legacy' OR (num_nonnulls(\"intelligence_invalidation_outbox\".\"evidence_id\",\"intelligence_invalidation_outbox\".\"insight_id\",\"intelligence_invalidation_outbox\".\"audience_id\",\"intelligence_invalidation_outbox\".\"opportunity_id\")=1 AND ((\"intelligence_invalidation_outbox\".\"event_type\" IN ('corrected','redacted') AND (\"intelligence_invalidation_outbox\".\"evidence_id\" IS NOT NULL OR \"intelligence_invalidation_outbox\".\"insight_id\" IS NOT NULL)) OR (\"intelligence_invalidation_outbox\".\"event_type\"='invalidated' AND (\"intelligence_invalidation_outbox\".\"insight_id\" IS NOT NULL OR \"intelligence_invalidation_outbox\".\"audience_id\" IS NOT NULL OR \"intelligence_invalidation_outbox\".\"opportunity_id\" IS NOT NULL))))"
+        },
         "intelligence_invalidation_outbox_check": {
           "name": "intelligence_invalidation_outbox_check",
           "value": "acknowledged_at IS NULL OR consumer_receipt_id IS NOT NULL AND consumer_generation >= generation"
         },
-        "intelligence_invalidation_outbox_event_type_check": {
-          "name": "intelligence_invalidation_outbox_event_type_check",
-          "value": "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying]::text[])"
+        "intelligence_outbox_event_ck": {
+          "name": "intelligence_outbox_event_ck",
+          "value": "event_type::text = ANY (ARRAY['corrected'::character varying, 'redacted'::character varying, 'invalidated'::character varying]::text[])"
         }
       },
       "isRLSEnabled": false
@@ -7408,6 +7486,219 @@
       },
       "isRLSEnabled": false
     },
+    "public.intelligence_audience_opportunities": {
+      "name": "intelligence_audience_opportunities",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "audience_id": {
+          "name": "audience_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audience_version": {
+          "name": "audience_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "insight_id": {
+          "name": "insight_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "insight_version": {
+          "name": "insight_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "validation_transaction_id": {
+          "name": "validation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "intelligence_opportunity_active_pair_uq": {
+          "name": "intelligence_opportunity_active_pair_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "audience_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "insight_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"intelligence_audience_opportunities\".\"status\"='active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "intelligence_audience_opportunities_workspace_id_identity_workspaces_id_fk": {
+          "name": "intelligence_audience_opportunities_workspace_id_identity_workspaces_id_fk",
+          "tableFrom": "intelligence_audience_opportunities",
+          "tableTo": "identity_workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_audience_opportunities_created_by_users_id_fk": {
+          "name": "intelligence_audience_opportunities_created_by_users_id_fk",
+          "tableFrom": "intelligence_audience_opportunities",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_audience_opportunities_updated_by_users_id_fk": {
+          "name": "intelligence_audience_opportunities_updated_by_users_id_fk",
+          "tableFrom": "intelligence_audience_opportunities",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_opportunity_audience_fk": {
+          "name": "intelligence_opportunity_audience_fk",
+          "tableFrom": "intelligence_audience_opportunities",
+          "tableTo": "intelligence_audiences",
+          "columnsFrom": [
+            "workspace_id",
+            "audience_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_opportunity_insight_fk": {
+          "name": "intelligence_opportunity_insight_fk",
+          "tableFrom": "intelligence_audience_opportunities",
+          "tableTo": "intelligence_insights",
+          "columnsFrom": [
+            "workspace_id",
+            "insight_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_audience_opportunities_workspace_id_id_pk": {
+          "name": "intelligence_audience_opportunities_workspace_id_id_pk",
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_opportunity_versions_ck": {
+          "name": "intelligence_opportunity_versions_ck",
+          "value": "\"intelligence_audience_opportunities\".\"version\">0 AND \"intelligence_audience_opportunities\".\"audience_version\">0 AND \"intelligence_audience_opportunities\".\"insight_version\">0"
+        },
+        "intelligence_opportunity_status_ck": {
+          "name": "intelligence_opportunity_status_ck",
+          "value": "\"intelligence_audience_opportunities\".\"status\" IN ('active','stale','archived')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.planning_angles": {
       "name": "planning_angles",
       "schema": "",
@@ -8577,6 +8868,19 @@
           "notNull": true,
           "default": "'draft'"
         },
+        "research_epoch": {
+          "name": "research_epoch",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "research_epoch_transaction_id": {
+          "name": "research_epoch_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "review_brief_id": {
           "name": "review_brief_id",
           "type": "uuid",
@@ -8650,6 +8954,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "planning_campaign_research_epoch_ck": {
+          "name": "planning_campaign_research_epoch_ck",
+          "value": "\"planning_campaigns\".\"research_epoch\">=0"
+        },
         "planning_campaigns_channel_check": {
           "name": "planning_campaigns_channel_check",
           "value": "channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying, 'paid'::character varying, 'both'::character varying]::text[]))"
@@ -8917,59 +9225,9 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "pilot_observation_id": {
-          "name": "pilot_observation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "planning_messages_pilot_observation_idx": {
-          "name": "planning_messages_pilot_observation_idx",
-          "columns": [
-            {
-              "expression": "pilot_observation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_messages_pilot_one_answer_uq": {
-          "name": "planning_messages_pilot_one_answer_uq",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "request_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "pilot_observation_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "planning_messages_reply_fk": {
           "name": "planning_messages_reply_fk",
@@ -9014,21 +9272,6 @@
             "workspace_id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "planning_messages_pilot_observation_fk": {
-          "name": "planning_messages_pilot_observation_fk",
-          "tableFrom": "planning_messages",
-          "tableTo": "planning_pilot_relay_observations",
-          "columnsFrom": [
-            "pilot_observation_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -9153,1104 +9396,6 @@
         "planning_objectives_version_check": {
           "name": "planning_objectives_version_check",
           "value": "version >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.planning_pilot_relay_effects": {
-      "name": "planning_pilot_relay_effects",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation_id": {
-          "name": "operation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lease_token": {
-          "name": "lease_token",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "observer_user_id": {
-          "name": "observer_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prepare_effect_id": {
-          "name": "prepare_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prepared_observation_id": {
-          "name": "prepared_observation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "original_hash": {
-          "name": "original_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gateway_configuration_hash": {
-          "name": "gateway_configuration_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "capability_body_canonical": {
-          "name": "capability_body_canonical",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "capability_version": {
-          "name": "capability_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "original_deadline_at": {
-          "name": "original_deadline_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_deadline_at": {
-          "name": "request_deadline_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "audit_event_id": {
-          "name": "audit_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effect_hash": {
-          "name": "effect_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "creation_transaction_id": {
-          "name": "creation_transaction_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "planning_pilot_relay_effects_attempt_idx": {
-          "name": "planning_pilot_relay_effects_attempt_idx",
-          "columns": [
-            {
-              "expression": "attempt_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_effects_observation_idx": {
-          "name": "planning_pilot_relay_effects_observation_idx",
-          "columns": [
-            {
-              "expression": "prepared_observation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_effects_observer_idx": {
-          "name": "planning_pilot_relay_effects_observer_idx",
-          "columns": [
-            {
-              "expression": "observer_user_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_effects_one_execute_uq": {
-          "name": "planning_pilot_relay_effects_one_execute_uq",
-          "columns": [
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'execute'::text",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_effects_one_prepare_uq": {
-          "name": "planning_pilot_relay_effects_one_prepare_uq",
-          "columns": [
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'prepare'::text",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_effects_prepare_idx": {
-          "name": "planning_pilot_relay_effects_prepare_idx",
-          "columns": [
-            {
-              "expression": "prepare_effect_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "planning_pilot_relay_effects_attempt_fk": {
-          "name": "planning_pilot_relay_effects_attempt_fk",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "planning_request_attempts",
-          "columnsFrom": [
-            "attempt_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_effects_audit_event_id_fkey": {
-          "name": "planning_pilot_relay_effects_audit_event_id_fkey",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "identity_audit_events",
-          "columnsFrom": [
-            "audit_event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_effects_observation_fk": {
-          "name": "planning_pilot_relay_effects_observation_fk",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "planning_pilot_relay_observations",
-          "columnsFrom": [
-            "prepared_observation_id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_effects_observer_user_id_fkey": {
-          "name": "planning_pilot_relay_effects_observer_user_id_fkey",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "users",
-          "columnsFrom": [
-            "observer_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_effects_operation_fk": {
-          "name": "planning_pilot_relay_effects_operation_fk",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "planning_pilot_relay_operations",
-          "columnsFrom": [
-            "operation_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_effects_parent_fk": {
-          "name": "planning_pilot_relay_effects_parent_fk",
-          "tableFrom": "planning_pilot_relay_effects",
-          "tableTo": "planning_pilot_relay_effects",
-          "columnsFrom": [
-            "prepare_effect_id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "planning_pilot_relay_effects_pk": {
-          "name": "planning_pilot_relay_effects_pk",
-          "columns": [
-            "id",
-            "workspace_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "planning_pilot_relay_effects_identity_uq": {
-          "name": "planning_pilot_relay_effects_identity_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "workspace_id",
-            "operation_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "planning_pilot_relay_effects_bounds_ck": {
-          "name": "planning_pilot_relay_effects_bounds_ck",
-          "value": "((kind = ANY (ARRAY['prepare'::text, 'execute'::text, 'reconcile'::text, 'seal'::text])) AND (observer_user_id IS NULL OR (kind = ANY (ARRAY['reconcile'::text, 'seal'::text]))) AND original_hash ~ '^[0-9a-f]{64}$'::text AND gateway_configuration_hash ~ '^[0-9a-f]{64}$'::text AND capability_version ~ '^[0-9a-f]{64}$'::text AND effect_hash ~ '^[0-9a-f]{64}$'::text AND octet_length(capability_body_canonical) >= 1 AND octet_length(capability_body_canonical) <= 16384 AND (kind = 'prepare'::text AND prepare_effect_id IS NULL AND prepared_observation_id IS NULL OR kind = 'execute'::text AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NOT NULL OR (kind = ANY (ARRAY['reconcile'::text, 'seal'::text])) AND prepare_effect_id IS NOT NULL AND prepared_observation_id IS NULL)) IS TRUE"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.planning_pilot_relay_observations": {
-      "name": "planning_pilot_relay_observations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation_id": {
-          "name": "operation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_effect_id": {
-          "name": "source_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_effect_hash": {
-          "name": "source_effect_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "http_invoked": {
-          "name": "http_invoked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "facts": {
-          "name": "facts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preparation_body_canonical": {
-          "name": "preparation_body_canonical",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status_body_canonical": {
-          "name": "status_body_canonical",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "facts_hash": {
-          "name": "facts_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "audit_event_id": {
-          "name": "audit_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "observation_hash": {
-          "name": "observation_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "producer_version": {
-          "name": "producer_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "creation_transaction_id": {
-          "name": "creation_transaction_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "planning_pilot_relay_observations_one_local_effect_uq": {
-          "name": "planning_pilot_relay_observations_one_local_effect_uq",
-          "columns": [
-            {
-              "expression": "source_effect_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'local_no_execution'::text AND source_effect_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_observations_one_local_original_uq": {
-          "name": "planning_pilot_relay_observations_one_local_original_uq",
-          "columns": [
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'local_no_execution'::text AND source_effect_id IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_observations_one_response_uq": {
-          "name": "planning_pilot_relay_observations_one_response_uq",
-          "columns": [
-            {
-              "expression": "source_effect_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = ANY (ARRAY['prepared'::text, 'status'::text])",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_observations_one_unknown_uq": {
-          "name": "planning_pilot_relay_observations_one_unknown_uq",
-          "columns": [
-            {
-              "expression": "source_effect_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'transport_unknown'::text",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_observations_operation_idx": {
-          "name": "planning_pilot_relay_observations_operation_idx",
-          "columns": [
-            {
-              "expression": "operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "planning_pilot_relay_observations_audit_event_id_fkey": {
-          "name": "planning_pilot_relay_observations_audit_event_id_fkey",
-          "tableFrom": "planning_pilot_relay_observations",
-          "tableTo": "identity_audit_events",
-          "columnsFrom": [
-            "audit_event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_observations_effect_fk": {
-          "name": "planning_pilot_relay_observations_effect_fk",
-          "tableFrom": "planning_pilot_relay_observations",
-          "tableTo": "planning_pilot_relay_effects",
-          "columnsFrom": [
-            "source_effect_id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "operation_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_observations_operation_fk": {
-          "name": "planning_pilot_relay_observations_operation_fk",
-          "tableFrom": "planning_pilot_relay_observations",
-          "tableTo": "planning_pilot_relay_operations",
-          "columnsFrom": [
-            "operation_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "planning_pilot_relay_observations_pk": {
-          "name": "planning_pilot_relay_observations_pk",
-          "columns": [
-            "id",
-            "workspace_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "planning_pilot_relay_observations_identity_uq": {
-          "name": "planning_pilot_relay_observations_identity_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "workspace_id",
-            "operation_id"
-          ]
-        },
-        "planning_pilot_relay_observations_version_uq": {
-          "name": "planning_pilot_relay_observations_version_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "operation_id",
-            "producer_version"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "planning_pilot_relay_observations_bounds_ck": {
-          "name": "planning_pilot_relay_observations_bounds_ck",
-          "value": "(producer_version > 0 AND observation_hash ~ '^[0-9a-f]{64}$'::text AND (source_effect_id IS NULL AND source_effect_hash IS NULL AND kind = 'local_no_execution'::text OR source_effect_id IS NOT NULL AND source_effect_hash ~ '^[0-9a-f]{64}$'::text) AND (kind = 'transport_unknown'::text AND http_invoked AND source_effect_id IS NOT NULL AND facts IS NULL AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL OR kind = 'local_no_execution'::text AND NOT http_invoked AND facts IS NULL AND preparation_body_canonical IS NULL AND status_body_canonical IS NULL AND facts_hash IS NULL OR kind = 'prepared'::text AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts) = 'object'::text AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NULL AND facts_hash ~ '^[0-9a-f]{64}$'::text OR kind = 'status'::text AND http_invoked AND source_effect_id IS NOT NULL AND jsonb_typeof(facts) = 'object'::text AND preparation_body_canonical IS NOT NULL AND status_body_canonical IS NOT NULL AND facts_hash ~ '^[0-9a-f]{64}$'::text) AND (facts IS NULL OR octet_length(facts::text) <= 131072) AND (preparation_body_canonical IS NULL OR octet_length(preparation_body_canonical) >= 1 AND octet_length(preparation_body_canonical) <= 32768) AND (status_body_canonical IS NULL OR octet_length(status_body_canonical) >= 1 AND octet_length(status_body_canonical) <= 131072)) IS TRUE"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.planning_pilot_relay_operations": {
-      "name": "planning_pilot_relay_operations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_user_id": {
-          "name": "actor_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_session_hash": {
-          "name": "actor_session_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_key_ref": {
-          "name": "session_key_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "preparation_id": {
-          "name": "preparation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "command_kind": {
-          "name": "command_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "command_key": {
-          "name": "command_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "command_digest": {
-          "name": "command_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_ordinal": {
-          "name": "attempt_ordinal",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "previous_operation_id": {
-          "name": "previous_operation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "request_input_hash": {
-          "name": "request_input_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt_text": {
-          "name": "prompt_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt_sha256": {
-          "name": "prompt_sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "history_message_ids": {
-          "name": "history_message_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gateway_configuration_hash": {
-          "name": "gateway_configuration_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "configured_model": {
-          "name": "configured_model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "policy_hash": {
-          "name": "policy_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "intent_canonical": {
-          "name": "intent_canonical",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "intent_hash": {
-          "name": "intent_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "audit_event_id": {
-          "name": "audit_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "original_hash": {
-          "name": "original_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "creation_transaction_id": {
-          "name": "creation_transaction_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "planning_pilot_relay_operations_message_idx": {
-          "name": "planning_pilot_relay_operations_message_idx",
-          "columns": [
-            {
-              "expression": "message_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_operations_previous_idx": {
-          "name": "planning_pilot_relay_operations_previous_idx",
-          "columns": [
-            {
-              "expression": "previous_operation_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "planning_pilot_relay_operations_workspace_created_idx": {
-          "name": "planning_pilot_relay_operations_workspace_created_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "planning_pilot_relay_operations_actor_user_id_fkey": {
-          "name": "planning_pilot_relay_operations_actor_user_id_fkey",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "actor_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_operations_audit_event_id_fkey": {
-          "name": "planning_pilot_relay_operations_audit_event_id_fkey",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "identity_audit_events",
-          "columnsFrom": [
-            "audit_event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_operations_message_fk": {
-          "name": "planning_pilot_relay_operations_message_fk",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "planning_messages",
-          "columnsFrom": [
-            "message_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_operations_previous_fk": {
-          "name": "planning_pilot_relay_operations_previous_fk",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "planning_pilot_relay_operations",
-          "columnsFrom": [
-            "previous_operation_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_operations_request_fk": {
-          "name": "planning_pilot_relay_operations_request_fk",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "planning_requests",
-          "columnsFrom": [
-            "request_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "planning_pilot_relay_operations_reservation_fk": {
-          "name": "planning_pilot_relay_operations_reservation_fk",
-          "tableFrom": "planning_pilot_relay_operations",
-          "tableTo": "billing_pilot_reservations",
-          "columnsFrom": [
-            "reservation_id",
-            "workspace_id",
-            "grant_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "grant_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "planning_pilot_relay_operations_pk": {
-          "name": "planning_pilot_relay_operations_pk",
-          "columns": [
-            "id",
-            "workspace_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "planning_pilot_relay_operations_attempt_uq": {
-          "name": "planning_pilot_relay_operations_attempt_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "attempt_id"
-          ]
-        },
-        "planning_pilot_relay_operations_command_uq": {
-          "name": "planning_pilot_relay_operations_command_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "request_id",
-            "command_kind",
-            "command_key"
-          ]
-        },
-        "planning_pilot_relay_operations_ordinal_uq": {
-          "name": "planning_pilot_relay_operations_ordinal_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "request_id",
-            "attempt_ordinal"
-          ]
-        },
-        "planning_pilot_relay_operations_preparation_uq": {
-          "name": "planning_pilot_relay_operations_preparation_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "preparation_id"
-          ]
-        },
-        "planning_pilot_relay_operations_request_identity_uq": {
-          "name": "planning_pilot_relay_operations_request_identity_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "workspace_id",
-            "request_id"
-          ]
-        },
-        "planning_pilot_relay_operations_reservation_uq": {
-          "name": "planning_pilot_relay_operations_reservation_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "reservation_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "planning_pilot_relay_operations_bounds_ck": {
-          "name": "planning_pilot_relay_operations_bounds_ck",
-          "value": "(attempt_ordinal >= 1 AND attempt_ordinal <= 3 AND (previous_operation_id IS NULL OR attempt_ordinal > 1) AND (command_kind = ANY (ARRAY['send'::text, 'retry'::text])) AND command_digest ~ '^[0-9a-f]{64}$'::text AND actor_session_hash ~ '^[0-9a-f]{64}$'::text AND session_key_ref ~ '^[0-9a-f]{64}$'::text AND request_input_hash ~ '^[0-9a-f]{64}$'::text AND prompt_sha256 ~ '^[0-9a-f]{64}$'::text AND gateway_configuration_hash ~ '^[0-9a-f]{64}$'::text AND policy_hash ~ '^[0-9a-f]{64}$'::text AND intent_hash ~ '^[0-9a-f]{64}$'::text AND original_hash ~ '^[0-9a-f]{64}$'::text AND octet_length(prompt_text) >= 1 AND octet_length(prompt_text) <= 262144 AND octet_length(intent_canonical) >= 1 AND octet_length(intent_canonical) <= 32768 AND cardinality(history_message_ids) >= 0 AND cardinality(history_message_ids) <= 20 AND length(configured_model) >= 1 AND length(configured_model) <= 120 AND configured_model ~ '^[A-Za-z0-9._:/-]+$'::text) IS TRUE"
         }
       },
       "isRLSEnabled": false
@@ -10914,36 +10059,6 @@
           "type": "varchar(200)",
           "primaryKey": false,
           "notNull": false
-        },
-        "pilot_protocol": {
-          "name": "pilot_protocol",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pilot_operation_id": {
-          "name": "pilot_operation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pilot_birth_transaction_id": {
-          "name": "pilot_birth_transaction_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pilot_request_key": {
-          "name": "pilot_request_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pilot_request_digest": {
-          "name": "pilot_request_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -11000,33 +10115,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "planning_requests_pilot_original_key_uq": {
-          "name": "planning_requests_pilot_original_key_uq",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "actor_id",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "pilot_request_key",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11043,23 +10131,6 @@
             "workspace_id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "planning_requests_pilot_operation_fk": {
-          "name": "planning_requests_pilot_operation_fk",
-          "tableFrom": "planning_requests",
-          "tableTo": "planning_pilot_relay_operations",
-          "columnsFrom": [
-            "pilot_operation_id",
-            "workspace_id",
-            "id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "request_id"
-          ],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -11102,10 +10173,6 @@
         "planning_requests_version_positive": {
           "name": "planning_requests_version_positive",
           "value": "version >= 1"
-        },
-        "planning_requests_pilot_tuple_ck": {
-          "name": "planning_requests_pilot_tuple_ck",
-          "value": "(pilot_protocol IS NULL AND pilot_operation_id IS NULL AND pilot_birth_transaction_id IS NULL AND pilot_request_key IS NULL AND pilot_request_digest IS NULL OR pilot_protocol = 'pilot_planning_relay_v1'::text AND pilot_birth_transaction_id IS NOT NULL AND pilot_request_key IS NOT NULL AND pilot_request_digest IS NOT NULL AND pilot_request_digest ~ '^[0-9a-f]{64}$'::text AND pilot_request_digest = input_hash::text) IS TRUE"
         }
       },
       "isRLSEnabled": false
@@ -11429,6 +10496,588 @@
         "planning_threads_version_positive": {
           "name": "planning_threads_version_positive",
           "value": "version >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.planning_campaign_research_review_bindings": {
+      "name": "planning_campaign_research_review_bindings",
+      "schema": "",
+      "columns": {
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brief_id": {
+          "name": "brief_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "selected_use_version": {
+          "name": "selected_use_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "research_epoch": {
+          "name": "research_epoch",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "planning_research_review_brief_fk": {
+          "name": "planning_research_review_brief_fk",
+          "tableFrom": "planning_campaign_research_review_bindings",
+          "tableTo": "planning_briefs",
+          "columnsFrom": [
+            "brief_id",
+            "workspace_id",
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id",
+            "workspace_id",
+            "campaign_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_review_use_fk": {
+          "name": "planning_research_review_use_fk",
+          "tableFrom": "planning_campaign_research_review_bindings",
+          "tableTo": "planning_campaign_research_uses",
+          "columnsFrom": [
+            "workspace_id",
+            "campaign_id",
+            "selected_use_version"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "campaign_id",
+            "version"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "planning_campaign_research_review_bindings_workspace_id_brief_id_pk": {
+          "name": "planning_campaign_research_review_bindings_workspace_id_brief_id_pk",
+          "columns": [
+            "workspace_id",
+            "brief_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "planning_research_review_epoch_ck": {
+          "name": "planning_research_review_epoch_ck",
+          "value": "\"planning_campaign_research_review_bindings\".\"research_epoch\">=0 AND (\"planning_campaign_research_review_bindings\".\"selected_use_version\" IS NULL OR (\"planning_campaign_research_review_bindings\".\"selected_use_version\">0 AND \"planning_campaign_research_review_bindings\".\"selected_use_version\"<=\"planning_campaign_research_review_bindings\".\"research_epoch\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.planning_campaign_research_use_sources": {
+      "name": "planning_campaign_research_use_sources",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "use_version": {
+          "name": "use_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_id": {
+          "name": "evidence_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "planning_research_source_use_fk": {
+          "name": "planning_research_source_use_fk",
+          "tableFrom": "planning_campaign_research_use_sources",
+          "tableTo": "planning_campaign_research_uses",
+          "columnsFrom": [
+            "workspace_id",
+            "campaign_id",
+            "use_version"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "campaign_id",
+            "version"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_source_revision_fk": {
+          "name": "planning_research_source_revision_fk",
+          "tableFrom": "planning_campaign_research_use_sources",
+          "tableTo": "intelligence_evidence_revisions",
+          "columnsFrom": [
+            "workspace_id",
+            "evidence_id",
+            "revision"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "evidence_id",
+            "revision"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "planning_campaign_research_use_sources_workspace_id_campaign_id_use_version_evidence_id_revision_pk": {
+          "name": "planning_campaign_research_use_sources_workspace_id_campaign_id_use_version_evidence_id_revision_pk",
+          "columns": [
+            "workspace_id",
+            "campaign_id",
+            "use_version",
+            "evidence_id",
+            "revision"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.planning_campaign_research_uses": {
+      "name": "planning_campaign_research_uses",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        },
+        "is_current": {
+          "name": "is_current",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "opportunity_id": {
+          "name": "opportunity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opportunity_version": {
+          "name": "opportunity_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "insight_id": {
+          "name": "insight_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "insight_version": {
+          "name": "insight_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audience_id": {
+          "name": "audience_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audience_version": {
+          "name": "audience_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_generation": {
+          "name": "source_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'current'"
+        },
+        "linked_by": {
+          "name": "linked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "invalidated_generation": {
+          "name": "invalidated_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "planning_research_current_use_uq": {
+          "name": "planning_research_current_use_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"planning_campaign_research_uses\".\"is_current\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "planning_campaign_research_uses_linked_by_users_id_fk": {
+          "name": "planning_campaign_research_uses_linked_by_users_id_fk",
+          "tableFrom": "planning_campaign_research_uses",
+          "tableTo": "users",
+          "columnsFrom": [
+            "linked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_use_campaign_fk": {
+          "name": "planning_research_use_campaign_fk",
+          "tableFrom": "planning_campaign_research_uses",
+          "tableTo": "planning_campaigns",
+          "columnsFrom": [
+            "campaign_id",
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id",
+            "workspace_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_use_opportunity_fk": {
+          "name": "planning_research_use_opportunity_fk",
+          "tableFrom": "planning_campaign_research_uses",
+          "tableTo": "intelligence_audience_opportunities",
+          "columnsFrom": [
+            "workspace_id",
+            "opportunity_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_use_insight_fk": {
+          "name": "planning_research_use_insight_fk",
+          "tableFrom": "planning_campaign_research_uses",
+          "tableTo": "intelligence_insights",
+          "columnsFrom": [
+            "workspace_id",
+            "insight_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planning_research_use_audience_fk": {
+          "name": "planning_research_use_audience_fk",
+          "tableFrom": "planning_campaign_research_uses",
+          "tableTo": "intelligence_audiences",
+          "columnsFrom": [
+            "workspace_id",
+            "audience_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "planning_campaign_research_uses_workspace_id_campaign_id_version_pk": {
+          "name": "planning_campaign_research_uses_workspace_id_campaign_id_version_pk",
+          "columns": [
+            "workspace_id",
+            "campaign_id",
+            "version"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "planning_research_use_versions_ck": {
+          "name": "planning_research_use_versions_ck",
+          "value": "\"planning_campaign_research_uses\".\"version\">0 AND \"planning_campaign_research_uses\".\"opportunity_version\">0 AND \"planning_campaign_research_uses\".\"insight_version\">0 AND \"planning_campaign_research_uses\".\"audience_version\">0 AND \"planning_campaign_research_uses\".\"source_generation\">0 AND (\"planning_campaign_research_uses\".\"invalidated_generation\" IS NULL OR \"planning_campaign_research_uses\".\"invalidated_generation\">=\"planning_campaign_research_uses\".\"source_generation\")"
+        },
+        "planning_research_use_state_ck": {
+          "name": "planning_research_use_state_ck",
+          "value": "(\"planning_campaign_research_uses\".\"state\"='current' AND \"planning_campaign_research_uses\".\"invalidated_generation\" IS NULL) OR (\"planning_campaign_research_uses\".\"state\" IN ('stale','revoked') AND \"planning_campaign_research_uses\".\"invalidated_generation\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.planning_intelligence_invalidation_receipts": {
+      "name": "planning_intelligence_invalidation_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "destination": {
+          "name": "destination",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_protocol": {
+          "name": "event_protocol",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "applied_generation": {
+          "name": "applied_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_id": {
+          "name": "evidence_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "insight_id": {
+          "name": "insight_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "audience_id": {
+          "name": "audience_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opportunity_id": {
+          "name": "opportunity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stale_count": {
+          "name": "stale_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_count": {
+          "name": "revoked_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_count": {
+          "name": "checked_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "planning_intelligence_event_receipt_uq": {
+          "name": "planning_intelligence_event_receipt_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "destination",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "planning_intelligence_receipt_event_fk": {
+          "name": "planning_intelligence_receipt_event_fk",
+          "tableFrom": "planning_intelligence_invalidation_receipts",
+          "tableTo": "intelligence_invalidation_outbox",
+          "columnsFrom": [
+            "workspace_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "planning_intelligence_receipt_shape_ck": {
+          "name": "planning_intelligence_receipt_shape_ck",
+          "value": "\"planning_intelligence_invalidation_receipts\".\"destination\"='planning' AND \"planning_intelligence_invalidation_receipts\".\"event_protocol\" IN ('legacy','research_use_v1') AND \"planning_intelligence_invalidation_receipts\".\"event_type\" IN ('corrected','redacted','invalidated') AND \"planning_intelligence_invalidation_receipts\".\"generation\">0 AND \"planning_intelligence_invalidation_receipts\".\"applied_generation\">=\"planning_intelligence_invalidation_receipts\".\"generation\" AND \"planning_intelligence_invalidation_receipts\".\"stale_count\">=0 AND \"planning_intelligence_invalidation_receipts\".\"revoked_count\">=0 AND \"planning_intelligence_invalidation_receipts\".\"checked_count\">=\"planning_intelligence_invalidation_receipts\".\"stale_count\"+\"planning_intelligence_invalidation_receipts\".\"revoked_count\""
         }
       },
       "isRLSEnabled": false

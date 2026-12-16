@@ -18,6 +18,15 @@ const publishingFixture = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+// This SQL reference fixture supplies an already-authorized Identity scope;
+// canonical Identity/guard coverage belongs to the native vertical suite.
+vi.mock("@/lib/auth/workspace", () => ({
+  requireWorkspaceInTransaction: async (
+    _tx: unknown,
+    actor: Actor,
+    workspaceId: string,
+  ) => ({ actor, workspaceId, role: "owner" }),
+}));
 vi.mock("@/modules/publishing/composition", () => ({
   listPlanningOrganicAccountsInTransaction: async () => ({
     available: true,
@@ -53,12 +62,14 @@ async function fixture(
   const database = await databases.acquire();
   await database.exec(`
     CREATE TABLE planning_campaigns(
-      id uuid NOT NULL, workspace_id uuid NOT NULL, version integer NOT NULL,
+      id uuid NOT NULL, workspace_id uuid NOT NULL, version integer NOT NULL, research_epoch integer NOT NULL DEFAULT 0,
       state text NOT NULL, audience_id uuid, objective_text text, objective_version integer,
       audience_snapshot jsonb, channel text, format text, pace text, spoken_captions boolean,
       current_step integer NOT NULL DEFAULT 1, review_brief_id uuid, archived_at timestamptz,
       PRIMARY KEY(id,workspace_id)
     );
+    CREATE TABLE planning_campaign_research_uses(workspace_id uuid,campaign_id uuid,version integer,is_current boolean,opportunity_id uuid,opportunity_version integer,insight_id uuid,insight_version integer,audience_id uuid,audience_version integer,state text);
+    CREATE TABLE planning_campaign_research_review_bindings(workspace_id uuid,brief_id uuid,campaign_id uuid,selected_use_version integer,research_epoch integer);
     CREATE TABLE planning_campaign_angles(workspace_id uuid,campaign_id uuid,angle_id uuid,position integer);
     CREATE TABLE planning_campaign_accounts(workspace_id uuid,campaign_id uuid,kind text,account_id uuid,source_version text);
     CREATE TABLE planning_angles(id uuid,workspace_id uuid,audience_id uuid,name text,description text,provenance text,archived_at timestamptz);
@@ -331,6 +342,20 @@ describe("Planning production review references with PGlite planning and Intelli
         "INSERT INTO planning_briefs(id,workspace_id,campaign_id,revision,source_campaign_version,schema_version,snapshot) VALUES($1,$2,$3,1,3,1,$4::jsonb)",
         [briefId, workspaceId, campaignId, JSON.stringify(snapshot)],
       );
+      await f.run(async (tx) => {
+        const draft = await port.prepareResearchReview(
+          tx,
+          { workspaceId, actorId },
+          campaignId,
+        );
+        await port.persistResearchReview(
+          tx,
+          { workspaceId, actorId },
+          campaignId,
+          briefId,
+          draft,
+        );
+      });
       await expect(
         f.run((tx) =>
           port.verifyApproval(

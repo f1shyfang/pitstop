@@ -576,6 +576,8 @@ export type GenerationJob = {
   outputQuotaBytes?: number | null;
   outputQuotaState?: string;
   hasTerminalFailureReceipt?: boolean;
+  /** Current asset readiness at the authenticated workspace read fence; never API input. */
+  outputReadAllowed?: boolean;
   /** Monotonically increases for each successful claim/reclaim. */
   claimFence: number;
 };
@@ -680,6 +682,13 @@ export class GenerationConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "GenerationConflictError";
+  }
+}
+
+export class GenerationLeaseLostError extends GenerationConflictError {
+  constructor() {
+    super("Worker lease was lost.");
+    this.name = "GenerationLeaseLostError";
   }
 }
 
@@ -1466,6 +1475,7 @@ export function createGenerationService(dependencies: {
       if (
         job.executionState !== "output_verified" ||
         job.settlementState !== "captured" ||
+        job.outputReadAllowed !== true ||
         !job.resultManifest ||
         !dependencies.outputMaterializer?.issueRead
       )
@@ -1683,14 +1693,26 @@ export function createGenerationRunner(dependencies: {
           });
           completed += 1;
         } catch (error) {
+          if (error instanceof GenerationLeaseLostError) {
+            if (work.kind === "cleanup") continue;
+            throw error;
+          }
           const code =
             error instanceof Error ? error.name.slice(0, 80) : "worker_error";
-          await dependencies.repository.rescheduleWork({
-            workId: work.id,
-            leaseToken: token,
-            delayMs: 15_000,
-            errorCode: code,
-          });
+          try {
+            await dependencies.repository.rescheduleWork({
+              workId: work.id,
+              leaseToken: token,
+              delayMs: 15_000,
+              errorCode: code,
+            });
+          } catch (rescheduleError) {
+            if (
+              work.kind !== "cleanup" ||
+              !(rescheduleError instanceof GenerationLeaseLostError)
+            )
+              throw rescheduleError;
+          }
         }
       }
       return { claimed: claimedCount, completed };
@@ -1811,6 +1833,13 @@ export function createGenerationRunner(dependencies: {
       });
     };
     if (work.kind === "cleanup") {
+      if (
+        job.settlementState === "captured" &&
+        !dependencies.terminalSettlement
+      )
+        throw new GenerationUnavailableError(
+          "Captured output cleanup requires original terminal coordination.",
+        );
       if (!dependencies.materializer.cleanup)
         throw new GenerationUnavailableError(
           "Creative output cleanup is not configured.",

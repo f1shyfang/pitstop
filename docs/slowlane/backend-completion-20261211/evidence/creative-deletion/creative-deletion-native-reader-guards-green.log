@@ -1,0 +1,53 @@
+
+ RUN  v4.1.12 /Users/mf/.codex/worktrees/creative-captured-output-deletion-20261211/fastlane-proj/apps/web
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+ATTESTED deletion native allocation {"directory":"/Users/mf/.codex/verification/backend-planning-20261211/data17","version":"170012","database":"test_planning_workflow_20261211","role":"backend_test","address":"127.0.0.1","port":55486,"oid":"16384"} extensions [{"extname":"pgcrypto","extversion":"1.3","nspname":"public"},{"extname":"vector","extversion":"0.8.7","nspname":"public"}]
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+CREATED owned deletion namespace creative_deletion_41ffb128ec5a4f12ade6e5bcce2ad2af
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+NATIVE stage 1796976338636 quote 557ac6fa-9f72-4c34-9021-d18862ce772d video
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+NATIVE stage 1796976338646 approval 557ac6fa-9f72-4c34-9021-d18862ce772d
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+NATIVE stage 1796976341492 generation runner 557ac6fa-9f72-4c34-9021-d18862ce772d 0
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+NATIVE stage 1796976344011 generation runner 557ac6fa-9f72-4c34-9021-d18862ce772d 1
+
+stdout | src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+CLEANUP owned deletion namespace absent creative_deletion_41ffb128ec5a4f12ade6e5bcce2ad2af
+
+ ❯ src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts (13 tests | 1 failed | 9 skipped) 99411ms
+     × rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media 11924ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts > mounted captured-output deletion and default cleanup > rolls back an early SET CONSTRAINTS half-admission instead of exempting ready media
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts:803:36
+    801|         }),
+    802|       ).rejects.toThrow();
+    803|       expect(reachedHalfAdmission).toBe(true);
+       |                                    ^
+    804|       expect(constraintsReturned).toBe(false);
+    805|       expect(await facts(f)).toMatchObject({
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed | 9 skipped (13)
+   Start at  19:04:09
+   Duration  100.37s (transform 661ms, setup 0ms, import 875ms, tests 99.41s, environment 0ms)

@@ -1,4 +1,10 @@
-import type { MediaKind } from "./media-service";
+import {
+  decodeMediaCursor,
+  deriveStableMediaSetId,
+  type MediaCursor,
+  type MediaKind,
+  mediaPage,
+} from "./media-service";
 
 export type MediaSetMember = {
   mediaId: string;
@@ -19,13 +25,18 @@ export class MediaSetValidationError extends Error {}
 
 export interface MediaSetRepository {
   create(input: {
+    creationId?: string;
     workspaceId: string;
     actorId: string;
     name: string;
     mediaType: MediaKind;
     members: MediaSetMember[];
-  }): Promise<MediaSet>;
-  list(input: { workspaceId: string; limit: number }): Promise<MediaSet[]>;
+  }): Promise<MediaSet & { replayed?: true }>;
+  list(input: {
+    workspaceId: string;
+    limit: number;
+    cursor?: MediaCursor;
+  }): Promise<(MediaSet & MediaCursor)[]>;
   get(input: { workspaceId: string; setId: string }): Promise<MediaSet | null>;
   replaceMembers(input: {
     workspaceId: string;
@@ -72,11 +83,21 @@ export function createMediaSetService(repository: MediaSetRepository) {
     async create(
       principal: { workspaceId: string; actorId: string },
       input: { name: string; mediaType: MediaKind; members: MediaSetMember[] },
+      key?: string,
     ) {
       const name = input.name.trim();
       validate({ name, members: input.members });
       return repository.create({
         ...principal,
+        ...(key
+          ? {
+              creationId: deriveStableMediaSetId(
+                principal.workspaceId,
+                principal.actorId,
+                key,
+              ),
+            }
+          : {}),
         name,
         mediaType: input.mediaType,
         members: input.members,
@@ -90,12 +111,25 @@ export function createMediaSetService(repository: MediaSetRepository) {
       if (!set) throw new MediaSetNotFoundError("Set not found.");
       return set;
     },
-    async list(principal: { workspaceId: string }, limit = 100) {
+    async list(
+      principal: { workspaceId: string },
+      limit = 100,
+      cursor?: string,
+    ) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
         throw new MediaSetValidationError(
           "List limit must be between 1 and 100.",
         );
-      return repository.list({ workspaceId: principal.workspaceId, limit });
+      const rows = await repository.list({
+        workspaceId: principal.workspaceId,
+        limit: limit + 1,
+        cursor: decodeMediaCursor(cursor),
+      });
+      const page = mediaPage(rows, limit);
+      return {
+        sets: page.items.map(({ createdAt: _createdAt, ...set }) => set),
+        nextCursor: page.nextCursor,
+      };
     },
     async replaceMembers(
       principal: { workspaceId: string; actorId: string },

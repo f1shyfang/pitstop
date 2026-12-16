@@ -162,3 +162,81 @@ describe("revoked initiator existing-effect policy", () => {
     ).toBe(false);
   });
 });
+
+describe("admitted captured-output cleanup authority", () => {
+  const cleanup = work("cleanup", "creative:job:output-cleanup");
+  for (const funding of ["paid", "pilot"] as const) {
+    const captured = (overrides: Partial<ExistingEffectJob> = {}) =>
+      job({
+        execution_state: "output_verified",
+        settlement_state: "captured",
+        materialization_intents: { "0": { cleanupState: "pending" } },
+        ...(funding === "pilot"
+          ? {
+              reservation_id: null,
+              generation_funding_protocol: "pilot_creative_v1",
+              pilot_action_operation_id: "original-action",
+              has_pilot_action_binding: true,
+            }
+          : {}),
+        ...{ has_captured_output_deletion: true },
+        ...overrides,
+      });
+    it(`${funding}: completes only the bound original cleanup, including after storage settlement`, () => {
+      for (const cleanupState of ["pending", "complete"]) {
+        const original = captured({
+          materialization_intents: { "0": { cleanupState } },
+          output_quota_state:
+            cleanupState === "pending" ? "committed" : "released",
+        });
+        for (const effect of [
+          "worker_read",
+          "claim_existing_work",
+          "output_cleanup",
+          "outbox_complete",
+        ] as const)
+          expect(existingEffectIsEligible(original, cleanup, effect)).toBe(
+            true,
+          );
+        for (const effect of [
+          "provider_result",
+          "reserve_result",
+          "output_quota_result",
+          "terminal_failure",
+          "settlement",
+        ] as const)
+          expect(existingEffectIsEligible(original, cleanup, effect)).toBe(
+            false,
+          );
+      }
+    });
+    it(`${funding}: rejects captured status or cleanup markers without exact persisted deletion binding`, () => {
+      for (const invalid of [
+        captured({ ...{ has_captured_output_deletion: false } }),
+        captured({ ...{ has_captured_output_deletion: undefined } }),
+        captured({ materialization_intents: {} }),
+        captured({
+          materialization_intents: { "1": { cleanupState: "pending" } },
+        }),
+        captured({
+          materialization_intents: { "0": { cleanupState: "other" } },
+        }),
+        captured({ settlement_state: "capture_pending" }),
+        ...(funding === "pilot"
+          ? [captured({ has_pilot_action_binding: false })]
+          : []),
+      ])
+        expect(
+          existingEffectIsEligible(invalid, cleanup, "output_cleanup"),
+        ).toBe(false);
+      for (const wrongWork of [
+        work("cleanup", "creative:other:output-cleanup"),
+        work("dispatch", "creative:job:dispatch"),
+        work("release", "creative:job:release"),
+      ])
+        expect(
+          existingEffectIsEligible(captured(), wrongWork, "output_cleanup"),
+        ).toBe(false);
+    });
+  }
+});

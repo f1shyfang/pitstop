@@ -1,0 +1,17 @@
+{
+  "head": "0edb32b1c42f028c44e1f00e789ef42cf46a5f1f",
+  "scope": "Owned production/portable source only; native author has separate manifest",
+  "sha256": {
+    "apps/web/src/modules/publishing/application/account-list.ts": "7fb8db182ccf039b57327fcbb8ba9d90dc386830d07e8a4e85abfedc76ed5d70",
+    "apps/web/src/modules/publishing/application/account-list.test.ts": "0d8312da3f2350b9f75e703b5d5277bd313701e1e8450be22d867ec057ac6ef9",
+    "apps/web/src/modules/publishing/contracts.ts": "fadc06bb8a777c215cd73a0d530ea48bc7c0a97b240a40385bca2e726c4ec036",
+    "apps/web/src/modules/publishing/infrastructure/repository.ts": "6944775d75185943c953e01c929c3f45ee92a5f9c3618010263850fa27e227f2",
+    "apps/web/src/modules/publishing/composition.ts": "bd61d3d380b3a4f59106816e843d0e5f70ec25b34db5ee374898423707717fa4",
+    "apps/web/src/modules/publishing/presentation/handlers.ts": "fd713f869918fb07f68d20a6018bad436ee3c21363e1ca2cb7976f1a289398f7",
+    "apps/web/src/modules/publishing/client/connections-client.tsx": "637cec04869d76bf002b30be6421ab7818d7aec94735fe58b9607ea5255cd297",
+    "apps/web/src/modules/publishing/client/connections-client.test.tsx": "1f4fa225185a81cb3e9bbeb7e9a95e066941162d023b494086f3b19f88d55768",
+    "apps/web/src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts": "c35b278dee8a96b4ad69952a659ceb4a305032d1a512f7d8a3c972f24e39c2ab",
+    "apps/web/src/modules/publishing/infrastructure/bound-routes.integration.test.ts": "f4c46122dff1190a96007e29841415ef4029ced8b586818ed260a763b5b74195",
+    "apps/web/src/modules/provisioning/client/existing-account-setup.test.tsx": "f092946b129aba378903c1d31ad0e6a7071fcb6d2f8dd27ff4f1711b389371f0"
+  }
+}

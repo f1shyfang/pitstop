@@ -6,6 +6,15 @@ import {
   type ServiceWorkspaceContext,
 } from "@/lib/jobs/service";
 import {
+  type AccountListQuery,
+  encodeAccountListCursor,
+} from "./application/account-list";
+import {
+  createLinkedDraft,
+  editLinkedDraft,
+} from "./application/linked-drafts";
+import type { CreativePort } from "./application/ports";
+import {
   YOUTUBE_READ_SCOPE_ALTERNATIVES,
   YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
 } from "./domain/youtube-scopes";
@@ -17,8 +26,10 @@ import {
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { readActorTimeZonePreference } from "@/modules/identity/application/actor-timezone";
 import {
   encodePublishingCalendarCursor,
+  normalizePublishingCalendarTimeZone,
   type PublishingCalendarQuery,
   projectPublishingCalendarItem,
 } from "./application/calendar";
@@ -50,7 +61,10 @@ import {
 } from "./infrastructure/audit";
 import { createDefaultPilotOAuthConnections } from "./infrastructure/pilot-oauth-runtime";
 import { PublishingRepository } from "./infrastructure/repository";
-import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
+import {
+  type ConfiguredPublishingKeyring,
+  publishingKeyringFromEnvironment,
+} from "./infrastructure/secrets";
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",
@@ -105,12 +119,13 @@ const modeScopeGroups: Readonly<
   linkedin_video: [["w_member_social", "w_organization_social"]],
 };
 
-function providerConfigured(provider: string): boolean {
+function providerConfigured(
+  provider: string,
+  keyring: ConfiguredPublishingKeyring | null,
+): boolean {
   const keys = configKeys[provider];
   return Boolean(
-    keys?.length &&
-      keys.every((key) => Boolean(process.env[key])) &&
-      publishingKeyringFromEnvironment(),
+    keys?.length && keys.every((key) => Boolean(process.env[key])) && keyring,
   );
 }
 
@@ -124,13 +139,15 @@ function capabilities(
     expiresAt: Date | null;
     revokedAt: Date | null;
   },
+  keyring: ConfiguredPublishingKeyring | null = publishingKeyringFromEnvironment(),
 ): Capability[] {
+  const configuredProvider = providerConfigured(provider, keyring);
   const credentialReady = Boolean(
     credential.keyId &&
       credential.revokedAt === null &&
       credential.expiresAt &&
       credential.expiresAt.getTime() > Date.now() &&
-      credential.keyId === process.env.PUBLISHING_KEYRING_ACTIVE_ID,
+      keyring?.hasKey(credential.keyId),
   );
   const modes = Object.entries(providerByMode)
     .filter(([, modeProvider]) => modeProvider === provider)
@@ -140,7 +157,7 @@ function capabilities(
     available:
       status === "connected" &&
       credentialReady &&
-      providerConfigured(provider) &&
+      configuredProvider &&
       modeCapabilities[mode] === true &&
       modeScopeGroups[mode].every((group) =>
         group.some((scope) => grantedScopes.includes(scope)),
@@ -152,7 +169,7 @@ function capabilities(
           : "reconnect_required"
         : !credentialReady
           ? "reconnect_required"
-          : !providerConfigured(provider)
+          : !configuredProvider
             ? "provider_unconfigured"
             : modeCapabilities[mode] !== true
               ? "unsupported"
@@ -170,6 +187,7 @@ function repositoryInWorkspace<T>(
   run: (
     repository: PublishingRepository,
     actor: Awaited<ReturnType<typeof requireActor>>,
+    tx: AppTx,
   ) => Promise<T>,
 ) {
   return async () => {
@@ -179,7 +197,7 @@ function repositoryInWorkspace<T>(
       workspaceId,
       "member",
       async (tx, context) =>
-        run(new PublishingRepository(tx, context.workspaceId), actor),
+        run(new PublishingRepository(tx, context.workspaceId), actor, tx),
     );
   };
 }
@@ -258,30 +276,45 @@ export async function disconnectOAuthConnection(
 
 export async function listAccounts(
   workspaceId: string,
-): Promise<AccountSummary[]> {
+  query: AccountListQuery,
+): Promise<import("./contracts").AccountListPage> {
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) => {
-    const accounts = await repository.listAccounts();
-    return accounts.map((account) => ({
-      id: account.id,
-      revision: account.revision,
-      provider: account.provider as AccountSummary["provider"],
-      displayName: account.displayName,
-      handle: account.handle,
-      status: account.status as AccountSummary["status"],
-      grantedScopes: account.grantedScopes,
-      capabilities: capabilities(
-        account.provider,
-        account.status,
-        account.grantedScopes,
-        account.modeCapabilities as Record<string, unknown>,
-        {
-          keyId: account.credentialKeyId,
-          expiresAt: account.credentialExpiresAt,
-          revokedAt: account.credentialRevokedAt,
-        },
-      ),
-    }));
+    const rows = await repository.listAccountPage(query);
+    const keyring = publishingKeyringFromEnvironment();
+    const accounts = rows.slice(0, query.limit);
+    const last = accounts.at(-1);
+    return {
+      items: accounts.map((account) => ({
+        id: account.id,
+        revision: account.revision,
+        provider: account.provider as AccountSummary["provider"],
+        displayName: account.displayName,
+        handle: account.handle,
+        status: account.status as AccountSummary["status"],
+        grantedScopes: account.grantedScopes,
+        capabilities: capabilities(
+          account.provider,
+          account.status,
+          account.grantedScopes,
+          account.modeCapabilities as Record<string, unknown>,
+          {
+            keyId: account.credentialKeyId,
+            expiresAt: account.credentialExpiresAt,
+            revokedAt: account.credentialRevokedAt,
+          },
+          keyring,
+        ),
+      })),
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeAccountListCursor(query.workspaceId, {
+              provider: last.provider,
+              createdAt: last.createdAtExact,
+              id: last.id,
+            })
+          : null,
+    };
   })();
 }
 
@@ -329,6 +362,7 @@ export async function listPlanningOrganicAccountsInTransaction(
 function projectPlanningOrganicAccounts(
   rows: Awaited<ReturnType<PublishingRepository["listPlanningAccountOptions"]>>,
 ) {
+  const keyring = publishingKeyringFromEnvironment();
   return {
     available: true as const,
     items: rows.map((account) => {
@@ -342,6 +376,7 @@ function projectPlanningOrganicAccounts(
           expiresAt: account.credentialExpiresAt,
           revokedAt: account.credentialRevokedAt,
         },
+        keyring,
       );
       const version = createHash("sha256")
         .update(
@@ -367,7 +402,7 @@ function projectPlanningOrganicAccounts(
               expiresAt: account.credentialExpiresAtExact,
               revokedAt: account.credentialRevokedAtExact,
             },
-            providerConfigured: providerConfigured(account.provider),
+            providerConfigured: providerConfigured(account.provider, keyring),
             credentialExpired:
               account.credentialExpiresAtExact === null ||
               Date.parse(account.credentialExpiresAtExact) <= Date.now(),
@@ -428,7 +463,32 @@ export async function listPublishingCalendar(
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace<PublishingCalendarPage>(
     input.workspaceId,
-    async (repository) => {
+    async (repository, actor, tx) => {
+      if (input.preferenceVersion !== undefined) {
+        const preference = await readActorTimeZonePreference(tx, actor.userId);
+        let preferredZone: string;
+        try {
+          preferredZone = normalizePublishingCalendarTimeZone(
+            preference.timezone,
+          );
+        } catch {
+          throw new PublishingError(
+            "CONFLICT",
+            "Calendar timezone is unavailable.",
+            { timezone: "unavailable" },
+          );
+        }
+        if (
+          preference.preferenceVersion !== input.preferenceVersion ||
+          preferredZone !== input.timeZone
+        ) {
+          throw new PublishingError(
+            "CONFLICT",
+            "Calendar timezone preference changed. Refresh and try again.",
+            { preferenceVersion: "stale" },
+          );
+        }
+      }
       const rows = await repository.listCalendar(input);
       const hasMore = rows.length > input.limit;
       const items = rows
@@ -440,9 +500,12 @@ export async function listPublishingCalendar(
         from: input.from,
         to: input.to,
         displayTimeZone: input.timeZone,
+        ...(input.preferenceVersion === undefined
+          ? {}
+          : { preferenceVersion: input.preferenceVersion }),
         coverage: {
           dateBasis: "current_snapshot_scheduled_at",
-          plannedDrafts: "unavailable",
+          plannedDrafts: "dated_current_snapshots",
         },
         items,
         nextCursor:
@@ -542,6 +605,21 @@ export async function savePolicy(
   );
 }
 
+const linkedDraftCreative: Pick<CreativePort, "loadReadyVersion"> = {
+  async loadReadyVersion(...args) {
+    const { createPublishingMediaPort } = await import(
+      "@/modules/creative/infrastructure/publishing-media"
+    );
+    const port = createPublishingMediaPort();
+    if (!port)
+      throw new PublishingError(
+        "PROVIDER_UNAVAILABLE",
+        "Private Creative media storage is not configured for linked drafts.",
+      );
+    return port.loadReadyVersion(...args);
+  },
+};
+
 export async function createDraft(
   workspaceId: string,
   input: {
@@ -549,20 +627,44 @@ export async function createDraft(
     caption: string;
     creativeVersionId: string | null;
     mediaId: string | null;
+    assetVersion?: string;
+    distributionRevisionId?: string;
   },
 ) {
   ensurePublishingAuditActionsRegistered();
-  if (input.mediaId || input.creativeVersionId)
-    throw new PublishingError(
-      "PROVIDER_UNAVAILABLE",
-      "Creative media ownership validation is unavailable; save an unlinked draft and try again after Creative is integrated.",
-    );
   const actor = await requireActor();
   return withWorkspaceMutation(
     actor,
     workspaceId,
     "member",
     async (tx, context) => {
+      if (
+        input.creativeVersionId !== null ||
+        input.mediaId !== null ||
+        input.assetVersion !== undefined ||
+        input.distributionRevisionId !== undefined
+      ) {
+        if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
+          throw new PublishingError(
+            "VALIDATION_ERROR",
+            "A linked draft requires its exact generated source and asset version.",
+          );
+        return createLinkedDraft(
+          tx,
+          context,
+          {
+            requestKey: input.requestKey,
+            caption: input.caption,
+            creativeVersionId: input.creativeVersionId,
+            mediaId: input.mediaId,
+            assetVersion: input.assetVersion,
+            ...(input.distributionRevisionId
+              ? { distributionRevisionId: input.distributionRevisionId }
+              : {}),
+          },
+          linkedDraftCreative,
+        );
+      }
       const draftPayload = {
         caption: input.caption,
         creativeVersionId: input.creativeVersionId,
@@ -608,11 +710,6 @@ export async function editDraft(
   draftId: string,
   input: DraftEditRequest,
 ): Promise<DraftEditResult> {
-  if (input.creativeVersionId !== null || input.mediaId !== null)
-    throw new PublishingError(
-      "VALIDATION_ERROR",
-      "Draft edits cannot include media references.",
-    );
   const actor = await requireActor();
   const intent: DraftEditIntent = {
     requestKey: input.requestKey,
@@ -620,9 +717,38 @@ export async function editDraft(
     expectedRevision: input.expectedRevision,
     caption: input.caption,
   };
-  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
-    editUnscheduledDraft(tx, context, intent),
-  );
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) => {
+    if (
+      input.creativeVersionId !== null ||
+      input.mediaId !== null ||
+      input.assetVersion !== undefined ||
+      input.distributionRevisionId !== undefined
+    ) {
+      if (!input.creativeVersionId || !input.mediaId || !input.assetVersion)
+        throw new PublishingError(
+          "VALIDATION_ERROR",
+          "A linked draft requires its exact generated source and asset version.",
+        );
+      return editLinkedDraft(
+        tx,
+        context,
+        draftId,
+        input.expectedRevision,
+        {
+          requestKey: input.requestKey,
+          caption: input.caption,
+          creativeVersionId: input.creativeVersionId,
+          mediaId: input.mediaId,
+          assetVersion: input.assetVersion,
+          ...(input.distributionRevisionId
+            ? { distributionRevisionId: input.distributionRevisionId }
+            : {}),
+        },
+        linkedDraftCreative,
+      );
+    }
+    return editUnscheduledDraft(tx, context, intent);
+  });
 }
 
 export async function createPlatformRequest(

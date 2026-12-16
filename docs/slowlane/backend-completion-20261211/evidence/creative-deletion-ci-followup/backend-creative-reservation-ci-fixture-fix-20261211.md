@@ -1,0 +1,9 @@
+# Legacy reservation native fixture correction
+
+Owned file only: apps/web/src/modules/creative/infrastructure/generation-reservation.postgres.integration.test.ts. SHA-256:37211b13f6fdd85817b4870ff6a4925ac30adb5b7ef271d709688363fc8417bd. Four added lines, no production/shared SQL/migration or other fixture change.
+
+Root supplied actual hosted native RED run48745371886/job149847558154: authorized captured-image worker claim fails42883 because creative_generated_output_deletion_is_bound(uuid,uuid) is absent. Inspection confirms this fixture intentionally loads only0000/0001/0002/0003/0005/0006/0010/0013 plus its historical claim-fence fixture. It has no0045 immutable deletion-admission schema. Current real AppCreativeSql derives deletion authority unconditionally, so the historical fixture must explicitly represent that authority as unavailable.
+
+Added a fixture-local SQL predicate returning literal false immediately after existing claim-fence fixture setup. Its comment assigns affirmative deletion proof to canonical0045 tests. No public boolean, marker, affirmative stub or fabricated financial/deletion receipt is introduced. Existing actual authorized generation/claim code remains exercised, and captured-deletion cleanup cannot be admitted by this legacy fixture. Shared claim-fence/recovery files are untouched, avoiding duplicate function creation in their callers.
+
+Pure verification: git diff --check PASS; targeted Biome exits0 with nine existing non-null-assertion warnings and no new diagnostic. Full TypeScript no-emit/nonincremental check PASS (exit0). No skipped Vitest run is claimed as behavioral proof. Root owns re-attested native allocation and is running the full five-case affected suite; no database/native/provider effects were performed by this author. Actual native/hosted GREEN remains the meaningful runtime acceptance criterion.

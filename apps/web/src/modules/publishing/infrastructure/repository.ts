@@ -1,6 +1,8 @@
+import { isLinkedDraftPayload } from "../application/linked-drafts";
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import type { AccountListQuery } from "../application/account-list";
 import type { PublishingCalendarQuery } from "../application/calendar";
 import type {
   DraftListQuery,
@@ -31,10 +33,11 @@ export class PublishingRepository {
     private readonly workspaceId: string,
   ) {}
 
-  async listAccounts() {
+  private accountRows() {
     return this.tx
       .select({
         id: publishingAccounts.id,
+        createdAtExact: sql<string>`to_char(${publishingAccounts.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         revision: sql<string>`${publishingAccounts}.revision::text`,
         provider: publishingAccounts.provider,
         displayName: publishingAccounts.displayName,
@@ -59,9 +62,37 @@ export class PublishingRepository {
           eq(publishingCredentialVault.purpose, "publishing"),
           sql`${publishingCredentialVault.subjectRef} = ${publishingAccounts.id}::text`,
         ),
-      )
+      );
+  }
+
+  async listAccounts() {
+    return this.accountRows()
       .where(eq(publishingAccounts.workspaceId, this.workspaceId))
       .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
+  }
+
+  async listAccountPage(query: AccountListQuery) {
+    if (query.workspaceId !== this.workspaceId)
+      throw new PublishingError(
+        "VALIDATION_ERROR",
+        "Account list query is invalid.",
+      );
+    const cursor = query.cursor;
+    return this.accountRows()
+      .where(
+        and(
+          eq(publishingAccounts.workspaceId, this.workspaceId),
+          cursor
+            ? sql`(${publishingAccounts.provider},${publishingAccounts.createdAt},${publishingAccounts.id}) > (${cursor.provider}::text,${cursor.createdAt}::timestamptz,${cursor.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(
+        asc(publishingAccounts.provider),
+        asc(publishingAccounts.createdAt),
+        asc(publishingAccounts.id),
+      )
+      .limit(query.limit + 1);
   }
 
   async listPlanningAccountOptions() {
@@ -213,8 +244,22 @@ export class PublishingRepository {
       throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
 
     let caption: unknown;
+    let source: import("../contracts").DraftSource | undefined;
     if (row.snapshotRevision !== null) {
       caption = row.snapshotCaption;
+      if (isLinkedDraftPayload(row.draftPayload))
+        source = {
+          creativeVersionId: row.draftPayload.creativeVersionId,
+          mediaId: row.draftPayload.mediaId,
+          assetVersion: row.draftPayload.assetVersion,
+          ...(row.draftPayload.distributionRevisionId
+            ? {
+                distributionRevisionId: row.draftPayload.distributionRevisionId,
+                distributionContentDigest:
+                  row.draftPayload.distributionContentDigest,
+              }
+            : {}),
+        };
     } else {
       if (row.hasSnapshotHistory)
         throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
@@ -227,13 +272,26 @@ export class PublishingRepository {
         !payload ||
         typeof payload !== "object" ||
         Array.isArray(payload) ||
-        Object.keys(payload).sort().join(",") !==
-          "caption,creativeVersionId,mediaId" ||
-        (payload as Record<string, unknown>).creativeVersionId !== null ||
-        (payload as Record<string, unknown>).mediaId !== null
+        (!isLinkedDraftPayload(payload) &&
+          (Object.keys(payload).sort().join(",") !==
+            "caption,creativeVersionId,mediaId" ||
+            (payload as Record<string, unknown>).creativeVersionId !== null ||
+            (payload as Record<string, unknown>).mediaId !== null))
       )
         throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
       caption = (payload as Record<string, unknown>).caption;
+      if (isLinkedDraftPayload(payload))
+        source = {
+          creativeVersionId: payload.creativeVersionId,
+          mediaId: payload.mediaId,
+          assetVersion: payload.assetVersion,
+          ...(payload.distributionRevisionId
+            ? {
+                distributionRevisionId: payload.distributionRevisionId,
+                distributionContentDigest: payload.distributionContentDigest,
+              }
+            : {}),
+        };
     }
 
     if (typeof caption !== "string" || caption.length > 5000)
@@ -245,6 +303,7 @@ export class PublishingRepository {
       revision: row.revision,
       caption,
       updatedAt: timestamp.toISOString(),
+      ...(source ? { source } : {}),
     };
   }
 
@@ -287,6 +346,9 @@ export class PublishingRepository {
         END`,
         sourceTimeZone: publishingPlacementSnapshots.timeZone,
         chosenOffset: publishingPlacementSnapshots.chosenOffset,
+        campaignId: publishingPlacementSnapshots.campaignId,
+        accountId: publishingPlacementSnapshots.accountId,
+        caption: publishingPlacementSnapshots.caption,
       })
       .from(publishingPlacements)
       .innerJoin(

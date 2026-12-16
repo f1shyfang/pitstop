@@ -1,0 +1,182 @@
+[
+  {
+    "file": "w04-existing-account-native-first.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-first.log",
+    "sha256": "44b4c062dbb00d326fc3a4b1b1bbdcfd65c04651228b9171449bbb5ac5f1851e",
+    "bytes": 58001
+  },
+  {
+    "file": "w04-existing-account-native-35-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-35-green.log",
+    "sha256": "752193339d30564187f26a681af628726b9dc8e209338de51fe375c552354964",
+    "bytes": 22790
+  },
+  {
+    "file": "w04-existing-account-native-preflight.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-preflight.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w04-existing-account-native-initial-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-initial-cleanup.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w04-existing-account-native-initial-source-hashes.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-initial-source-hashes.json",
+    "sha256": "17396f4e569e67a79dcfd03658e10496c5599fb0a15bdb8003caa79558873595",
+    "bytes": 1016
+  },
+  {
+    "file": "w04-routing-native-first.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-native-first.log",
+    "sha256": "358766b6374225f8b8b9e571f4b67941687cbbbb7647c7b65124893c9d73540d",
+    "bytes": 7305
+  },
+  {
+    "file": "w04-routing-native-second.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-native-second.log",
+    "sha256": "7f6910ae199ee454c0893fd68324824bce3b8592b12485e41d392e375721f84a",
+    "bytes": 6268
+  },
+  {
+    "file": "w04-routing-expanded-native-first.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-expanded-native-first.log",
+    "sha256": "9a268926c8c72a2b539ee6f0805b0ca3dff635bcbab1c4ec95598a6d5682e910",
+    "bytes": 103569
+  },
+  {
+    "file": "backend-w04-portable-20261211.log.gz",
+    "original": "/tmp/backend-w04-portable-20261211.log",
+    "sha256": "e46e9a638dd0f12d2ba076038dc138ffa59d414a04d03c5c7aa1129dbc8086e8",
+    "bytes": 275
+  },
+  {
+    "file": "backend-w04-portable-integrated-20261211.log.gz",
+    "original": "/tmp/backend-w04-portable-integrated-20261211.log",
+    "sha256": "24456e9e1d48276c49b79d57858e913457e5f499fa44f7ab34d735649e06aca4",
+    "bytes": 275
+  },
+  {
+    "file": "w04-routing-generation-20261211.log.gz",
+    "original": "/tmp/w04-routing-generation-20261211.log",
+    "sha256": "15cbc6075bfb40baa804f5faba48c7e68021344d57f5613ee1e4737f5e903cdd",
+    "bytes": 433
+  },
+  {
+    "file": "w04-routing-native-final.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-native-final.log",
+    "sha256": "a5fbf31cf1bfe2a2b7d7e8e8a8581a68fd2a06a0e5f049151e4ba9a28707c814",
+    "bytes": 7592
+  },
+  {
+    "file": "w04-routing-native-frozen-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-native-frozen-green.log",
+    "sha256": "7c6f753a18592516f63a16de230e360c44ad669bba89f136814be83f16ac809e",
+    "bytes": 7357
+  },
+  {
+    "file": "w04-routing-native-final-green.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-native-final-green.log",
+    "sha256": "95f11734dfee506dc353e9fd0e0c6c386e185a6a582f3f703b5c8564b65489cb",
+    "bytes": 6268
+  },
+  {
+    "file": "w04-routing-types-final.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-routing-types-final.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "file": "w04-existing-account-native-final-source-hashes.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-final-source-hashes.json",
+    "sha256": "82176b6d711b0a227382d364ac60e666503e64558d0e27d6e6375a77d0425a7c",
+    "bytes": 2075
+  },
+  {
+    "file": "w04-existing-account-native-final-cleanup.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-existing-account-native-final-cleanup.json",
+    "sha256": "8191334b23e66eda7100bc0222a87b58a5cd2796c0a9d72b6fba0ff6e62e19fc",
+    "bytes": 572
+  },
+  {
+    "file": "w04-populated34to35.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-populated34to35.json",
+    "sha256": "6cb4bc4e783029e7bd936800b45d423214b7925add643d33c385e7713c919c6b",
+    "bytes": 45314
+  },
+  {
+    "file": "w04-schema-allocation35.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-schema-allocation35.json",
+    "sha256": "bbffd84ca44ecb636b0ae7005d0afb4ac9d21a27439c10a32ca9ef04cfe6f8c3",
+    "bytes": 535
+  },
+  {
+    "file": "w04-canonical-fresh35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-canonical-fresh35.log",
+    "sha256": "e72b11b5f4dfdfca732374dcbd5acd6ed5658ea3d5ffc2a6c44bbd5c7edf91fa",
+    "bytes": 8465
+  },
+  {
+    "file": "w04-canonical-repeat35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-canonical-repeat35.log",
+    "sha256": "20fb8d3c12a41d5078c8761837a2ad6ea5f55e123594347a2c7c5bacc4c8bc5b",
+    "bytes": 847
+  },
+  {
+    "file": "w04-parity35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-parity35.log",
+    "sha256": "feadef4ee681ca5ed6b96fe361dc791d8c99a5427b4e98f75ee65cbe1ac7f802",
+    "bytes": 19871
+  },
+  {
+    "file": "w04-history35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-history35.log",
+    "sha256": "5fcfc302570900d0e2f152217f585f90e0b880010fa0e5d040622a2bccbd12f5",
+    "bytes": 16508
+  },
+  {
+    "file": "w04-baseline-record35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-baseline-record35.log",
+    "sha256": "82cb342ffa9e82a71c61f393f04a2d9400261552e74be7a9b27d63e63077efb2",
+    "bytes": 809
+  },
+  {
+    "file": "w04-baseline-record35-final.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-baseline-record35-final.log",
+    "sha256": "61f1d4225a293a45324f88f5bcd2e981dfb44c84ef4670a954e09ca8268f1d6a",
+    "bytes": 80
+  },
+  {
+    "file": "parity-generated.sql.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-parity35/parity-generated.sql",
+    "sha256": "b84cf056dff0d91bfad5fba850661c99279ff014c4fb37f2ae7b449a244b6816",
+    "bytes": 495122
+  },
+  {
+    "file": "parity-generated-snapshot.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-parity35/parity-generated-snapshot.json",
+    "sha256": "11a62257f1b8f7d38e99d094f714daaa46c1041d7969fdab6192e58165866262",
+    "bytes": 1275061
+  },
+  {
+    "file": "parity-catalog-report.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-parity35/parity-catalog-report.json",
+    "sha256": "a03ff12e0fee2908a7d07c8dec4aecf4a49d3e24cfdb0d5fe265a9d0d728e713",
+    "bytes": 6247566
+  },
+  {
+    "file": "w04-generation-noop35.log.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-generation-noop35.log",
+    "sha256": "493f857e6f47ae9a143384a6c1878aba15369431d0b95e3a9a3ccf9f8491a11c",
+    "bytes": 13224
+  },
+  {
+    "file": "w04-schema-cleanup35.json.gz",
+    "original": "/Users/mf/.codex/verification/backend-planning-20261211/w04-schema-cleanup35.json",
+    "sha256": "116f7a5d8ca00e83168a5097cd2d536c1f049dc7aa602e9ac24f635360b8098e",
+    "bytes": 5664
+  }
+]

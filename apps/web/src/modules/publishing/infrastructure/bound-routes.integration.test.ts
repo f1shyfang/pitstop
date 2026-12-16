@@ -85,7 +85,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
       ),
     );
     expect(accountsResponse.status).toBe(200);
-    expect((await responseData(accountsResponse)).data).toEqual([]);
+    expect((await responseData(accountsResponse)).data).toEqual({
+      items: [],
+      nextCursor: null,
+    });
 
     const draftRequest = new Request(
       `https://app.example.test/api/publishing/workspaces/${workspaceId}/drafts`,

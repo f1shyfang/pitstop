@@ -1,0 +1,32 @@
+{
+  "scope": "RetainedW04boundedaccount-list default25/max100/opaquecontinuation withcoordinatedcallerupdate",
+  "current_main": "547c5932373d206103337f816db2b46bbc10cf55",
+  "candidate_dependency": "PR129860a routing verifiedlocally; notyetmerged",
+  "native": {
+    "pass": 52,
+    "files": 7,
+    "seconds": 48.3,
+    "new_cases": 5,
+    "history_accounts": 26,
+    "prefix_qualification": "Current35; retainedexpiry5alsohistorical20 separatelyreported",
+    "report": "evidence/w04-pagination/native-verification.md"
+  },
+  "portable": {
+    "pass": 71,
+    "files": 6,
+    "seconds": 12.39,
+    "limits": "NewpaginationUImocks separatefromexistingactualWorkspaceProvider tests; no realbrowser/liveClerkclaim"
+  },
+  "types": "PASS fullfinalincludesnativefiles",
+  "format": "PASS11authorfiles2preexistingwarnings; nativefilesPASS; diffcheckPASS",
+  "build": "PASS finaldirectNextproductionbuild afterclientstale-actionfix; earlierprefinalbuild separatelyretained",
+  "schema": "No changes;81SQL/snapshotfiles+35journal+baseline bytepreserved",
+  "independent_source_review": "evidence/w04-pagination/independent-final-source-review.md",
+  "limits": [
+    "No liveprovider/browseracceptance",
+    "Cursorisvalidatedposition notauthority/snapshot; concurrentnewidentitiesmayrequirereload",
+    "Reconnect_required lowerlevelactualownerstatusprojection only",
+    "WholeW04/112acceptance remainsopen; deferralsunchanged"
+  ],
+  "merge_gate": "Finalfrozenartifact/head review,currentmainintegration andall3exactheadCI required"
+}

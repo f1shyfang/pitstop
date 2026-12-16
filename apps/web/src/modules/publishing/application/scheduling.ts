@@ -3,6 +3,11 @@ import type {
   DuplicateRiskWarning,
 } from "../application/pilot-publication-risk-contract";
 import type { InstagramReviewReceiptHandle } from "./instagram-review-contract";
+import {
+  assertLinkedDraftSource,
+  isFirstLinkedDraftReview,
+  lockUnreviewedLinkedDraft,
+} from "./linked-drafts";
 import type { TikTokDirectConsent } from "./tiktok-publication-contract";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
@@ -14,6 +19,7 @@ import type { AccountSummary, PlacementSnapshot } from "../contracts";
 import {
   assertPlacementCanBeApproved,
   snapshotDigest,
+  supportsDistributionRevisionMode,
 } from "../domain/approval";
 import { PublishingError } from "../domain/errors";
 import {
@@ -201,7 +207,12 @@ function assertSameMedia(
     snapshot.disclosurePolicyRevision !== media.disclosurePolicyRevision ||
     snapshot.executionApprovalId !== media.executionApprovalId ||
     snapshot.provenanceSourceId !== media.provenance.sourceId ||
-    snapshot.provenanceApprovalDigest !== media.provenance.approvalDigest
+    snapshot.provenanceApprovalDigest !== media.provenance.approvalDigest ||
+    (media.distributionRevision !== undefined &&
+      snapshot.caption !== media.distributionRevision.caption) ||
+    snapshot.distributionRevisionId !== media.distributionRevision?.id ||
+    snapshot.distributionContentDigest !==
+      media.distributionRevision?.contentDigest
   )
     throw new PublishingError(
       "CONFLICT",
@@ -297,6 +308,12 @@ export function toSnapshot(
     campaignId: row.campaignId,
     campaignVersion: row.campaignVersion,
     campaignBriefId: row.campaignBriefId,
+    ...(row.distributionRevisionId
+      ? {
+          distributionRevisionId: row.distributionRevisionId,
+          distributionContentDigest: row.distributionContentDigest!,
+        }
+      : {}),
   };
 }
 
@@ -507,6 +524,9 @@ export async function validateCurrentDependencies(
     ) ?? dependencies.creative
   ).loadReadyVersion(tx, ownerContext(context), {
     creativeVersionId: snapshot.creativeVersionId,
+    ...(snapshot.distributionRevisionId
+      ? { distributionRevisionId: snapshot.distributionRevisionId }
+      : {}),
     assetId: snapshot.mediaId,
     assetVersion: snapshot.assetVersion,
     requiredUsage: "publishing_video",
@@ -523,7 +543,15 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
     context: WorkspaceContext,
     input: PlacementReviewRequest,
   ) {
-    let now = await databaseNow(tx);
+    if (
+      input.distributionRevisionId &&
+      !supportsDistributionRevisionMode(input.mode)
+    )
+      throw new PublishingError(
+        "PROVIDER_UNAVAILABLE",
+        "Distribution content revisions are available only for YouTube Shorts and TikTok Direct.",
+      );
+    const now = await databaseNow(tx);
     const chosen = chooseLocalInstant(
       input.localDateTime,
       input.timeZone,
@@ -552,12 +580,24 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       ) ?? dependencies.creative
     ).loadReadyVersion(tx, ownerContext(context), {
       creativeVersionId: input.creativeVersionId,
+      ...(input.distributionRevisionId
+        ? { distributionRevisionId: input.distributionRevisionId }
+        : {}),
       assetId: input.mediaId,
       assetVersion: input.assetVersion,
       requiredUsage: "publishing_video",
     });
     if (media.workspaceId !== context.workspaceId)
       throw new PublishingError("NOT_FOUND", "Media not found.");
+    if (
+      input.distributionRevisionId !== media.distributionRevision?.id ||
+      (media.distributionRevision &&
+        input.caption !== media.distributionRevision.caption)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The selected distribution content changed.",
+      );
     const campaign = input.campaignId
       ? await dependencies.campaign(tx, context, input.campaignId)
       : null;
@@ -596,6 +636,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       campaignId: campaign?.id ?? null,
       campaignVersion: campaign?.version ?? null,
       campaignBriefId: campaign?.briefId ?? null,
+      ...(media.distributionRevision
+        ? {
+            distributionRevisionId: media.distributionRevision.id,
+            distributionContentDigest: media.distributionRevision.contentDigest,
+          }
+        : {}),
     };
     return { account, media, campaign, proposedSnapshot };
   }
@@ -775,9 +821,30 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         digest,
       );
       if (prior) return prior;
+      const saved = input.draft
+        ? await lockUnreviewedLinkedDraft(
+            tx,
+            context,
+            input.draft.id,
+            input.draft.expectedRevision,
+          )
+        : null;
+      if (
+        saved &&
+        (saved.payload.creativeVersionId !== input.creativeVersionId ||
+          saved.payload.mediaId !== input.mediaId ||
+          saved.payload.assetVersion !== input.assetVersion ||
+          saved.payload.caption !== input.caption ||
+          saved.payload.distributionRevisionId !== input.distributionRevisionId)
+      )
+        throw new PublishingError(
+          "CONFLICT",
+          "Review the exact source and caption saved in this draft.",
+        );
       await expirePlacementReviews(tx, context.workspaceId);
       const { account, media, campaign, proposedSnapshot } =
         await inspectNewReviewMaterial(tx, context, input);
+      if (saved) assertLinkedDraftSource(context, saved.payload, media);
       const snapshot: PlacementSnapshot = {
         ...proposedSnapshot,
         providerOptions:
@@ -802,28 +869,50 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         snapshot.scheduledAt,
         Temporal.Instant.from(now.toISOString()),
       );
-      const placementId = randomUUID(),
-        revision = 1,
+      const placementId = saved?.placement.id ?? randomUUID(),
+        revision = saved ? saved.placement.currentRevision + 1 : 1,
         reviewDigest = snapshotDigest(snapshot),
         expiresAt =
           dependencies.reviewExpiry?.(
             snapshot,
             new Date(now.getTime() + 15 * 60 * 1000),
           ) ?? new Date(now.getTime() + 15 * 60 * 1000);
-      await tx.insert(publishingPlacements).values({
-        id: placementId,
-        workspaceId: context.workspaceId,
-        requestKey: input.requestKey,
-        requestDigest: digest,
-        draftPayload: {
-          creativeVersionId: media.creativeVersionId,
-          mediaId: media.mediaId,
-          caption: input.caption,
-        },
-        state: "draft",
-        currentRevision: revision,
-        createdBy: context.actor.userId,
-      });
+      if (saved) {
+        const [updated] = await tx
+          .update(publishingPlacements)
+          .set({ currentRevision: revision, updatedAt: sql`now()` })
+          .where(
+            and(
+              eq(publishingPlacements.workspaceId, context.workspaceId),
+              eq(publishingPlacements.id, placementId),
+              eq(
+                publishingPlacements.currentRevision,
+                saved.placement.currentRevision,
+              ),
+              eq(publishingPlacements.state, "draft"),
+            ),
+          )
+          .returning({ id: publishingPlacements.id });
+        if (!updated)
+          throw new PublishingError(
+            "CONFLICT",
+            "This draft changed before review.",
+          );
+      } else
+        await tx.insert(publishingPlacements).values({
+          id: placementId,
+          workspaceId: context.workspaceId,
+          requestKey: input.requestKey,
+          requestDigest: digest,
+          draftPayload: {
+            creativeVersionId: media.creativeVersionId,
+            mediaId: media.mediaId,
+            caption: input.caption,
+          },
+          state: "draft",
+          currentRevision: revision,
+          createdBy: context.actor.userId,
+        });
       await tx.insert(publishingPlacementSnapshots).values({
         ...snapshot,
         instagramReviewId: dependencies.reviewReceiptId?.(snapshot) ?? null,
@@ -1131,7 +1220,11 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "This placement review expired. Review it again before scheduling.",
         );
       const snapshot = toSnapshot(stored);
-      if (stored.revision > 1) {
+      const firstLinkedReview =
+        stored.revision > 1 &&
+        stored.reviewAuthorUserId === context.actor.userId &&
+        (await isFirstLinkedDraftReview(tx, context, placement, snapshot));
+      if (stored.revision > 1 && !firstLinkedReview) {
         if (
           placement.automationRequested ||
           placement.approvedDigest !== null ||
@@ -1182,12 +1275,36 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "CONFLICT",
           "Media review retention expired. Review the placement again.",
         );
+      if (
+        firstLinkedReview &&
+        (hold.creativeVersionId !== snapshot.creativeVersionId ||
+          hold.mediaId !== snapshot.mediaId ||
+          hold.assetVersion !== snapshot.assetVersion)
+      )
+        throw new PublishingError(
+          "CONFLICT",
+          "The linked draft review retention changed.",
+        );
       const { media } = await validateCurrentDependencies(
         tx,
         context,
         dependencies,
         snapshot,
       );
+      if (firstLinkedReview)
+        assertLinkedDraftSource(
+          context,
+          {
+            creativeVersionId: snapshot.creativeVersionId,
+            mediaId: snapshot.mediaId,
+            assetVersion: snapshot.assetVersion,
+            caption: snapshot.caption,
+            ...(snapshot.distributionRevisionId
+              ? { distributionRevisionId: snapshot.distributionRevisionId }
+              : {}),
+          },
+          media,
+        );
       await dependencies.assertReviewStillApproved?.(
         tx,
         context,
