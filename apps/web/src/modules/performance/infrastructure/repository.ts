@@ -279,22 +279,6 @@ async function currentReadSourceIds(
   );
 }
 
-async function currentLearningEvidence(
-  context: PerformanceActorContext,
-  ids: readonly string[],
-): Promise<boolean> {
-  if (!context.workspaceContext || ids.length === 0) return true;
-  return withPerformanceTx(context.transaction, async (sql) => {
-    const rows =
-      await sql`SELECT id,source_id FROM performance_metric_revisions WHERE workspace_id=${context.workspaceId} AND id=ANY(${sql.array(ids)}::uuid[])`;
-    if (rows.length !== new Set(ids).size) return false;
-    const sources = [...new Set(rows.map((row) => String(row.source_id)))];
-    return (
-      (await currentReadSourceIds(context, sources)).length === sources.length
-    );
-  });
-}
-
 export async function readAnalytics(
   context: PerformanceActorContext,
   query: {
@@ -2612,6 +2596,7 @@ function rankLearningCandidates(
   const byCandidate = new Map<string, Candidate>();
   const definitions = new Map<string, string>();
   const partitions = new Map<string, Map<string, Interval[]>>();
+  const supports = new Map<string, Set<string>>();
   let comparable = true;
   for (const row of rows) {
     const dimensions = row.dimensions as Record<string, string | null>;
@@ -2631,6 +2616,13 @@ function rankLearningCandidates(
     definitions.set(metric, definition);
     // Each source and full dimension tuple must support the comparison on its
     // own. A component cannot fill a gap in a different source or cohort.
+    const support = supports.get(id) ?? new Set<string>();
+    const otherDimensions = Object.keys(dimensions)
+      .filter((key) => key !== dimension)
+      .sort()
+      .map((key) => [key, dimensions[key]]);
+    support.add(JSON.stringify([row.source_id, otherDimensions]));
+    supports.set(id, support);
     const key = JSON.stringify([row.source_id, hash(dimensions)]);
     const partition = partitions.get(key) ?? new Map<string, Interval[]>();
     const intervals = partition.get(metric) ?? [];
@@ -2649,6 +2641,15 @@ function rankLearningCandidates(
       candidate.impressions += performanceBigInt(row.value);
     else candidate.engagements += performanceBigInt(row.value);
     byCandidate.set(id, candidate);
+  }
+  // A complete series for one candidate cannot stand in for another cohort.
+  const [reference, ...rest] = supports.values();
+  for (const support of rest) {
+    if (
+      support.size !== reference.size ||
+      [...support].some((key) => !reference.has(key))
+    )
+      comparable = false;
   }
   for (const partition of partitions.values()) {
     if (partition.size !== 3) comparable = false;
@@ -2686,34 +2687,79 @@ function rankLearningCandidates(
   return { candidates, winner };
 }
 
+async function learningSources(
+  sql: PerformanceQuery,
+  context: PerformanceActorContext,
+  platforms: readonly string[],
+) {
+  if (!platforms.length) return [];
+  // Use the same source lock as page commit, in stable order and before
+  // locking any decision. New competitors need not appear in the old evidence.
+  const active =
+    await sql`SELECT id FROM performance_sources WHERE workspace_id=${context.workspaceId}
+      AND provider=ANY(${sql.array([...new Set(platforms)])}::text[]) AND state='active' ORDER BY id FOR SHARE`;
+  return currentReadSourceIds(
+    context,
+    active.map((row) => String(row.id)),
+  );
+}
+
+async function learningHeads(
+  sql: PerformanceQuery,
+  workspace: string,
+  sources: string[],
+  windows: LearningWindow[],
+) {
+  if (!sources.length || !windows.length) return [];
+  const ranges = windows.map(({ from, to }) => ({
+    start_at: from,
+    end_at: to,
+  }));
+  // A crossing interval or a cumulative series is incompatible. It must still
+  // be present when assessing the comparison so it cannot drop a contender.
+  return sql`SELECT r.id,r.source_id,r.metric,r.definition_version,r.value,r.dimensions,r.observation_kind,r.interval_start,r.interval_end,s.provider
+    FROM performance_metric_heads h
+    JOIN performance_metric_revisions r ON h.workspace_id=r.workspace_id AND h.source_id=r.source_id AND h.logical_key=r.logical_key AND h.revision_id=r.id
+    JOIN performance_sources s ON s.workspace_id=r.workspace_id AND s.id=r.source_id AND s.state='active'
+    WHERE r.workspace_id=${workspace} AND r.source_id=ANY(${sql.array(sources)}::uuid[])
+    AND r.metric IN ('impressions','likes','comments')
+    AND EXISTS (SELECT 1 FROM jsonb_to_recordset(${sql.json(ranges)}) AS w(start_at timestamptz,end_at timestamptz)
+      WHERE r.interval_start<w.end_at AND r.interval_end>w.start_at)`;
+}
+
+function learningPlatform(row: LearningRow) {
+  const platform = (row.canonical_query as { platform?: unknown } | null)
+    ?.platform;
+  return typeof platform === "string" ? platform : null;
+}
+
 /** Read the current heads and their precise coverage once for the whole page.
  * The same checks guard proposal and acceptance in the workspace transaction. */
 async function learningReadProjection(
   sql: PerformanceQuery,
   context: PerformanceActorContext,
   learnings: readonly LearningRow[],
+  lockedSources?: string[],
 ) {
-  const ids = [
-    ...new Set(
-      learnings.flatMap(
-        (row) => (row.evidence_revision_ids as string[] | undefined) ?? [],
-      ),
-    ),
-  ];
-  const revisions = ids.length
-    ? await sql`SELECT r.id,r.source_id,r.metric,r.definition_version,r.value,r.dimensions,r.observation_kind,r.interval_start,r.interval_end,s.provider
-    FROM performance_metric_revisions r
-    JOIN performance_metric_heads h ON h.workspace_id=r.workspace_id AND h.source_id=r.source_id AND h.logical_key=r.logical_key AND h.revision_id=r.id
-    JOIN performance_sources s ON s.workspace_id=r.workspace_id AND s.id=r.source_id AND s.state='active'
-    WHERE r.workspace_id=${context.workspaceId}
-    AND r.id IN (SELECT jsonb_array_elements_text(${sql.json(ids)})::uuid)`
-    : [];
-  const byId = new Map(revisions.map((row) => [String(row.id), row]));
-  const sources = [...new Set(revisions.map((row) => String(row.source_id)))];
-  const currentSources = new Set(await currentReadSourceIds(context, sources));
   const windows = learnings
     .map(learningWindow)
     .filter((window): window is LearningWindow => window !== null);
+  const sources =
+    lockedSources ??
+    (await learningSources(
+      sql,
+      context,
+      learnings
+        .map(learningPlatform)
+        .filter((platform): platform is string => platform !== null),
+    ));
+  const revisions = await learningHeads(
+    sql,
+    context.workspaceId,
+    sources,
+    windows,
+  );
+  const byId = new Map(revisions.map((row) => [String(row.id), row]));
   const coverage = await readLearningCoverage(
     sql,
     context.workspaceId,
@@ -2728,11 +2774,7 @@ async function learningReadProjection(
       const row = byId.get(id);
       return row ? [row] : [];
     });
-    if (
-      evidence.length !== evidenceIds.length ||
-      evidence.some((row) => !currentSources.has(String(row.source_id)))
-    )
-      return "stale";
+    if (evidence.length !== evidenceIds.length) return "stale";
     if (learning.status !== "ready") return String(learning.status);
     if (learningExpired(learning.computed_at, now.getTime())) return "stale";
     const query = learning.canonical_query as {
@@ -2753,6 +2795,20 @@ async function learningReadProjection(
       evidence.some((row) => row.provider !== query.platform)
     )
       return "insufficient";
+    const pinned = new Set(evidenceIds);
+    if (
+      revisions.some(
+        (row) =>
+          row.provider === query.platform &&
+          performanceDate(row.interval_start) < window.to &&
+          performanceDate(row.interval_end) > window.from &&
+          (row.dimensions as Record<string, string | null>)[
+            String(query.dimension)
+          ] &&
+          !pinned.has(String(row.id)),
+      )
+    )
+      return "stale";
     const { winner } = rankLearningCandidates(
       evidence,
       String(query.dimension),
@@ -2767,8 +2823,14 @@ async function requireCurrentLearning(
   sql: PerformanceQuery,
   context: PerformanceActorContext,
   learning: LearningRow,
+  lockedSources?: string[],
 ) {
-  const project = await learningReadProjection(sql, context, [learning]);
+  const project = await learningReadProjection(
+    sql,
+    context,
+    [learning],
+    lockedSources,
+  );
   if (project(learning) !== "ready")
     throw new PerformanceError(
       "CONFLICT",
@@ -2787,24 +2849,10 @@ export async function computeLearning(
   },
 ) {
   return withPerformanceTx(context.transaction, async (sql) => {
-    const sources = await sql`
-      SELECT id FROM performance_sources WHERE workspace_id=${context.workspaceId}
-      AND provider=${input.platform} AND state='active' ORDER BY id FOR SHARE`;
-    const sourceIds = await currentReadSourceIds(
-      context,
-      sources.map((source) => String(source.id)),
-    );
-    const rows = sourceIds.length
-      ? await sql`
-      SELECT r.id,r.metric,r.definition_version,r.value,r.interval_start,r.interval_end,r.dimensions,
-        r.source_id,r.observation_kind
-      FROM performance_metric_heads h JOIN performance_metric_revisions r
-        ON r.workspace_id=h.workspace_id AND r.source_id=h.source_id AND r.logical_key=h.logical_key AND r.id=h.revision_id
-      WHERE r.workspace_id=${context.workspaceId} AND r.source_id=ANY(${sql.array(sourceIds)}::uuid[])
-        AND r.interval_start >= ${input.from} AND r.interval_end <= ${input.to}
-        AND r.observation_kind='interval' AND r.metric IN ('impressions','likes','comments')`
-      : [];
-
+    const sourceIds = await learningSources(sql, context, [input.platform]);
+    const rows = await learningHeads(sql, context.workspaceId, sourceIds, [
+      input,
+    ]);
     const selectedRows = rows.filter(
       (row) =>
         (row.dimensions as Record<string, string | null>)[input.dimension],
@@ -2958,27 +3006,12 @@ export async function transitionDecision(
     if (!evidence)
       throw new PerformanceError("NOT_FOUND", "Decision not found", 404);
     const evidenceIds = (evidence.evidence_revision_ids as string[]) ?? [];
-    if (
-      nextState === "accepted" &&
-      !(await currentLearningEvidence(context, evidenceIds))
-    )
-      throw new PerformanceError(
-        "CONFLICT",
-        "Learning source configuration changed",
-        409,
-      );
-    const canonical = evidence.canonical_query as {
-      from?: string;
-      to?: string;
-    };
-    const from = canonical.from ? new Date(canonical.from) : null;
-    const to = canonical.to ? new Date(canonical.to) : null;
-    if (evidenceIds.length && from && to) {
-      await sql`SELECT s.id FROM performance_sources s JOIN performance_metric_revisions r
-        ON r.workspace_id=s.workspace_id AND r.source_id=s.id
-        WHERE r.workspace_id=${context.workspaceId} AND r.id=ANY(${sql.array(evidenceIds)}::uuid[])
-        ORDER BY s.id FOR SHARE OF s`;
-    }
+    const evidencePlatform = learningPlatform(evidence);
+    const sources =
+      nextState === "accepted" && evidencePlatform
+        ? await learningSources(sql, context, [evidencePlatform])
+        : [];
+    const window = learningWindow(evidence);
     const [decision] =
       await sql`SELECT d.id,d.learning_id,d.state,d.version,l.status AS learning_status,l.evidence_hash,l.canonical_query,l.computed_at,l.evidence_revision_ids
       FROM performance_decisions d JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
@@ -3014,16 +3047,21 @@ export async function transitionDecision(
       learningExpired(decision.computed_at)
     )
       throw new PerformanceError("CONFLICT", "Learning evidence is stale", 409);
-    if (!from || !to || evidenceIds.length === 0)
+    if (!window || evidenceIds.length === 0)
       throw new PerformanceError(
         "CONFLICT",
         "Learning evidence is incomplete",
         409,
       );
-    await requireCurrentLearning(sql, context, {
-      ...decision,
-      status: decision.learning_status,
-    });
+    await requireCurrentLearning(
+      sql,
+      context,
+      {
+        ...decision,
+        status: decision.learning_status,
+      },
+      sources,
+    );
     if (!planningHandoff || !context.transaction)
       throw new PerformanceError(
         "UPSTREAM_FAILED",

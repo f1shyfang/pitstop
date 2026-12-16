@@ -843,3 +843,105 @@ it("can compare contiguous subintervals with matching overall windows", async ()
       .status,
   ).toBe(200);
 });
+
+it("retires an old ready comparison when an additional top contender arrives", async () => {
+  await seed(sampleCohorts);
+  const saved = await learning();
+  expect(saved.status).toBe("ready");
+  await seed([{ id: "c", impressions: "1000", likes: "30", comments: "0" }]);
+  await assertIneligible(saved.id, "stale");
+  expect((await learning()).status).toBe("insufficient");
+});
+
+it.each(["left", "right"] as const)(
+  "cannot omit a competitor that straddles the %s boundary",
+  async (edge) => {
+    await seed([
+      ...sampleCohorts,
+      { id: "c", impressions: "1000", likes: "100", comments: "0" },
+    ]);
+    const change =
+      edge === "left"
+        ? "interval_start='2026-12-14T23:00:00Z'"
+        : "interval_end='2026-12-16T01:00:00Z'";
+    await client.query(
+      `UPDATE performance_metric_revisions SET ${change} WHERE logical_key LIKE 'c-%'`,
+    );
+    await client.query(
+      `UPDATE performance_coverage_segments SET ${change} WHERE dimensions_hash=$1`,
+      [hash({ campaignId: "c" })],
+    );
+    const saved = await learning();
+    expect(saved).toMatchObject({
+      status: "insufficient",
+      query: { winner: null },
+    });
+    await noHandoff();
+  },
+);
+it.each(["source", "other dimension", "both"] as const)(
+  "requires equal cohort support across candidates for %s",
+  async (difference) => {
+    await seed(sampleCohorts);
+    if (difference !== "other dimension") {
+      const second = randomUUID();
+      await client.query(
+        "INSERT INTO performance_sources(id,workspace_id,source_key,provider,state) VALUES($1,$2,'second-source','youtube','active')",
+        [second, workspace],
+      );
+      await client.query(
+        "UPDATE performance_metric_heads SET source_id=$1 WHERE logical_key LIKE 'b-%'",
+        [second],
+      );
+      await client.query(
+        "UPDATE performance_metric_revisions SET source_id=$1 WHERE logical_key LIKE 'b-%'",
+        [second],
+      );
+      await client.query(
+        "UPDATE performance_coverage_segments SET source_id=$1 WHERE dimensions_hash=$2",
+        [second, hash({ campaignId: "b" })],
+      );
+    }
+    if (difference !== "source") {
+      const dimensions = { formatId: "short", campaignId: "b" };
+      await client.query(
+        "UPDATE performance_metric_revisions SET dimensions=$1 WHERE logical_key LIKE 'b-%'",
+        [JSON.stringify(dimensions)],
+      );
+      await client.query(
+        "UPDATE performance_coverage_segments SET dimensions_hash=$1 WHERE dimensions_hash=$2",
+        [hash(dimensions), hash({ campaignId: "b" })],
+      );
+    }
+    const saved = await learning();
+    expect(saved.status).toBe("insufficient");
+    await client.query(
+      "UPDATE performance_learnings SET status='ready',canonical_query=jsonb_set(canonical_query,'{winner}','\"a\"') WHERE id=$1",
+      [saved.id],
+    );
+    await assertIneligible(saved.id, "insufficient");
+  },
+);
+it("keeps current evidence eligible when a new head is disjoint from its window", async () => {
+  await seed(sampleCohorts);
+  const saved = await learning();
+  await seed([{ id: "c", impressions: "1000", likes: "30", comments: "0" }]);
+  await client.query(
+    "UPDATE performance_metric_revisions SET interval_start=interval_end,interval_end=interval_end+interval '1 day' WHERE logical_key LIKE 'c-%'",
+  );
+  expect(
+    (await propose(request("decisions", { learningId: saved.id }), ctx()))
+      .status,
+  ).toBe(200);
+});
+
+it("does not rank a favorable interval subset when another candidate needs cumulative evidence", async () => {
+  await seed([
+    ...sampleCohorts,
+    { id: "c", impressions: "1000", likes: "100", comments: "0" },
+  ]);
+  await client.query(
+    "UPDATE performance_metric_revisions SET observation_kind='cumulative',counter_epoch='epoch1' WHERE logical_key LIKE 'c-%'",
+  );
+  expect((await learning()).status).toBe("insufficient");
+});
