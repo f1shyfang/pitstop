@@ -2054,3 +2054,290 @@ it("supersedes held continuation on acknowledged disconnect and cannot restore a
     mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
   ).toHaveLength(1);
 });
+
+describe("disconnect observed revision floor", () => {
+  const row = (revision: string, status: string = "connected", extra = {}) => ({
+    ...account,
+    revision,
+    status,
+    ...extra,
+  });
+  const page = (items: unknown[], nextCursor: string | null = null) => ({
+    items,
+    nextCursor,
+  });
+  const drop = () =>
+    mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  const click = async (name: string) => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  };
+  const summary = () =>
+    screen.getByRole("region", { name: "Disconnect recovery" }).textContent;
+  const enabled = (name: string) => {
+    const button = screen.queryByRole("button", { name }) as HTMLButtonElement;
+    return !!button && !button.disabled;
+  };
+  function setup(
+    sequence: unknown[],
+    replies: unknown[] = [disconnectReceipt(true)],
+  ) {
+    let step = 0,
+      index = 0;
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        const data =
+          init?.method === "DELETE"
+            ? replies[index++]
+            : path.includes("/accounts")
+              ? sequence[step++]
+              : path.endsWith("connection-capacity")
+                ? verified
+                : page([]);
+        if (data instanceof Error) throw data;
+        return data;
+      },
+    );
+    const notify = vi.fn();
+    const view = render(<ConnectionsClient notify={notify} />);
+    return { notify, view, step: () => step };
+  }
+  async function initial(sequence: unknown[], replies?: unknown[]) {
+    const h = setup([page([account]), ...sequence], replies);
+    await screen.findByRole("button", { name: "Disconnect" });
+    await click("Disconnect");
+    return h;
+  }
+  const recovered = (s: string) =>
+    screen.queryByText(new RegExp(`Current account .*revision ${s}\\.`));
+  it.each([
+    ["reset lower disabled", "connected", "10", "disabled", "8"],
+    ["reset lower connected", "disabled", "10", "connected", "9"],
+    [
+      "reset contradictory reconnect",
+      "connected",
+      "9",
+      "reconnect_required",
+      "9",
+    ],
+    ["reset contradictory disabled", "connected", "9", "disabled", "9"],
+    ["reset contradictory enabled", "disabled", "10", "connected", "10"],
+    ["same status exact", "connected", "9", "connected", "9"],
+    ["genuine newer restore", "disabled", "10", "connected", "11"],
+    ["genuine newer disabled", "connected", "9", "disabled", "10"],
+  ])("%s", async (label, firstStatus, firstRev, laterStatus, laterRev) => {
+    const h = await initial([
+      page([row(firstRev, firstStatus)]),
+      page([row(laterRev, laterStatus)]),
+    ]);
+    expect(recovered(firstRev)).toBeTruthy();
+    await click("Refresh current accounts");
+
+    expect(h.step()).toBe(3);
+    expect(drop()).toHaveLength(1);
+    if (label.startsWith("reset")) {
+      expect(enabled("Disconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      expect(
+        enabled(
+          laterStatus === "disabled" ? "Reconnect" : "Refresh connection",
+        ),
+      ).toBe(false);
+      expect(summary()).not.toContain(
+        laterStatus === "connected"
+          ? `Current account is connected at revision ${laterRev}`
+          : laterStatus === "disabled"
+            ? `Current account is disconnected at revision ${laterRev}`
+            : `Current account requires reconnection at revision ${laterRev}`,
+      );
+    } else {
+      expect(recovered(laterRev)).toBeTruthy();
+      expect(enabled("Disconnect")).toBe(laterStatus === "connected");
+    }
+  });
+  it.each(["connected", "reconnect_required", "disabled"])(
+    "receipt for revision 7 proves immediate revision 8 must be disabled, got %s",
+    async (status) => {
+      await initial([page([row("8", status)])]);
+
+      expect(enabled("Disconnect")).toBe(false);
+      expect(!!recovered("8")).toBe(status === "disabled");
+    },
+  );
+  it.each(["partial", "outage", "missing", "invalid", "wrong provider"])(
+    "remembers rev10 after %s then older read",
+    async (mode) => {
+      const middle =
+        mode === "partial"
+          ? page([], "page2")
+          : mode === "outage"
+            ? Error("read failed")
+            : mode === "missing"
+              ? page([])
+              : mode === "invalid"
+                ? page([row("0")])
+                : page([row("12", "connected", { provider: "tiktok" })]);
+      await initial([page([row("10", "disabled")]), middle, page([row("9")])]);
+      expect(recovered("10")).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("10")).toBeNull();
+      await click(
+        mode === "partial" ? "Load more accounts" : "Refresh current accounts",
+      );
+
+      expect(enabled("Disconnect")).toBe(false);
+      expect(recovered("9")).toBeNull();
+    },
+  );
+  it.each([
+    "lower",
+    "twice lower",
+    "same opposite",
+    "higher",
+    "same identical",
+  ])("malformed overlapping continuation %s", async (mode) => {
+    const second =
+      mode === "higher"
+        ? row("11")
+        : mode === "same identical"
+          ? row("10", "disabled")
+          : mode === "same opposite"
+            ? row("10")
+            : row("9");
+    await initial([
+      page([row("10", "disabled")], "second"),
+      page([second], mode === "twice lower" ? "third" : null),
+      page([row("9")]),
+    ]);
+    await click("Load more accounts");
+    if (mode === "twice lower") await click("Load more accounts");
+
+    if (mode === "higher") expect(recovered("11")).toBeTruthy();
+    else if (mode === "same identical") expect(recovered("10")).toBeTruthy();
+    else {
+      expect(enabled("Disconnect")).toBe(false);
+      expect(summary()).not.toContain(
+        "Current account is connected at revision",
+      );
+    }
+  });
+  it.each(["same revision", "lower", "higher"])(
+    "reads newer account before historical retry then %s",
+    async (mode) => {
+      const later =
+        mode === "same revision"
+          ? row("10")
+          : mode === "lower"
+            ? row("9")
+            : row("11");
+      await initial(
+        [page([row("10", "disabled")]), page([later])],
+        [Error("lost"), disconnectReceipt(true)],
+      );
+      await click("Refresh current accounts");
+      expect(recovered("10")).toBeTruthy();
+      expect(enabled("Retry original disconnect")).toBe(true);
+      await click("Retry original disconnect");
+
+      expect(drop()).toHaveLength(2);
+      expect(drop()[1]).toEqual(drop()[0]);
+      expect(enabled("Disconnect")).toBe(mode === "higher");
+    },
+  );
+  it.each([408, 409, 422, 503])("typed %i recovery", async (status) => {
+    const error = Object.assign(Error("write failed"), { status });
+    await initial([page([row("9")])], [error, disconnectReceipt(true)]);
+    const retry = status === 408 || status >= 500;
+    expect(enabled("Retry original disconnect")).toBe(retry);
+    expect(enabled("Disconnect")).toBe(false);
+    await click("Refresh current accounts");
+    expect(enabled("Disconnect")).toBe(!retry);
+    expect(drop()).toHaveLength(1);
+  });
+  it("connected lower revision cannot be used as a new disconnect after observed disconnected rev10", async () => {
+    await initial(
+      [
+        page([row("10", "disabled")]),
+        page([row("9")]),
+        page([row("10", "disabled")]),
+      ],
+      [disconnectReceipt(true), Object.assign(Error("old"), { status: 409 })],
+    );
+    await click("Refresh current accounts");
+    if (enabled("Disconnect")) await click("Disconnect");
+    expect(drop()).toHaveLength(1);
+  });
+  it("same revision conflicting statuses within a page do not certify", async () => {
+    await initial([page([row("10", "connected"), row("10", "disabled")])]);
+
+    expect(enabled("Disconnect")).toBe(false);
+    expect(recovered("10")).toBeNull();
+  });
+
+  const connectedActions = () =>
+    mock.request.mock.calls
+      .filter(
+        ([path, init]) =>
+          init?.method === "POST" && path.includes("/connections/"),
+      )
+      .map(([, init]) => {
+        const r = JSON.parse(init.body);
+        return [r.mode, r.expectedAccountRevision];
+      });
+  it.each([
+    ["initial stale row", null, "7", "connected", "Refresh connection"],
+    [
+      "contradictory immediate row",
+      null,
+      "8",
+      "connected",
+      "Refresh connection",
+    ],
+    ["lower disabled", "connected", "8", "disabled", "Reconnect"],
+    ["lower connected", "disabled", "9", "connected", "Refresh connection"],
+    ["conflicting same revision", "connected", "10", "disabled", "Reconnect"],
+    ["legitimate restored row", null, "9", "connected", "Refresh connection"],
+    ["legitimate disabled row", null, "8", "disabled", "Reconnect"],
+  ])(
+    "row operation remains consistent after %s",
+    async (label, earlierStatus, revision, status, button) => {
+      const sequence = [
+        ...(earlierStatus ? [page([row("10", earlierStatus)])] : []),
+        page([row(revision, status)]),
+      ];
+      await initial(sequence);
+      if (earlierStatus) await click("Refresh current accounts");
+      if (enabled(button)) await click(button);
+      expect(connectedActions().length).toBe(
+        label.startsWith("legitimate") ? 1 : 0,
+      );
+    },
+  );
+  it.each(["pending", "uncertain", "refused"])(
+    "blocks current-row refresh during %s until authoritative readback",
+    async (phase) => {
+      const held = disconnectDeferred<unknown>();
+      const reply =
+        phase === "pending"
+          ? held.promise
+          : phase === "uncertain"
+            ? Error("Reply lost")
+            : Object.assign(Error("Refused"), { status: 409 });
+      await initial([page([row("8", "disabled")])], [reply]);
+      expect(enabled("Refresh connection")).toBe(false);
+      expect(enabled("Disconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      if (phase === "pending")
+        await act(async () => held.resolve(disconnectReceipt()));
+      else await click("Refresh current accounts");
+      expect(enabled("Reconnect")).toBe(true);
+      expect(recovered("8")).toBeTruthy();
+      expect(drop()).toHaveLength(1);
+    },
+  );
+});

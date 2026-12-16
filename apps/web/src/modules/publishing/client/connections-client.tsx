@@ -45,6 +45,8 @@ type DisconnectIntent = {
   minimumRead: number;
   read: "unverified" | "reading" | "partial" | "missing" | "observed";
   observed?: z.infer<typeof accountReadbackSchema>;
+  // Retain the revision and status floor when transient reads or retries reset observed.
+  verified?: z.infer<typeof accountReadbackSchema>;
   receipt?: z.infer<typeof disconnectReceiptSchema>;
 };
 
@@ -126,6 +128,17 @@ function ScopedConnectionsClient({
     [],
   );
   const accountReadSequence = useRef(0);
+  const accountVerified = (account: AccountSummary) => {
+    const intent = disconnects.current.get(account.id);
+    return (
+      !intent ||
+      (intent.phase !== "pending" &&
+        intent.read === "observed" &&
+        intent.observed?.revision === account.revision &&
+        intent.observed.status === account.status &&
+        intent.observed.provider === account.provider)
+    );
+  };
   const beginAccountRead = useCallback((reset: boolean) => {
     const sequence = ++accountReadSequence.current;
     if (reset) {
@@ -146,22 +159,39 @@ function ScopedConnectionsClient({
       for (const [id, intent] of disconnects.current) {
         if (intent.phase === "pending" || sequence < intent.minimumRead)
           continue;
-        const row = page.items.find((item) => item.id === id);
+        const rows = page.items.filter((item) => item.id === id);
+        const row = rows[0];
         if (row) {
           const checked = accountReadbackSchema.safeParse(row);
           const valid =
             checked.success &&
             checked.data.provider === intent.provider &&
+            rows.every((item) => {
+              const duplicate = accountReadbackSchema.safeParse(item);
+              return (
+                duplicate.success &&
+                duplicate.data.provider === checked.data.provider &&
+                duplicate.data.revision === checked.data.revision &&
+                duplicate.data.status === checked.data.status
+              );
+            }) &&
             BigInt(checked.data.revision) >=
               BigInt(intent.revision) +
-                (intent.phase === "acknowledged" ? 1n : 0n) &&
-            (!intent.observed ||
-              BigInt(checked.data.revision) >=
-                BigInt(intent.observed.revision));
+                (intent.phase === "acknowledged" ? BigInt(1) : BigInt(0)) &&
+            (intent.phase !== "acknowledged" ||
+              BigInt(checked.data.revision) !==
+                BigInt(intent.revision) + BigInt(1) ||
+              checked.data.status === "disabled") &&
+            (!intent.verified ||
+              BigInt(checked.data.revision) >
+                BigInt(intent.verified.revision) ||
+              (checked.data.revision === intent.verified.revision &&
+                checked.data.status === intent.verified.status));
           disconnects.current.set(id, {
             ...intent,
             read: valid ? "observed" : "unverified",
             observed: valid && checked.success ? checked.data : undefined,
+            verified: valid && checked.success ? checked.data : intent.verified,
           });
         } else if (reset || intent.read !== "observed") {
           disconnects.current.set(id, {
@@ -279,7 +309,9 @@ function ScopedConnectionsClient({
       )
         return;
       observeAccounts(page, readSequence, true);
-      setAccounts(page.items);
+      setAccounts([
+        ...new Map(page.items.map((item) => [item.id, item])).values(),
+      ]);
       setNextCursor(page.nextCursor);
       setStatus("ready");
     } catch {
@@ -404,7 +436,8 @@ function ScopedConnectionsClient({
       !current() ||
       intentRef.current ||
       oauthGuard.current.busy ||
-      connectingProvider !== null
+      connectingProvider !== null ||
+      (account !== undefined && !accountVerified(account))
     )
       return;
     oauthGuard.current.busy = true;
@@ -664,7 +697,7 @@ function ScopedConnectionsClient({
     }
   };
   const disconnect = async (account: AccountSummary) => {
-    if (!owner || !current()) return;
+    if (!owner || !current() || !accountVerified(account)) return;
     const prior = disconnects.current.get(account.id);
     if (
       prior &&
@@ -688,6 +721,7 @@ function ScopedConnectionsClient({
         expectedAccountRevision: account.revision,
       }),
       phase: "uncertain",
+      verified: prior?.verified,
       minimumRead: accountReadSequence.current + 1,
       read: "unverified",
     };
@@ -953,21 +987,26 @@ function ScopedConnectionsClient({
                     const disconnectIntent = disconnects.current.get(
                       account.id,
                     );
+                    const verifiedRow = accountVerified(account);
                     const disconnectBlocked =
-                      !!disconnectIntent &&
-                      (disconnectIntent.phase === "pending" ||
-                        disconnectIntent.phase === "uncertain" ||
-                        disconnectIntent.read !== "observed" ||
-                        disconnectIntent.observed?.revision !==
-                          account.revision);
+                      !verifiedRow ||
+                      (!!disconnectIntent &&
+                        (disconnectIntent.phase === "pending" ||
+                          disconnectIntent.phase === "uncertain" ||
+                          disconnectIntent.read !== "observed" ||
+                          disconnectIntent.observed?.revision !==
+                            account.revision));
                     const unavailable = account.capabilities.find(
                       (item) => !item.available,
                     );
                     return (
                       <p className="muted" key={account.id}>
                         {account.handle ? `${account.handle} · ` : ""}
-                        {account.displayName} · {account.status}
-                        {unavailable
+                        {account.displayName} ·{" "}
+                        {verifiedRow
+                          ? account.status
+                          : "Current status unverified"}
+                        {verifiedRow && unavailable
                           ? ` · ${unavailable.reason.replaceAll("_", " ")}`
                           : ""}
                         {owner && (
@@ -977,7 +1016,8 @@ function ScopedConnectionsClient({
                             disabled={
                               connectingProvider !== null ||
                               selectionIntent !== null ||
-                              recoveryWriting
+                              recoveryWriting ||
+                              !verifiedRow
                             }
                             onClick={() =>
                               void connect(account.provider, account)
