@@ -15,6 +15,10 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import {
+  hasUnsupportedVideoReferences,
+  unsupportedVideoReferencesMessage,
+} from "../domain/video-reference-support";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -619,6 +623,11 @@ function StudioBuilderForm({
     const item = savedMedia.find((candidate) => candidate.id === mediaId);
     return item ? [{ assetId: item.id, version: item.version }] : [];
   });
+  const unsupportedVideoReferences = hasUnsupportedVideoReferences(
+    operation,
+    modeKey,
+    { media: directMedia, sets: selectedSetSnapshots },
+  );
   const directIds = new Set(directMedia.map((item) => item.assetId));
   const selectedSetMembers = new Set(
     selectedSetSnapshots.flatMap((set) =>
@@ -998,6 +1007,10 @@ function StudioBuilderForm({
       setQuoteError(
         "Format settings changed. Save the draft again before requesting a quote.",
       );
+      return;
+    }
+    if (unsupportedVideoReferences) {
+      setQuoteError(unsupportedVideoReferencesMessage);
       return;
     }
     if (!modeAvailable) {
@@ -1637,8 +1650,12 @@ function StudioBuilderForm({
                     </Button>
                   </div>
                 )}
+                {unsupportedVideoReferences && (
+                  <p role="status">{unsupportedVideoReferencesMessage}</p>
+                )}
                 <Button
                   disabled={
+                    unsupportedVideoReferences ||
                     !savedVariantMatchesCapability ||
                     !modeAvailable ||
                     quoting ||

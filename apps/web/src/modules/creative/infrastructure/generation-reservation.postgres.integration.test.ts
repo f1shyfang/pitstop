@@ -37,9 +37,12 @@ import {
   userId,
   type WorkspaceId,
 } from "@/modules/identity/domain/ids";
+import { hashCreativeInput } from "../application/creative-service";
 import {
   createGenerationRunner,
   createGenerationService,
+  type GenerationBillingPort,
+  type GenerationRequest,
 } from "../application/generation-jobs";
 import { deriveStableMediaUploadId } from "../application/media-service";
 import type { CreativeTransaction } from "../domain/contracts";
@@ -176,6 +179,7 @@ describe.skipIf(!enabled)(
       sessionId: `native-generation-session-${foreignActorId}`,
     } as Actor;
     let service: ReturnType<typeof createGenerationService>;
+    let billingPort: GenerationBillingPort;
 
     beforeAll(async () => {
       const url = safeTestDatabaseUrl(connectionString as string);
@@ -297,6 +301,7 @@ describe.skipIf(!enabled)(
         identity: identity.consumer,
       });
       const repository = createPostgresGenerationRepository({} as never);
+      billingPort = createGenerationBillingAdapter(billing);
       service = createGenerationService({
         repository,
         access: createPostgresGenerationAccess({} as never),
@@ -306,7 +311,7 @@ describe.skipIf(!enabled)(
             version: "generation-test-cap-v1",
           }),
         },
-        billing: createGenerationBillingAdapter(billing),
+        billing: billingPort,
       });
     });
 
@@ -445,6 +450,134 @@ describe.skipIf(!enabled)(
           }),
       );
     }
+
+    it("rejects authorized AI-video image and exact set references before Billing quote or approval effects", async () => {
+      if (!connection)
+        throw new Error("Dedicated PostgreSQL test database is unavailable");
+      const imageId = randomUUID();
+      const setId = randomUUID();
+      // Controlled ready metadata, not upload/decoder proof. Actual workspace
+      // authorization, exact-set resolution, quote service and Billing run below.
+      await connection.unsafe(
+        `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,context,declared_bytes,byte_size,mime,checksum_sha256,width,height,status,upload_state,quota_state,expires_at)
+         VALUES($1,$2,$3,$4,'video-reference-v1','ai_reference',1,1,'image/png',$5,1,1,'ready','complete','committed',now()+interval '1 day')`,
+        [
+          imageId,
+          workspaceId,
+          actorId,
+          `fixture/private/${imageId}`,
+          "a".repeat(64),
+        ],
+      );
+      await connection.unsafe(
+        "INSERT INTO creative_sets(id,workspace_id,created_by,name,media_type) VALUES($1,$2,$3,'Video references','image')",
+        [setId, workspaceId, actorId],
+      );
+      await connection.unsafe(
+        "INSERT INTO creative_set_members(workspace_id,set_id,media_id,media_version,position) VALUES($1,$2,$3,1,0)",
+        [workspaceId, setId, imageId],
+      );
+      const client = connection;
+      const counts = () =>
+        client.unsafe(
+          `SELECT
+        (SELECT count(*) FROM creative_quotes WHERE workspace_id=$1)::int AS quotes,
+        (SELECT count(*) FROM billing_quotes WHERE workspace_id=$1)::int AS billing_quotes,
+        (SELECT count(*) FROM billing_operations WHERE workspace_id=$1)::int AS operations,
+        (SELECT count(*) FROM creative_jobs WHERE workspace_id=$1)::int AS jobs,
+        (SELECT count(*) FROM creative_outbox WHERE workspace_id=$1)::int AS outbox`,
+          [workspaceId],
+        );
+      const before = await counts();
+      const media = [{ assetId: imageId, version: 1 }];
+      const set = { setId, version: 1, members: media };
+      for (const sources of [
+        { media, sets: [] },
+        { media: [], sets: [set] },
+      ]) {
+        await expect(
+          withAuthorizedRepeatableRead(
+            actor,
+            workspaceId,
+            async (rawTx, context) => {
+              const tx = creativeTransaction(rawTx, context);
+              const prepared = await service.prepareQuote({
+                tx,
+                workspaceId,
+                actorId,
+                request: {
+                  operation: "video",
+                  formatKey: "ai",
+                  modeKey: "ai:video",
+                  model: "replicate-video",
+                  prompt: "Animate this exact private reference",
+                  options: {},
+                  inspiration: [],
+                  ...sources,
+                },
+              });
+              const issued = await service.issueQuote(prepared, tx);
+              return service.persistQuote(tx, issued);
+            },
+          ),
+        ).rejects.toThrow(/video.*references/i);
+      }
+      expect(await counts()).toEqual(before);
+
+      // Historical producer fixture: real access resolves exact sources and real
+      // Billing binds their hash. Bypass only the NEW pre-quote support guard to
+      // represent a quote already issued by the old release, not a current route.
+      const historical = await withAuthorizedRepeatableRead(
+        actor,
+        workspaceId,
+        async (rawTx, context) => {
+          const tx = creativeTransaction(rawTx, context);
+          const request: GenerationRequest = {
+            operation: "video",
+            formatKey: "ai",
+            modeKey: "ai:video",
+            model: "replicate-video",
+            prompt: "Historical private input",
+            options: {},
+            inspiration: [],
+            media,
+            sets: [],
+          };
+          const resolved = await createPostgresGenerationAccess(
+            {} as never,
+          ).resolveAndAuthorize({ tx, workspaceId, actorId, request });
+          const snapshot = {
+            ...resolved.canonicalInput,
+            references: resolved.authorizedSources,
+          };
+          const prepared = {
+            workspaceId,
+            actorId,
+            request,
+            snapshot,
+            inputHash: hashCreativeInput(snapshot),
+            capabilityVersion: "generation-test-cap-v1",
+          };
+          const billingQuote = await billingPort.quote({
+            tx,
+            ...prepared,
+            operation: "video",
+          });
+          const saved = await service.persistQuote(tx, {
+            prepared,
+            billingQuote,
+          });
+          if ("preparationError" in saved)
+            throw new Error("Historical video quote did not persist");
+          return saved;
+        },
+      );
+      const beforeApproval = await counts();
+      await expect(
+        approve(historical.quoteId, "historical-video-references"),
+      ).rejects.toThrow(/video.*references/i);
+      expect(await counts()).toEqual(beforeApproval);
+    });
 
     it("commits a real Brand capture through public Billing and Creative, then safely replays", async () => {
       if (!connection)
