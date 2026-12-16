@@ -614,8 +614,10 @@ export function AnalyticsDashboard() {
               <p className="muted">
                 Heuristic evidence: {item.denominator ?? "unknown"} impressions
                 and {item.numerator ?? "unknown"} engagements. Winner{" "}
-                {item.canonical_query.winner ?? "none"}.{" "}
-                {item.canonical_query.label ?? ""}
+                {item.status === "ready"
+                  ? (item.canonical_query.winner ?? "none")
+                  : "none"}
+                . {item.canonical_query.label ?? ""}
               </p>
             </div>
           ))
@@ -657,14 +659,16 @@ export function AnalyticsDashboard() {
                 )}
               {decision.state === "proposed" && (
                 <span className="inline">
-                  <button
-                    className="button dark"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void decide(decision, "accepted")}
-                  >
-                    Accept
-                  </button>
+                  {decision.learning_status === "ready" && (
+                    <button
+                      className="button dark"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide(decision, "accepted")}
+                    >
+                      Accept
+                    </button>
+                  )}
                   <button
                     className="button"
                     type="button"

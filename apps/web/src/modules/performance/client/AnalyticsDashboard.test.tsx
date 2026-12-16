@@ -264,3 +264,57 @@ describe("Performance Planning draft destination", () => {
     expect(screen.queryByRole("link", { name: "Open draft" })).toBeNull();
   });
 });
+
+it.each(["stale", "insufficient"])(
+  "withholds acceptance of %s proposed learning while retaining dismissal",
+  async (status) => {
+    let stored = decision({ learning_status: status });
+    const read = reads(() => [stored]);
+    fixture.request.mockImplementation((path, init) => {
+      if (init?.method === "PATCH") {
+        expect(JSON.parse(String(init.body))).toEqual({
+          state: "dismissed",
+          expectedVersion: 1,
+        });
+        stored = decision({
+          state: "dismissed",
+          version: 2,
+          learning_status: status,
+        });
+        return Promise.resolve(stored);
+      }
+      return read(path, init);
+    });
+    render(<AnalyticsDashboard />);
+    await screen.findByRole("button", { name: "Dismiss" });
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await screen.findByText("Proposal dismissed.");
+  },
+);
+
+it("does not label an ineligible recorded candidate as a current winner or offer a proposal", async () => {
+  const read = reads(() => []);
+  fixture.request.mockImplementation((path, init) =>
+    path.endsWith("/learnings") && !init?.method
+      ? Promise.resolve([
+          {
+            id: "old-tie",
+            status: "insufficient",
+            canonical_query: {
+              platform: "youtube",
+              dimension: "campaignId",
+              winner: "a",
+            },
+            numerator: "20",
+            denominator: "1000",
+          },
+        ])
+      : read(path, init),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText(/Winner none/);
+  expect(
+    screen.queryByRole("button", { name: "Propose to Planning" }),
+  ).toBeNull();
+});
