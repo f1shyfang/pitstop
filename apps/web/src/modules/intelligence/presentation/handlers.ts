@@ -22,6 +22,10 @@ import {
 } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
 import {
+  parseManualHistoryQuery,
+  readManualEvidenceHistory,
+} from "../application/manual-evidence-history";
+import {
   competitorCommandSchema,
   reviewedCompetitorVersions,
 } from "../application/pilot-research-plan";
@@ -1375,8 +1379,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "member",
-          async (ctx, tx) => {
+          async (ctx, tx, actor) => {
             await repo?.lockWorkspace(ctx.workspaceId, tx);
+            const query = parseManualHistoryQuery(
+              new URL(request.url).searchParams,
+            );
+            if (evidenceId && query)
+              throw new IntelligenceError(
+                "validation",
+                "invalid_manual_history",
+              );
+            if (query) {
+              if (!repo)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "intelligence_composition_incomplete",
+                );
+              return readManualEvidenceHistory({
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                secret: runtime?.idempotencySecret,
+                query,
+                read: (page) =>
+                  repo.listManualEvidenceHistory(tx, ctx.workspaceId, page),
+              });
+            }
             return repo
               ? evidenceId
                 ? repo.getEvidence(tx, ctx.workspaceId, evidenceId)
@@ -1415,6 +1442,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1480,6 +1508,7 @@ export function createIntelligenceHandlers(
               body: { evidenceId, ...input },
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.correctManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1636,6 +1665,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualInsight(
                   innerTx,
                   ctx.workspaceId,
@@ -1706,6 +1736,7 @@ export function createIntelligenceHandlers(
             body: { insightId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
+              if (action !== "archive") requireManualAuthoringReady(runtime);
               const saved =
                 action === "accept"
                   ? await repo.acceptInsight(
@@ -1769,6 +1800,16 @@ export function createIntelligenceHandlers(
       );
     },
   };
+}
+
+/** Only fresh manual content/acceptance needs readiness. Ordinary receipt
+ * replay, scoped reads and content removal remain independent. */
+function requireManualAuthoringReady(runtime: IntelligenceRuntime) {
+  if (runtime.config?.privacyReady !== true)
+    throw new IntelligenceError(
+      "unavailable",
+      "manual_authoring_privacy_unavailable",
+    );
 }
 
 function repoTransaction(repo: IntelligenceRepository, tx: AppTxExecutor) {

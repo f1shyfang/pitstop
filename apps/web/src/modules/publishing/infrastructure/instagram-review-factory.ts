@@ -356,6 +356,11 @@ export async function assertInstagramReviewStillApproved(
     prepared.technical.technicalDigest !== receipt.technical_digest
   )
     throw invalid();
+  return Math.min(
+    Date.parse(context.expiresAt),
+    actual.outerExpiresAtMs,
+    Date.parse(actual.metadata.userExpiresAt),
+  );
 }
 /** Only a definite native serialization rollback before ANY Graph request may
  * retry. The original input/key/physical budget remain unchanged; an ambiguous
