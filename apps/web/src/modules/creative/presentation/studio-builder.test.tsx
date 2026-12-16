@@ -869,6 +869,134 @@ it("reloads and reviews a rejected inherited version without writing or losing e
   });
 });
 
+async function heldLanguageConflict() {
+  languageTransport();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  let reject!: (failure: unknown) => void;
+  let submitted = false;
+  let current = { language: "Spanish", version: 3 };
+  request.mockImplementation((path, init) => {
+    if (path.endsWith("/preferences"))
+      return Promise.resolve({ workspace: current });
+    if (path.endsWith("/variants") && !submitted) {
+      submitted = true;
+      return new Promise((_, fail) => {
+        reject = fail;
+      });
+    }
+    return original(path, init);
+  });
+  const view = render(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Workspace default Spanish");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(reject).toBeTypeOf("function"));
+  return {
+    view,
+    fail: () =>
+      act(async () => {
+        reject(
+          new ApiError("CONFLICT", "Workspace writing language changed.", 409),
+        );
+      }),
+    readFrench: () => {
+      current = { language: "French", version: 4 };
+    },
+  };
+}
+
+it.each(["prompt", "language"])(
+  "remembers a rejected workspace default across an in-flight %s edit",
+  async (edit) => {
+    const { fail } = await heldLanguageConflict();
+    if (edit === "prompt")
+      fireEvent.change(screen.getByLabelText("Script or prompt"), {
+        target: { value: "Edited while saving" },
+      });
+    else
+      fireEvent.change(screen.getByLabelText("Language"), {
+        target: { value: "de" },
+      });
+    await fail();
+    const button = screen.getByRole("button", { name: "Save draft" });
+    if (edit === "language") {
+      expect(screen.getByLabelText("Language")).toHaveProperty("value", "de");
+      expect(button).toHaveProperty("disabled", false);
+      fireEvent.change(screen.getByLabelText("Language"), {
+        target: { value: "workspace" },
+      });
+    } else
+      expect(screen.getByLabelText("Script or prompt")).toHaveProperty(
+        "value",
+        "Edited while saving",
+      );
+    expect(button).toHaveProperty("disabled", true);
+    expect(
+      screen.getByRole("button", { name: "Reload writing language" }),
+    ).toBeTruthy();
+    fireEvent.click(button);
+    expect(variantBodies()).toHaveLength(1);
+  },
+);
+
+it("keeps a rejected default blocked through a stale reread and never offers its confirmation for an override", async () => {
+  const { fail, readFrench } = await heldLanguageConflict();
+  await fail();
+  const reload = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload writing language" }),
+    );
+  reload();
+  await screen.findByText("Workspace default Spanish");
+  expect(
+    screen.queryByRole("button", { name: "Use current workspace default" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  readFrench();
+  reload();
+  await screen.findByText("Workspace default French");
+  expect(
+    screen.getByRole("button", { name: "Use current workspace default" }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "de" },
+  });
+  expect(
+    screen.queryByRole("button", { name: "Use current workspace default" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(variantBodies()).toHaveLength(2));
+  expect(variantBodies()[1]).toMatchObject({
+    language: "de",
+    input: { options: { language: "de" } },
+  });
+  expect(variantBodies()[1]).not.toHaveProperty("languagePreference");
+});
+
+it("ignores a previous actor's late language rejection", async () => {
+  const { view, fail, readFrench } = await heldLanguageConflict();
+  readFrench();
+  scopeState.actorId = "new-actor";
+  view.rerender(
+    <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Workspace default French");
+  await fail();
+  expect(screen.queryByText("Workspace writing language changed.")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload writing language" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+});
+
 it("offers read retry without writing and preserves a deliberate override and edited prompt", async () => {
   languageTransport();
   const original = request.getMockImplementation();

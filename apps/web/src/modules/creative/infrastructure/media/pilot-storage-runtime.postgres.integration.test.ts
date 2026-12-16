@@ -1063,7 +1063,15 @@ describe.skipIf(!nativeUrl)(
       const originalId = (await original.json()).data.variant.id;
       const firstState =
         await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`;
-      expect(firstState[0].draft_input).toEqual({ sets: [snapshot] });
+      expect(firstState[0].draft_input).toEqual({
+        sets: [snapshot],
+        writingLanguage: {
+          source: "default",
+          language: "en",
+          version: 1,
+          variantId: originalId,
+        },
+      });
       const state = async () =>
         (
           await client`SELECT

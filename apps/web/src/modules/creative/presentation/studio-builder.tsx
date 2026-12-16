@@ -1010,10 +1010,7 @@ function StudioBuilderForm({
         error instanceof ApiError &&
         error.status === 409 &&
         error.message === "Workspace writing language changed.";
-      if (
-        languageConflict &&
-        isQuoteResponseCurrent(requestRevision, inputRevision.current)
-      ) {
+      if (languageConflict && writingLanguage.choice === "workspace") {
         writingLanguage.rejectDefault();
         invalidateQuote();
       }
@@ -1354,20 +1351,21 @@ function StudioBuilderForm({
                         Reload writing language
                       </Button>
                     )}
-                    {writingLanguage.review === "confirm" && (
-                      <Button
-                        disabled={
-                          writingLanguage.loading ||
-                          !writingLanguage.preference?.language
-                        }
-                        onClick={() => {
-                          invalidateQuote();
-                          writingLanguage.confirm();
-                        }}
-                      >
-                        Use current workspace default
-                      </Button>
-                    )}
+                    {writingLanguage.choice === "workspace" &&
+                      writingLanguage.review === "confirm" && (
+                        <Button
+                          disabled={
+                            writingLanguage.loading ||
+                            !writingLanguage.preference?.language
+                          }
+                          onClick={() => {
+                            invalidateQuote();
+                            writingLanguage.confirm();
+                          }}
+                        >
+                          Use current workspace default
+                        </Button>
+                      )}
                   </div>
                 )}
                 {supportsOption("durationSeconds") &&

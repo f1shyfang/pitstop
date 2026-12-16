@@ -24,6 +24,7 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const readSequence = useRef(0);
+  const rejected = useRef<{ version: number; name: string } | null>(null);
   const [review, setReview] = useState<"reload" | "confirm" | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -53,7 +54,21 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
           version: workspace.version,
           language: workspaceWritingLanguage(workspace.language),
         });
-        setReview((current) => (current === "reload" ? "confirm" : current));
+        const stale = rejected.current;
+        if (stale) {
+          if (
+            workspace.version < stale.version ||
+            (workspace.version === stale.version &&
+              workspace.language === stale.name)
+          ) {
+            setError(
+              "The workspace still returned an outdated writing language. Reload to retry.",
+            );
+            setReview("reload");
+          } else {
+            setReview("confirm");
+          }
+        }
       })
       .catch((failure: unknown) => {
         if (valid())
@@ -100,9 +115,22 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
       setReload(readSequence.current);
     },
     rejectDefault() {
+      // This closure holds the submitted default. An in-flight prompt edit
+      // or explicit override must not make that rejected version reusable.
+      if (!preference || choice !== "workspace") return;
+      rejected.current = { version: preference.version, name: preference.name };
       setReview("reload");
     },
     confirm() {
+      if (
+        choice !== "workspace" ||
+        review !== "confirm" ||
+        loading ||
+        error ||
+        !preference?.language
+      )
+        return;
+      rejected.current = null;
       setReview(null);
     },
     payload: !enabled
