@@ -59,7 +59,8 @@ export function requireServiceCapability(
     throw new IdentityError("FORBIDDEN", "Service purpose is disabled.");
   return { purpose, [capabilityTag]: true };
 }
-export function serviceCapabilityForCli(
+/** Server entry points authenticate their caller before loading this capability. */
+export function requireConfiguredServiceCapability(
   purpose: JobPurpose,
 ): ServiceCapability {
   const token = process.env.INTERNAL_JOB_TOKEN;
@@ -76,6 +77,8 @@ export function serviceCapabilityForCli(
     );
   return { purpose, [capabilityTag]: true };
 }
+export const serviceCapabilityForCli = requireConfiguredServiceCapability;
+
 export type ServiceWorkspaceContext = Readonly<{
   workspaceId: WorkspaceId;
   initiatorUserId: UserId;
