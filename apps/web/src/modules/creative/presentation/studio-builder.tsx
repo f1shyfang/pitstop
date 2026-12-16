@@ -239,9 +239,10 @@ function StudioBuilderForm({
   const [capability, setCapability] = useState<Capability | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
   const [capabilityLoading, setCapabilityLoading] = useState(true);
-  const [brandCommandLocked, setBrandCommandLocked] = useState(
-    Boolean(restored),
+  const [pendingBrandCommand, setPendingBrandCommand] = useState(
+    restoredCommand?.kind ?? null,
   );
+  const brandCommandLocked = pendingBrandCommand !== null;
   const brandLockRef = useRef(Boolean(restored));
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState("");
@@ -495,7 +496,11 @@ function StudioBuilderForm({
   useEffect(() => {
     if (!activeJobId) return;
     let alive = true;
-    let issued = 0;
+    // Compare completed responses. A slower network can leave the next
+    // request in flight every time a useful response arrives.
+    let issued = 0,
+      applied = 0,
+      latestError = 0;
     const terminal = new Set(["output_verified", "failed", "cancelled"]);
     const timer = setInterval(() => {
       const ticket = ++issued;
@@ -504,10 +509,12 @@ function StudioBuilderForm({
           `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(activeJobId)}`,
         )
         .then((result) => {
-          if (!alive || ticket !== issued || !sessionBoundApi.isCurrent())
+          if (!alive || ticket <= applied || !sessionBoundApi.isCurrent())
             return;
           const incoming = result.job;
           if (incoming && (incoming.jobId || incoming.id) === activeJobId) {
+            applied = ticket;
+            if (ticket > latestError) setJobError("");
             setJob((current) => {
               if (!current || (current.jobId || current.id) !== activeJobId)
                 return current;
@@ -529,11 +536,17 @@ function StudioBuilderForm({
               return incoming;
             });
           }
-          setJobError("");
         })
         .catch((error) => {
-          if (alive && ticket === issued && sessionBoundApi.isCurrent())
+          if (
+            alive &&
+            ticket > applied &&
+            ticket > latestError &&
+            sessionBoundApi.isCurrent()
+          ) {
+            latestError = ticket;
             setJobError(apiMessage(error));
+          }
         });
     }, 3_000);
     return () => {
@@ -1915,9 +1928,9 @@ function StudioBuilderForm({
                             }
                           : null
                       }
-                      onLockedChange={(locked) => {
-                        brandLockRef.current = locked;
-                        setBrandCommandLocked(locked);
+                      onPendingCommandChange={(kind) => {
+                        brandLockRef.current = kind !== null;
+                        setPendingBrandCommand(kind);
                       }}
                       onJob={(result) => {
                         if (!sessionBoundApi.isCurrent()) return;
@@ -1998,7 +2011,15 @@ function StudioBuilderForm({
               </small>
             </div>
           </div>
-          {job ? (
+          {pendingBrandCommand === "job" ? (
+            <div className="surface" role="status">
+              <strong>Generation request unconfirmed</strong>
+              <p>
+                Check the original request above before starting another
+                generation.
+              </p>
+            </div>
+          ) : job ? (
             <>
               <div className="surface" role="status">
                 <strong>Job {job.jobId ?? job.id}</strong>

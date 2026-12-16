@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { StrictMode } from "react";
+import { type ComponentProps, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   useWorkspace,
@@ -353,6 +353,7 @@ it.each(["quotes", "jobs"])(
     await mount((path) => {
       if (path.endsWith(`/${stage}`) && writes(stage).length === 1)
         throw Error("lost");
+      return undefined;
     });
     await inspect();
     await click("Get current quote");
@@ -509,6 +510,7 @@ it.each(["focus", "online"])(
   async (event) => {
     await mount((path) => {
       if (path.endsWith("/jobs")) throw Error("response lost");
+      return undefined;
     });
     await inspect();
     await click("Get current quote");
@@ -590,6 +592,7 @@ it("reconciles only the original quote after refresh and requires a fresh review
   await mount((path) => {
     if (path.endsWith("/quotes") && writes("quotes").length === 1)
       throw Error("Lost quote reply");
+    return undefined;
   });
   await inspect();
   await click("Get current quote");
@@ -707,6 +710,7 @@ it("expires the page-memory recovery bridge without issuing a replacement comman
   freeze();
   await mount((path) => {
     if (path.endsWith("/jobs")) throw Error("Lost approved reply");
+    return undefined;
   });
   await inspect();
   await click("Get current quote");
@@ -719,4 +723,81 @@ it("expires the page-memory recovery bridge without issuing a replacement comman
   );
   expect(writes("jobs")).toHaveLength(1);
   expect(writes("quotes")).toHaveLength(1);
+});
+
+it.each(["continuous", "held"])(
+  "shows the completed result despite a newer %s read in flight",
+  async (mode) => {
+    freeze();
+    const reads: ReturnType<typeof deferred<Response>>[] = [];
+    await mount((path) => {
+      if (!path.endsWith(`/jobs/${jobId}`)) return undefined;
+      const pending = deferred();
+      reads.push(pending);
+      return pending.promise;
+    });
+    await inspect();
+    await click("Get current quote");
+    await click(approval);
+    await advance();
+    await advance();
+    expect(reads).toHaveLength(2);
+    if (mode === "continuous") {
+      for (let index = 0; index < 3; index++) {
+        await advance(1000);
+        await act(async () =>
+          reads[index].resolve(
+            progress(index < 2 ? "running" : "output_verified"),
+          ),
+        );
+        await advance(2000);
+      }
+    } else {
+      await act(async () => reads[0].resolve(progress("output_verified")));
+      await advance(6000);
+    }
+    expect(screen.getByText("Open verified result")).toBeTruthy();
+    expect(document.body.textContent).toContain("captured");
+  },
+);
+it("a stale status failure cannot override a completed result", async () => {
+  freeze();
+  const old = deferred();
+  await mount((path) =>
+    path.endsWith(`/jobs/${jobId}`)
+      ? steps("jobs/").length === 1
+        ? old.promise
+        : progress("output_verified")
+      : undefined,
+  );
+  await inspect();
+  await click("Get current quote");
+  await click(approval);
+  await advance();
+  await advance();
+  await act(async () => old.reject(Error("Late unavailable")));
+  expect(screen.getByText("Open verified result")).toBeTruthy();
+  expect(document.body.textContent).not.toContain(
+    "Job status refresh is unavailable",
+  );
+});
+it("labels an unconfirmed approval as pending through same-account refresh", async () => {
+  await mount((path) => {
+    if (path.endsWith("/jobs")) throw Error("Reply lost");
+    return undefined;
+  });
+  await inspect();
+  await click("Get current quote");
+  await click(approval);
+  const pending = () => {
+    expect(maybe("Retry exact generation request")).toBeTruthy();
+    expect(screen.queryByText("No generation job")).toBeNull();
+    expect(document.body.textContent).not.toContain(
+      "approve its current price to create a job",
+    );
+    expect(screen.getByText("Generation request unconfirmed")).toBeTruthy();
+  };
+  pending();
+  await events("online");
+  pending();
 });
