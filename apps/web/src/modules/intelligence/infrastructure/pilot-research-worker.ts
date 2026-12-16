@@ -236,7 +236,15 @@ export async function runPilotSourceResearchBatch(
     try {
       let initialClaim = false;
       const common = {
+        // Only a confirmed first authorization under the operation lock
+        // counts. An abort after that commit can preclude a later read-back.
         onInitialClaim() {
+          if (
+            !initialClaim &&
+            !row.cancel_requested &&
+            row.authorization_count === 0
+          )
+            result.jobsClaimed++;
           initialClaim = true;
         },
         db: database,
@@ -307,15 +315,6 @@ export async function runPilotSourceResearchBatch(
       const parsed = z.array(persistedState).max(1).parse(persisted),
         after = parsed[0];
       if (after) {
-        // A raced worker can advance the same ledger. Count only our
-        // acknowledged first authorization, even if transport was uncertain.
-        if (
-          initialClaim &&
-          !row.cancel_requested &&
-          row.authorization_count === 0 &&
-          after.authorization_count > 0
-        )
-          result.jobsClaimed++;
         if (
           completed.state === "settled" &&
           completed.changed !== false &&

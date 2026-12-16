@@ -447,7 +447,11 @@ describe("bounded persisted Pilot research worker", () => {
       f.options.deadline = Date.now() - 1;
       return { state: "unknown", jobId: a.job_id, retry: { jobId: a.job_id } };
     });
-    expect((await f.run()).continuation).toBe(true);
+    expect(await f.run()).toMatchObject({
+      continuation: true,
+      jobsClaimed: 1,
+      jobsFinished: 0,
+    });
     expect(f.calls.map((entry) => entry.method)).toEqual(["execute"]);
     expect(f.events).not.toContain("probe");
   });
