@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -59,6 +59,7 @@ it("projects only expired ready learning as stale at the existing acceptance bou
     // exact age boundary, rather than relying on an unsupported empty ready row.
     const query = JSON.stringify({
       dimension: "campaignId",
+      platform: "youtube",
       winner: "a",
       from: "2026-12-11T00:00:00Z",
       to: "2026-12-12T00:00:00Z",
@@ -90,6 +91,22 @@ it("projects only expired ready learning as stale at the existing acceptance bou
               metric,
               value,
               JSON.stringify({ campaignId: candidate }),
+            ],
+          );
+          await client.query(
+            "INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order) VALUES($1,$2,$3,$4,1)",
+            [id, source, `${candidate}-${metric}`, revision],
+          );
+          await client.query(
+            "INSERT INTO performance_coverage_segments(workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available) VALUES($1,$2,$3,'v1',$4,'2026-12-11T00:00:00Z','2026-12-12T00:00:00Z',1,$5,true,true)",
+            [
+              id,
+              source,
+              metric,
+              createHash("sha256")
+                .update(JSON.stringify({ campaignId: candidate }))
+                .digest("hex"),
+              new Date(now - 86400000).toISOString(),
             ],
           );
         }
@@ -161,6 +178,8 @@ it("projects only expired ready learning as stale at the existing acceptance bou
       const tables = [
         "performance_sources",
         "performance_metric_revisions",
+        "performance_metric_heads",
+        "performance_coverage_segments",
         "performance_learnings",
         "performance_decisions",
         "performance_attribution_consent",

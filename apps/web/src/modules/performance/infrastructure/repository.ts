@@ -2511,154 +2511,187 @@ export async function updateConsent(
   });
 }
 
-function rankLearningCandidates(
-  rows: readonly Record<string, unknown>[],
-  dimension: string,
+type LearningRow = Record<string, unknown>;
+type LearningWindow = { from: Date; to: Date };
+type LearningSegment = Parameters<typeof assessCoverage>[0]["segments"][number];
+
+function learningWindow(row: LearningRow): LearningWindow | null {
+  const query = row.canonical_query as { from?: unknown; to?: unknown } | null;
+  const from = new Date(String(query?.from)),
+    to = new Date(String(query?.to));
+  return Number.isFinite(from.getTime()) && to > from ? { from, to } : null;
+}
+
+function partitionKey(
+  source: unknown,
+  dimensionsHash: unknown,
+  metric: unknown,
+  definition: unknown,
 ) {
-  type Candidate = {
-    impressions: bigint;
-    engagements: bigint;
-    ids: string[];
-    definitions: Set<string>;
-    metrics: Set<string>;
-    unknown: boolean;
-  };
+  return JSON.stringify([source, dimensionsHash, metric, definition]);
+}
+
+async function readLearningCoverage(
+  sql: PerformanceQuery,
+  workspace: string,
+  sources: string[],
+  windows: LearningWindow[],
+) {
+  const partitions = new Map<string, LearningSegment[]>();
+  if (!sources.length || !windows.length) return partitions;
+  const from = new Date(Math.min(...windows.map((w) => w.from.getTime())));
+  const to = new Date(Math.max(...windows.map((w) => w.to.getTime())));
+  const rows =
+    await sql`SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
+    FROM performance_coverage_segments WHERE workspace_id=${workspace} AND source_id=ANY(${sql.array(sources)}::uuid[])
+    AND metric IN ('impressions','likes','comments') AND interval_start < ${to} AND interval_end > ${from}`;
+  for (const row of rows) {
+    const key = partitionKey(
+      row.source_id,
+      row.dimensions_hash,
+      row.metric,
+      row.definition_version,
+    );
+    const segments = partitions.get(key) ?? [];
+    segments.push({
+      source_id: performanceString(row.source_id),
+      metric: performanceString(row.metric),
+      interval_start: performanceDate(row.interval_start),
+      interval_end: performanceDate(row.interval_end),
+      verified_at: performanceDate(row.verified_at),
+      complete: row.complete === true,
+      baseline_available: row.baseline_available === true,
+    });
+    partitions.set(key, segments);
+  }
+  return partitions;
+}
+
+function coveredLearning(
+  rows: readonly LearningRow[],
+  window: LearningWindow,
+  index: Map<string, LearningSegment[]>,
+  now: Date,
+) {
+  const checked = new Set<string>();
+  for (const row of rows) {
+    const key = partitionKey(
+      row.source_id,
+      hash(row.dimensions),
+      row.metric,
+      row.definition_version,
+    );
+    if (checked.has(key)) continue;
+    checked.add(key);
+    const segments = (index.get(key) ?? []).filter(
+      (segment) =>
+        segment.interval_start < window.to &&
+        segment.interval_end > window.from,
+    );
+    if (
+      assessCoverage({
+        ...window,
+        sources: [String(row.source_id)],
+        metric: String(row.metric),
+        segments,
+        now,
+      }).state !== "complete"
+    )
+      return false;
+  }
+  return checked.size > 0;
+}
+
+function rankLearningCandidates(
+  rows: readonly LearningRow[],
+  dimension: string,
+  window: LearningWindow,
+) {
+  type Candidate = { impressions: bigint; engagements: bigint };
+  type Interval = { start: number; end: number };
   const byCandidate = new Map<string, Candidate>();
+  const definitions = new Map<string, string>();
+  const partitions = new Map<string, Map<string, Interval[]>>();
+  let comparable = true;
   for (const row of rows) {
     const dimensions = row.dimensions as Record<string, string | null>;
-    const candidateId = dimensions[dimension];
-    if (!candidateId) continue;
-    const candidate = byCandidate.get(candidateId) ?? {
-      impressions: BigInt("0"),
-      engagements: BigInt("0"),
-      ids: [],
-      definitions: new Set(),
-      metrics: new Set(),
-      unknown: false,
+    const id = dimensions[dimension],
+      metric = String(row.metric),
+      definition = String(row.definition_version);
+    if (
+      !id ||
+      row.observation_kind !== "interval" ||
+      !["impressions", "likes", "comments"].includes(metric)
+    ) {
+      comparable = false;
+      continue;
+    }
+    if (definitions.has(metric) && definitions.get(metric) !== definition)
+      comparable = false;
+    definitions.set(metric, definition);
+    // Each source and full dimension tuple must support the comparison on its
+    // own. A component cannot fill a gap in a different source or cohort.
+    const key = JSON.stringify([row.source_id, hash(dimensions)]);
+    const partition = partitions.get(key) ?? new Map<string, Interval[]>();
+    const intervals = partition.get(metric) ?? [];
+    intervals.push({
+      start: performanceDate(row.interval_start).getTime(),
+      end: performanceDate(row.interval_end).getTime(),
+    });
+    partition.set(metric, intervals);
+    partitions.set(key, partition);
+    const candidate = byCandidate.get(id) ?? {
+      impressions: BigInt(0),
+      engagements: BigInt(0),
     };
-    candidate.ids.push(String(row.id));
-    candidate.metrics.add(String(row.metric));
-    candidate.definitions.add(`${row.metric}:${row.definition_version}`);
-    if (row.value === null) candidate.unknown = true;
-    else if (row.metric === "impressions")
+    if (row.value === null) comparable = false;
+    else if (metric === "impressions")
       candidate.impressions += performanceBigInt(row.value);
     else candidate.engagements += performanceBigInt(row.value);
-    byCandidate.set(candidateId, candidate);
+    byCandidate.set(id, candidate);
   }
-  const candidates = [...byCandidate].map(([id, value]) => ({
-    id,
-    ...value,
-  }));
-  const comparable =
-    candidates.length > 0 &&
-    candidates.every(
-      (candidate) =>
-        candidate.definitions.size === 3 &&
-        candidate.metrics.size === 3 &&
-        candidate.definitions.size === candidates[0].definitions.size &&
-        [...candidate.definitions].sort().join("|") ===
-          [...candidates[0].definitions].sort().join("|"),
-    );
-  const sorted = candidates
-    .filter(
-      (candidate) =>
-        !candidate.unknown &&
-        candidate.metrics.has("impressions") &&
-        candidate.metrics.has("likes") &&
-        candidate.metrics.has("comments") &&
-        candidate.impressions >= BigInt("1000") &&
-        candidate.engagements >= BigInt("20"),
+  for (const partition of partitions.values()) {
+    if (partition.size !== 3) comparable = false;
+    for (const intervals of partition.values()) {
+      let cursor = window.from.getTime();
+      for (const { start, end } of intervals.sort(
+        (a, b) => a.start - b.start,
+      )) {
+        if (start !== cursor || end <= start) comparable = false;
+        cursor = end;
+      }
+      if (cursor !== window.to.getTime()) comparable = false;
+    }
+  }
+  const candidates = [...byCandidate].map(([id, value]) => ({ id, ...value }));
+  if (
+    !comparable ||
+    candidates.length < 2 ||
+    candidates.some(
+      (c) => c.impressions < BigInt(1000) || c.engagements < BigInt(20),
     )
-    .sort((a, b) => {
-      const left = a.engagements * b.impressions,
-        right = b.engagements * a.impressions;
-      return left === right ? a.id.localeCompare(b.id) : left > right ? -1 : 1;
-    });
-
-  // Stable ID ordering is for deterministic presentation only. Equal rates
-  // never establish an editorial winner, regardless of integer magnitudes.
-  const first = sorted[0],
-    second = sorted[1];
+  )
+    return { candidates, winner: null };
+  // Compare fractions exactly. A tie below a unique leader is harmless.
+  const [first, second] = [...candidates].sort((a, b) => {
+    const left = a.engagements * b.impressions,
+      right = b.engagements * a.impressions;
+    return left === right ? 0 : left > right ? -1 : 1;
+  });
   const winner =
-    comparable &&
-    first &&
-    second &&
     first.engagements * second.impressions >
-      second.engagements * first.impressions
+    second.engagements * first.impressions
       ? first
       : null;
   return { candidates, winner };
 }
 
-function assertUniqueLearningWinner(
-  learning: Record<string, unknown>,
-  revisions: readonly Record<string, unknown>[],
-) {
-  const query = learning.canonical_query as {
-    dimension?: unknown;
-    winner?: unknown;
-    from?: unknown;
-    to?: unknown;
-  } | null;
-  const ids = learning.evidence_revision_ids as string[] | undefined;
-  if (
-    !query ||
-    !["campaignId", "formatId", "avatarId"].includes(String(query.dimension)) ||
-    typeof query.winner !== "string" ||
-    !ids?.length
-  )
-    throw new PerformanceError(
-      "CONFLICT",
-      "Learning has no unique eligible winner",
-      409,
-    );
-  const from = Date.parse(String(query.from)),
-    to = Date.parse(String(query.to));
-  if (
-    new Set(ids).size !== ids.length ||
-    revisions.length !== ids.length ||
-    !Number.isFinite(from) ||
-    !Number.isFinite(to) ||
-    to <= from ||
-    revisions.some(
-      (row) =>
-        row.observation_kind !== "interval" ||
-        performanceDate(row.interval_start).getTime() < from ||
-        performanceDate(row.interval_end).getTime() > to,
-    )
-  )
-    throw new PerformanceError(
-      "CONFLICT",
-      "Learning evidence is incomplete",
-      409,
-    );
-  const { winner } = rankLearningCandidates(revisions, String(query.dimension));
-  if (!winner || winner.id !== query.winner)
-    throw new PerformanceError(
-      "CONFLICT",
-      "Learning has no unique eligible winner",
-      409,
-    );
-}
-
-async function requireUniqueLearningWinner(
-  sql: PerformanceQuery,
-  workspace: string,
-  learning: Record<string, unknown>,
-) {
-  const ids = (learning.evidence_revision_ids as string[] | undefined) ?? [];
-  const revisions = ids.length
-    ? await sql`SELECT id,metric,definition_version,value,dimensions,observation_kind,interval_start,interval_end
-    FROM performance_metric_revisions WHERE workspace_id=${workspace} AND id=ANY(${sql.array(ids)}::uuid[])`
-    : [];
-  assertUniqueLearningWinner(learning, revisions);
-}
-
-/** One revision/readiness lookup for a bounded learning or decision page. */
+/** Read the current heads and their precise coverage once for the whole page.
+ * The same checks guard proposal and acceptance in the workspace transaction. */
 async function learningReadProjection(
   sql: PerformanceQuery,
   context: PerformanceActorContext,
-  learnings: readonly Record<string, unknown>[],
+  learnings: readonly LearningRow[],
 ) {
   const ids = [
     ...new Set(
@@ -2668,14 +2701,27 @@ async function learningReadProjection(
     ),
   ];
   const revisions = ids.length
-    ? await sql`SELECT id,source_id,metric,definition_version,value,dimensions,observation_kind,interval_start,interval_end
-    FROM performance_metric_revisions WHERE workspace_id=${context.workspaceId} AND id=ANY(${sql.array(ids)}::uuid[])`
+    ? await sql`SELECT r.id,r.source_id,r.metric,r.definition_version,r.value,r.dimensions,r.observation_kind,r.interval_start,r.interval_end,s.provider
+    FROM performance_metric_revisions r
+    JOIN performance_metric_heads h ON h.workspace_id=r.workspace_id AND h.source_id=r.source_id AND h.logical_key=r.logical_key AND h.revision_id=r.id
+    JOIN performance_sources s ON s.workspace_id=r.workspace_id AND s.id=r.source_id AND s.state='active'
+    WHERE r.workspace_id=${context.workspaceId}
+    AND r.id IN (SELECT jsonb_array_elements_text(${sql.json(ids)})::uuid)`
     : [];
   const byId = new Map(revisions.map((row) => [String(row.id), row]));
   const sources = [...new Set(revisions.map((row) => String(row.source_id)))];
   const currentSources = new Set(await currentReadSourceIds(context, sources));
-  const now = Date.now();
-  return (learning: Record<string, unknown>) => {
+  const windows = learnings
+    .map(learningWindow)
+    .filter((window): window is LearningWindow => window !== null);
+  const coverage = await readLearningCoverage(
+    sql,
+    context.workspaceId,
+    sources,
+    windows,
+  );
+  const now = new Date(Date.now());
+  return (learning: LearningRow) => {
     const evidenceIds =
       (learning.evidence_revision_ids as string[] | undefined) ?? [];
     const evidence = evidenceIds.flatMap((id) => {
@@ -2688,16 +2734,47 @@ async function learningReadProjection(
     )
       return "stale";
     if (learning.status !== "ready") return String(learning.status);
-    if (learningExpired(learning.computed_at, now)) return "stale";
-    try {
-      assertUniqueLearningWinner(learning, evidence);
-      return "ready";
-    } catch (error) {
-      if (error instanceof PerformanceError && error.code === "CONFLICT")
-        return "insufficient";
-      throw error;
-    }
+    if (learningExpired(learning.computed_at, now.getTime())) return "stale";
+    const query = learning.canonical_query as {
+      dimension?: unknown;
+      winner?: unknown;
+      platform?: unknown;
+    } | null;
+    const window = learningWindow(learning);
+    if (
+      !query ||
+      !window ||
+      !["campaignId", "formatId", "avatarId"].includes(
+        String(query.dimension),
+      ) ||
+      typeof query.winner !== "string" ||
+      !evidenceIds.length ||
+      new Set(evidenceIds).size !== evidenceIds.length ||
+      evidence.some((row) => row.provider !== query.platform)
+    )
+      return "insufficient";
+    const { winner } = rankLearningCandidates(
+      evidence,
+      String(query.dimension),
+      window,
+    );
+    if (!winner || winner.id !== query.winner) return "insufficient";
+    return coveredLearning(evidence, window, coverage, now) ? "ready" : "stale";
   };
+}
+
+async function requireCurrentLearning(
+  sql: PerformanceQuery,
+  context: PerformanceActorContext,
+  learning: LearningRow,
+) {
+  const project = await learningReadProjection(sql, context, [learning]);
+  if (project(learning) !== "ready")
+    throw new PerformanceError(
+      "CONFLICT",
+      "Learning evidence is stale or insufficient",
+      409,
+    );
 }
 
 export async function computeLearning(
@@ -2722,81 +2799,33 @@ export async function computeLearning(
       SELECT r.id,r.metric,r.definition_version,r.value,r.interval_start,r.interval_end,r.dimensions,
         r.source_id,r.observation_kind
       FROM performance_metric_heads h JOIN performance_metric_revisions r
-        ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+        ON r.workspace_id=h.workspace_id AND r.source_id=h.source_id AND r.logical_key=h.logical_key AND r.id=h.revision_id
       WHERE r.workspace_id=${context.workspaceId} AND r.source_id=ANY(${sql.array(sourceIds)}::uuid[])
         AND r.interval_start >= ${input.from} AND r.interval_end <= ${input.to}
         AND r.observation_kind='interval' AND r.metric IN ('impressions','likes','comments')`
       : [];
 
-    const partitions = new Map<
-      string,
-      {
-        sourceId: string;
-        metric: string;
-        definition: string;
-        dimensionsHash: string;
-      }
-    >();
-    for (const row of rows) {
-      const dimensions = row.dimensions as Record<string, string | null>;
-      if (!dimensions[input.dimension]) continue;
-      const dimensionsHash = hash(dimensions);
-      const key = `${row.source_id}|${row.metric}|${row.definition_version}|${dimensionsHash}`;
-      partitions.set(key, {
-        sourceId: String(row.source_id),
-        metric: String(row.metric),
-        definition: String(row.definition_version),
-        dimensionsHash,
-      });
-    }
-
-    const coverageRows = sourceIds.length
-      ? await sql`
-      SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
-      FROM performance_coverage_segments WHERE workspace_id=${context.workspaceId} AND source_id=ANY(${sql.array(sourceIds)}::uuid[])
-        AND interval_start < ${input.to} AND interval_end > ${input.from}`
-      : [];
-    let covered = partitions.size > 0;
-    for (const partition of partitions.values()) {
-      const segments = coverageRows.filter(
-        (row) =>
-          row.source_id === partition.sourceId &&
-          row.metric === partition.metric &&
-          row.definition_version === partition.definition &&
-          row.dimensions_hash === partition.dimensionsHash,
-      );
-      const assessment = assessCoverage({
-        from: input.from,
-        to: input.to,
-        sources: [partition.sourceId],
-        segments: segments as never,
-        metric: partition.metric,
-      });
-      if (assessment.state !== "complete") covered = false;
-    }
-
     const selectedRows = rows.filter(
       (row) =>
         (row.dimensions as Record<string, string | null>)[input.dimension],
     );
-    const overlap = selectedRows.some((row, i) =>
-      selectedRows.some(
-        (other, j) =>
-          i < j &&
-          row.metric === other.metric &&
-          row.source_id === other.source_id &&
-          row.definition_version === other.definition_version &&
-          hash(row.dimensions) === hash(other.dimensions) &&
-          performanceDate(row.interval_start).getTime() <
-            performanceDate(other.interval_end).getTime() &&
-          performanceDate(other.interval_start).getTime() <
-            performanceDate(row.interval_end).getTime(),
-      ),
+    const coverage = await readLearningCoverage(
+      sql,
+      context.workspaceId,
+      sourceIds,
+      [input],
     );
-    const ranking = rankLearningCandidates(selectedRows, input.dimension);
-    const candidates = ranking.candidates;
-    const ready = covered && !overlap && ranking.winner !== null;
-    const winner = ready ? ranking.winner : null;
+    const { candidates, winner: leader } = rankLearningCandidates(
+      selectedRows,
+      input.dimension,
+      input,
+    );
+    const winner =
+      leader &&
+      coveredLearning(selectedRows, input, coverage, new Date(Date.now()))
+        ? leader
+        : null;
+    const ready = winner !== null;
     const evidenceIds = [
       ...new Set(selectedRows.map((row) => String(row.id))),
     ].sort();
@@ -2897,48 +2926,21 @@ export async function proposeDecision(
   context: PerformanceActorContext,
   learningId: string,
 ) {
-  {
-    const [learning] = await withPerformanceTx(
-      context.transaction,
-      (sql) =>
-        sql`SELECT evidence_revision_ids,canonical_query,status,computed_at FROM performance_learnings WHERE workspace_id=${context.workspaceId} AND id=${learningId}`,
-    );
-    if (learning?.status === "ready") {
-      if (learningExpired(learning.computed_at))
-        throw new PerformanceError(
-          "CONFLICT",
-          "Learning evidence is stale",
-          409,
-        );
-      await withPerformanceTx(context.transaction, (sql) =>
-        requireUniqueLearningWinner(sql, context.workspaceId, learning),
-      );
-    }
-    if (
-      learning &&
-      !(await currentLearningEvidence(
-        context,
-        (learning.evidence_revision_ids as string[]) ?? [],
-      ))
-    )
-      throw new PerformanceError(
-        "CONFLICT",
-        "Learning source configuration changed",
-        409,
-      );
-  }
-  const rows = await withPerformanceTx(
-    context.transaction,
-    (
-      sql,
-    ) => sql`INSERT INTO performance_decisions(workspace_id,learning_id,actor_id)
-    SELECT ${context.workspaceId},l.id,${context.actorId} FROM performance_learnings l
-    WHERE l.workspace_id=${context.workspaceId} AND l.id=${learningId} AND l.status='ready'
-    RETURNING id,learning_id,state,version,created_at`,
-  );
-  if (!rows.length)
-    throw new PerformanceError("NOT_FOUND", "Ready learning not found", 404);
-  return rows[0];
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const [learning] =
+      await sql`SELECT evidence_revision_ids,canonical_query,status,computed_at FROM performance_learnings WHERE workspace_id=${context.workspaceId} AND id=${learningId}`;
+    if (learning?.status !== "ready")
+      throw new PerformanceError("NOT_FOUND", "Ready learning not found", 404);
+    await requireCurrentLearning(sql, context, learning);
+    const [row] =
+      await sql`INSERT INTO performance_decisions(workspace_id,learning_id,actor_id)
+      SELECT ${context.workspaceId},l.id,${context.actorId} FROM performance_learnings l
+      WHERE l.workspace_id=${context.workspaceId} AND l.id=${learningId} AND l.status='ready'
+      RETURNING id,learning_id,state,version,created_at`;
+    if (!row)
+      throw new PerformanceError("NOT_FOUND", "Ready learning not found", 404);
+    return row;
+  });
 }
 
 export async function transitionDecision(
@@ -3018,49 +3020,10 @@ export async function transitionDecision(
         "Learning evidence is incomplete",
         409,
       );
-    await requireUniqueLearningWinner(sql, context.workspaceId, decision);
-    const current =
-      await sql`SELECT h.revision_id,r.source_id,r.metric,r.definition_version,r.dimensions,
-      r.interval_start,r.interval_end,r.observation_kind
-      FROM performance_metric_heads h JOIN performance_metric_revisions r
-        ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
-      WHERE h.workspace_id=${context.workspaceId} AND h.revision_id=ANY(${sql.array(evidenceIds)}::uuid[])`;
-    if (
-      current.length !== evidenceIds.length ||
-      current.some((row) => row.observation_kind !== "interval")
-    )
-      throw new PerformanceError(
-        "CONFLICT",
-        "Learning evidence has changed",
-        409,
-      );
-    const coverageRows =
-      await sql`SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
-      FROM performance_coverage_segments WHERE workspace_id=${context.workspaceId} AND source_id=ANY(${sql.array([...new Set(current.map((row) => String(row.source_id)))])}::uuid[])
-      AND interval_start < ${to} AND interval_end > ${from}`;
-    for (const row of current) {
-      const dimensionsHash = hash(row.dimensions);
-      const segments = coverageRows.filter(
-        (segment) =>
-          segment.source_id === row.source_id &&
-          segment.metric === row.metric &&
-          segment.definition_version === row.definition_version &&
-          segment.dimensions_hash === dimensionsHash,
-      );
-      const assessment = assessCoverage({
-        from,
-        to,
-        sources: [String(row.source_id)],
-        segments: segments as never,
-        metric: String(row.metric),
-      });
-      if (assessment.state !== "complete")
-        throw new PerformanceError(
-          "CONFLICT",
-          "Learning coverage is stale or incomplete",
-          409,
-        );
-    }
+    await requireCurrentLearning(sql, context, {
+      ...decision,
+      status: decision.learning_status,
+    });
     if (!planningHandoff || !context.transaction)
       throw new PerformanceError(
         "UPSTREAM_FAILED",

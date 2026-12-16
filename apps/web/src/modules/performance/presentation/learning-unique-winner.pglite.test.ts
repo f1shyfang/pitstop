@@ -142,7 +142,7 @@ async function seed(
     id: string;
     impressions: string;
     likes: string;
-    comments?: string;
+    comments?: string | null;
     definition?: string;
   }[],
 ) {
@@ -660,4 +660,186 @@ it("keeps an expired proposed decision dismissible through its read projection",
   );
   expect(dismissed.status).toBe(200);
   await noHandoff(1);
+});
+
+const sampleCohorts = [
+  { id: "a", impressions: "1000", likes: "30", comments: "0" },
+  { id: "b", impressions: "1000", likes: "20", comments: "0" },
+];
+async function assertIneligible(
+  savedId: string,
+  expected: "stale" | "insufficient",
+) {
+  const decision = randomUUID();
+  await client.query(
+    "INSERT INTO performance_decisions(id,workspace_id,learning_id,actor_id) VALUES($1,$2,$3,'legacy-owner')",
+    [decision, workspace, savedId],
+  );
+  for (const [name, read] of [
+    ["learnings", readLearnings],
+    ["decisions", readDecisions],
+  ] as const) {
+    const response = await read(
+      new Request(
+        `https://slowlane.invalid/api/workspaces/${workspace}/performance/${name}`,
+      ),
+      ctx(),
+    );
+    expect(response.status).toBe(200);
+    const [row] = (await response.json()).data;
+    expect(row).toMatchObject(
+      name === "learnings"
+        ? { id: savedId, status: expected }
+        : { id: decision, state: "proposed", learning_status: expected },
+    );
+  }
+  expect(
+    (await propose(request("decisions", { learningId: savedId }), ctx()))
+      .status,
+  ).toBe(409);
+  const route = {
+    params: Promise.resolve({ workspaceId: workspace, id: decision }),
+  };
+  expect(
+    (
+      await accept(
+        request(
+          `decisions/${decision}`,
+          { state: "accepted", expectedVersion: 1 },
+          "PATCH",
+        ),
+        route,
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await client.query(
+        "SELECT state,version FROM performance_decisions WHERE id=$1",
+        [decision],
+      )
+    ).rows,
+  ).toEqual([{ state: "proposed", version: 1 }]);
+  expect(
+    (
+      await accept(
+        request(
+          `decisions/${decision}`,
+          { state: "dismissed", expectedVersion: 1 },
+          "PATCH",
+        ),
+        route,
+      )
+    ).status,
+  ).toBe(200);
+  await noHandoff(1);
+}
+
+it.each([
+  "split sources",
+  "split dimensions",
+  "short interval",
+  "unknown contender",
+  "below threshold",
+] as const)(
+  "rejects incomplete comparisons at computation and on old ready rows for %s",
+  async (scenario) => {
+    await seed([
+      ...sampleCohorts,
+      ...(scenario === "unknown contender"
+        ? [{ id: "c", impressions: "1000", likes: "100", comments: null }]
+        : scenario === "below threshold"
+          ? [{ id: "c", impressions: "999", likes: "100", comments: "0" }]
+          : []),
+    ]);
+    if (scenario === "split sources") {
+      const second = randomUUID();
+      await client.query(
+        "INSERT INTO performance_sources(id,workspace_id,source_key,provider,state) VALUES($1,$2,'second-source','youtube','active')",
+        [second, workspace],
+      );
+      await client.query(
+        "UPDATE performance_metric_heads SET source_id=$1 WHERE logical_key LIKE 'a-likes-%'",
+        [second],
+      );
+      await client.query(
+        "UPDATE performance_metric_revisions SET source_id=$1 WHERE logical_key LIKE 'a-likes-%'",
+        [second],
+      );
+      await client.query(
+        "UPDATE performance_coverage_segments SET source_id=$1 WHERE metric='likes' AND dimensions_hash=$2",
+        [second, hash({ campaignId: "a" })],
+      );
+    }
+    if (scenario === "split dimensions") {
+      const dimensions = { formatId: "other", campaignId: "a" };
+      await client.query(
+        "UPDATE performance_metric_revisions SET dimensions=$1 WHERE logical_key LIKE 'a-likes-%'",
+        [JSON.stringify(dimensions)],
+      );
+      await client.query(
+        "UPDATE performance_coverage_segments SET dimensions_hash=$1 WHERE metric='likes' AND dimensions_hash=$2",
+        [hash(dimensions), hash({ campaignId: "a" })],
+      );
+    }
+    if (scenario === "short interval")
+      await client.query(
+        "UPDATE performance_metric_revisions SET interval_end='2026-12-15T12:00:00Z' WHERE logical_key LIKE 'a-likes-%'",
+      );
+    const saved = await learning();
+    expect(saved.status).toBe("insufficient");
+    expect(saved.query.winner).toBeNull();
+    await client.query(
+      "UPDATE performance_learnings SET status='ready',canonical_query=jsonb_set(canonical_query,'{winner}','\"a\"') WHERE id=$1",
+      [saved.id],
+    );
+    await assertIneligible(saved.id, "insufficient");
+  },
+);
+
+it.each(["old coverage", "missing coverage", "replaced head"] as const)(
+  "rechecks %s on both reads and decisions",
+  async (scenario) => {
+    await seed(sampleCohorts);
+    const saved = await learning();
+    expect(saved.status).toBe("ready");
+    if (scenario === "old coverage")
+      await client.query(
+        "UPDATE performance_coverage_segments SET verified_at=now()-interval '25 hours' WHERE metric='likes'",
+      );
+    if (scenario === "missing coverage")
+      await client.query(
+        "DELETE FROM performance_coverage_segments WHERE metric='comments'",
+      );
+    if (scenario === "replaced head")
+      await client.query(
+        "DELETE FROM performance_metric_heads WHERE logical_key LIKE 'a-likes-%'",
+      );
+    await assertIneligible(saved.id, "stale");
+  },
+);
+it("can compare contiguous subintervals with matching overall windows", async () => {
+  await seed(sampleCohorts);
+  const revision = randomUUID();
+  await client.query(
+    "UPDATE performance_metric_revisions SET interval_end='2026-12-15T12:00:00Z',value=15 WHERE logical_key LIKE 'a-likes-%'",
+  );
+  await client.query(
+    "INSERT INTO performance_metric_revisions(id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,dimensions,provider_as_of) SELECT $1,workspace_id,source_id,'a-second','r1',1,payload_hash,metric,definition_version,interval_end,$2,observation_kind,value,dimensions,provider_as_of FROM performance_metric_revisions WHERE logical_key LIKE 'a-likes-%'",
+    [revision, to.toISOString()],
+  );
+  await client.query(
+    "INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order) VALUES($1,$2,'a-second',$3,1)",
+    [workspace, source, revision],
+  );
+  const saved = await learning();
+  expect(saved).toMatchObject({
+    status: "ready",
+    query: { winner: "a" },
+    numerator: "30",
+  });
+  expect(
+    (await propose(request("decisions", { learningId: saved.id }), ctx()))
+      .status,
+  ).toBe(200);
 });
