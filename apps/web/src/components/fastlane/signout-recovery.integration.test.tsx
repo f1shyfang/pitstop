@@ -168,6 +168,7 @@ describe("mounted identity shell signout recovery", () => {
       </WorkspaceProvider>,
     );
     await screen.findByText("Ari Account");
+    await waitFor(() => expect(pilotReadCount).toBe(1));
     await waitFor(() =>
       expect(screen.getAllByText("Old tenant").length).toBeGreaterThan(0),
     );
@@ -219,6 +220,7 @@ describe("mounted identity shell signout recovery", () => {
       </WorkspaceProvider>,
     );
     await screen.findByText("Ari Account");
+    await waitFor(() => expect(pilotReadCount).toBe(1));
 
     // Hold an identity response in flight so the signout path must fence stale tenant work.
     await act(async () => window.dispatchEvent(new Event("focus")));
