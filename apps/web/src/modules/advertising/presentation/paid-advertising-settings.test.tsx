@@ -1246,10 +1246,10 @@ describe("saved offline hierarchy editing", () => {
       expectedRevision: 7,
       campaign: {
         amount: "89.00",
-        startsAt: "2028-01-02T06:00:00.000Z",
         timezone: "Europe/Paris",
       },
     });
+    expect(puts()[0].campaign).not.toHaveProperty("startsAt");
   });
   it("stale budget-clear consent does not follow newly saved higher budget", async () => {
     const h = setup();
@@ -1420,6 +1420,198 @@ describe("saved offline hierarchy editing", () => {
     expect(screen.getByLabelText("Campaign name")).toHaveProperty(
       "value",
       "Typed while reading",
+    );
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+  it.each([
+    "staged zone",
+    "after child read",
+    "staged amount",
+    "exact minute control",
+  ])("child read preserves untouched server instants %s", async (stage) => {
+    const h = setup();
+    await open();
+    if (stage === "staged zone") change("Display timezone", "Europe/Paris");
+    if (stage === "staged amount") change("Budget amount", "52");
+    const startsAt =
+        stage === "exact minute control"
+          ? "2028-01-02T06:00:00.000Z"
+          : "2028-01-02T06:00:37.123Z",
+      endsAt =
+        stage === "exact minute control"
+          ? "2028-01-03T06:00:00.000Z"
+          : "2028-01-03T06:00:52.986Z";
+    h.change({
+      ...h.row(),
+      revision: 7,
+      startsAt,
+      endsAt,
+      amountMinor: "8900",
+    });
+    await click("Edit ad set Saved ad set");
+    if (stage === "staged zone" || stage === "staged amount")
+      await click("Keep staged campaign edits at revision 7");
+    else change("Budget amount", "52");
+    await click("Save budget and schedule");
+    const cmd = puts().find((x) => x.expectedRevision === 7);
+    expect(cmd).toBeDefined();
+    expect({
+      start:
+        cmd.campaign.startsAt === undefined ? startsAt : cmd.campaign.startsAt,
+      end: cmd.campaign.endsAt === undefined ? endsAt : cmd.campaign.endsAt,
+    }).toEqual({ start: startsAt, end: endsAt });
+  });
+  it.each(["unrelated name", "unrelated budget"])(
+    "unchanged unresolved parent groups survive %s save",
+    async (stage) => {
+      const h = setup();
+      await open();
+      const isName = stage === "unrelated name";
+      const mine = isName ? "Budget amount" : "Campaign name",
+        value = isName ? "92" : "My staged name";
+      change(mine, value);
+      h.change({
+        ...h.row(),
+        revision: 7,
+        amountMinor: "8900",
+        name: "Other name",
+      });
+      await click("Edit ad Saved ad");
+      expect(screen.getByLabelText(mine)).toHaveProperty("value", value);
+      expect(
+        screen.getByRole("region", { name: "Changed campaign fields" }),
+      ).toBeTruthy();
+      const held = capture(
+        (path, init) =>
+          path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+      );
+      change(
+        isName ? "Campaign name" : "Budget amount",
+        isName ? "Accepted unrelated name" : "47",
+      );
+      await click(isName ? "Save name" : "Save budget and schedule");
+      if (held.count() === 0) {
+        expect(screen.getByLabelText(mine)).toHaveProperty("value", value);
+        return;
+      }
+      const latest = {
+        ...h.row(),
+        revision: 8,
+        ...(isName
+          ? { name: "Accepted unrelated name" }
+          : { amountMinor: "4700" }),
+      };
+      h.change(latest);
+      await held.reply(envelope(latest));
+      expect(screen.getByLabelText(mine)).toHaveProperty("value", value);
+      expect(
+        screen.getByRole("region", { name: "Changed campaign fields" }),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each(["amount", "timezone"])(
+    "preserves exact existing instants on a stable overview %s edit",
+    async (field) => {
+      const h = setup();
+      const startsAt = "2028-01-02T06:00:37.123456Z",
+        endsAt = "2028-01-03T06:00:52.986543Z";
+      h.change({ ...h.row(), startsAt, endsAt });
+      await open();
+      change(
+        field === "amount" ? "Budget amount" : "Display timezone",
+        field === "amount" ? "52" : "Europe/Paris",
+      );
+      if (field === "timezone")
+        expect(screen.getByLabelText("Starts at")).toHaveProperty(
+          "value",
+          "2028-01-02T07:00",
+        );
+      await click("Save budget and schedule");
+      expect(puts()[0].campaign).not.toHaveProperty("startsAt");
+      expect(puts()[0].campaign).not.toHaveProperty("endsAt");
+    },
+  );
+  it.each(["start", "end", "clear"])(
+    "changes only the deliberately edited %s time",
+    async (field) => {
+      const h = setup();
+      h.change({
+        ...h.row(),
+        startsAt: "2028-01-02T06:00:37.123Z",
+        endsAt: "2028-01-03T06:00:52.986Z",
+      });
+      await open();
+      change(
+        field === "end" ? "Ends at" : "Starts at",
+        field === "clear"
+          ? ""
+          : field === "start"
+            ? "2028-01-02T06:01"
+            : "2028-01-03T06:01",
+      );
+      await click("Save budget and schedule");
+      const body = puts()[0].campaign;
+      expect(body).not.toHaveProperty(field === "end" ? "startsAt" : "endsAt");
+      expect(body[field === "end" ? "endsAt" : "startsAt"]).toBe(
+        field === "clear"
+          ? null
+          : field === "start"
+            ? "2028-01-02T06:01:00.000Z"
+            : "2028-01-03T06:01:00.000Z",
+      );
+    },
+  );
+  it.each(["name", "budget"])(
+    "preserves unrelated staged data after %s save without prior review",
+    async (group) => {
+      const h = setup();
+      await open();
+      const name = group === "name";
+      const mine = name ? "Budget amount" : "Campaign name",
+        value = name ? "92" : "My staged name";
+      change(mine, value);
+      change(
+        name ? "Campaign name" : "Budget amount",
+        name ? "Submitted name" : "47",
+      );
+      const held = capture(
+        (path, init) =>
+          path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+      );
+      await click(name ? "Save name" : "Save budget and schedule");
+      const next = {
+        ...h.row(),
+        revision: 7,
+        ...(name ? { name: "Submitted name" } : { amountMinor: "4700" }),
+      };
+      h.change(next);
+      await held.reply(envelope(next));
+      expect(screen.getByLabelText(mine)).toHaveProperty("value", value);
+      expect(
+        screen.queryByRole("region", { name: "Changed campaign fields" }),
+      ).toBeNull();
+    },
+  );
+  it("preserves later edits made during a successful section write", async () => {
+    const h = setup();
+    await open();
+    change("Campaign name", "Submitted name");
+    const held = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save name");
+    change("Campaign name", "Later name");
+    const next = { ...h.row(), revision: 7, name: "Submitted name" };
+    h.change(next);
+    await held.reply(envelope(next));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Later name",
     );
     expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
       "disabled",

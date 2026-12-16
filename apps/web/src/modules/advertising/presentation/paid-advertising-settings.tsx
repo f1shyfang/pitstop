@@ -212,6 +212,7 @@ function parentFields(row: CampaignDetail, timeZone?: string): ParentFields {
   };
 }
 type ParentGroup = "name" | "account" | "budget";
+type SettledParent = { group: ParentGroup; fields: ParentFields };
 const parentGroups: Record<ParentGroup, (keyof ParentFields)[]> = {
   name: ["editedName"],
   account: ["accountChoice"],
@@ -363,11 +364,18 @@ export function PaidAdvertisingSettings() {
     timezone,
   };
   const installParentFields = useCallback(
-    (row: CampaignDetail, preserve: boolean) => {
+    (row: CampaignDetail, preserve: boolean, settled?: SettledParent) => {
       const prior = parentBaseline.current;
       const current = liveParentFields.current;
-      const dirty = (key: keyof ParentFields) =>
-        Boolean(preserve && prior && current[key] !== prior.fields[key]);
+      const dirty = (key: keyof ParentFields) => {
+        if (
+          settled &&
+          parentGroups[settled.group].includes(key) &&
+          current[key] === settled.fields[key]
+        )
+          return false;
+        return Boolean(preserve && prior && current[key] !== prior.fields[key]);
+      };
       // Untouched dates keep their server instant when a staged timezone is retained.
       const next = parentFields(
         row,
@@ -697,7 +705,8 @@ export function PaidAdvertisingSettings() {
 
   const reloadDetail = async (
     minimumRevision = 0,
-    preserveDrafts = false,
+    preserveDrafts = true,
+    settled?: SettledParent,
   ): Promise<CampaignDetail | false> => {
     const campaignKey = campaignId;
     const requestedScope = accountScopeKey;
@@ -739,7 +748,7 @@ export function PaidAdvertisingSettings() {
         return false;
       setDetail(row);
       setDetailDataScope(requestedScope);
-      installParentFields(row, preserveDrafts);
+      installParentFields(row, preserveDrafts, settled);
       if (!preserveDrafts) {
         setAdSetForNewAd(
           (selected) =>
@@ -804,6 +813,7 @@ export function PaidAdvertisingSettings() {
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || parentReview.name || !editedName.trim()) return;
+    const submittedFields = { ...liveParentFields.current };
     const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
@@ -820,7 +830,13 @@ export function PaidAdvertisingSettings() {
         );
         if (!valid()) return;
         setMessage("Campaign draft saved.");
-        await Promise.all([refresh(valid), reloadDetail()]);
+        await Promise.all([
+          refresh(valid),
+          reloadDetail(detail.revision + 1, true, {
+            group: "name",
+            fields: submittedFields,
+          }),
+        ]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -971,6 +987,7 @@ export function PaidAdvertisingSettings() {
     const sequence = ++accountSaveSequence.current;
     const controller = new AbortController();
     ownedControllers.current.add(controller);
+    const submittedFields = { ...liveParentFields.current };
     const submittedAccountId = accountChoice || null;
     const submittedAcknowledgement = acknowledgeAccountBudgetClear;
     const valid = captureLocalDraftScope();
@@ -1004,25 +1021,18 @@ export function PaidAdvertisingSettings() {
           ),
         ]);
         if (!isCurrent()) return;
+        installParentFields(fresh, true, {
+          group: "account",
+          fields: submittedFields,
+        });
         setDetail(fresh);
         setDetailDataScope(scopeKey);
-        setAccountChoice(fresh.accountId ?? "");
         setAccountSaveUnresolvedState((current) =>
           current?.scopeKey === scopeKey && current.campaignId === campaignKey
             ? null
             : current,
         );
         setAcknowledgeAccountBudgetClear(false);
-        setBudgetAmount(
-          fresh.amountMinor && fresh.currency
-            ? formatMinorUnits(
-                fresh.amountMinor,
-                fresh.account?.minorUnitExponent ?? 2,
-              )
-            : "",
-        );
-        setBudgetMode(fresh.budgetMode ?? "daily");
-        setBudgetCurrency(fresh.account?.currency ?? fresh.currency ?? "USD");
         setCampaigns(rows);
         setCampaignDataScope(scopeKey);
         setMessage("Campaign account attachment saved.");
@@ -1061,28 +1071,37 @@ export function PaidAdvertisingSettings() {
                   : "The save could not be confirmed. Current campaign state was reloaded; review it before another deliberate save.",
         );
         if (authoritative) {
+          installParentFields(authoritative, true);
           setDetail(authoritative);
           setDetailDataScope(scopeKey);
-          if (!(error instanceof ApiError && error.code === "VALIDATION_ERROR"))
-            setAccountChoice(authoritative.accountId ?? "");
-          setBudgetAmount(
-            authoritative.amountMinor && authoritative.currency
-              ? formatMinorUnits(
-                  authoritative.amountMinor,
-                  authoritative.account?.minorUnitExponent ?? 2,
-                )
-              : "",
-          );
-          setBudgetMode(authoritative.budgetMode ?? "daily");
-          setBudgetCurrency(
-            authoritative.account?.currency ?? authoritative.currency ?? "USD",
-          );
         }
       } finally {
         ownedControllers.current.delete(controller);
         controller.abort();
       }
     });
+  }
+
+  function changeDisplayTimezone(value: string) {
+    const baseline = parentBaseline.current;
+    if (baseline) {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
+        const next = parentFields(baseline.row, value),
+          fields = { ...baseline.fields };
+        for (const key of ["startsAt", "endsAt"] as const) {
+          if (liveParentFields.current[key] === baseline.fields[key]) {
+            if (key === "startsAt") setStartsAt(next[key]);
+            else setEndsAt(next[key]);
+            fields[key] = next[key];
+          }
+        }
+        parentBaseline.current = { ...baseline, fields };
+      } catch {
+        /* Keep an unfinished timezone edit without changing saved instants. */
+      }
+    }
+    setTimezone(value);
   }
 
   function saveBudgetAndSchedule(event: FormEvent<HTMLFormElement>) {
@@ -1099,11 +1118,14 @@ export function PaidAdvertisingSettings() {
     const currency =
       detail.account?.currency ??
       (hasAmount ? budgetCurrency.trim().toUpperCase() : null);
-    let startsAtIso: string | null;
-    let endsAtIso: string | null;
+    const baseline = parentBaseline.current;
+    const changedStart = !baseline || startsAt !== baseline.fields.startsAt;
+    const changedEnd = !baseline || endsAt !== baseline.fields.endsAt;
+    let startsAtIso: string | null | undefined;
+    let endsAtIso: string | null | undefined;
     try {
-      startsAtIso = localDateTimeToIso(startsAt, timezone);
-      endsAtIso = localDateTimeToIso(endsAt, timezone);
+      if (changedStart) startsAtIso = localDateTimeToIso(startsAt, timezone);
+      if (changedEnd) endsAtIso = localDateTimeToIso(endsAt, timezone);
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -1112,6 +1134,7 @@ export function PaidAdvertisingSettings() {
       );
       return;
     }
+    const submittedFields = { ...liveParentFields.current };
     const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
@@ -1126,8 +1149,8 @@ export function PaidAdvertisingSettings() {
                 budgetMode: hasAmount ? budgetMode : null,
                 amount: hasAmount ? budgetAmount.trim() : null,
                 currency,
-                startsAt: startsAtIso,
-                endsAt: endsAtIso,
+                ...(changedStart ? { startsAt: startsAtIso } : {}),
+                ...(changedEnd ? { endsAt: endsAtIso } : {}),
                 timezone: timezone.trim() || null,
                 acknowledgeBudgetClear,
               },
@@ -1137,7 +1160,13 @@ export function PaidAdvertisingSettings() {
         if (!valid()) return;
         setAcknowledgeBudgetClear(false);
         setMessage("Budget and schedule saved to the offline draft.");
-        await Promise.all([refresh(valid), reloadDetail()]);
+        await Promise.all([
+          refresh(valid),
+          reloadDetail(detail.revision + 1, true, {
+            group: "budget",
+            fields: submittedFields,
+          }),
+        ]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -1518,7 +1547,7 @@ export function PaidAdvertisingSettings() {
                 id="advertising-timezone"
                 maxLength={128}
                 value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
+                onChange={(event) => changeDisplayTimezone(event.target.value)}
               />
               {detail.amountMinor !== null && (
                 <label>
