@@ -757,8 +757,11 @@ native(
         message: "Research correction binding immutable",
       });
       await expect(
-        h.client`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination,research_batch_id)
-        VALUES(${w},3,'research_use_v1','corrected',${proof.evidence_id},'planning',${binding.research_batch_id})`,
+        h.client.begin(async (tx) => {
+          await tx`UPDATE intelligence_workspace_state SET generation=3 WHERE workspace_id=${w}`;
+          await tx`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination,research_batch_id)
+          VALUES(${w},3,'research_use_v1','corrected',${proof.evidence_id},'planning',${binding.research_batch_id})`;
+        }),
       ).rejects.toMatchObject({
         code: "23514",
         message: "Research correction lacks its own delivery",
