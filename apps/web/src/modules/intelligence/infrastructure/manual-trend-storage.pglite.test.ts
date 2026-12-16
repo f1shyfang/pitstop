@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vitest";
 
 const migration = (tag: string) =>
-  readFile(resolve("drizzle", tag + ".sql"), "utf8");
+  readFile(resolve("drizzle", `${tag}.sql`), "utf8");
 
 // Isolate the affected tables and the existing provenance and erasure guards.
 // Native integration exercises the full prior journal and current migrator.

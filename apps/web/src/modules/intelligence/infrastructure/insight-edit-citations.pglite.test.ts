@@ -920,12 +920,17 @@ it.each(["remove", "expire"])(
         expect((await run()).status).toBe(200);
       const receipts = async () =>
         (
-          await client.query(
+          await client.query<{
+            key: string;
+            state: string;
+            result: { id: string } | null;
+            input_digest: string | null;
+          }>(
             "SELECT key,state,result,input_digest FROM intelligence_mutation_receipts WHERE workspace_id=$1 AND operation LIKE 'insight.%' ORDER BY key",
             [workspace],
           )
         ).rows;
-      const safe = (await receipts()).find((row) => row.result.id === otherId);
+      const safe = (await receipts()).find((row) => row.result?.id === otherId);
       expect(safe).toBeDefined();
       if (mode === "remove") {
         expect(
