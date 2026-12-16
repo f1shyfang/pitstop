@@ -32,6 +32,12 @@ export type BrandWorkspace = {
   id: string | null;
   generation: number;
 };
+type PendingPronunciationRecording = {
+  workspaceKey: string;
+  file: File;
+  text: string;
+  asset: ReadyBrandUpload | null;
+};
 type MutationResult = {
   profile: BrandProfile;
   result: unknown;
@@ -434,6 +440,12 @@ export function BrandProfileClient(props: ClientProps) {
   const [pronunciationUploadProgress, setPronunciationUploadProgress] =
     useState<BrandUploadProgress | null>(null);
   const [pronunciationUploadError, setPronunciationUploadError] = useState("");
+  const pronunciationPendingRef = useRef<PendingPronunciationRecording | null>(
+    null,
+  );
+  const pronunciationBusyRef = useRef(false);
+  const [pronunciationPending, setPronunciationPending] =
+    useState<PendingPronunciationRecording | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
   const [refreshJobRecord, setRefreshJobRecord] = useState<{
     key: string;
@@ -489,6 +501,9 @@ export function BrandProfileClient(props: ClientProps) {
       pronunciationUploadAbortRef.current = null;
       setPronunciationUploadProgress(null);
       setPronunciationUploadError("");
+      pronunciationPendingRef.current = null;
+      pronunciationBusyRef.current = false;
+      setPronunciationPending(null);
       setRefreshJobRecord(null);
       setSelectedSuggestionRecord(null);
       setRefreshErrorRecord(null);
@@ -898,16 +913,36 @@ export function BrandProfileClient(props: ClientProps) {
     }
   };
 
-  const savePronunciationAudio = async (file: File) => {
+  const savePronunciationAudio = async (
+    file: File,
+    retry?: PendingPronunciationRecording,
+  ) => {
     const port = props.mediaUploadPort;
     const workspaceId = props.workspace.id;
-    if (!port || !workspaceId || !profile) return;
+    if (!port || !workspaceId || !profile || pronunciationBusyRef.current)
+      return;
+    if (
+      retry &&
+      (pronunciationPendingRef.current !== retry ||
+        retry.workspaceKey !== workspaceKey ||
+        retry.text !== pronunciationText)
+    )
+      return;
     if (!pronunciationText.trim()) {
       setPronunciationUploadError(
         "Save pronunciation text before attaching a recording.",
       );
       return;
     }
+    const pending: PendingPronunciationRecording = retry ?? {
+      workspaceKey,
+      file,
+      text: pronunciationText,
+      asset: null,
+    };
+    pronunciationPendingRef.current = pending;
+    setPronunciationPending(pending);
+    pronunciationBusyRef.current = true;
     pronunciationUploadAbortRef.current?.abort();
     const controller = new AbortController();
     pronunciationUploadAbortRef.current = controller;
@@ -919,7 +954,7 @@ export function BrandProfileClient(props: ClientProps) {
         token,
         activeWorkspaceKeyRef.current,
         pronunciationUploadInstanceRef.current,
-      );
+      ) && pronunciationPendingRef.current === pending;
     setPronunciationUploadError("");
     setPronunciationUploadProgress({
       phase: "uploading",
@@ -927,29 +962,31 @@ export function BrandProfileClient(props: ClientProps) {
       totalFiles: 1,
     });
     try {
-      const assets = await port.uploadFiles({
-        workspaceId,
-        generation: props.workspace.generation,
-        purpose: "pronunciation",
-        files: [file],
-        signal: controller.signal,
-        onProgress: (progress) => {
-          if (isCurrent()) setPronunciationUploadProgress(progress);
-        },
-      });
-      if (!isCurrent() || controller.signal.aborted) return;
-      if (!validReadyUploads(assets, 1))
-        throw new Error(
-          "Creative did not return one ready pronunciation recording.",
-        );
-      const audioAsset = assets[0];
-      if (!audioAsset)
-        throw new Error("Creative did not return an audio asset.");
+      let audioAsset = pending.asset;
+      if (!audioAsset) {
+        const assets = await port.uploadFiles({
+          workspaceId,
+          generation: props.workspace.generation,
+          purpose: "pronunciation",
+          files: [pending.file],
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (isCurrent()) setPronunciationUploadProgress(progress);
+          },
+        });
+        if (!isCurrent() || controller.signal.aborted) return;
+        if (!validReadyUploads(assets, 1) || !assets[0])
+          throw new Error(
+            "Creative did not return one ready pronunciation recording.",
+          );
+        audioAsset = assets[0];
+        pending.asset = audioAsset;
+      }
       const result = await state.mutate(
         "/api/brand/:workspaceId/pronunciation",
         "PUT",
         {
-          text: pronunciationText,
+          text: pending.text,
           audio: {
             assetId: audioAsset.assetId,
             expectedAssetVersion: audioAsset.version,
@@ -962,6 +999,9 @@ export function BrandProfileClient(props: ClientProps) {
       );
       if (!result || !isCurrent()) return;
       setPronunciationUploadProgress(null);
+      pronunciationBusyRef.current = false;
+      pronunciationPendingRef.current = null;
+      setPronunciationPending(null);
       void state.load();
       props.notify("Pronunciation recording attached.");
     } catch (caught) {
@@ -969,11 +1009,19 @@ export function BrandProfileClient(props: ClientProps) {
         setPronunciationUploadProgress(null);
         setPronunciationUploadError(errorMessage(caught));
       }
+    } finally {
+      if (pronunciationPendingRef.current === pending)
+        pronunciationBusyRef.current = false;
     }
   };
 
   const clearPronunciationAudio = async () => {
     if (!profile) return;
+    pronunciationPendingRef.current = null;
+    pronunciationBusyRef.current = false;
+    setPronunciationPending(null);
+    setPronunciationUploadError("");
+    setPronunciationUploadProgress(null);
     pronunciationUploadAbortRef.current?.abort();
     pronunciationUploadInstanceRef.current += 1;
     const token: CompletionToken = {
@@ -1339,6 +1387,39 @@ export function BrandProfileClient(props: ClientProps) {
         {pronunciationUploadError && (
           <p role="alert">{pronunciationUploadError}</p>
         )}
+        {pronunciationPending?.workspaceKey === workspaceKey &&
+          pronunciationUploadError && (
+            <div className="field-note">
+              <p>
+                {pronunciationPending.asset
+                  ? "The verified recording is retained for this attachment retry."
+                  : "The selected recording is retained for retry."}
+              </p>
+              {pronunciationPending.text !== pronunciationText && (
+                <p>
+                  Pronunciation text changed. Choose a recording for the current
+                  text.
+                </p>
+              )}
+              <Button
+                disabled={
+                  state.saving ||
+                  !!pronunciationUploadProgress ||
+                  pronunciationPending.text !== pronunciationText
+                }
+                onClick={() =>
+                  void savePronunciationAudio(
+                    pronunciationPending.file,
+                    pronunciationPending,
+                  )
+                }
+              >
+                {pronunciationPending.asset
+                  ? "Retry recording attachment"
+                  : "Retry recording upload"}
+              </Button>
+            </div>
+          )}
       </section>
       <section className="surface section-space">
         <h2>Website</h2>

@@ -1134,6 +1134,186 @@ describe("Brand website refresh admission UX", () => {
 });
 
 describe("Brand pronunciation audio mutation responses", () => {
+  it("retains the exact selected File for a failed upload retry", async () => {
+    const pending = mockFetch();
+    const upload = vi
+      .fn<BrandMediaUploadPort["uploadFiles"]>()
+      .mockRejectedValueOnce(Error("Upload interrupted"))
+      .mockResolvedValue([
+        {
+          assetId: "00000000-0000-4000-8000-000000000303",
+          version: "creative-v1",
+          name: "retained.wav",
+          mimeType: "audio/wav",
+        },
+      ]);
+    render(<PronunciationHost mediaUploadPort={{ uploadFiles: upload }} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    const file = new File(["wav"], "retained.wav", { type: "audio/wav" });
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry recording upload" }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[0]?.[0].files[0]).toBe(file);
+    expect(upload.mock.calls[1]?.[0].files[0]).toBe(file);
+  });
+
+  it("does not rebind a retained recording to changed pronunciation text and drops it on workspace change", async () => {
+    const pending = mockFetch();
+    const port: BrandMediaUploadPort = {
+      uploadFiles: vi.fn(async () => [
+        {
+          assetId: "00000000-0000-4000-8000-000000000303",
+          version: "creative-v1",
+          name: "retained.wav",
+          mimeType: "audio/wav",
+        },
+      ]),
+    };
+    const view = render(<PronunciationHost mediaUploadPort={port} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: {
+        files: [new File(["wav"], "retained.wav", { type: "audio/wav" })],
+      },
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonFailure("PROVIDER_UNAVAILABLE", "Recording response lost", {}, 503),
+      ),
+    );
+    await screen.findByRole("button", { name: "Retry recording attachment" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Pronunciation"), {
+      target: { value: "Changed pronunciation" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(pending).toHaveLength(4));
+    const original = pronunciationProfile("workspace-a", 6);
+    const changed = {
+      ...original,
+      pronunciation: {
+        ...original.pronunciation,
+        text: {
+          ...original.pronunciation.text,
+          value: "Changed pronunciation",
+        },
+      },
+    };
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonResponse({ profile: changed, result: {}, replayed: false }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Pronunciation text changed. Choose a recording for the current text.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Retry recording attachment" }),
+    ).toHaveProperty("disabled", true);
+    activeWorkspace = makeWorkspace({
+      actor: { id: "actor-b" },
+      selectedWorkspace: { id: "workspace-b" },
+      generation: 2,
+    });
+    view.rerender(<PronunciationHost mediaUploadPort={port} />);
+    expect(
+      screen.queryByRole("button", { name: "Retry recording attachment" }),
+    ).toBeNull();
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries the same verified recording attachment without uploading again after a lost response", async () => {
+    const pending = mockFetch();
+    const notify = vi.fn();
+    const asset = {
+      assetId: "00000000-0000-4000-8000-000000000303",
+      version: "creative-v1",
+      name: "retained.wav",
+      mimeType: "audio/wav",
+    };
+    const port: BrandMediaUploadPort = {
+      uploadFiles: vi.fn(async () => [asset]),
+    };
+    render(<PronunciationHost mediaUploadPort={port} notify={notify} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: {
+        files: [new File(["wav"], "retained.wav", { type: "audio/wav" })],
+      },
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonFailure("PROVIDER_UNAVAILABLE", "Recording response lost", {}, 503),
+      ),
+    );
+    await screen.findAllByText("Recording response lost");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry recording attachment" }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(4));
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(pending[3]?.body).toBe(pending[2]?.body);
+    expect(pending[3]?.headers.get("Idempotency-Key")).toBe(
+      pending[2]?.headers.get("Idempotency-Key"),
+    );
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 6, {
+            assetId: asset.assetId,
+            version: asset.version,
+          }),
+          result: { assetId: asset.assetId },
+          revision: 6,
+          committedRevision: 6,
+          replayed: true,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Pronunciation recording attached."),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry recording attachment" }),
+    ).toBeNull();
+  });
+
   it("accepts attach and clear profiles, then reloads confirmation context for the committed revision", async () => {
     const pending = mockFetch();
     const notify = vi.fn();
