@@ -22,6 +22,10 @@ import {
 } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
 import {
+  parseManualHistoryQuery,
+  readManualEvidenceHistory,
+} from "../application/manual-evidence-history";
+import {
   competitorCommandSchema,
   reviewedCompetitorVersions,
 } from "../application/pilot-research-plan";
@@ -1375,8 +1379,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "member",
-          async (ctx, tx) => {
+          async (ctx, tx, actor) => {
             await repo?.lockWorkspace(ctx.workspaceId, tx);
+            const query = parseManualHistoryQuery(
+              new URL(request.url).searchParams,
+            );
+            if (evidenceId && query)
+              throw new IntelligenceError(
+                "validation",
+                "invalid_manual_history",
+              );
+            if (query) {
+              if (!repo)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "intelligence_composition_incomplete",
+                );
+              return readManualEvidenceHistory({
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                secret: runtime?.idempotencySecret,
+                query,
+                read: (page) =>
+                  repo.listManualEvidenceHistory(tx, ctx.workspaceId, page),
+              });
+            }
             return repo
               ? evidenceId
                 ? repo.getEvidence(tx, ctx.workspaceId, evidenceId)

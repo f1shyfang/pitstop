@@ -39,6 +39,13 @@ const mock = vi.hoisted(() => ({
   refresh: vi.fn(),
   current: vi.fn(),
 }));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "calendar-session",
+  }),
+}));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mock.search),
 }));
