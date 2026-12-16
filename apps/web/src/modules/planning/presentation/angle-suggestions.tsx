@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { usePlanningFetch } from "../client/api";
@@ -138,6 +138,29 @@ function label(status: Status) {
     } as const
   )[status.state];
 }
+// The provider keeps clear stable for one auth epoch, including focus/online
+// refreshes. Never use a page-global identity string for memory-only recovery.
+function newRecovery() {
+  return {
+    active: new Map<string, string>(),
+    retired: new Map<string, string>(),
+  };
+}
+const recoveryBySession = new WeakMap<
+  () => void,
+  ReturnType<typeof newRecovery>
+>();
+function recoveryFor(binding: () => void) {
+  if (!binding) return newRecovery();
+  const existing = recoveryBySession.get(binding);
+  if (existing) return existing;
+  const recovery = newRecovery();
+  recoveryBySession.set(binding, recovery);
+  return recovery;
+}
+const unavailable =
+  "Reload recovery is unavailable. Keep this page open for exact retries.";
+
 export function AngleSuggestions(props: Props) {
   const workspace = useWorkspace(),
     auth = useAuth();
@@ -152,7 +175,6 @@ export function AngleSuggestions(props: Props) {
   const scope = JSON.stringify([
     workspace.actor?.id,
     workspace.selectedWorkspace?.id,
-    workspace.generation,
     workspace.selectedWorkspace?.role,
     auth.sessionId,
     props.campaignId,
@@ -160,7 +182,11 @@ export function AngleSuggestions(props: Props) {
     ready,
   ]);
   return ready ? (
-    <Suggestions key={scope} {...props} scope={scope} />
+    <Suggestions
+      key={JSON.stringify([scope, workspace.generation])}
+      {...props}
+      scope={scope}
+    />
   ) : (
     <section aria-label="Angle suggestions">
       <p>Choose a saved audience to request angles.</p>
@@ -207,6 +233,27 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     [storageWarning, setStorageWarning] = useState(""),
     [invalidMarker, setInvalidMarker] = useState<string | null>(null);
   const storageKey = `planning.angle-command.v1:${scope}`;
+  const { active: memory, retired } = useMemo(
+    () => recoveryFor(workspace.clear),
+    [workspace.clear],
+  );
+  const readMarker = useCallback(() => {
+    const fallback = memory.get(storageKey) ?? null;
+    try {
+      let stored = sessionStorage.getItem(storageKey);
+      // A lost storage write can leave an older, already settled marker
+      // alongside a newer memory-only retry. Delete only that exact marker.
+      if (stored !== null && stored === retired.get(storageKey)) {
+        sessionStorage.removeItem(storageKey);
+        stored = null;
+      }
+      retired.delete(storageKey);
+      return { raw: stored ?? fallback, available: true };
+    } catch {
+      setStorageWarning(unavailable);
+      return { raw: fallback, available: false };
+    }
+  }, [memory, retired, storageKey]);
   const current = () => {
     const now = workspace.current?.() ?? workspace;
     return (
@@ -247,18 +294,13 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
   storeStatusRef.current = storeStatus;
   const retire = (command: Command) => {
     if (pendingRef.current !== command) return;
-    try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw === command.raw) sessionStorage.removeItem(storageKey);
-      else if (raw !== null) {
-        setInvalidMarker(raw);
-        setStorageWarning(
-          "Recovery data changed. Review it before another write.",
-        );
-      }
-    } catch {
+    if (memory.get(storageKey) === command.raw) memory.delete(storageKey);
+    if (!retired.has(storageKey)) retired.set(storageKey, command.raw);
+    const { raw } = readMarker();
+    if (raw !== null && raw !== command.raw) {
+      setInvalidMarker(raw);
       setStorageWarning(
-        "Reload recovery is unavailable. Keep this page open for exact retries.",
+        "Recovery data changed. Review it before another write.",
       );
     }
     pendingRef.current = null;
@@ -305,34 +347,29 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
   }, []);
   useEffect(() => {
     alive.current = true;
-    try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw) {
-        try {
-          const value = markerSchema.parse(JSON.parse(raw));
-          if (value.scope !== scope || value.startedAt > Date.now() + 300000)
-            throw Error();
-          const command = { ...value, raw, reviewed: false };
-          pendingRef.current = command;
-          setPending(command);
-        } catch {
-          setInvalidMarker(raw);
-          setStorageWarning(
-            "Saved command recovery could not be verified. Review before another write.",
-          );
-        }
+    const { raw } = readMarker();
+    if (raw !== null) {
+      try {
+        const value = markerSchema.parse(JSON.parse(raw));
+        if (value.scope !== scope || value.startedAt > Date.now() + 300000)
+          throw Error();
+        memory.set(storageKey, raw);
+        const command = { ...value, raw, reviewed: false };
+        pendingRef.current = command;
+        setPending(command);
+      } catch {
+        setInvalidMarker(raw);
+        setStorageWarning(
+          "Saved command recovery could not be verified. Review before another write.",
+        );
       }
-    } catch {
-      setStorageWarning(
-        "Reload recovery is unavailable. Keep this page open for exact retries.",
-      );
     }
     void loadHistory();
     return () => {
       alive.current = false;
       readFlight.current = null;
     };
-  }, [loadHistory, scope, storageKey]);
+  }, [loadHistory, memory, readMarker, scope, storageKey]);
   async function readStatus(id: string) {
     if (!current() || readFlight.current || writeFlight.current) return;
     const token = {};
@@ -507,25 +544,25 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     });
     const raw = JSON.stringify(marker),
       command = { ...marker, raw, reviewed: true };
-    try {
-      const old = sessionStorage.getItem(storageKey);
-      if (old !== null) {
-        setInvalidMarker(old);
-        setStorageWarning(
-          "Recovery data changed. Review it before another write.",
-        );
-        return;
-      }
-      sessionStorage.setItem(storageKey, raw);
-      if (sessionStorage.getItem(storageKey) !== raw) {
-        setInvalidMarker(sessionStorage.getItem(storageKey) ?? "");
-        return;
-      }
-    } catch {
+    const { raw: old, available } = readMarker();
+    if (old !== null) {
+      setInvalidMarker(old);
       setStorageWarning(
-        "Reload recovery is unavailable. Keep this page open for exact retries.",
+        "Recovery data changed. Review it before another write.",
       );
+      return;
     }
+    if (available)
+      try {
+        sessionStorage.setItem(storageKey, raw);
+        if (sessionStorage.getItem(storageKey) !== raw) {
+          setInvalidMarker(sessionStorage.getItem(storageKey) ?? "");
+          return;
+        }
+      } catch {
+        setStorageWarning(unavailable);
+      }
+    memory.set(storageKey, raw);
     pendingRef.current = command;
     conflictRef.current = null;
     setRetirable(null);
@@ -548,17 +585,11 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
       );
       return;
     }
-    try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw !== null && raw !== command.raw) {
-        setInvalidMarker(raw);
-        setError("Recovery data changed. Review it before retrying.");
-        return;
-      }
-    } catch {
-      setStorageWarning(
-        "Reload recovery is unavailable. Keep this page open for exact retries.",
-      );
+    const { raw } = readMarker();
+    if (raw !== null && raw !== command.raw) {
+      setInvalidMarker(raw);
+      setError("Recovery data changed. Review it before retrying.");
+      return;
     }
     writeFlight.current = command;
     setWriting(true);
@@ -871,6 +902,8 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
                 if (sessionStorage.getItem(storageKey) !== invalidMarker)
                   throw Error();
                 sessionStorage.removeItem(storageKey);
+                if (memory.get(storageKey) === invalidMarker)
+                  memory.delete(storageKey);
                 setInvalidMarker(null);
               } catch {
                 setError(
