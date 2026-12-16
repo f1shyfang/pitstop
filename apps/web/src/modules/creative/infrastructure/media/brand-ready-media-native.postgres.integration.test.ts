@@ -6,11 +6,25 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { installPilotPolicyInTransaction } from "@/modules/billing/application/pilot-service";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
+import { createGenerationService } from "../../application/generation-jobs";
 import type { PrivateObjectStoragePort } from "../../application/media-service";
+import { createGenerationHandlers } from "../../presentation/generation-handlers";
 import { createMediaHandlers } from "../../presentation/media-handlers";
+import { createAppCreativeSql } from "../app-creative-sql";
+import { createBrandReferenceImageMaterializer } from "../brand-reference-image-materializer";
+import { createPostgresGenerationAccess } from "../generation-access";
+import { createGenerationBillingAdapter } from "../generation-billing-adapter";
+import { createGenerationFundingQuotePort } from "../generation-funding-quote";
+import { createGenerationTerminalRuntime } from "../generation-terminal-runtime";
+import { createPostgresGenerationRepository } from "../postgres-generation-repository";
+import {
+  OPENAI_BRAND_IMAGE_MODEL_KEY,
+  OPENAI_BRAND_IMAGE_MODEL_VERSION,
+} from "../providers/openai-brand-image-reference";
 import { sharedCreativeIdentity } from "../shared-identity";
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 import { createRequestMediaQuota } from "./request-media-quota";
@@ -260,6 +274,253 @@ describe.skipIf(!nativeUrl)(
           await client`SELECT count(*)::int AS count FROM billing_pilot_storage_effects WHERE workspace_id=${workspaceId} AND meter='storage.bytes'`,
       };
     }
+
+    function reviewedBrandHandlers() {
+      const sql = createAppCreativeSql();
+      const capability = () => serviceCapabilityForCli("creative.jobs.run");
+      const terminal = createGenerationTerminalRuntime({
+        database: db,
+        capability,
+        billingOptions: {},
+      });
+      const billing = createGenerationBillingAdapter(terminal.billing);
+      const materializer = createBrandReferenceImageMaterializer({
+        sql,
+        storage: fixtureStorage(),
+        probe: {
+          async inspect() {
+            throw Error("No bytes should be decoded before worker dispatch.");
+          },
+        },
+      });
+      const materialize = vi.fn(async () => {
+        throw Error("No dispatch in this fixture.");
+      });
+      const service = createGenerationService({
+        repository: createPostgresGenerationRepository(sql),
+        access: createPostgresGenerationAccess(sql),
+        capabilities: {
+          resolve: async ({ model }) => ({
+            enabled: model === OPENAI_BRAND_IMAGE_MODEL_KEY,
+            version: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+          }),
+        },
+        billing,
+        fundingQuotes: createGenerationFundingQuotePort(billing),
+        pilotActions: terminal.pilotActions,
+        outputAdmission: terminal.admission,
+        referenceImages: { canPrepare: materializer.canPrepare, materialize },
+      });
+      return {
+        ...createGenerationHandlers({
+          identity: sharedCreativeIdentity,
+          service,
+          logError(error) {
+            throw error;
+          },
+        }),
+        materialize,
+      };
+    }
+
+    async function attachImage(
+      scope: Awaited<ReturnType<typeof makeWorkspace>>,
+      revision: number,
+    ) {
+      const assetId = await uploadReady(scope);
+      const [row] =
+        await client`SELECT version::text AS version FROM creative_media WHERE workspace_id=${scope.workspaceId} AND id=${assetId}`;
+      const { POST } = await import(
+        "@/app/api/brand/[workspaceId]/media/route"
+      );
+      const response = await POST(
+        new Request(`${origin}/api/brand/${scope.workspaceId}/media`, {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: revision,
+            usage: "general_photo",
+            assets: [{ assetId, expectedAssetVersion: row.version }],
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: scope.workspaceId }) },
+      );
+      expect(
+        response.status,
+        JSON.stringify(await response.clone().json()),
+      ).toBe(200);
+      expect((await response.json()).data).toMatchObject({
+        revision: revision + 1,
+        replayed: false,
+      });
+      return { assetId, version: row.version };
+    }
+
+    async function generationCounts(workspaceId: string) {
+      const [counts] = await client`SELECT
+        (SELECT count(*)::int FROM creative_brand_preparations WHERE workspace_id=${workspaceId}) AS preparations,
+        (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${workspaceId}) AS quotes,
+        (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${workspaceId}) AS jobs,
+        (SELECT count(*)::int FROM creative_outbox WHERE workspace_id=${workspaceId} AND job_id IS NOT NULL) AS queued,
+        used::text, held::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='creative.static'`;
+      return counts;
+    }
+
+    it("binds a reviewed Brand image to one Pilot quote and one explicitly approved job across scoped retries", async () => {
+      vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+      try {
+        const owner = await makeWorkspace("Reviewed image workspace");
+        const other = await makeWorkspace("Different workspace");
+        const { workspaceId } = owner;
+        const image = await attachImage(owner, 0);
+        const api = reviewedBrandHandlers();
+        const review = () =>
+          api.GETBrandReference(
+            owner.request(
+              "brand-reference?model=" +
+                encodeURIComponent(OPENAI_BRAND_IMAGE_MODEL_KEY),
+            ),
+          );
+        const before = await quotaSnapshot(workspaceId);
+        const empty = {
+          preparations: 0,
+          quotes: 0,
+          jobs: 0,
+          queued: 0,
+          used: "0",
+          held: "0",
+        };
+        const response = await review();
+        expect(
+          response.status,
+          JSON.stringify(await response.clone().json()),
+        ).toBe(200);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        const data = (await response.json()).data;
+        expect(data).toMatchObject({
+          eligible: true,
+          brandRef: {
+            id: workspaceId,
+            version: "1",
+            contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          },
+          image: { ...image, measuredBytes: 10, mimeType: "image/png" },
+        });
+        expect(JSON.stringify(data)).not.toMatch(
+          /storageVersion|objectKey|actorId|clerk|uploadToken|storage\.test|data:image/,
+        );
+        expect(await generationCounts(workspaceId)).toEqual(empty);
+        const body = {
+          operation: "image",
+          formatKey: "ai",
+          modeKey: "ai:image",
+          model: data.model,
+          prompt: "Illustrate the reviewed product.",
+          options: { aspectRatio: "1:1" },
+          media: [],
+          sets: [],
+          inspiration: [],
+          brandRef: data.brandRef,
+        };
+        const key = randomUUID();
+        const quote = (payload: unknown = body, identity = key) =>
+          api.POSTQuote(
+            owner.request("quotes", payload, { "Idempotency-Key": identity }),
+          );
+        fixture.clerkId = other.clerkId;
+        expect([403, 404]).toContain((await review()).status);
+        expect([403, 404]).toContain((await quote()).status);
+        fixture.clerkId = owner.clerkId;
+        const changed = {
+          ...body,
+          brandRef: { ...data.brandRef, contentHash: "0".repeat(64) },
+        };
+        expect((await quote(changed, randomUUID())).status).toBe(409);
+        expect(await generationCounts(workspaceId)).toEqual(empty);
+        expect(await quotaSnapshot(workspaceId)).toEqual(before);
+        const issued = await quote();
+        expect(issued.status, JSON.stringify(await issued.clone().json())).toBe(
+          201,
+        );
+        const saved = (await issued.json()).data;
+        expect(saved).toMatchObject({
+          price: { kind: "included", action: "creative.static", units: "1" },
+          inputHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        });
+        const unapproved = { ...empty, preparations: 1, quotes: 1 };
+        expect(await generationCounts(workspaceId)).toEqual(unapproved);
+        expect((await quote({ ...body, prompt: "Changed input" })).status).toBe(
+          409,
+        );
+        const approvalKey = randomUUID();
+        const approve = (approved = true) =>
+          api.POSTJob(
+            owner.request(
+              "jobs",
+              { quoteId: saved.quoteId, approved },
+              { "Idempotency-Key": approvalKey },
+            ),
+          );
+        expect((await approve(false)).status).toBe(400);
+        expect(await generationCounts(workspaceId)).toEqual(unapproved);
+        expect(await quotaSnapshot(workspaceId)).toEqual(before);
+        const started = await approve();
+        expect(
+          started.status,
+          JSON.stringify(await started.clone().json()),
+        ).toBe(202);
+        const job = (await started.json()).data;
+        expect(job).toMatchObject({
+          state: "queued",
+          jobId: expect.any(String),
+        });
+        const after = await generationCounts(workspaceId);
+        expect(after).toEqual({ ...unapproved, jobs: 1, queued: 1, held: "1" });
+        const [jobRow] =
+          await client`SELECT input_snapshot->'references'->'brand' AS brand, pilot_action_operation_id IS NOT NULL AS admitted
+          FROM creative_jobs WHERE workspace_id=${workspaceId} AND id=${job.jobId}`;
+        expect(jobRow).toMatchObject({
+          admitted: true,
+          brand: {
+            workspaceId,
+            knowledgeRevision: 1,
+            contentHash: data.brandRef.contentHash,
+            media: { assets: [image] },
+          },
+        });
+        expect(JSON.stringify(jobRow)).not.toMatch(
+          /storageVersion|objectKey|uploadToken|data:image/,
+        );
+        await attachImage(owner, 1);
+        const current = (await (await review()).json()).data;
+        expect(current).toMatchObject({
+          eligible: false,
+          image: null,
+          brandRef: { version: "2" },
+        });
+        expect((await quote(body, randomUUID())).status).toBe(409);
+        const replay = await quote();
+        expect(replay.status).toBe(201);
+        expect((await replay.json()).data).toEqual(saved);
+        const approvedAgain = await approve();
+        expect(approvedAgain.status).toBe(202);
+        expect((await approvedAgain.json()).data.jobId).toBe(job.jobId);
+        fixture.clerkId = other.clerkId;
+        expect([403, 404]).toContain((await quote()).status);
+        expect([403, 404]).toContain((await approve()).status);
+        expect(await generationCounts(workspaceId)).toEqual(after);
+        expect(await generationCounts(other.workspaceId)).toEqual(empty);
+        expect(api.materialize).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }, 60000);
 
     it("lists scoped ready assets, attaches the exact existing version, reloads, previews, and denies scope loss without storage quota changes", async () => {
       const owner = await makeWorkspace("Native media owner");
