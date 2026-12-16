@@ -683,6 +683,84 @@ native(
         expect(row.generation).toBe(state.accepted);
       },
     );
+    it("does not advance a preopened batch on another job's correction of the same ad", async () => {
+      const first = await accepted(2);
+      const w = first.workspaceId;
+      let counter = 0;
+      const s = service(async () => {
+        const i = counter++ % 2;
+        return response([
+          {
+            ...ad("cross-" + i),
+            ad_creative_bodies: [
+              counter > 2 ? "Corrected text" : "Original text",
+            ],
+          },
+        ]);
+      });
+      await s.execution.execute(locator(first), h.cap);
+      await s.execution.execute(locator(first), h.cap);
+      await assertSettled(first, "capture", 2);
+
+      const current = { ...first, jobId: await admit(first) };
+      const otherTarget = randomUUID();
+      await h.client`INSERT INTO intelligence_competitors(workspace_id,id,name,meta_page_id) VALUES(${w},${otherTarget},'Second family target','9123')`;
+      const other = await h.reserve(
+        first,
+        h.newCommand([first.ids[0], otherTarget]),
+      );
+      const batch = randomUUID(),
+        dispatch = randomUUID(),
+        fence = randomUUID();
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE intelligence_research_jobs SET state='running',attempt=1,started_at=clock_timestamp(),fencing_token=${fence},lease_until='2099-01-01' WHERE id=${other.job}`;
+        await tx`INSERT INTO intelligence_research_authorizations(workspace_id,job_id,child_ordinal,dispatch_id,attempt,execution_fence,execution_lease_until,request_digest,producer_version)
+          SELECT workspace_id,job_id,child_ordinal,${dispatch},1,${fence},'2099-01-01',request_digest,1 FROM intelligence_research_children
+          WHERE workspace_id=${w} AND job_id=${other.job} AND child_ordinal=0`;
+      });
+      await h.client`INSERT INTO intelligence_research_batches(workspace_id,id,job_id,child_ordinal,outcome,returned_count,inserted_count) VALUES(${w},${batch},${other.job},0,'succeeded',1,0)`;
+      expect(await s.execution.execute(locator(current), h.cap)).toMatchObject({
+        state: "progress",
+      });
+      const [proof] =
+        await h.client`SELECT d.evidence_id,d.revision,f.result_generation FROM intelligence_research_deliveries d JOIN intelligence_research_finalities f USING(workspace_id,job_id,child_ordinal) WHERE d.workspace_id=${w} AND d.job_id=${current.jobId}`;
+      expect(proof).toMatchObject({ revision: 2, result_generation: 2 });
+
+      await expect(
+        h.client.begin(async (tx) => {
+          await tx`INSERT INTO intelligence_batch_observations(workspace_id,batch_id,evidence_id,revision,target_type,target_id,competitor_id,target_version)
+          VALUES(${w},${batch},${proof.evidence_id},2,'competitor',${first.ids[0]},${first.ids[0]},1)`;
+          await tx`INSERT INTO intelligence_research_deliveries(workspace_id,job_id,child_ordinal,batch_id,evidence_id,revision,target_type,target_id,target_version,delivery_id,usability_protocol,producer_version)
+          VALUES(${w},${other.job},0,${batch},${proof.evidence_id},2,'competitor',${first.ids[0]},1,${randomUUID()},'persisted-source-observation/v1',1)`;
+          const terminal = {
+            workspace_id: w,
+            job_id: other.job,
+            child_ordinal: 0,
+            terminal_id: randomUUID(),
+            terminal_kind: "result",
+            dispatch_id: dispatch,
+            reason_code: null,
+            adapter_protocol: "meta-ad-library/v1",
+            producer_version: 1,
+            reconciliation_epoch: 0,
+          };
+          await tx`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash)
+          SELECT workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,intelligence_research_finality_hash(f)
+          FROM jsonb_populate_record(NULL::intelligence_research_finalities,${JSON.stringify(terminal)}::text::jsonb) AS f`;
+        }),
+      ).rejects.toMatchObject({
+        code: "23514",
+        message: "Unrelated workspace change during research",
+      });
+      expect(
+        await h.client`SELECT job_id FROM intelligence_research_finalities WHERE job_id=${other.job}`,
+      ).toHaveLength(0);
+      expect(await s.execution.execute(locator(current), h.cap)).toMatchObject({
+        state: "settled",
+        decision: "capture",
+      });
+      await assertSettled(current, "capture", 2);
+    });
     it("never recreates redacted evidence on a later exact external-ID observation", async () => {
       const f = await accepted(1),
         s = service(async () => response([ad("redacted")]));
