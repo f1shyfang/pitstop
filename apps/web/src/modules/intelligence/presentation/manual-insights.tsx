@@ -100,6 +100,8 @@ function ManualInsights({
   onRedactedRef.current = onRedacted;
   const requestRef = useRef(request);
   requestRef.current = request;
+  const liveWorkspace = useRef(workspace.current);
+  liveWorkspace.current = workspace.current;
   const actorId = workspace.actor?.id;
   const workspaceId = workspace.selectedWorkspace?.id;
   const generation = workspace.generation;
@@ -140,7 +142,7 @@ function ManualInsights({
   view.current = { detail, editor, recoveryId };
   const current = useCallback(
     (manage = false) => {
-      const now = workspace.current();
+      const now = liveWorkspace.current();
       return (
         alive.current &&
         now.status === "ready" &&
@@ -151,7 +153,7 @@ function ManualInsights({
         (!manage || role === "owner")
       );
     },
-    [workspace.current, actorId, workspaceId, generation, role],
+    [actorId, workspaceId, generation, role],
   );
   const choices = useCallback(
     async (refs: Selection[], recent: boolean, attempt: number) => {
@@ -279,9 +281,35 @@ function ManualInsights({
             "A cited source was removed. Local insight content was cleared.",
         );
       } else {
-        if (rows.status === "fulfilled")
-          setItems(rows.value.filter((item) => item.kind === "customer"));
-        else setError(message(rows.reason));
+        const currentItems =
+          rows.status === "fulfilled"
+            ? rows.value.filter((item) => item.kind === "customer")
+            : [];
+        setItems(currentItems);
+        if (rows.status === "rejected") setError(message(rows.reason));
+        const previous = retained.detail;
+        if (previous) {
+          const latest = currentItems.find((item) => item.id === previous.id);
+          if (
+            !latest ||
+            latest.version !== previous.version ||
+            latest.status !== previous.status
+          ) {
+            if (!retained.editor) {
+              // The list lacks the exact citations needed for a new command.
+              // Keep the ID so the user can reopen the authoritative detail.
+              setDetail(null);
+              setNotice(
+                "The saved insight needs to be reopened. Reload insight to see its current version.",
+              );
+            } else if (latest) {
+              setConflicted(true);
+              setError(
+                "This insight changed. Your draft is preserved. Copy it before closing and reopening the saved version.",
+              );
+            }
+          }
+        }
         if (checked) {
           setEvidence(checked.rows);
           setEditorChecked(ready && !checked.failed);
@@ -330,7 +358,7 @@ function ManualInsights({
         pending?.sourceIds?.includes(redactedEvidenceId));
     if (affected) {
       purge();
-      if (pending?.sourceIds?.includes(redactedEvidenceId)) {
+      if (pending) {
         commandEpoch.current++;
         setPending(null);
         busyRef.current = false;
@@ -468,6 +496,8 @@ function ManualInsights({
       !current(true) ||
       busyRef.current ||
       evidenceScope.current.pending ||
+      !displayReady ||
+      loading ||
       (!archive && !privacyRef.current)
     )
       return;
@@ -547,7 +577,7 @@ function ManualInsights({
       body: JSON.stringify(body),
       key: crypto.randomUUID(),
       notice: "Insight saved.",
-      sourceIds: editor.sources.map((source) => source.evidenceId),
+      sourceIds: refsFor(detail, editor).map((source) => source.evidenceId),
     });
   }
   const locked = busy || !!pending || conflicted;
@@ -557,7 +587,7 @@ function ManualInsights({
         <h2>Customer insights</h2>
         <div className="inline">
           <Button
-            disabled={busy || !!pending || !displayReady}
+            disabled={busy || loading || !displayReady}
             onClick={() => void reload()}
           >
             Refresh insights
@@ -614,7 +644,7 @@ function ManualInsights({
       {error && <p role="alert">{error}</p>}
       {displayReady && recoveryId && (
         <Button
-          disabled={busy || !!pending || !!editor}
+          disabled={loading || busy || !!pending || !!editor}
           onClick={() => void open({ id: recoveryId })}
         >
           Reload insight
@@ -622,7 +652,7 @@ function ManualInsights({
       )}
       {notice && <p role="status">{notice}</p>}
       {busy && <p role="status">Checking or saving insight…</p>}
-      {displayReady && detail && !editor && (
+      {displayReady && !loading && detail && !editor && (
         <section className="surface section-space" aria-label="Insight detail">
           <h3>{detail.title}</h3>
           <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
@@ -859,7 +889,8 @@ function ManualInsights({
           change.{" "}
           <Button
             disabled={
-              evidencePending ||
+              !displayReady ||
+              loading ||
               (!privacy && JSON.parse(pending.body).action !== "archive")
             }
             onClick={() => void execute(pending)}
@@ -868,7 +899,7 @@ function ManualInsights({
           </Button>
         </p>
       )}
-      {displayReady && (detail || editor || confirm) && (
+      {displayReady && !loading && (detail || editor || confirm) && (
         <Button
           disabled={busy || !!pending}
           onClick={() => {

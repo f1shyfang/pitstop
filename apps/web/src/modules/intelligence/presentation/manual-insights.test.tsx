@@ -882,3 +882,187 @@ it("clears an uncertain command when resumed exact heads confirm source removal"
   ).toBeNull();
   expect(screen.queryByDisplayValue("Private insight body")).toBeNull();
 });
+
+it.each(["correction", "archive", "edit"])(
+  "closes an obsolete detail before another command after %s",
+  async (operation) => {
+    const normal = implementation();
+    let updated = false;
+    const previous = { ...insight, status: "accepted" };
+    const next = {
+      ...insight,
+      status: operation === "correction" ? "stale" : "draft",
+      version: 5,
+      body: "Newly confirmed version",
+    };
+    h.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/insights"))
+        return updated ? (operation === "archive" ? [] : [next]) : [previous];
+      if (path.endsWith(`/insights/${insight.id}`) && !init?.method)
+        return updated ? next : previous;
+      if (
+        path.endsWith(`/evidence/${evidence.id}`) &&
+        updated &&
+        operation === "correction"
+      )
+        return { ...evidence, current_revision: 4 };
+      return normal(path, init);
+    });
+    const view = render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    click("Open insight");
+    await screen.findByText("Private insight body");
+    updated = true;
+    if (operation === "correction") {
+      view.rerender(<ManualInsightsClient evidencePending />);
+      view.rerender(<ManualInsightsClient evidenceGeneration={1} />);
+    } else click("Refresh insights");
+    await waitFor(() => {
+      expect(screen.queryByText("Loading insights…")).toBeNull();
+      expect(screen.queryByText("Private insight body")).toBeNull();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Archive insight" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit insight" })).toBeNull();
+    if (operation === "archive") {
+      await screen.findByText("No recent customer insights.");
+      return;
+    }
+    click("Reload insight");
+    await screen.findByText("Newly confirmed version");
+    click("Archive insight");
+    click("Confirm archive");
+    await screen.findByText("Insight archived.");
+    expect(
+      JSON.parse(h.request.mock.calls.find(([, i]) => i?.method)?.[1].body),
+    ).toEqual({
+      action: "archive",
+      expectedVersion: 5,
+    });
+  },
+);
+
+it("clears an uncertain edit if the original citation it replaced is redacted", async () => {
+  const normal = implementation();
+  const replacement = {
+    ...evidence,
+    id: "33333333-3333-4333-8333-333333333333",
+    excerpt: "Replacement source",
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("Uncertain replacement");
+    if (path.endsWith("/evidence")) return [evidence, replacement];
+    return normal(path, init);
+  });
+  const view = render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Edit insight");
+  fireEvent.click(await screen.findByLabelText(/Customer observation/));
+  fireEvent.click(screen.getByLabelText(/Replacement source/));
+  click("Save insight");
+  await screen.findByText("Uncertain replacement");
+  expect(
+    JSON.parse(h.request.mock.calls.find(([, i]) => i?.method)?.[1].body)
+      .sources,
+  ).toEqual([{ evidenceId: replacement.id, revision: 3 }]);
+  view.rerender(
+    <ManualInsightsClient
+      evidenceGeneration={1}
+      redactedEvidenceId={evidence.id}
+    />,
+  );
+  await screen.findByText("Saved insight");
+  expect(
+    screen.queryByRole("button", { name: "Retry exact command" }),
+  ).toBeNull();
+  expect(screen.queryByDisplayValue("Private insight body")).toBeNull();
+});
+it("blocks competing detail actions until a refresh settles", async () => {
+  const normal = implementation();
+  let finish!: () => void;
+  const view = render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  h.request.mockImplementation((path, init) =>
+    path.endsWith("/insights")
+      ? new Promise((resolve) => {
+          finish = () => resolve([insight]);
+        })
+      : normal(path, init),
+  );
+  click("Refresh insights");
+  await screen.findByText("Loading insights…");
+  expect(screen.getByRole("button", { name: "Reload insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(screen.queryByRole("button", { name: "Archive insight" })).toBeNull();
+  click("Reload insight");
+  await act(async () => finish());
+  await screen.findByRole("button", { name: "Edit insight" });
+  expect(screen.queryByText("Loading insights…")).toBeNull();
+  expect(screen.getAllByText("Saved insight")).toHaveLength(2);
+  view.unmount();
+});
+
+it("keeps an in-flight open alive through a same-scope provider rerender", async () => {
+  const normal = implementation();
+  let finish!: () => void;
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/insights/${insight.id}`)
+      ? new Promise((resolve) => {
+          finish = () => resolve(insight);
+        })
+      : normal(path, init),
+  );
+  const view = render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  h.workspace = { ...h.workspace, current: () => h.workspace };
+  view.rerender(<ManualInsightsClient />);
+  await act(async () => finish());
+  await screen.findByText("Private insight body");
+  expect(screen.getByRole("button", { name: "Edit insight" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+});
+it("holds retry until exact source checks settle after an evidence change", async () => {
+  const normal = implementation();
+  let removed = false;
+  let finish!: () => void;
+  h.request.mockImplementation((path, init) => {
+    if (init?.method) return Promise.reject(Error("Unknown edit"));
+    if (removed && path.endsWith(`/evidence/${evidence.id}`))
+      return new Promise((_, reject) => {
+        finish = () => reject(new ApiError("NOT_FOUND", "Removed", 404));
+      });
+    return normal(path, init);
+  });
+  const view = render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Edit insight");
+  await screen.findByLabelText("Insight body");
+  click("Save insight");
+  await screen.findByText("Unknown edit");
+  removed = true;
+  view.rerender(<ManualInsightsClient evidenceGeneration={1} />);
+  await waitFor(() => expect(finish).toBeTruthy());
+  expect(
+    screen.getByRole("button", { name: "Retry exact command" }),
+  ).toHaveProperty("disabled", true);
+  click("Retry exact command");
+  await act(async () => finish());
+  expect(h.request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    1,
+  );
+  expect(
+    screen.queryByRole("button", { name: "Retry exact command" }),
+  ).toBeNull();
+});
