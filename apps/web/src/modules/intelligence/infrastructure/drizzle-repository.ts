@@ -2203,7 +2203,7 @@ export class IntelligenceRepository
     // refresh must not hide a newer one, or make its page cursor valid again.
     const [result] = await rows<{
       id: string;
-      outcome: "partial" | "succeeded";
+      outcome: "partial" | "succeeded" | "cancelled";
       accounting_protocol: string;
       received_at: Date;
       returned_count: number;
@@ -2214,10 +2214,13 @@ export class IntelligenceRepository
       FROM intelligence_research_batches b
       JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id
       WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads'
-        AND j.state IN ('succeeded','partial')
-        AND (j.accounting_protocol='legacy' OR (j.accounting_protocol='pilot_research_v1' AND j.billing_state='settled'
-          AND EXISTS (SELECT 1 FROM intelligence_pilot_research_operations o WHERE o.workspace_id=j.workspace_id
-            AND o.job_id=j.id AND o.final_revision_id IS NOT NULL)))
+        AND ((j.accounting_protocol='legacy' AND j.state IN ('succeeded','partial'))
+          OR (j.accounting_protocol='pilot_research_v1' AND j.billing_state='settled'
+            AND EXISTS (SELECT 1 FROM intelligence_pilot_research_operations o
+              JOIN intelligence_research_aggregates a ON a.workspace_id=o.workspace_id AND a.job_id=o.job_id
+                AND a.revision_id=o.final_revision_id
+              WHERE o.workspace_id=j.workspace_id AND o.job_id=j.id
+                AND (j.state IN ('succeeded','partial') OR (j.state='cancelled' AND a.decision='capture')))))
       GROUP BY j.workspace_id,j.id,j.queued_at,j.finished_at,j.state,j.accounting_protocol
       ORDER BY j.queued_at DESC,j.id DESC LIMIT 1`,
     );
@@ -2268,6 +2271,8 @@ export class IntelligenceRepository
     else if (pending?.cancelRequested) status = "cancellation_requested";
     else if (newest?.state === "queued" || newest?.state === "running")
       status = newest.state;
+    else if (newest?.state === "cancelled" && result?.id === newest.id)
+      status = "cancelled_partial";
     else if (newest?.state === "failed" || newest?.state === "cancelled")
       status = result ? `${newest.state}_previous_results` : newest.state;
     else if (!competitors.length && !openRefreshes.length)
@@ -2302,7 +2307,9 @@ export class IntelligenceRepository
         : null,
       lastSuccessfulAt: result ? timestampIso(result.received_at) : null,
       resultJobId: result?.id ?? null,
-      resultState: result?.outcome ?? null,
+      resultState:
+        result?.outcome === "cancelled" ? "partial" : (result?.outcome ?? null),
+      resultCancelled: result?.outcome === "cancelled",
       openRefreshes,
       deliveredCount,
       unavailableCount,

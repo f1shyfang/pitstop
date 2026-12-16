@@ -49,6 +49,7 @@ type Radar = {
   observations: Observation[];
   resultJobId: string | null;
   resultState: "partial" | "succeeded" | null;
+  resultCancelled?: boolean;
   deliveredCount: number;
   unavailableCount: number;
   page: number;
@@ -1007,6 +1008,12 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       ))}
       {firstPageRequired && (
         <Button onClick={() => void readRadar()}>Reload first page</Button>
+      )}
+      {snapshot?.resultCancelled && (
+        <p>
+          Only findings delivered before cancellation are included. The
+          remaining research was cancelled.
+        </p>
       )}
       {snapshot?.observations.length ? (
         <div className="field-list">

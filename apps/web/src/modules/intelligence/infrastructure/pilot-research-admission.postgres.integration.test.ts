@@ -525,7 +525,7 @@ native("actual source research admission on canonical PostgreSQL", () => {
     const before = await state(a.workspaceId);
     await expect(
       admitCompetitors(
-        { ...b.owner, workspaceId: a.workspaceId, role: "owner" },
+        { ...b.owner, workspaceId: a.owner.workspaceId, role: "owner" },
         a.ids,
         key,
       ),
@@ -533,7 +533,7 @@ native("actual source research admission on canonical PostgreSQL", () => {
     await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${a.workspaceId},${b.actor.userId})`;
     await expect(
       admitCompetitors(
-        { ...b.owner, workspaceId: a.workspaceId, role: "owner" },
+        { ...b.owner, workspaceId: a.owner.workspaceId, role: "owner" },
         a.ids,
         key,
       ),

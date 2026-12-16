@@ -184,7 +184,7 @@ function fixture(rows: Row[]) {
     transaction: async (
       run: (tx: { execute: typeof execute }) => Promise<unknown>,
     ) => run({ execute }),
-  } as AppDb;
+  } as unknown as AppDb;
   mocks.db.mockReturnValue(db);
   const make = (
     kind: string,

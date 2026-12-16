@@ -269,6 +269,28 @@ describe("explicit scoped competitor Radar", () => {
       true,
     );
   });
+  it("labels settled deliveries retained from a cancelled refresh", async () => {
+    const f = fixture();
+    f.data.radar = radar({
+      status: "cancelled_partial",
+      resultJobId,
+      resultState: "partial",
+      resultCancelled: true,
+      deliveredCount: 1,
+      observations: [finding()],
+      newestRefresh: {
+        id: resultJobId,
+        state: "cancelled",
+        unresolved: false,
+        cancelRequested: true,
+        unknownCount: 0,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+    await screen.findByText("A real observed ad");
+    expect(screen.getByText(/delivered before cancellation/i)).toBeTruthy();
+    expect(screen.queryByText("Previous research findings")).toBeNull();
+  });
   it("allows member reads with safe provenance, target versions and capture time but hides owner writes", async () => {
     workspace.selectedWorkspace.role = "member";
     const f = fixture();

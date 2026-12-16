@@ -606,6 +606,30 @@ native(
       });
       const result = await assertSettled(f, "capture", 1);
       expect(result.job.state).toBe("cancelled");
+      expect(await radar(f)).toMatchObject({
+        status: "cancelled_partial",
+        resultJobId: f.jobId,
+        resultState: "partial",
+        resultCancelled: true,
+        newestRefresh: { state: "cancelled", unresolved: false },
+        openRefreshes: [],
+        deliveredCount: 1,
+        unavailableCount: 0,
+        observations: [
+          {
+            excerpt: ad("first").ad_creative_bodies[0],
+            competitor_id: f.ids[0],
+            target_version: 1,
+          },
+        ],
+      });
+      const next = { ...f, jobId: await admit(f) };
+      expect(await radar(next)).toMatchObject({
+        status: "queued",
+        resultJobId: f.jobId,
+        resultCancelled: true,
+        deliveredCount: 1,
+      });
       expect(s.calls()).toBe(1);
     });
     it("fences a late response after cancellation and reconciles known bytes without restoring content", async () => {
