@@ -1,0 +1,78 @@
+{
+  "w09-theme-01-green.log": {
+    "raw": "dc1eb784ffafd98c7271bc5284a8870b2b7cc0afc80179ffd8c2f5380c76696f",
+    "gzip": "63787b73a01e628933c65a04da1988a6ba43794e63947cd12f545c4017e58cbf"
+  },
+  "w09-theme-01-red.log": {
+    "raw": "b0dbd93b59dc359237416f2dc1dc5f4bc295cf8ff434a2c665fa3e0d95c228b6",
+    "gzip": "4c20e31553e6ca824c74ee5c2f58ca3a837ff4c47bf33e1a61136f234bc83f25"
+  },
+  "w09-theme-02-green.log": {
+    "raw": "2cf9b9dcb42ed38ccdc0ab1716554970c90a64fe02e26606c4316ab7eaa0306d",
+    "gzip": "705758ff80fa80691aaed5cefb3555d5f0e7f579ead195e9381a1f96cfbdd996"
+  },
+  "w09-theme-02-red.log": {
+    "raw": "99d7264a5e96859b2fa71a005e0b59cca7bccffc92c3fdac2e06ce74b317e484",
+    "gzip": "544c20522a4a71f9069e7847d42035b63fc081806d68ddb17d1573a3ca00c5ee"
+  },
+  "w09-theme-03-green.log": {
+    "raw": "9409e7f423ac560df0231cde6efe2e0b293ed8cb3993195bc2df6074d2eb6056",
+    "gzip": "08e1ab1acec3d4c15ac12809063d6acad58b404d2a5fe63e2cfd7c966b642080"
+  },
+  "w09-theme-03-red-theme-message.log": {
+    "raw": "ad56815d469aa244fb67ff0a1dc334198b927a54c1ad9e3efe2803b1872e6986",
+    "gzip": "82c940676de15787dfae64a35e4476d54e299b4f779c3b007c52ce0b26440f35"
+  },
+  "w09-theme-03-red.log": {
+    "raw": "66245687203f0e39a9692e696fcea006baaa177ce39840c7cf19b7abb60c2b1f",
+    "gzip": "3d0e8da9cf7ac780a9adc75dc9b115021170669e980f6f43a2ffcf27d9fe7d97"
+  },
+  "w09-theme-04-green.log": {
+    "raw": "579ad3d5b3722bdb0c6af2d39ba7b450b04f678a85a0f787cd3394e691e5b320",
+    "gzip": "d2073d9d775796e11909132acdeda8baccce7e395b951ed0f6854dbdc4198f6c"
+  },
+  "w09-theme-04-red.log": {
+    "raw": "fc816f47065fa55eae615a067bb77f66e8bd6a0ad3846f7f964149c23da0f1c1",
+    "gzip": "056694716e33daa16a6560498c5179dddb848d8d25dc23cee5d6bda79d801c46"
+  },
+  "w09-theme-05-controls.log": {
+    "raw": "e4aaca66897cd09fc2b2678e17cc897d95c1cb814ca312f971a754c2adbef139",
+    "gzip": "2d23f64f15baa9436c3e20ae60867fd2481c226f8834b660c396c8220f2c25fb"
+  },
+  "w09-theme-06-biome.log": {
+    "raw": "dbab647a51b2d81a7d8678090ed969adfd7b63e0b0a5e71a76c109c21d64d2ff",
+    "gzip": "ecbcdaa4bc33417f177b054868eb45e1d1607d0e3f62033ed01d80b30bca6fa4"
+  },
+  "w09-theme-07-green-app-settings.log": {
+    "raw": "e268acf89ce683a654715181d51747e8ff05f5f2dec50492904b2fd77596813c",
+    "gzip": "b2c57f766017a00531fa4b0bff4e59c11128b072f1706b0176da266856583570"
+  },
+  "w09-theme-08-original-red.log": {
+    "raw": "88023a5807b2aa2727d95f08e154df38f09ac5292be67a6d36958b3e5bee1505",
+    "gzip": "2a72c1aba9c5825d663171f2eed908a1619d20381a6e386180dcbca2f8529f61"
+  },
+  "w09-theme-09-final-green.log": {
+    "raw": "24984b0986bd9456d1e5b9aff60f810a1194e6f5face876d1367b3b71b7d4fba",
+    "gzip": "71595bc9597ed72b76852d9374373b7093ee29adc3b2b502c405b44ca7dd798e"
+  },
+  "w09-theme-164-biome.log": {
+    "raw": "28ce1b9ce2d39e1090809e245146fae10d13da3fe721d043ee70e1522de1dae6",
+    "gzip": "4a6a43b9140297fe18c3ae66c5e806ca0c1763f6d02ad5818228041f4a32883a"
+  },
+  "w09-theme-164-portable.log": {
+    "raw": "8c3ac5494f7857a91d4e44d86357f9b2f70d6d73b11605c6eebaff2e192a0920",
+    "gzip": "c6cee6c389401cbac60d640f126227ae60c995845e3e88714a4540c3f768bef4"
+  },
+  "w09-theme-164-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-theme-164-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-theme-3b71-controls.log": {
+    "raw": "6e0007824b98cb8d5ebccc4f4cf45543e5cc74a572b6a6fd2fe71d4c0128963d",
+    "gzip": "3717410fe9600e21440c99dcdd535ecf06fa86bb200624e2971bb81a859c85ea"
+  }
+}
