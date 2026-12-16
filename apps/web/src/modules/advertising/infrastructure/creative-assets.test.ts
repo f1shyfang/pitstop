@@ -72,6 +72,19 @@ describe("Advertising eligible image discovery", () => {
     expect(queries[2]?.sql).toMatch(/created_at\s*</);
     expect(queries[2]?.sql).toMatch(/id\s*>/);
   });
+  it("accepts the same workspace UUID in either case on legacy and continued reads", async () => {
+    const { tx } = transaction([row(1), row(2)]);
+    const first = await listReadyAdImages(tx, workspace, { limit: 1 });
+    const upper = workspace.toUpperCase();
+    expect(await listReadyAdImages(tx, upper)).toEqual(
+      await listReadyAdImages(tx, workspace),
+    );
+    expect(await listReadyAdImages(tx, upper, { limit: 1 })).toEqual(first);
+    const cursor = (first as { nextCursor: string }).nextCursor;
+    expect(await listReadyAdImages(tx, upper, { limit: 1, cursor })).toEqual(
+      await listReadyAdImages(tx, workspace, { limit: 1, cursor }),
+    );
+  });
   it("propagates verifier database faults", async () => {
     const { tx, execute } = transaction([row(1)]);
     execute
@@ -108,6 +121,16 @@ describe("Advertising eligible image discovery", () => {
       { limit: 51 },
       { limit: 0 },
       { limit: 1, cursor: "bad" },
+      ...[
+        "0000-01-01T00:00:00.123456Z",
+        "2026-02-29T00:00:00.000001Z",
+        "2026-12-31T24:00:00.000000Z",
+      ].map((createdAt) => ({
+        limit: 1,
+        cursor: Buffer.from(
+          JSON.stringify([workspace, createdAt, id(1)]),
+        ).toString("base64url"),
+      })),
       {
         limit: 1,
         cursor: Buffer.from(

@@ -58,6 +58,7 @@ function continuation(workspaceId: string, options?: AdImagePageOptions) {
       value[0] !== workspaceId ||
       typeof value[1] !== "string" ||
       !timestamp.test(value[1]) ||
+      value[1].startsWith("0000-") ||
       !Number.isFinite(Date.parse(value[1])) ||
       new Date(value[1]).toISOString().slice(0, 19) !== value[1].slice(0, 19) ||
       typeof value[2] !== "string" ||
@@ -73,9 +74,11 @@ function continuation(workspaceId: string, options?: AdImagePageOptions) {
 /** Scan bounded candidates; continuation follows scanned rows, including policy misses. */
 export async function listReadyAdImages(
   tx: AppTx,
-  workspaceId: string,
+  authorizedWorkspaceId: string,
   options?: AdImagePageOptions,
 ) {
+  // PostgreSQL projects UUIDs in lowercase regardless of URL spelling.
+  const workspaceId = authorizedWorkspaceId.toLowerCase();
   const cursor = continuation(workspaceId, options);
   const limit = options?.limit ?? 50;
   const result = await tx.execute(sql`
