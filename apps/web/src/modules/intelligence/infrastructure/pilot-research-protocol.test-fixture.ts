@@ -635,6 +635,8 @@ export async function openResearchFixture(
       client,
       db,
       namespace,
+      migrationEntryCount: selected.entries.length,
+      registeredMigrationEntryCount: registered.entries.length,
       ownerFixture,
       newCommand,
       reserve,

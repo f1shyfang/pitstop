@@ -106,9 +106,12 @@ export async function createDeletionNativeDatabase(raw: string) {
     const journal = JSON.parse(
       await readFile(`${folder}/meta/_journal.json`, "utf8"),
     ) as { entries: { tag: string }[] };
-    expect(journal.entries).toHaveLength(38);
-    expect(journal.entries.at(-1)?.tag).toBe(
+    expect(journal.entries.length).toBeGreaterThanOrEqual(44);
+    expect(journal.entries[37]?.tag).toBe(
       "0051_tiktok_generated_distribution_revision",
+    );
+    expect(journal.entries[43]?.tag).toBe(
+      "0057_pilot_planning_relay_brand_context",
     );
     for (const entry of journal.entries) {
       const sql = (await readFile(`${folder}/${entry.tag}.sql`, "utf8"))

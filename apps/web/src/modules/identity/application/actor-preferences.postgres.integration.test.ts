@@ -275,7 +275,7 @@ describe("Identity actor preference native target guards", () => {
     );
     expect(JSON.parse(webPackage.toString()).name).toBe("@repo/web");
     expect(createHash("sha256").update(preferences).digest("hex")).toBe(
-      "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
+      "70772f83c1fb1d9c926a0d53b3a2da24a8d2414b7f51c202e560ba8972aaa719",
     );
   });
 });
@@ -296,7 +296,7 @@ const pinnedInputHashes: Record<string, string> = {
   "apps/web/package.json":
     "6fddbf24cd6314c8909a9256da18d2dd6afc404e5bae7733fd663d9841284e52",
   "apps/web/src/modules/identity/application/preferences.ts":
-    "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
+    "70772f83c1fb1d9c926a0d53b3a2da24a8d2414b7f51c202e560ba8972aaa719",
   "apps/web/src/modules/identity/application/core.ts":
     "58bb06fd45c99e880bfd76d13a320aa10fcb1bc4ec57da099acc8d75d799ff6a",
   "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts":
