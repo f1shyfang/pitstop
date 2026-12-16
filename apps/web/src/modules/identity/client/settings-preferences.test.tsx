@@ -474,3 +474,63 @@ it("blocks denied workspace writes until current values and permissions can be r
   expect(screen.queryByRole("switch", { name: "Failed posts" })).toBeNull();
   expect(patches()).toHaveLength(1);
 });
+
+it.each(["language", "notifications"] as const)(
+  "requires fresh workspace authority for %s after personal preferences restart from version one",
+  async (kind) => {
+    identity = {
+      ...identity,
+      selectedWorkspace: { ...selectedWorkspace(), role: "member" },
+    };
+    const view = await load(kind);
+    const change = () =>
+      kind === "language"
+        ? fireEvent.change(screen.getByLabelText("Language"), {
+            target: { value: "Spanish" },
+          })
+        : fireEvent.click(screen.getByRole("switch", { name: "Daily digest" }));
+    change();
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const rejoined = snapshot(6, 1, "Spanish");
+    if (kind === "language") {
+      await act(async () => patches()[0].resolve(response(rejoined)));
+    } else {
+      await act(async () => patches()[0].resolve(failure()));
+      click("Reload current preferences");
+      await waitFor(() => expect(calls).toHaveLength(3));
+      await act(async () => calls[2].resolve(response(rejoined)));
+    }
+    expect(identity.refresh).not.toHaveBeenCalled();
+    const previousReads = calls.length;
+    click("Refresh workspace");
+    expect(identity.refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(previousReads);
+    identity = { ...identity, generation: identity.generation + 1 };
+    view.rerender(
+      kind === "language" ? <IdentityLanguage /> : <IdentityNotifications />,
+    );
+    await waitFor(() => expect(calls).toHaveLength(previousReads + 1));
+    await act(async () => calls[previousReads].resolve(response(rejoined)));
+    expect(patches()).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Refresh workspace" }),
+    ).toBeNull();
+    if (kind === "language") {
+      expect(screen.getByLabelText("Language")).toHaveProperty(
+        "value",
+        "Spanish",
+      );
+      expect(screen.getByLabelText("Language")).toHaveProperty(
+        "disabled",
+        false,
+      );
+    } else {
+      change();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(body(patches()[1])).toEqual({
+        memberVersion: 1,
+        personal: { dailyDigest: false },
+      });
+    }
+  },
+);

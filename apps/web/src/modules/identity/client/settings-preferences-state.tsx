@@ -63,6 +63,7 @@ function frameFor(scope: string, ready: boolean) {
     ready,
     data: null as Snapshot | null,
     blocked: true,
+    needsWorkspaceRefresh: false,
     reading: false,
     writing: false,
     serial: 0,
@@ -70,6 +71,17 @@ function frameFor(scope: string, ready: boolean) {
   };
 }
 type Frame = ReturnType<typeof frameFor>;
+function checkMembershipVersion(frame: Frame, snapshot: Snapshot) {
+  if (frame.data && snapshot.member.version < frame.data.member.version) {
+    // Removing a member also removes their personal preference row. A new
+    // membership may start again at version one, under a fresh workspace read.
+    frame.needsWorkspaceRefresh = true;
+    throw Error(
+      "Your personal settings may have been reset. Refresh the workspace to check your current access and saved preferences.",
+    );
+  }
+}
+
 type View = {
   frame: Frame;
   data: Snapshot | null;
@@ -152,10 +164,10 @@ export function useIdentityPreferenceState() {
           throw Error(
             "Saved preferences returned an unsupported format. Retry loading them.",
           );
+        checkMembershipVersion(candidate, result.data);
         if (
           candidate.data &&
-          (result.data.workspace.version < candidate.data.workspace.version ||
-            result.data.member.version < candidate.data.member.version)
+          result.data.workspace.version < candidate.data.workspace.version
         )
           throw Error(
             "Saved preferences returned an older version. Reload current preferences.",
@@ -261,10 +273,8 @@ export function useIdentityPreferenceState() {
         throw Error(
           "The saved preference response was incomplete. Reload current preferences to reconcile.",
         );
-      if (
-        result.data.workspace.version < saved.workspace.version ||
-        result.data.member.version < saved.member.version
-      )
+      checkMembershipVersion(candidate, result.data);
+      if (result.data.workspace.version < saved.workspace.version)
         throw Error(
           "The saved preference response was older than the current version. Reload to reconcile.",
         );
@@ -308,7 +318,15 @@ export function useIdentityPreferenceState() {
     intent: owned ? view.intent : "",
     reconciled: owned && view.reconciled,
     disabled: !owned || frame.blocked || frame.reading || frame.writing,
-    reload: () => void load(frame),
+    needsWorkspaceRefresh: owned && frame.needsWorkspaceRefresh,
+    reload: () => {
+      if (!valid(frame) || frame.writing || frame.reading) return;
+      if (frame.needsWorkspaceRefresh) {
+        void latest.current.identity.refresh();
+        return;
+      }
+      void load(frame);
+    },
     mutate,
   };
 }
@@ -325,7 +343,7 @@ export function PreferenceRecovery({
       {state.error && (
         <div role="alert">
           <p>{state.error}</p>
-          {state.data && (
+          {state.data && !state.needsWorkspaceRefresh && (
             <p>
               The change is not confirmed. Reload current preferences before
               another change.
@@ -335,9 +353,11 @@ export function PreferenceRecovery({
             disabled={state.loading || state.saving}
             onClick={state.reload}
           >
-            {state.data
-              ? "Reload current preferences"
-              : "Retry loading preferences"}
+            {state.needsWorkspaceRefresh
+              ? "Refresh workspace"
+              : state.data
+                ? "Reload current preferences"
+                : "Retry loading preferences"}
           </Button>
         </div>
       )}
