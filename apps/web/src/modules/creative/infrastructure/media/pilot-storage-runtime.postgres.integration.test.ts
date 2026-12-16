@@ -7,12 +7,12 @@ import {
   GET as getCustomAttachment,
   POST as postCustomAttachment,
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
-import { GET as readSavedMedia } from "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route";
 import {
   GET as readSavedVariants,
   POST as saveVariant,
 } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
 import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import { GET as readSavedMedia } from "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/route";
 import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
 import {
   DELETE as archivePersona,

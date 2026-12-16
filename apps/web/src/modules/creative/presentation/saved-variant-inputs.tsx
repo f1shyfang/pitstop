@@ -161,7 +161,10 @@ type ChildWrite = {
   readAfter: number;
   message?: string;
   childId?: string;
-  readback?: { ticket: number; candidates: string[] };
+  readback?: {
+    ticket: number;
+    candidates: Array<{ id: string; ordinal: number }>;
+  };
 };
 type MissingReceipt = { creativeId: string; childId: string };
 function stableInput(value: unknown): string {
@@ -232,12 +235,11 @@ export class SavedVariantSession {
       else
         write.readback = {
           ticket,
-          candidates: variants
-            .filter(
-              (row) =>
-                row.creativeId === creativeId && matchesSubmitted(row, write),
-            )
-            .map((row) => row.id),
+          candidates: variants.flatMap((row, index) =>
+            row.creativeId === creativeId && matchesSubmitted(row, write)
+              ? [{ id: row.id, ordinal: variants.length - index }]
+              : [],
+          ),
         };
       changed = true;
     }
@@ -717,8 +719,10 @@ function SavedInputs({
                 <>
                   <p>Saved children matching that submitted input:</p>
                   <ul>
-                    {trackedWrite.readback.candidates.map((id) => (
-                      <li key={id}>{id}</li>
+                    {trackedWrite.readback.candidates.map(({ id, ordinal }) => (
+                      <li key={id}>
+                        Variant {ordinal} · <span>{id}</span>
+                      </li>
                     ))}
                   </ul>
                   <p>

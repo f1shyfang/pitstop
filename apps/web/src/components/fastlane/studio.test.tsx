@@ -2249,7 +2249,17 @@ describe("mounted saved input recovery", () => {
       screen.getByRole("button", { name: "Reload saved variants" }),
     );
     await screen.findByRole("region", { name: "Review earlier save outcome" });
-    expect(screen.getByText("new-child-1")).toBeTruthy();
+    const match = screen.getByText("new-child-1");
+    const childOption = Array.from(
+      screen
+        .getByLabelText("Saved variant", { selector: "select" })
+        .querySelectorAll("option"),
+    ).find((option) => option.value === "new-child-1");
+    expect(childOption).toBeDefined();
+    expect(match.closest("li")?.textContent).toContain(
+      childOption?.textContent?.split(" · ")[0],
+    );
+
     const proceed = screen.getByRole("button", {
       name: "Start a new parent copy after review",
     });
