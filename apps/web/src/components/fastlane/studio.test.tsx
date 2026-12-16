@@ -195,6 +195,39 @@ describe("Studio catalog AI mode availability", () => {
     request.mockReset();
   });
 
+  it("keeps a mismatched video entry off the Wall of Text image card", async () => {
+    request.mockImplementation((path: string) => {
+      if (path.endsWith("/creative/capabilities"))
+        return Promise.resolve({
+          capabilities: [
+            { formatKey: "wall-of-text", modeKey: "video", available: true },
+            {
+              formatKey: "wall-of-text",
+              modeKey: "image",
+              available: false,
+              reason: "Static composition is unavailable.",
+            },
+          ],
+        });
+      if (path.includes("/creative/creatives?"))
+        return Promise.resolve({ creatives: [], nextCursor: null });
+      throw Error(`Unexpected catalog request: ${path}`);
+    });
+    render(<Studio path="/studio/create" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Wall of Text" }).closest("a")
+          ?.textContent,
+      ).toContain("Static composition is unavailable."),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Videos" }).closest("a")?.textContent,
+    ).not.toContain("Animate a still");
+    expect(
+      screen.getByRole("heading", { name: "Images" }).closest("a")?.textContent,
+    ).toContain("approved Brand image");
+  });
+
   it.each([
     { enabledMode: "ai:image", enabledName: "Images", blockedName: "Videos" },
     { enabledMode: "ai:video", enabledName: "Videos", blockedName: "Images" },

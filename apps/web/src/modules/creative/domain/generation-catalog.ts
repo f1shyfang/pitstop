@@ -1,0 +1,58 @@
+import { formats } from "@/components/fastlane/data";
+
+// Each entry represents one generation mode. Custom's upload-only draft
+// choices are separate from its unavailable generation entry.
+export function generationCatalogEntry(slug: string) {
+  if (slug === "ai?tab=images") return { formatKey: "ai", modeKey: "ai:image" };
+  if (slug === "ai?tab=videos") return { formatKey: "ai", modeKey: "ai:video" };
+  return {
+    formatKey: slug,
+    modeKey:
+      slug === "slideshow"
+        ? "slideshow"
+        : slug === "wall-of-text"
+          ? "image"
+          : "video",
+  };
+}
+
+export const generationCatalog = formats.map(({ slug }) =>
+  generationCatalogEntry(slug),
+);
+
+type Model = { id: string; label: string; operation: "image" | "video" };
+
+function unavailableReason(mode: string) {
+  switch (mode) {
+    case "image":
+      return "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled.";
+    case "ai:image":
+      return "Image generation is not configured for this workspace.";
+    case "ai:video":
+      return "Video generation is not configured for this workspace.";
+    default:
+      return "This generation format is unavailable.";
+  }
+}
+
+export function studioGenerationCapabilities(
+  models: readonly Model[],
+  terminalConfigured: boolean,
+) {
+  return generationCatalog.map(({ formatKey, modeKey }) => {
+    // Only the two AI modes have a configured producer contract. A shared
+    // output type alone cannot make a composition or upload generatable.
+    const supported = models.filter(
+      (model) => formatKey === "ai" && modeKey === `ai:${model.operation}`,
+    );
+    const available = terminalConfigured && supported.length > 0;
+    return {
+      formatKey,
+      modeKey,
+      available,
+      ...(available ? {} : { reason: unavailableReason(modeKey) }),
+      models: supported,
+      options: [],
+    };
+  });
+}

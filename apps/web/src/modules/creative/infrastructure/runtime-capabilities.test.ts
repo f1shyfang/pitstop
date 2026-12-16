@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { formats } from "@/components/fastlane/data";
+import { studioGenerationCapabilities } from "../domain/generation-catalog";
 import { getCreativeRuntime } from "./runtime";
 
 const { query, transport } = vi.hoisted(() => ({
@@ -33,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("reports the default composition's disabled Wall of Text capability as a static image", async () => {
+it("reports each catalog mode once and keeps Wall of Text a disabled static image", async () => {
   // Actual default composition and mounted capability handler; Identity and
   // database access are controlled boundary seams. No adapter executes I/O.
   vi.stubEnv(
@@ -62,6 +64,64 @@ it("reports the default composition's disabled Wall of Text capability as a stat
         "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled.",
     }),
   ]);
+  const modes = capabilities.map(
+    (row: { formatKey: string; modeKey: string }) => [
+      row.formatKey,
+      row.modeKey,
+    ],
+  );
+  const expected = formats.map(({ slug }) => {
+    if (slug === "ai?tab=images") return ["ai", "ai:image"];
+    if (slug === "ai?tab=videos") return ["ai", "ai:video"];
+    if (slug === "slideshow") return [slug, "slideshow"];
+    if (slug === "wall-of-text") return [slug, "image"];
+    return [slug, "video"];
+  });
+  expect(expected).toHaveLength(46);
+  expect(
+    new Set(modes.map((mode: string[]) => JSON.stringify(mode))).size,
+  ).toBe(46);
+  expect(modes).toEqual(expected);
+  for (const row of capabilities) {
+    expect(row.available).toBe(false);
+    expect(row.reason).toBeTruthy();
+    expect(row.options).toEqual([]);
+    if (row.formatKey !== "ai") expect(row.models).toEqual([]);
+    for (const model of row.models)
+      expect(model.operation).toBe(
+        row.modeKey === "ai:image" ? "image" : "video",
+      );
+  }
   expect(query).not.toHaveBeenCalled();
   expect(transport).not.toHaveBeenCalled();
 });
+
+it.each([["image"], ["video"], ["image", "video"]] as const)(
+  "limits configured %s models to their exact AI modes",
+  (...operations) => {
+    const models = operations.map((operation) => ({
+      id: `configured-${operation}`,
+      label: operation,
+      operation,
+    }));
+    const rows = studioGenerationCapabilities(models, true);
+    expect(rows.filter((row) => row.available)).toEqual(
+      models.map((model) => ({
+        formatKey: "ai",
+        modeKey: `ai:${model.operation}`,
+        available: true,
+        models: [model],
+        options: [],
+      })),
+    );
+    for (const row of rows.filter((row) => !row.available)) {
+      expect(row.models).toEqual([]);
+      expect(row.reason).toBeTruthy();
+    }
+    expect(
+      studioGenerationCapabilities(models, false).some((row) => row.available),
+    ).toBe(false);
+    expect(transport).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  },
+);

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { formats } from "@/components/fastlane/data";
 import {
   type createGenerationService,
   GenerationConflictError,
@@ -12,6 +11,7 @@ import type {
   CreativePrincipal,
   CreativeTransaction,
 } from "../domain/contracts";
+import { generationCatalog } from "../domain/generation-catalog";
 import {
   errorResponse,
   MEDIA_SELECTION_MAX_BYTES,
@@ -36,25 +36,16 @@ export function createGenerationHandlers(dependencies: {
         const capabilities = await dependencies.identity.withWorkspaceRead(
           request,
           async () => {
-            if (dependencies.service.listCapabilities)
-              return dependencies.service.listCapabilities();
-            return formats.flatMap((format) => {
-              const formatKey = format.slug.split("?")[0];
-              const modes =
-                formatKey === "ai"
-                  ? ["ai:image", "ai:video"]
-                  : formatKey === "slideshow"
-                    ? ["slideshow"]
-                    : ["video"];
-              return modes.map((modeKey) => ({
-                formatKey,
-                modeKey,
-                available: false,
-                reason: "No generation capability is currently configured.",
-                models: [],
-                options: [],
-              }));
-            });
+            const discovered = await dependencies.service.listCapabilities?.();
+            if (discovered?.length) return discovered;
+            return generationCatalog.map(({ formatKey, modeKey }) => ({
+              formatKey,
+              modeKey,
+              available: false,
+              reason: "No generation capability is currently configured.",
+              models: [],
+              options: [],
+            }));
           },
         );
         return successResponse({ capabilities });

@@ -10,6 +10,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { generationCatalogEntry } from "@/modules/creative/domain/generation-catalog";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
@@ -2064,15 +2065,10 @@ function formatForKey(key: string) {
 }
 
 function findCapability(capabilities: CreativeCapability[], format: Format) {
-  if (format.slug === "ai?tab=images" || format.slug === "ai?tab=videos") {
-    const modeKey = format.slug === "ai?tab=images" ? "ai:image" : "ai:video";
-    return capabilities.find(
-      (capability) =>
-        capability.formatKey === "ai" && capability.modeKey === modeKey,
-    );
-  }
+  const { formatKey, modeKey } = generationCatalogEntry(format.slug);
   return capabilities.find(
-    (capability) => capability.formatKey === format.slug,
+    (capability) =>
+      capability.formatKey === formatKey && capability.modeKey === modeKey,
   );
 }
 
