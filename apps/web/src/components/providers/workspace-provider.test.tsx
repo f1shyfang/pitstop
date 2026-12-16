@@ -20,7 +20,7 @@ type ClerkState = {
 
 const { clerk } = vi.hoisted(() => ({
   clerk: {
-    signOut: vi.fn(async () => undefined),
+    signOut: vi.fn(async (): Promise<void> => undefined),
     state: {
       isLoaded: true,
       isSignedIn: true,
