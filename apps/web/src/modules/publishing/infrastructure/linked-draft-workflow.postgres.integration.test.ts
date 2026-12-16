@@ -298,12 +298,26 @@ native("genuine ready video to same linked draft workflow", () => {
     const mediaCalls = transport.generation.storageRequests.length;
     vi.stubEnv("PUBLISHING_RESCHEDULE_ENABLED", "true");
     vi.resetModules();
-    expect(await initialEditor(f, id)).toMatchObject({
+    const reopened = await initialEditor(f, id);
+    expect(reopened).toMatchObject({
       revision: 1,
       state: "draft",
       canCancel: true,
       canReschedule: false,
+      initialApproval: {
+        digest: approved.digest,
+        expiresAt: approved.expiresAt,
+        creativeVersionId: f.variantId,
+        madeForKids: false,
+        notifySubscribers: false,
+        duplicateRiskCount: 0,
+        campaignId: null,
+      },
     });
+    expect(JSON.stringify(reopened)).not.toMatch(
+      /objectVersion|immutableObjectVersion|executionApprovalId|requestKey|accountSourceVersion|provenanceApprovalDigest|warningDigest/i,
+    );
+    expect(await initialEditor(f, id)).toEqual(reopened);
     expect(await times()).toEqual([
       { released_at: null, media_id: f.mediaId, revision: 1 },
     ]);
@@ -314,6 +328,19 @@ native("genuine ready video to same linked draft workflow", () => {
       404,
     );
     await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${member.actor.userId})`;
+    const memberEditor = await initialEditor(f, id);
+    expect(memberEditor.canCancel).toBe(true);
+    expect(memberEditor).not.toHaveProperty("initialApproval");
+    expect(
+      (
+        await confirm(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: 1,
+          reviewDigest: approved.digest,
+        })
+      ).status,
+    ).toBe(403);
     expect(
       (await cancelReview(f, { ...cancel, expectedRevision: 2 })).status,
     ).toBe(409);
@@ -390,6 +417,57 @@ native("genuine ready video to same linked draft workflow", () => {
     await expectLocalReviewOnly(f);
   }, 90000);
 
+  it("withdraws a single unconfirmed approval when the exact local media hold has been released", async () => {
+    const f = await source();
+    const before = await financial(f);
+    const opened = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        localDateTime: new Date(Date.now() + 3600000)
+          .toISOString()
+          .slice(0, 19),
+      }),
+    );
+    const id = opened.placementId;
+    const current = await initialEditor(f, id);
+    expect(current.initialApproval.digest).toBe(opened.digest);
+    // Release only the actual review hold, without altering the command or source.
+    const released =
+      await db.client`UPDATE publishing_review_retentions SET released_at=clock_timestamp()
+      WHERE workspace_id=${f.id} AND placement_id=${id} AND revision=${current.revision} AND released_at IS NULL RETURNING revision`;
+    expect(released).toHaveLength(1);
+    const next = await initialEditor(f, id);
+    expect(next).toMatchObject({
+      state: "draft",
+      canCancel: true,
+      canReschedule: false,
+    });
+    expect(next).not.toHaveProperty("initialApproval");
+    expect(
+      (
+        await confirm(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: current.revision,
+          reviewDigest: current.initialApproval.digest,
+        })
+      ).status,
+    ).toBe(409);
+    await expectLocalReviewOnly(f);
+    expect(
+      (
+        await cancelReview(f, {
+          requestKey: randomUUID(),
+          placementId: id,
+          expectedRevision: current.revision,
+          expectedState: "draft",
+        })
+      ).status,
+    ).toBe(200);
+    expect(await financial(f)).toEqual(before);
+    await expectLocalReviewOnly(f);
+  }, 90000);
+
   it("fences an earlier initial review cancellation when confirmation wins on the same revision", async () => {
     const f = await source();
     const before = await financial(f);
@@ -407,7 +485,9 @@ native("genuine ready video to same linked draft workflow", () => {
       state: "draft",
       revision: 1,
       canCancel: true,
+      initialApproval: { digest: opened.digest, expiresAt: opened.expiresAt },
     });
+    await expectLocalReviewOnly(f);
     const stale = {
       placementId: id,
       expectedState: editor.state,
@@ -419,7 +499,7 @@ native("genuine ready video to same linked draft workflow", () => {
         requestKey: randomUUID(),
         placementId: id,
         expectedRevision: editor.revision,
-        reviewDigest: opened.digest,
+        reviewDigest: editor.initialApproval.digest,
       }),
     );
     expect(confirmed).toMatchObject({
@@ -434,6 +514,7 @@ native("genuine ready video to same linked draft workflow", () => {
         await db.client`SELECT to_jsonb(r) AS value FROM creative_distribution_retentions r WHERE workspace_id=${f.id} AND placement_id=${id}`,
     });
     const scheduled = await postState();
+    expect(await initialEditor(f, id)).not.toHaveProperty("initialApproval");
     expect(scheduled.rows).toHaveLength(1);
     expect(scheduled.holds).toHaveLength(1);
     expect(scheduled.usage).toEqual([{ used: "0", held: "1" }]);
@@ -581,11 +662,13 @@ native("genuine ready video to same linked draft workflow", () => {
         }),
       );
       const id = opened.placementId;
-      expect(await initialEditor(f, id)).toMatchObject({
+      const reloaded = await initialEditor(f, id);
+      expect(reloaded).toMatchObject({
         state: "draft",
         revision: 3,
         canCancel: true,
         canReschedule: false,
+        initialApproval: { digest: opened.digest, expiresAt: opened.expiresAt },
       });
       const cancel = {
         requestKey: randomUUID(),
@@ -596,8 +679,8 @@ native("genuine ready video to same linked draft workflow", () => {
       const approval = {
         requestKey: randomUUID(),
         placementId: id,
-        expectedRevision: 3,
-        reviewDigest: opened.digest,
+        expectedRevision: reloaded.revision,
+        reviewDigest: reloaded.initialApproval.digest,
       };
       const startCancel = () => cancelReview(f, cancel),
         startConfirm = () => confirm(f, approval);
@@ -683,6 +766,177 @@ native("genuine ready video to same linked draft workflow", () => {
     }
   }
 
+  it("rechecks the real clock when a single post reservation crosses its scheduled time", async () => {
+    const f = await source();
+    const before = await financial(f);
+    const opened = await linkedData(
+      await review(f, {
+        ...reviewBody(f),
+        localDateTime: new Date(Date.now() + 12000).toISOString().slice(0, 19),
+      }),
+    );
+    const command = {
+      requestKey: randomUUID(),
+      placementId: opened.placementId,
+      expectedRevision: opened.revision,
+      reviewDigest: opened.digest,
+    };
+    // A sequence records that admission reached the wait even when AppTx rolls back.
+    await db.client.unsafe(`CREATE SEQUENCE ${db.namespace}.w06_observed_wait;
+      CREATE FUNCTION ${db.namespace}.w06_reserve_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE due timestamptz;
+      BEGIN
+        SELECT scheduled_at INTO STRICT due FROM publishing_placement_snapshots
+          WHERE workspace_id=NEW.workspace_id AND placement_id=NEW.placement_id AND revision=1;
+        IF due <= clock_timestamp() OR due > clock_timestamp()+interval '15 seconds' THEN
+          RAISE EXCEPTION 'unexpected_wait_window';
+        END IF;
+        PERFORM pg_sleep(GREATEST(0,extract(epoch FROM due-clock_timestamp())) + 0.05);
+        IF clock_timestamp() >= due THEN PERFORM nextval('${db.namespace}.w06_observed_wait'); END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER w06_reserve_wait AFTER INSERT ON publishing_pilot_post_operations FOR EACH ROW
+        EXECUTE FUNCTION ${db.namespace}.w06_reserve_wait();`);
+    try {
+      const response = await confirm(f, command);
+      expect(await db.client`SELECT is_called FROM w06_observed_wait`).toEqual([
+        { is_called: true },
+      ]);
+      expect(response.status, JSON.stringify(await response.json())).toBe(400);
+      await expectLocalReviewOnly(f);
+      expect(
+        await db.client`SELECT state,approved_digest FROM publishing_placements WHERE workspace_id=${f.id} AND id=${opened.placementId}`,
+      ).toEqual([{ state: "draft", approved_digest: null }]);
+      expect(
+        await db.client`SELECT 1 FROM publishing_commands WHERE workspace_id=${f.id} AND command_key=${command.requestKey}`,
+      ).toHaveLength(0);
+      expect(await financial(f)).toEqual(before);
+    } finally {
+      await db.client.unsafe(
+        "DROP TRIGGER w06_reserve_wait ON publishing_pilot_post_operations; DROP FUNCTION w06_reserve_wait(); DROP SEQUENCE w06_observed_wait;",
+      );
+    }
+  }, 120000);
+
+  async function confirmWithWait(
+    f: Source,
+    command: { requestKey: string },
+    waitMinutes: number,
+  ) {
+    // Preserve every real read and write. Simulate a long wait only on the
+    // database clock read after the receipt is written, before transaction exit.
+    const dialect = new PgDialect();
+    let advanced = 0;
+    const withDelay = <T>(
+      run: (tx: AppTx) => Promise<T>,
+      options?: Parameters<AppDb["transaction"]>[1],
+    ) =>
+      db.database.transaction(
+        (tx) =>
+          run(
+            new Proxy(tx, {
+              get(target, key, receiver) {
+                const value = Reflect.get(target, key, receiver);
+                if (key !== "execute") return value;
+                return async (statement: SQL) => {
+                  if (
+                    dialect.sqlToQuery(statement).sql ===
+                    "select clock_timestamp() as now"
+                  ) {
+                    const delayed = await target.execute(sql`
+                SELECT clock_timestamp() + make_interval(mins => ${waitMinutes}::int) AS now
+                WHERE EXISTS (SELECT 1 FROM publishing_commands
+                  WHERE workspace_id=${f.id}::uuid AND command_key=${command.requestKey})
+                AND EXISTS (SELECT 1 FROM publishing_pilot_post_operations WHERE workspace_id=${f.id}::uuid)`);
+                    if (delayed.length) {
+                      advanced += 1;
+                      return delayed;
+                    }
+                  }
+                  return target.execute(statement);
+                };
+              },
+            }),
+          ),
+        options,
+      );
+    bound.database = new Proxy(db.database, {
+      get(target, key, receiver) {
+        return key === "transaction"
+          ? withDelay
+          : Reflect.get(target, key, receiver);
+      },
+    });
+
+    try {
+      const response = await confirm(f, command);
+      return { response, advanced };
+    } finally {
+      bound.database = db.database;
+    }
+  }
+
+  it.each([
+    { boundary: "scheduled instant", minutes: 5, wait: 6, status: 400 },
+    { boundary: "review expiry", minutes: 30, wait: 16, status: 409 },
+  ])(
+    "rolls back every single approval effect at the final $boundary and preserves replay",
+    async ({ minutes, wait, status }) => {
+      const f = await source();
+      const before = await financial(f);
+      const reviewed = await linkedData(
+        await review(f, {
+          ...reviewBody(f),
+          localDateTime: new Date(Date.now() + minutes * 60000)
+            .toISOString()
+            .slice(0, 19),
+        }),
+      );
+      const command = {
+        requestKey: randomUUID(),
+        placementId: reviewed.placementId,
+        expectedRevision: reviewed.revision,
+        reviewDigest: reviewed.digest,
+      };
+      const delayed = await confirmWithWait(f, command, wait);
+      expect(
+        delayed.response.status,
+        JSON.stringify(await delayed.response.json()),
+      ).toBe(status);
+      expect(delayed.advanced).toBe(1);
+      await expectLocalReviewOnly(f);
+      expect(
+        await db.client`SELECT p.state,p.approved_digest,r.released_at FROM publishing_placements p
+      JOIN publishing_review_retentions r ON r.workspace_id=p.workspace_id AND r.placement_id=p.id AND r.revision=p.current_revision
+      WHERE p.workspace_id=${f.id} AND p.id=${command.placementId}`,
+      ).toEqual([{ state: "draft", approved_digest: null, released_at: null }]);
+      expect(
+        await db.client`SELECT 1 FROM publishing_commands WHERE workspace_id=${f.id} AND command_key=${command.requestKey}`,
+      ).toHaveLength(0);
+      expect(
+        await db.client`SELECT 1 FROM identity_audit_events WHERE workspace_id=${f.id} AND (action='publishing.post.confirmed' OR
+      action='publishing.placement.changed' AND metadata->>'state'='scheduled')`,
+      ).toHaveLength(0);
+      const accepted = await linkedData(await confirm(f, command));
+      expect(accepted).toMatchObject({
+        state: "scheduled",
+        placementId: command.placementId,
+      });
+      const replay = await confirmWithWait(f, command, 60);
+      expect(await linkedData(replay.response)).toEqual(accepted);
+      expect(replay.advanced).toBe(0);
+      expect(
+        await db.client`SELECT id FROM publishing_jobs WHERE workspace_id=${f.id}`,
+      ).toEqual([{ id: accepted.jobId }]);
+      expect(
+        await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+      ).toEqual([{ used: "0", held: "1" }]);
+      expect(await financial(f)).toEqual(before);
+      expect(transport.publicationCalls).toHaveLength(0);
+    },
+    180000,
+  );
+
   it("rejects a group if the first creator approval expires during final writes", async () => {
     const tiktok = configureGeneratedTikTokTransport(transport);
     bound.fetch = tiktok.fetch;
@@ -760,51 +1014,11 @@ native("genuine ready video to same linked draft workflow", () => {
         reviewDigest: row.digest,
       })),
     };
-    // Preserve every real read and write. Simulate a long wait only on the
-    // database clock read after the receipt is written, before transaction exit.
-    const dialect = new PgDialect();
-    let advanced = 0;
-    const withDelay = <T>(
-      run: (tx: AppTx) => Promise<T>,
-      options?: Parameters<AppDb["transaction"]>[1],
-    ) =>
-      db.database.transaction(
-        (tx) =>
-          run(
-            new Proxy(tx, {
-              get(target, key, receiver) {
-                const value = Reflect.get(target, key, receiver);
-                if (key !== "execute") return value;
-                return async (statement: SQL) => {
-                  if (
-                    dialect.sqlToQuery(statement).sql ===
-                    "select clock_timestamp() as now"
-                  ) {
-                    const delayed = await target.execute(sql`
-                SELECT clock_timestamp() + interval '6 minutes' AS now
-                WHERE EXISTS (SELECT 1 FROM publishing_commands
-                  WHERE workspace_id=${f.id}::uuid AND command_key=${command.requestKey})`);
-                    if (delayed.length) {
-                      advanced += 1;
-                      return delayed;
-                    }
-                  }
-                  return target.execute(statement);
-                };
-              },
-            }),
-          ),
-        options,
-      );
-    bound.database = new Proxy(db.database, {
-      get(target, key, receiver) {
-        return key === "transaction"
-          ? withDelay
-          : Reflect.get(target, key, receiver);
-      },
-    });
-    const expired = await confirm(f, command);
-    bound.database = db.database;
+    const { response: expired, advanced } = await confirmWithWait(
+      f,
+      command,
+      6,
+    );
     expect(advanced).toBe(1);
     expect(expired.status, JSON.stringify(await expired.json())).toBe(409);
     const [facts] = await db.client`SELECT

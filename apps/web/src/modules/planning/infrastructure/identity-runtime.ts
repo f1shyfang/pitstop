@@ -28,6 +28,7 @@ import { readPlanningCalendarProjection } from "@/modules/publishing/infrastruct
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
+import { angleSuggestions, parseSuggestionIndices } from "./angle-suggestions";
 import {
   createPlanningCampaignAuditRecorder,
   ensurePlanningAuditActionsRegistered,
@@ -228,6 +229,158 @@ export function createPlanningIdentityPorts(
             throw mapIntelligenceError(error);
           }
         };
+        const suggestions = angleSuggestions(connection, {
+          workspaceId,
+          actorId: actor.userId,
+          resolveAudience: resolveActiveAudience,
+        });
+        if (path === "angle-suggestions" && command.method === "GET") {
+          if (command.query.getAll("audienceId").length !== 1)
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Choose one audience.",
+              422,
+            );
+          const audienceId = requireUuid(
+            command.query.get("audienceId"),
+            "audienceId",
+          ).toLowerCase();
+          return { data: await suggestions.history(audienceId) };
+        }
+        if (path === "angle-suggestions" && command.method === "POST") {
+          assertFields(body, ["audienceId"]);
+          const audienceId = requireUuid(
+            body.audienceId,
+            "audienceId",
+          ).toLowerCase();
+          const key = requireKey(command.idempotencyKey);
+          const operation = "angle_suggestion.request";
+          const inputHash = planningCanonicalInputHash({ audienceId });
+          const claimed = await claimPlanningMutation(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+          );
+          const audience = await resolveActiveAudience(audienceId);
+          if (!claimed)
+            return {
+              status: 202,
+              data: await replayPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+              ),
+            };
+          const objective = await repo.getObjective(workspaceId);
+          const data = await suggestions.request(
+            audienceId,
+            audience.version,
+            objective?.version ?? null,
+          );
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "angle_suggestion.requested",
+            "request",
+            data.id,
+            {},
+          );
+          await storePlanningMutationResult(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+            data,
+          );
+          return { status: 202, data };
+        }
+        if (path.startsWith("suggestion-results/")) {
+          const resultId = requireUuid(
+            command.segments[1],
+            "resultId",
+          ).toLowerCase();
+          if (command.method === "GET" && command.segments.length === 2)
+            return { data: await suggestions.detail(resultId) };
+          if (
+            command.method !== "POST" ||
+            command.segments.length !== 3 ||
+            command.segments[2] !== "accept"
+          )
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Planning route not found.",
+              404,
+            );
+          assertFields(body, ["indices"]);
+          const indices = parseSuggestionIndices(body.indices);
+          const key = requireKey(command.idempotencyKey);
+          const operation = "angle_suggestion.accept";
+          const inputHash = planningCanonicalInputHash({ resultId, indices });
+          if (
+            !(await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            ))
+          ) {
+            const receipt = await replayPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            await suggestions.detail(resultId);
+            return { data: receipt };
+          }
+          const { result, created, changed } = await suggestions.accept(
+            resultId,
+            indices,
+          );
+          for (const angleId of created)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "angle.created",
+              "angle",
+              angleId,
+              {},
+            );
+          if (changed)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "angle_suggestion.accepted",
+              "suggestion_result",
+              resultId,
+              {},
+            );
+          await storePlanningMutationResult(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+            result,
+          );
+          return { data: result };
+        }
         if (path === "accounts" && command.method === "GET") {
           const kind = command.query.get("kind");
           if (kind !== "organic" && kind !== "paid")
@@ -1618,6 +1771,12 @@ export function createPlanningIdentityPorts(
           const request = await repo.getRequestStatus(workspaceId, requestId);
           if (!request)
             throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+          if (request.kind === "angle_suggestion") {
+            const data = await suggestions.requestStatus(requestId);
+            if (!data)
+              throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+            return { data };
+          }
           await assertPilotRelayRequestVisibleInTransaction(
             tx,
             actor,
@@ -1630,6 +1789,66 @@ export function createPlanningIdentityPorts(
           const requestId = requireUuid(command.segments[1], "requestId");
           const action = command.segments[2];
           assertFields(body, []);
+          const angleRequest = await suggestions.requestStatus(requestId);
+          if (angleRequest) {
+            if (action === "retry")
+              throw new PlanningError(
+                "DEPENDENCY_UNAVAILABLE",
+                "Angle suggestions cannot be retried until generation is available.",
+                503,
+              );
+            if (action !== "cancel")
+              throw new PlanningError(
+                "NOT_FOUND",
+                "Planning route not found.",
+                404,
+              );
+            const id = angleRequest.id;
+            const key = requireKey(command.idempotencyKey);
+            const operation = `angle_suggestion.${id}.cancel`;
+            const digest = planningCanonicalInputHash({ requestId: id });
+            if (
+              !(await claimPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                digest,
+              ))
+            ) {
+              return {
+                data: await replayPlanningMutation(
+                  connection,
+                  workspaceId,
+                  actor.userId,
+                  operation,
+                  key,
+                  digest,
+                ),
+              };
+            }
+            const data = await suggestions.cancelPending(id);
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "request.cancelled",
+              "request",
+              id,
+              { state: "cancelled" },
+            );
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              digest,
+              data,
+            );
+            return { data };
+          }
           if (action === "cancel") {
             const result = await repo.cancelRequest({
               workspaceId,
@@ -1784,14 +2003,9 @@ export function createPlanningIdentityPorts(
           return { data: policyDto(updated.policy) };
         }
         if (
-          [
-            "angles",
-            "calendar",
-            "angle-suggestions",
-            "requests",
-            "proposals",
-            "suggestion-results",
-          ].some((part) => path === part || path.startsWith(`${part}/`))
+          ["angles", "calendar", "requests", "proposals"].some(
+            (part) => path === part || path.startsWith(`${part}/`),
+          )
         ) {
           throw new PlanningError(
             "DEPENDENCY_UNAVAILABLE",
