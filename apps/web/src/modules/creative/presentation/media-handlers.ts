@@ -1168,22 +1168,31 @@ export function createMediaHandlers(dependencies: {
             .safeParse(await readBoundedJson(request));
           if (!parsed.success)
             return httpError("INVALID_INPUT", "Invalid set request.", 400);
-          const set = await dependencies.identity.withWorkspaceMutation(
-            request,
-            "member",
-            async (principal, tx) => {
-              const value = await createMediaSetService(
-                dependencies.setRepository(tx),
-              ).create(principal, parsed.data);
-              await tx.audit?.({
-                action: "set.create",
-                targetType: "media_set",
-                targetId: value.id,
-              });
-              return value;
-            },
-          );
-          return successResponse({ set }, 201);
+          const key = request.headers.get("Idempotency-Key");
+          if (key !== null && !uuid.safeParse(key).success)
+            return httpError(
+              "INVALID_INPUT",
+              "A set creation key must be a UUID.",
+              400,
+            );
+          const { replayed, ...set } =
+            await dependencies.identity.withWorkspaceMutation(
+              request,
+              "member",
+              async (principal, tx) => {
+                const value = await createMediaSetService(
+                  dependencies.setRepository(tx),
+                ).create(principal, parsed.data, key ?? undefined);
+                if (!value.replayed)
+                  await tx.audit?.({
+                    action: "set.create",
+                    targetType: "media_set",
+                    targetId: value.id,
+                  });
+                return value;
+              },
+            );
+          return successResponse({ set }, replayed ? 200 : 201);
         });
       },
       async GET(
@@ -1211,15 +1220,16 @@ export function createMediaHandlers(dependencies: {
           const limit = Number(url.searchParams.get("limit") ?? 100);
           if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
             return httpError("INVALID_INPUT", "Invalid set list query.", 400);
-          const sets = await dependencies.identity.withWorkspaceRead(
+          const page = await dependencies.identity.withWorkspaceRead(
             request,
             async (principal, tx) =>
               createMediaSetService(dependencies.setRepository(tx)).list(
                 principal,
                 limit,
+                url.searchParams.get("cursor") ?? undefined,
               ),
           );
-          return successResponse({ sets });
+          return successResponse(page);
         });
       },
       async PATCH(
