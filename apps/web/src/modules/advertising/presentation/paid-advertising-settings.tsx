@@ -257,6 +257,8 @@ export function PaidAdvertisingSettings() {
   const localDraftScope = JSON.stringify([accountScopeKey, campaignId]);
   const previousDraftScope = useRef(localDraftScope);
   const localDraftGeneration = useRef(0);
+  const adEdits = useRef(0);
+  const adSetEdits = useRef(0);
   useLayoutEffect(() => {
     if (previousDraftScope.current === localDraftScope) return;
     previousDraftScope.current = localDraftScope;
@@ -292,54 +294,51 @@ export function PaidAdvertisingSettings() {
     };
   }, []);
 
-  const refresh = useCallback(async () => {
-    const requestedScope = accountScopeKey;
-    if (!mounted.current || liveAccountScope.current !== requestedScope) return;
-    const sequence = ++campaignListSequence.current;
-    const controller = new AbortController();
-    ownedControllers.current.add(controller);
-    setLoading(true);
-    try {
-      const rows = await requestRef.current<Campaign[]>(
-        "/api/advertising/:workspaceId/campaigns",
-        { signal: controller.signal },
-      );
+  const refresh = useCallback(
+    async (stillCurrent?: () => boolean) => {
+      const requestedScope = accountScopeKey;
       if (
         !mounted.current ||
         liveAccountScope.current !== requestedScope ||
-        campaignListSequence.current !== sequence
+        stillCurrent?.() === false
       )
         return;
-      setCampaigns(rows);
-      setCampaignDataScope(requestedScope);
-      setMessage("");
-    } catch (error) {
-      if (
-        !mounted.current ||
-        liveAccountScope.current !== requestedScope ||
-        campaignListSequence.current !== sequence
-      )
-        return;
-      setCampaigns([]);
-      setDetail(null);
-      setDetailDataScope("");
-      setCampaignDataScope(requestedScope);
-      setMessage(
-        error instanceof ApiError
-          ? error.message
-          : "Campaign drafts could not be loaded.",
-      );
-    } finally {
-      ownedControllers.current.delete(controller);
-      controller.abort();
-      if (
+      const sequence = ++campaignListSequence.current;
+      const latest = () =>
         mounted.current &&
         liveAccountScope.current === requestedScope &&
-        campaignListSequence.current === sequence
-      )
-        setLoading(false);
-    }
-  }, [accountScopeKey]);
+        campaignListSequence.current === sequence;
+      const controller = new AbortController();
+      ownedControllers.current.add(controller);
+      setLoading(true);
+      try {
+        const rows = await requestRef.current<Campaign[]>(
+          "/api/advertising/:workspaceId/campaigns",
+          { signal: controller.signal },
+        );
+        if (!latest() || stillCurrent?.() === false) return;
+        setCampaigns(rows);
+        setCampaignDataScope(requestedScope);
+        setMessage("");
+      } catch (error) {
+        if (!latest() || stillCurrent?.() === false) return;
+        setCampaigns([]);
+        setDetail(null);
+        setDetailDataScope("");
+        setCampaignDataScope(requestedScope);
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Campaign drafts could not be loaded.",
+        );
+      } finally {
+        ownedControllers.current.delete(controller);
+        controller.abort();
+        if (latest()) setLoading(false);
+      }
+    },
+    [accountScopeKey],
+  );
 
   useEffect(() => {
     detailReadSequence.current++;
@@ -495,7 +494,11 @@ export function PaidAdvertisingSettings() {
       setAccountChoice(row.accountId ?? "");
       setAcknowledgeAccountBudgetClear(false);
       setEditedName(row.name);
-      setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
+      setAdSetForNewAd((selected) =>
+        row.adSets.some((set) => set.id === selected && !set.archivedAt)
+          ? selected
+          : (row.adSets.find((set) => !set.archivedAt)?.id ?? ""),
+      );
       setBudgetAmount(
         row.amountMinor && row.currency
           ? formatMinorUnits(
@@ -563,6 +566,12 @@ export function PaidAdvertisingSettings() {
       liveCampaignId.current === selectedCampaign;
   }
 
+  async function reloadChangedCampaign() {
+    const valid = captureLocalDraftScope();
+    await reloadDetail();
+    await refresh(valid);
+  }
+
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || !editedName.trim()) return;
@@ -582,7 +591,7 @@ export function PaidAdvertisingSettings() {
         );
         if (!valid()) return;
         setMessage("Campaign draft saved.");
-        await Promise.all([refresh(), reloadDetail()]);
+        await Promise.all([refresh(valid), reloadDetail()]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -603,6 +612,7 @@ export function PaidAdvertisingSettings() {
     )
       return;
     const valid = captureLocalDraftScope();
+    const submittedEdits = adSetEdits.current;
     startTransition(async () => {
       try {
         if (!valid()) return;
@@ -626,9 +636,9 @@ export function PaidAdvertisingSettings() {
           },
         );
         if (!valid()) return;
-        setAdSetName("");
+        if (adSetEdits.current === submittedEdits) setAdSetName("");
         setMessage("Ad set saved to the offline draft.");
-        await Promise.all([refresh(), reloadDetail()]);
+        await Promise.all([refresh(valid), reloadDetail()]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -644,6 +654,7 @@ export function PaidAdvertisingSettings() {
     event.preventDefault();
     if (!detail || !adSetForNewAd || !adName.trim()) return;
     const valid = captureLocalDraftScope();
+    const submittedEdits = adEdits.current;
     startTransition(async () => {
       try {
         if (!valid()) return;
@@ -664,14 +675,16 @@ export function PaidAdvertisingSettings() {
           },
         );
         if (!valid()) return;
-        setAdName("");
-        setAdMessage("");
-        setDestinationUrl("");
-        setSelectedImageId("");
+        if (adEdits.current === submittedEdits) {
+          setAdName("");
+          setAdMessage("");
+          setDestinationUrl("");
+          setSelectedImageId("");
+        }
         setMessage(
           "Ad and ready image saved to the offline draft. Provider image upload is not configured, so review and launch remain unavailable.",
         );
-        await Promise.all([refresh(), reloadDetail()]);
+        await Promise.all([refresh(valid), reloadDetail()]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -721,11 +734,10 @@ export function PaidAdvertisingSettings() {
     ownedControllers.current.add(controller);
     const submittedAccountId = accountChoice || null;
     const submittedAcknowledgement = acknowledgeAccountBudgetClear;
+    const valid = captureLocalDraftScope();
     const isCurrent = () =>
-      mounted.current &&
+      valid() &&
       accountSaveSequence.current === sequence &&
-      liveAccountScope.current === scopeKey &&
-      liveCampaignId.current === campaignKey &&
       liveDetail.current?.id === campaignKey &&
       liveDetail.current.revision === expectedRevision;
     const path = `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignKey)}`;
@@ -886,7 +898,7 @@ export function PaidAdvertisingSettings() {
         if (!valid()) return;
         setAcknowledgeBudgetClear(false);
         setMessage("Budget and schedule saved to the offline draft.");
-        await Promise.all([refresh(), reloadDetail()]);
+        await Promise.all([refresh(valid), reloadDetail()]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -914,7 +926,7 @@ export function PaidAdvertisingSettings() {
         });
         if (!valid()) return;
         setMessage(`${label} archived from the offline draft.`);
-        await Promise.all([refresh(), reloadDetail()]);
+        await Promise.all([refresh(valid), reloadDetail()]);
       } catch (error) {
         if (!valid()) return;
         setMessage(
@@ -1003,20 +1015,14 @@ export function PaidAdvertisingSettings() {
               owner={isOwner}
               scopeKey={accountScopeKey}
               notify={setMessage}
-              onChanged={async () => {
-                await reloadDetail();
-                await refresh();
-              }}
+              onChanged={reloadChangedCampaign}
             />
             <CampaignRemoteStopPanel
               campaign={detail}
               owner={isOwner}
               scopeKey={accountScopeKey}
               notify={setMessage}
-              onChanged={async () => {
-                await reloadDetail();
-                await refresh();
-              }}
+              onChanged={reloadChangedCampaign}
             />
             <CampaignCapacityArchive
               campaignId={detail.id}
@@ -1029,10 +1035,7 @@ export function PaidAdvertisingSettings() {
               disabled={!isOwner || pending}
               action={detail.capacityLifecycle}
               onStatus={setMessage}
-              onArchived={async () => {
-                await reloadDetail();
-                await refresh();
-              }}
+              onArchived={reloadChangedCampaign}
               onReload={reloadDetail}
             />
             <form onSubmit={saveCampaign}>
@@ -1244,7 +1247,12 @@ export function PaidAdvertisingSettings() {
                 Save budget and schedule
               </button>
             </form>
-            <form onSubmit={createAdSet}>
+            <form
+              onSubmit={createAdSet}
+              onChange={() => {
+                adSetEdits.current++;
+              }}
+            >
               <label htmlFor="advertising-adset-name">New ad set</label>
               <input
                 id="advertising-adset-name"
@@ -1320,7 +1328,12 @@ export function PaidAdvertisingSettings() {
               </section>
             ))}
             {detail.adSets.some((set) => !set.archivedAt) && (
-              <form onSubmit={createAd}>
+              <form
+                onSubmit={createAd}
+                onChange={() => {
+                  adEdits.current++;
+                }}
+              >
                 <label htmlFor="advertising-adset-select">Ad set</label>
                 <select
                   id="advertising-adset-select"

@@ -1,7 +1,11 @@
 # Scope offline Advertising drafts to the active campaign
 
-Advertising R2 and R9 require faithful local drafts and isolation across workspace changes. Mounted component tests reproduced unsaved ad text carrying over on a new workspace, session or campaign. A delayed save also cleared a later draft, including after leaving and returning to the original campaign before its response arrived.
+Advertising R2 and R9 require faithful local drafts and isolation across workspace changes. Mounted component tests reproduced unsaved text carrying over on a new workspace, session or campaign. An earlier save could also clear a later draft after leaving and returning to the same campaign.
 
-The local forms reset on an authenticated scope or campaign change before the next form is painted. A committed scope generation lets current local commands finish while ignoring stale replies, refreshes and errors, including an A→B→A transition. Draft inputs are retained within the same scope after validation. Existing account attachment retains its own recovery flow and server authorization.
+The local forms reset on an authenticated scope or campaign change before the next form is painted. A committed scope generation guards the write response and its subsequent campaign list refresh. A late success or error cannot remove a newer campaign's selector or editor, even after an A → B → A round trip. The latest list request still releases its loading indicator. The ad and ad set forms track edits separately so that a successful write only clears the submitted values if the user has made no further edits. Validation retains the draft. Account attachment keeps its existing recovery flow and server authorization.
 
-The final focused run on the integrated Calendar main passed 21 cases across Ads settings, local campaign creation and capacity/archive UI. Route type generation and full TypeScript passed. The production scope is confined to the Settings component. Verification uses controlled client requests, with no new provider actions, spending, activation or backend contract changes.
+## Verification
+
+The earlier 21-test Calendar run remains historical evidence. Review of the integrated branch on main `8124c63d49f0f02652a7879455a2fe62838e1c2b` exposed a second race after a successful write. Five new cases failed before the repair. The final focused run passed all 37 cases across Settings, local campaign creation, capacity/archive, cancellation and remote stop. This includes a positive check that unedited submitted values still clear. Route type generation and full TypeScript passed. Scoped Biome reported the existing non-null assertion in time conversion.
+
+Requests and auth are controlled in the component tests. No provider traffic, campaign activation, spending or backend contract changes were exercised. Source hashes and compressed test logs are in [the evidence directory](evidence/w07-offline-advertising-draft-scope/).

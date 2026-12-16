@@ -54,6 +54,10 @@ const newAccount = {
 let includeAdDrafts = false;
 let adSaveFailure = false;
 let holdAdSave = false;
+let holdCampaignList = false;
+let holdAdSetSave = false;
+let releaseAdSetSave: ((response: Response) => void) | undefined;
+let releaseCampaignList: ((response: Response) => void) | undefined;
 let releaseAdSave: ((response: Response) => void) | undefined;
 let accountId = oldAccount.id;
 let revision = 6;
@@ -134,6 +138,10 @@ function installFetch() {
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = new URL(String(input), window.location.origin);
       let data: unknown = {};
+      if (url.pathname.endsWith("/campaigns") && holdCampaignList)
+        return new Promise<Response>((resolve) => {
+          releaseCampaignList = resolve;
+        });
       if (url.pathname.endsWith("/campaigns"))
         data = [
           {
@@ -172,6 +180,14 @@ function installFetch() {
               },
             ]
           : [];
+      else if (
+        url.pathname.endsWith("/ad-sets") &&
+        init.method === "POST" &&
+        holdAdSetSave
+      )
+        return new Promise<Response>((resolve) => {
+          releaseAdSetSave = resolve;
+        });
       else if (url.pathname.endsWith("/ads") && init.method === "POST") {
         if (holdAdSave)
           return await new Promise<Response>((resolve) => {
@@ -265,6 +281,10 @@ beforeEach(() => {
   adSaveFailure = false;
   holdAdSave = false;
   releaseAdSave = undefined;
+  holdCampaignList = false;
+  releaseCampaignList = undefined;
+  holdAdSetSave = false;
+  releaseAdSetSave = undefined;
   accountId = oldAccount.id;
   revision = 6;
   failureMode = "none";
@@ -579,6 +599,115 @@ it.each(["success", "error"] as const)(
     expect(screen.queryByText("Old campaign save failed.")).toBeNull();
   },
 );
+
+it.each(["success", "error", "round trip"] as const)(
+  "keeps later drafts visible when a prior save's list reload finishes with %s",
+  async (outcome) => {
+    includeAdDrafts = true;
+    installFetch();
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+    });
+    holdCampaignList = true;
+    fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+    await waitFor(() => expect(releaseCampaignList).toBeDefined());
+    await openAdDraft(secondCampaignId);
+    if (outcome === "round trip") await openAdDraft();
+    enterPrivateAdDraft("Newer");
+    await act(async () =>
+      releaseCampaignList?.(
+        outcome === "success"
+          ? envelope([])
+          : apiError("INTERNAL_ERROR", "Old list failed.", 500),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Loading drafts…")).toBeNull(),
+    );
+    expect(screen.queryByText("Old list failed.")).toBeNull();
+    expect(
+      (screen.getByLabelText("Open campaign draft") as HTMLSelectElement).value,
+    ).toBe(outcome === "round trip" ? campaignId : secondCampaignId);
+    expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+      "Newer private copy",
+    );
+  },
+);
+
+it("clears the submitted ad after success when there are no later edits", async () => {
+  includeAdDrafts = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await waitFor(() =>
+    expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+      "",
+    ),
+  );
+  for (const label of ["New ad", "Ready image", "Destination URL"])
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("New ad set") as HTMLInputElement).value).toBe(
+    "Workspace A ad set",
+  );
+});
+
+it("keeps the next ad set name when an earlier addition finishes", async () => {
+  includeAdDrafts = true;
+  holdAdSetSave = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await waitFor(() => expect(releaseAdSetSave).toBeDefined());
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Next set" },
+  });
+  await act(async () =>
+    releaseAdSetSave?.(
+      envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" }),
+    ),
+  );
+  expect((screen.getByLabelText("New ad set") as HTMLInputElement).value).toBe(
+    "Next set",
+  );
+});
+it("preserves edits made while the same campaign's ad is saving", async () => {
+  includeAdDrafts = true;
+  holdAdSave = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: "cccccccc-4444-4444-8444-cccccccccccc" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await waitFor(() => expect(releaseAdSave).toBeDefined());
+  fireEvent.change(screen.getByLabelText("Copy"), {
+    target: { value: "Second copy" },
+  });
+  await act(async () =>
+    releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+  );
+  expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
+    "Second copy",
+  );
+  expect((screen.getByLabelText("New ad") as HTMLInputElement).value).toBe(
+    "Workspace A ad",
+  );
+  expect(
+    (screen.getByLabelText("Ready image") as HTMLSelectElement).value,
+  ).toBe("cccccccc-4444-4444-8444-cccccccccccc");
+});
 
 it("retains a new draft after a same-session A to B to A round trip while the original A save finishes", async () => {
   includeAdDrafts = true;
