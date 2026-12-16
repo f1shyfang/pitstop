@@ -220,7 +220,7 @@ describe("Planning Guido runtime gateway configuration", () => {
     }
   });
 
-  it("filters orphan parents before each request and settlement class limit", async () => {
+  it("filters orphan parents and Pilot work before each legacy class limit", async () => {
     const embedded = new PGlite();
     try {
       const migration = await readFile(
@@ -228,6 +228,9 @@ describe("Planning Guido runtime gateway configuration", () => {
         "utf8",
       );
       await embedded.exec(migration);
+      await embedded.exec(
+        "ALTER TABLE planning_requests ADD COLUMN pilot_protocol text",
+      );
       await embedded.exec(
         "CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)",
       );
@@ -322,6 +325,21 @@ describe("Planning Guido runtime gateway configuration", () => {
             : {}),
         });
       }
+
+      const pilotRequestId = randomUUID();
+      await insertRequest({
+        id: pilotRequestId,
+        workspaceId: validWorkspaceId,
+        actorId,
+        state: "pending",
+      });
+      await embedded.query(
+        `UPDATE planning_requests
+            SET pilot_protocol='pilot_planning_relay_v1',
+                next_attempt_at=clock_timestamp()-interval '2 minutes'
+          WHERE id=$1`,
+        [pilotRequestId],
+      );
 
       const outboxRows: Array<{ id: string; workspaceId: string }> = [];
       for (let index = 0; index < 24; index++) {

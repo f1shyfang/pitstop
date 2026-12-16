@@ -702,6 +702,19 @@ export function deriveStableMediaSetId(
   );
 }
 
+export function deriveStablePersonaId(
+  workspaceId: string,
+  actorId: string,
+  idempotencyKey: string,
+): string {
+  return stableMediaCommandId(
+    "creative-persona-create-v1",
+    workspaceId.toLowerCase(),
+    actorId.toLowerCase(),
+    idempotencyKey.toLowerCase(),
+  );
+}
+
 function stableMediaCommandId(
   domain: string,
   workspaceId: string,
