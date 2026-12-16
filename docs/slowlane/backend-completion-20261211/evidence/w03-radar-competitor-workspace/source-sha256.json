@@ -1,0 +1,6 @@
+{
+  "apps/web/src/components/fastlane/brand.tsx": "f9608c6ef357d475c262a033fc8dde8e6f6f9048bc379abeb449a47896683f38",
+  "apps/web/src/components/fastlane/extras.tsx": "45a773b1958f3fb4429080377127e01996a1818bcdce856a06d4526b135aacc4",
+  "apps/web/src/modules/intelligence/presentation/client.integration.test.tsx": "9e78103235fa54913972160e9b48dff0cf1f67a82525da3799b6bac6e5f9a74c",
+  "apps/web/src/modules/intelligence/presentation/client.tsx": "fc387b27bff029f1cc057a9039c94fb0bdcf234f945d5d66fa42c6f8f8268d4e"
+}
