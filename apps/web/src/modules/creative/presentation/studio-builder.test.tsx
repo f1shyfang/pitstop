@@ -1446,3 +1446,13 @@ it("sends no option language when the provider does not support it", async () =>
   });
   expect(variantBodies()[0].input.options).not.toHaveProperty("language");
 });
+
+// These direct API fixtures do not mount Identity; real refresh recovery has its own mounted suite.
+vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
+  useBrandRecoveryScope: () => ({
+    key: "direct-api-fixture",
+    journey: "test",
+    authorized: () => false,
+  }),
+}));

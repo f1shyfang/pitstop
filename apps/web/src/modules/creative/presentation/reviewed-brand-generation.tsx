@@ -8,6 +8,16 @@ import { ApiError } from "@/lib/client/api-fetch";
 import type { CreativeWorkspaceApi } from "../client/workspace-scope";
 import { brandImageInputRequirement } from "../domain/generation-input-requirements";
 import { generationQuotePriceLabel } from "./generation-quote-price";
+import {
+  type BrandBuilderRecovery,
+  type BrandRecoveryEntry,
+  type BrandRecoveryScope,
+  clearBrandRecovery,
+  readBrandRecovery,
+  retainBrandRecovery,
+  setBrandRecoveryBusy,
+  subscribeBrandRecovery,
+} from "./reviewed-brand-recovery";
 
 const requirementSchema = z.object({
   kind: z.literal("brand_image"),
@@ -113,6 +123,8 @@ const safeError = (error: unknown, fallback: string) =>
 export function ReviewedBrandGeneration({
   api,
   scopeKey,
+  recoveryScope,
+  builder,
   workspaceId,
   model,
   formatKey,
@@ -125,6 +137,8 @@ export function ReviewedBrandGeneration({
 }: {
   api: CreativeWorkspaceApi;
   scopeKey: string;
+  recoveryScope: BrandRecoveryScope;
+  builder: BrandBuilderRecovery | null;
   workspaceId: string;
   model: string;
   formatKey: string;
@@ -135,6 +149,7 @@ export function ReviewedBrandGeneration({
   onLockedChange: (locked: boolean) => void;
   onJob: (job: { jobId: string; state: string }) => void;
 }) {
+  const recoveryRef = useRef<BrandRecoveryEntry | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState("");
@@ -157,15 +172,20 @@ export function ReviewedBrandGeneration({
   const alive = useRef(true);
   const sequence = useRef(0);
   const previewToken = useRef<object | null>(null);
+  const recoveryScopeRef = useRef(recoveryScope);
+  recoveryScopeRef.current = recoveryScope;
   const callbacks = useRef({ onLockedChange, onJob });
   callbacks.current = { onLockedChange, onJob };
   const owner = JSON.stringify([scopeKey, model, draft]);
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
-  const current = (captured = owner) =>
-    alive.current &&
-    ownerRef.current === captured &&
-    api.isCurrent?.() !== false;
+  const current = useCallback(
+    (captured = owner) =>
+      alive.current &&
+      ownerRef.current === captured &&
+      api.isCurrent?.() !== false,
+    [api, owner],
+  );
   const displayedPreview = previewToken.current;
   const supported =
     formatKey === "ai" &&
@@ -201,13 +221,39 @@ export function ReviewedBrandGeneration({
     setQuoteCommand(null);
     setJobCommand(null);
     setSending(false);
-    callbacks.current.onLockedChange(false);
+    const recovered = readBrandRecovery(recoveryScopeRef.current);
+    recoveryRef.current = recovered;
+    if (recoveryRef.current) {
+      const entry = recoveryRef.current;
+      const priorQuote = quoteSchema.safeParse(entry.quote);
+      if (priorQuote.success) setQuote(priorQuote.data);
+      if (entry.kind === "job") {
+        jobRef.current = entry.command;
+        setJobCommand(entry.command);
+      } else {
+        quoteRef.current = entry.command;
+        setQuoteCommand(entry.command);
+      }
+      sendingRef.current = entry.busy;
+      setSending(entry.busy);
+      setError(
+        "An earlier request is unconfirmed. Review its locked command and explicitly retry it; no new request was started.",
+      );
+    }
+    callbacks.current.onLockedChange(Boolean(recoveryRef.current));
+    const unsubscribe = subscribeBrandRecovery(() => {
+      const entry = recoveryRef.current;
+      if (!entry || !current()) return;
+      sendingRef.current = entry.busy;
+      setSending(entry.busy);
+    });
     return () => {
+      unsubscribe();
       alive.current = false;
       sequence.current++;
       callbacks.current.onLockedChange(false);
     };
-  }, [owner, resetReview]);
+  }, [owner, resetReview, current]);
   useEffect(() => {
     if (!quote) return;
     const timer = setInterval(() => tick((value) => value + 1), 1000);
@@ -260,6 +306,19 @@ export function ReviewedBrandGeneration({
   async function sendQuote(command: Command) {
     if (!current() || sendingRef.current || jobRef.current) return;
     const captured = owner;
+    if (recoveryRef.current?.busy) return;
+    const existingRecovery = readBrandRecovery(recoveryScope);
+    if (existingRecovery && existingRecovery.command !== command) return;
+    recoveryRef.current = builder
+      ? retainBrandRecovery(recoveryScope, {
+          model,
+          kind: "quote",
+          command,
+          builder,
+          quote: null,
+        })
+      : null;
+    setBrandRecoveryBusy(recoveryRef.current, true);
     quoteRef.current = command;
     setQuoteCommand(command);
     callbacks.current.onLockedChange(true);
@@ -276,6 +335,8 @@ export function ReviewedBrandGeneration({
         }),
       );
       if (!current(captured) || quoteRef.current !== command) return;
+      clearBrandRecovery(recoveryRef.current);
+      recoveryRef.current = null;
       setQuote(result);
       quoteRef.current = null;
       setQuoteCommand(null);
@@ -287,6 +348,8 @@ export function ReviewedBrandGeneration({
     } catch (cause) {
       if (!current(captured) || quoteRef.current !== command) return;
       if (definitive(cause)) {
+        clearBrandRecovery(recoveryRef.current);
+        recoveryRef.current = null;
         quoteRef.current = null;
         setQuoteCommand(null);
         callbacks.current.onLockedChange(false);
@@ -299,6 +362,7 @@ export function ReviewedBrandGeneration({
           "Quote outcome unconfirmed. Retry the exact request before making another change.",
         );
     } finally {
+      setBrandRecoveryBusy(recoveryRef.current, false);
       if (current(captured)) {
         sendingRef.current = false;
         setSending(false);
@@ -341,11 +405,29 @@ export function ReviewedBrandGeneration({
         (!quote || !price || !accepted || !supported || expired || disabled))
     )
       return;
+    if (!jobRef.current && quote && Date.parse(quote.expiresAt) <= Date.now()) {
+      tick((value) => value + 1);
+      setError("This quote expired. Obtain a current quote before approval.");
+      return;
+    }
+    if (recoveryRef.current?.busy) return;
     const command = jobRef.current ?? {
       key: crypto.randomUUID(),
       body: JSON.stringify({ quoteId: quote?.quoteId, approved: true }),
     };
     const captured = owner;
+    const existingRecovery = readBrandRecovery(recoveryScope);
+    if (existingRecovery && existingRecovery.command !== command) return;
+    recoveryRef.current = builder
+      ? retainBrandRecovery(recoveryScope, {
+          model,
+          kind: "job",
+          command,
+          builder,
+          quote,
+        })
+      : recoveryRef.current;
+    setBrandRecoveryBusy(recoveryRef.current, true);
     jobRef.current = command;
     setJobCommand(command);
     callbacks.current.onLockedChange(true);
@@ -363,6 +445,8 @@ export function ReviewedBrandGeneration({
           }),
         );
       if (!current(captured) || jobRef.current !== command) return;
+      clearBrandRecovery(recoveryRef.current);
+      recoveryRef.current = null;
       jobRef.current = null;
       setJobCommand(null);
       callbacks.current.onLockedChange(false);
@@ -371,6 +455,8 @@ export function ReviewedBrandGeneration({
     } catch (cause) {
       if (!current(captured) || jobRef.current !== command) return;
       if (definitive(cause)) {
+        clearBrandRecovery(recoveryRef.current);
+        recoveryRef.current = null;
         jobRef.current = null;
         setJobCommand(null);
         callbacks.current.onLockedChange(false);
@@ -384,6 +470,7 @@ export function ReviewedBrandGeneration({
           "Generation outcome unconfirmed. Retry the exact generation request; it may already have been accepted.",
         );
     } finally {
+      setBrandRecoveryBusy(recoveryRef.current, false);
       if (current(captured)) {
         sendingRef.current = false;
         setSending(false);
@@ -605,6 +692,12 @@ export function ReviewedBrandGeneration({
       >
         Get current quote
       </Button>
+      {(quoteCommand || jobCommand) && recoveryRef.current && (
+        <p>
+          Original request model: {recoveryRef.current.model}. Retry reconciles
+          only that locked command.
+        </p>
+      )}
       {quoteCommand && (
         <>
           <p role="status">

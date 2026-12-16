@@ -26,6 +26,10 @@ import {
   isQuoteResponseCurrent,
 } from "./quote-state";
 import { ReviewedBrandGeneration } from "./reviewed-brand-generation";
+import {
+  readBrandRecovery,
+  useBrandRecoveryScope,
+} from "./reviewed-brand-recovery";
 import { useDraftWritingLanguage } from "./use-draft-writing-language";
 
 type Capability = {
@@ -180,15 +184,23 @@ function StudioBuilderForm({
     slug,
     modeKey,
   ]);
+  const recoveryScope = useBrandRecoveryScope(`${slug}:${modeKey}`);
+  const [restoredCommand] = useState(() => readBrandRecovery(recoveryScope));
+  const restored = restoredCommand?.builder;
+  const [consumedVariantId, setConsumedVariantId] = useState("");
   const operation =
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
-  const [title, setTitle] = useState(`${format.name} draft`);
-  const [prompt, setPrompt] = useState("");
+  const [title, setTitle] = useState(restored?.title ?? `${format.name} draft`);
+  const [prompt, setPrompt] = useState(restored?.prompt ?? "");
 
-  const [duration, setDuration] = useState("15");
-  const [captionStyle, setCaptionStyle] = useState("Classic");
-  const [ratio, setRatio] = useState("9:16");
-  const [mentionBrand, setMentionBrand] = useState("Yes");
+  const [duration, setDuration] = useState(restored?.duration ?? "15");
+  const [captionStyle, setCaptionStyle] = useState(
+    restored?.captionStyle ?? "Classic",
+  );
+  const [ratio, setRatio] = useState(restored?.ratio ?? "9:16");
+  const [mentionBrand, setMentionBrand] = useState(
+    restored?.mentionBrand ?? "Yes",
+  );
   const [mediaReload, setMediaReload] = useState(0);
   const [mediaRecovery, setMediaRecovery] = useState(false);
   const [media, setMedia] = useState<CreativeMediaRecord[]>([]);
@@ -218,15 +230,19 @@ function StudioBuilderForm({
   const [uploading, setUploading] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [savedCreative, setSavedCreative] = useState<CreativeDraft | null>(
-    null,
+    restored?.creative ?? null,
   );
-  const [savedVariant, setSavedVariant] = useState<VariantDraft | null>(null);
+  const [savedVariant, setSavedVariant] = useState<VariantDraft | null>(
+    restored?.variant ?? null,
+  );
   const [draftError, setDraftError] = useState("");
   const [capability, setCapability] = useState<Capability | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
   const [capabilityLoading, setCapabilityLoading] = useState(true);
-  const [brandCommandLocked, setBrandCommandLocked] = useState(false);
-  const brandLockRef = useRef(false);
+  const [brandCommandLocked, setBrandCommandLocked] = useState(
+    Boolean(restored),
+  );
+  const brandLockRef = useRef(Boolean(restored));
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoting, setQuoting] = useState(false);
@@ -475,30 +491,56 @@ function StudioBuilderForm({
     mediaPageErrorOwner.current = customQueryKey;
   }, [slug, customQueryKey]);
 
+  const activeJobId = job?.jobId || job?.id;
   useEffect(() => {
-    if (!job?.jobId && !job?.id) return;
-    const jobId = job.jobId || job.id;
-    if (!jobId) return;
+    if (!activeJobId) return;
     let alive = true;
+    let issued = 0;
+    const terminal = new Set(["output_verified", "failed", "cancelled"]);
     const timer = setInterval(() => {
-      api
+      const ticket = ++issued;
+      sessionBoundApi
         .request<{ job?: Job }>(
-          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
+          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(activeJobId)}`,
         )
         .then((result) => {
-          if (!alive) return;
-          if (result.job) setJob(result.job);
+          if (!alive || ticket !== issued || !sessionBoundApi.isCurrent())
+            return;
+          const incoming = result.job;
+          if (incoming && (incoming.jobId || incoming.id) === activeJobId) {
+            setJob((current) => {
+              if (!current || (current.jobId || current.id) !== activeJobId)
+                return current;
+              if (
+                terminal.has(current.executionState ?? "") &&
+                !terminal.has(incoming.executionState ?? "")
+              )
+                return current;
+              if (
+                current.executionState === "output_verified" &&
+                incoming.executionState !== "output_verified"
+              )
+                return current;
+              if (
+                current.settlementState === "captured" &&
+                incoming.settlementState !== "captured"
+              )
+                return current;
+              return incoming;
+            });
+          }
           setJobError("");
         })
         .catch((error) => {
-          if (alive) setJobError(apiMessage(error));
+          if (alive && ticket === issued && sessionBoundApi.isCurrent())
+            setJobError(apiMessage(error));
         });
     }, 3_000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
-  }, [api, job?.jobId, job?.id]);
+  }, [sessionBoundApi, activeJobId]);
 
   const modelOptions = capability?.models ?? [];
   const selectedModel = modelOptions.find(
@@ -513,6 +555,7 @@ function StudioBuilderForm({
   const supportedOptionKey = [...(capability?.options ?? [])].sort().join(",");
   const savedVariantMatchesCapability =
     Boolean(savedVariant) &&
+    savedVariant?.id !== consumedVariantId &&
     savedVariant?.supportedOptionKey === supportedOptionKey;
   const requiredMediaType: "image" | "video" | undefined = format.needs
     ? format.needs.toLowerCase().includes("video")
@@ -1812,7 +1855,8 @@ function StudioBuilderForm({
                 {unsupportedVideoReferences && (
                   <p role="status">{unsupportedVideoReferencesMessage}</p>
                 )}
-                {hasAdvertisedRequirement ? (
+                {hasAdvertisedRequirement ||
+                (brandCommandLocked && restoredCommand) ? (
                   <>
                     {!modeAvailable && (
                       <p role="status">
@@ -1822,11 +1866,30 @@ function StudioBuilderForm({
                       </p>
                     )}
                     <ReviewedBrandGeneration
-                      key={`${identityKey}:${modelKey}`}
+                      key={`${identityKey}:${brandCommandLocked && restoredCommand ? restoredCommand.model : modelKey}`}
                       api={sessionBoundApi}
                       scopeKey={identityKey}
+                      recoveryScope={recoveryScope}
+                      builder={
+                        savedCreative && savedVariant
+                          ? {
+                              title,
+                              prompt,
+                              ratio,
+                              duration,
+                              captionStyle,
+                              mentionBrand,
+                              creative: savedCreative,
+                              variant: savedVariant,
+                            }
+                          : null
+                      }
                       workspaceId={workspace.id ?? ""}
-                      model={modelKey}
+                      model={
+                        brandCommandLocked && restoredCommand
+                          ? restoredCommand.model
+                          : modelKey
+                      }
                       formatKey={slug}
                       modeKey={modeKey}
                       requirement={selectedModel?.inputRequirement}
@@ -1858,6 +1921,7 @@ function StudioBuilderForm({
                       }}
                       onJob={(result) => {
                         if (!sessionBoundApi.isCurrent()) return;
+                        setConsumedVariantId(savedVariant?.id ?? "");
                         setJob({
                           jobId: result.jobId,
                           executionState: result.state,

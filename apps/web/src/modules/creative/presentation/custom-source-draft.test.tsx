@@ -802,3 +802,13 @@ describe("Custom source draft flow", () => {
     );
   });
 });
+
+// These direct API fixtures do not mount Identity; real refresh recovery has its own mounted suite.
+vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
+  useBrandRecoveryScope: () => ({
+    key: "direct-api-fixture",
+    journey: "test",
+    authorized: () => false,
+  }),
+}));

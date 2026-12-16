@@ -719,3 +719,13 @@ it("requires a deliberate new review after definitive job rejection and retains 
     new Headers(writes[0][1].headers).get("Idempotency-Key"),
   );
 });
+
+// These direct API fixtures do not mount Identity; real refresh recovery has its own mounted suite.
+vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
+  useBrandRecoveryScope: () => ({
+    key: "direct-api-fixture",
+    journey: "test",
+    authorized: () => false,
+  }),
+}));
