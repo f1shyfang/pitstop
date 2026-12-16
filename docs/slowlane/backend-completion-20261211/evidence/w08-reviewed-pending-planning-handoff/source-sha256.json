@@ -1,0 +1,10 @@
+{
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "3180a37d781725e19c79f3f1a1f73a5deac94d89ae18ccefb554d8c52e0c744b",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "05915699cdd3f810a4a2a83358f4d0d84f75db33d9b20496e24907626027c28d",
+  "apps/web/src/modules/performance/infrastructure/audit-registration.ts": "6e1a468a9cf3a324201e6c31c31a07c35825b8bcfdecec01e8fac6754f22ecbf",
+  "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts": "fb69a8867df33e88deded02cede6b5ec8d74070378021b55278fb71447d89c33",
+  "apps/web/src/modules/performance/infrastructure/planning-handoff-review.ts": "00258e7b4fb96b47dac058f07a821ea82bdfb2ca1919112ec0ed305993b23f64",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "bc91f4c7a70b8a9bc239cc40e29e7269692424a2bc059b7e819ff327e2fd5036",
+  "apps/web/src/modules/performance/presentation/handlers.ts": "3d20743b71d320ecbc5ef4ce2c297b0dc31efc8096eeb9558b73c8f01984a256",
+  "apps/web/src/modules/planning/application/accept-recommendation.ts": "3b05171eda576f63d2800750ef21b1ad1840b2d3008aff8bbaf85f6117b0a73a"
+}
