@@ -42,7 +42,10 @@ export type SelectionIntent = Readonly<{
   body: string;
   outcome: "pending" | "uncertain" | "conflict";
 }>;
-export function connectionReturn(search: string) {
+export function connectionReturn(search: string): {
+  flowId: string | null;
+  notice: string | null;
+} {
   const params = new URLSearchParams(search);
   const flows = params.getAll("publishingFlow"),
     results = params.getAll("publishingConnection");

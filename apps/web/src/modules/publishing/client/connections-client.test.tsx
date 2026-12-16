@@ -1133,8 +1133,8 @@ it("blocks selection behind a held recovery resume and preserves the explicit se
   );
   expect(
     JSON.parse(
-      mock.request.mock.calls.find(([path]) => path.endsWith("/select"))[1]
-        .body,
+      mock.request.mock.calls.find(([path]) => path.endsWith("/select"))?.[1]
+        ?.body ?? "null",
     ),
   ).toEqual({ providerSubject: "Second", expectedFlowRevision: "3" });
 });
@@ -1538,7 +1538,7 @@ it("closes only rejected F2 intent while preserving selected F1 and unrelated UR
     JSON.parse(
       mock.request.mock.calls.find(([path]) =>
         path.endsWith(`/${returnFlow}/select`),
-      )[1].body,
+      )?.[1]?.body ?? "null",
     ),
   ).toEqual({ providerSubject: "Second", expectedFlowRevision: "3" });
 });
