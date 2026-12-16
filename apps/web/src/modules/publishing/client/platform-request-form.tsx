@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  clearPlatformRequest,
+  type PlatformRequestCommand,
+  platformRequestRecoveryMs,
+  releasePlatformRequest,
+  restorePlatformRequest,
+  retainPlatformRequest,
+} from "./platform-request-memory";
 
 const path = "/api/publishing/workspaces/:workspaceId/requests";
 const platforms = [
@@ -34,7 +43,7 @@ const recentSchema = z.object({
       (items) => new Set(items.map((item) => item.id)).size === items.length,
     ),
 });
-type Intent = { body: string; key: string; phase: "pending" | "uncertain" };
+type Intent = PlatformRequestCommand & { phase: "pending" | "uncertain" };
 function validText(value: string, multiline: boolean) {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
@@ -62,6 +71,9 @@ export function PlatformRequestForm({
   notify: (message: string) => void;
 }) {
   const { request } = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const memoryOwner = useRef<object>({});
+  const memoryScope = useRef(workspace).current;
   const [platform, setPlatform] = useState<(typeof platforms)[number]>("other");
   const [otherName, setOtherName] = useState("");
   const [details, setDetails] = useState("");
@@ -80,13 +92,45 @@ export function PlatformRequestForm({
     writeController = useRef<AbortController | null>(null);
   useEffect(() => {
     live.current = true;
+    const recovered = restorePlatformRequest(memoryScope, memoryOwner.current);
+    if (recovered.command) {
+      const body = JSON.parse(recovered.command.body) as {
+        platform: (typeof platforms)[number];
+        otherName?: string;
+        details: string;
+      };
+      const recoveredIntent = {
+        ...recovered.command,
+        phase: "uncertain" as const,
+      };
+      intentRef.current = recoveredIntent;
+      setIntent(recoveredIntent);
+      setPlatform(body.platform);
+      setOtherName(body.otherName ?? "");
+      setDetails(body.details);
+    }
+    if (recovered.warning) setMessage(recovered.warning);
     return () => {
       live.current = false;
       sequence.current++;
+      const actual = memoryScope.current();
+      // A generation handoff releases synchronously. Ordinary cleanup waits one
+      // microtask so StrictMode effect restart does not retire a live command.
+      if (actual.generation !== memoryScope.generation)
+        releasePlatformRequest(memoryScope, actual, memoryOwner.current);
+      else
+        queueMicrotask(() => {
+          if (!live.current)
+            releasePlatformRequest(
+              memoryScope,
+              memoryScope.current(),
+              memoryOwner.current,
+            );
+        });
       readController.current?.abort();
       writeController.current?.abort();
     };
-  }, []);
+  }, [memoryScope]);
   const load = useCallback(async () => {
     if (!live.current || !current()) return;
     const ticket = ++sequence.current;
@@ -126,7 +170,17 @@ export function PlatformRequestForm({
   }, [open, load]);
   const save = async (command: Intent) => {
     if (!live.current || !current()) return;
+    if (command.expiresAt <= Date.now()) {
+      clearPlatformRequest(memoryScope, memoryOwner.current, command.key);
+      intentRef.current = null;
+      setIntent(null);
+      setMessage(
+        "Recovery for this platform request expired. Its outcome remains unknown. Check recent requests before saving a new request.",
+      );
+      return;
+    }
     const pending = { ...command, phase: "pending" as const };
+    retainPlatformRequest(memoryScope, memoryOwner.current, pending);
     intentRef.current = pending;
     setIntent(pending);
     setMessage("");
@@ -147,6 +201,7 @@ export function PlatformRequestForm({
       );
       if (!valid()) return;
       if (receipt.commandKey !== pending.key) throw Error("Unverified receipt");
+      clearPlatformRequest(memoryScope, memoryOwner.current, pending.key);
       intentRef.current = null;
       setIntent(null);
       setDetails("");
@@ -162,6 +217,7 @@ export function PlatformRequestForm({
         error.code === "VALIDATION_ERROR" &&
         error.status === 400
       ) {
+        clearPlatformRequest(memoryScope, memoryOwner.current, pending.key);
         intentRef.current = null;
         setIntent(null);
         setMessage(
@@ -205,6 +261,7 @@ export function PlatformRequestForm({
           const key = crypto.randomUUID();
           void save({
             key,
+            expiresAt: Date.now() + platformRequestRecoveryMs,
             phase: "pending",
             body: JSON.stringify({
               commandKey: key,
@@ -289,6 +346,11 @@ export function PlatformRequestForm({
             type="button"
             onClick={() => {
               if (intentRef.current?.phase !== "uncertain") return;
+              clearPlatformRequest(
+                memoryScope,
+                memoryOwner.current,
+                intentRef.current.key,
+              );
               intentRef.current = null;
               setIntent(null);
               setMessage(
