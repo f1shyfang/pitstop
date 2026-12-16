@@ -376,3 +376,55 @@ it("removes the stale excerpt and editor after a scrubbed replay", async () => {
   ).toBeNull();
   expect(changed).toHaveBeenCalledTimes(1);
 });
+
+it("can refresh failed capabilities while preserving the paused command after invalidation", async () => {
+  const changed = vi.fn();
+  const pending = vi.fn();
+  let writes = 0;
+  h.transport.mockImplementation(async (_path, init) => {
+    if (init?.method !== "POST") return [];
+    if (++writes === 1) throw Error("Evidence result unknown");
+    return { id: row.id };
+  });
+  const view = render(
+    <ManualEvidenceClient onChanged={changed} onPendingChange={pending} />,
+  );
+  await screen.findByText("No recent manual evidence.");
+  click("Add manual evidence");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Keep this exact request" },
+  });
+  click("Save evidence");
+  await screen.findByText("Evidence result unknown");
+  h.capabilityError = true;
+  view.rerender(
+    <ManualEvidenceClient
+      invalidation={1}
+      onChanged={changed}
+      onPendingChange={pending}
+    />,
+  );
+  await screen.findByText("No recent manual evidence.");
+  expect(
+    screen.queryByRole("button", { name: "Retry exact command" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Refresh evidence" }),
+  ).toHaveProperty("disabled", false);
+  h.capabilityError = false;
+  click("Refresh evidence");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  expect(
+    screen.getByRole("button", { name: "Add manual evidence" }),
+  ).toHaveProperty("disabled", true);
+  expect(writes).toBe(1);
+  expect(pending.mock.calls).toEqual([[true]]);
+  expect(changed).not.toHaveBeenCalled();
+  click("Retry exact command");
+  await screen.findByText("Evidence saved.");
+  const commands = h.transport.mock.calls.filter(([, init]) => init?.method);
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+  expect(pending.mock.calls).toEqual([[true], [true], [false]]);
+  expect(changed).toHaveBeenCalledTimes(1);
+});

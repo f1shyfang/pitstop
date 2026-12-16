@@ -363,9 +363,9 @@ function ManualEvidence({
         <h2>Manual evidence</h2>
         <div className="inline">
           <Button
-            disabled={loading || busy || !!pending}
+            disabled={loading || busy}
             onClick={() => {
-              onChanged?.();
+              if (!pending) onChanged?.();
               void reload();
             }}
           >
@@ -552,15 +552,28 @@ function ManualEvidence({
           </Button>
         </section>
       )}
-      {pending && !busy && (pending.method === "DELETE" || privacyReady) && (
-        <p>
-          The outcome is uncertain. Retry the same command before starting
-          another change.{" "}
-          <Button onClick={() => void execute(pending)}>
-            Retry exact command
-          </Button>
-        </p>
-      )}
+      {pending &&
+        !busy &&
+        !loading &&
+        pending.method !== "DELETE" &&
+        !privacyReady && (
+          <p role="status">
+            The outcome is uncertain. Refresh evidence to recheck whether the
+            same request can be retried.
+          </p>
+        )}
+      {pending &&
+        !busy &&
+        !loading &&
+        (pending.method === "DELETE" || privacyReady) && (
+          <p>
+            The outcome is uncertain. Retry the same command before starting
+            another change.{" "}
+            <Button onClick={() => void execute(pending)}>
+              Retry exact command
+            </Button>
+          </p>
+        )}
     </section>
   );
 }
