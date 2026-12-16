@@ -9,3 +9,13 @@ An optional UUID creation key is scoped to the actor and workspace. A retry of t
 On `d9794d669a466d728c2b02ad9d5fef010068d753` integrated locally with the reviewed Studio media work at `e0ab179c5143ca1d306608a2f1c19f50135b5e77`, 141 cases passed across 14 focused suites. All 17 mounted PostgreSQL cases passed on the isolated 38-migration fixture. They exercise concurrent replay, versioned review, profile change, archive, cross-workspace denial, invalid age and cursor handling, and the quoted-state mutation guard. The latter uses a negative state fixture. No training job or artifact is created. Route generation and TypeScript passed. Scoped Biome passed with 29 warnings and one informational diagnostic after sorting test imports.
 
 The [evidence directory](evidence/w05-persona-draft-review) includes failures before repair and overlapping reruns. Component transport, external identity, storage and decoding are controlled. Private previews are tested through the client contract. No live storage, model, training, generation or production browser acceptance is claimed.
+
+## Recovery and integration verification
+
+The independent review found that a failed refresh could hide a confirmed edit or restore an archived entry. It also identified repeated and missing gallery previews. Seven failures reproduced before the fixes. All 26 focused cases and the 70-case pair passed after reconciliation.
+
+The first integrated portable run at `de66943b` passed 149 of 151. Two generation-access tests exceeded their 15-second timeout. The 17 mounted PostgreSQL cases passed separately. The failed run remains here for comparison.
+
+Three more failures reproduced when the latest complete list omitted an item. Refreshed membership now takes precedence over earlier edit or delete receipts while retaining a newer concurrent receipt. Both focused suites passed all 74 cases. Three further probes exposed stale review state, list order changes and dirty input supersession on out-of-order reads. The first repair left one retry failure among 36 tests. After fixing the same-version retry, all 36 passed.
+
+Integrated source `3a4ae2edc5aba22c458dfc447fe918a982921285` against `385127361c587aaa63978bf06d43b196ce519dbb` passed Next route type generation, full TypeScript, scoped Biome (29 warnings and one informational diagnostic), 158 portable tests across 14 files, and all 17 mounted PostgreSQL 17 cases. Independent review passed ten probes on this source. Tests used controlled identity, media and storage boundaries. Live training, external delivery and whole-browser verification remain outside this evidence.

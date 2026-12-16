@@ -6,6 +6,6 @@
   "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "41ec92a355c2f2782a793469dffcb48ccec7e6251ee3dc535e4228177a6177db",
   "apps/web/src/modules/creative/infrastructure/media/postgres-persona-repository.ts": "e0b6d0add31ccd9043a1eed68b92ba4695b82564d25c6d689c804f40e325f073",
   "apps/web/src/modules/creative/presentation/media-handlers.ts": "e1aadf6e89dfedc0638d9e64a816ebd38d8ec61ac325e9a030693d944d9f953c",
-  "apps/web/src/modules/creative/presentation/persona-workspace.test.tsx": "5636b04ba49d62cf913c81e2343f9b1d7ebeeb991dc7756fecb596fd8ddaad06",
-  "apps/web/src/modules/creative/presentation/persona-workspace.tsx": "1b950e112a79aac788def6606c9d45be65a7c46a46aac08aac536a19becb5ec1"
+  "apps/web/src/modules/creative/presentation/persona-workspace.test.tsx": "a8c3a6bb93d35dfea73536b6c2c840b9f17078711b96965380106831bac0d3c1",
+  "apps/web/src/modules/creative/presentation/persona-workspace.tsx": "5d0f9ad4d52fd3ba6b8616097e37cbf24e6cdc37d6cadf159b4a829b8a4f982d"
 }
