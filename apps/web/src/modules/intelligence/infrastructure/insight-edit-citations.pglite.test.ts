@@ -44,6 +44,19 @@ async function manualWorkspace({ legacy = false } = {}) {
     if (!sourceClass)
       throw new Error("Canonical source-class definition missing");
     await client.exec(sourceClass);
+    for (const statement of research.filter(
+      (sql) =>
+        sql.includes('CREATE TABLE "intelligence_research_deliveries"') ||
+        sql.includes('ADD COLUMN "accounting_protocol"') ||
+        sql.includes(
+          'ADD CONSTRAINT "intelligence_revision_source_class_ck"',
+        ) ||
+        sql.includes(
+          "CREATE FUNCTION public.intelligence_guard_revision_source_class()",
+        ) ||
+        sql.includes("CREATE TRIGGER intelligence_revision_source_class_guard"),
+    ))
+      await client.exec(statement);
     const planning = (
       await readFile(resolve("drizzle/0044_research_planning_use.sql"), "utf8")
     ).split("--> statement-breakpoint");
@@ -57,20 +70,12 @@ async function manualWorkspace({ legacy = false } = {}) {
           .startsWith('ALTER TABLE "intelligence_invalidation_outbox"'),
     ))
       await client.exec(statement);
-    const erasure = (
+    await client.exec(
       await readFile(
         resolve("drizzle/0047_intelligence_erasure_suppression.sql"),
         "utf8",
-      )
-    ).split("--> statement-breakpoint");
-    for (const statement of erasure.filter(
-      (statement) =>
-        statement.trim().startsWith('CREATE TABLE "intelligence_erasure') ||
-        statement
-          .trim()
-          .startsWith('CREATE TABLE "intelligence_evidence_erasures"'),
-    ))
-      await client.exec(statement);
+      ),
+    );
     const applyObservationSchema = () =>
       readFile(
         resolve("drizzle/0059_private_research_observations.sql"),
@@ -160,6 +165,8 @@ async function manualWorkspace({ legacy = false } = {}) {
       handlers,
       actorId,
       applyObservationSchema,
+      db,
+      repo,
     };
   } catch (error) {
     await client.close();
@@ -413,6 +420,12 @@ it("supports classified trend observations, separate manual history, current cit
         { expectedVersion, action: "accept" },
         draft.id,
       );
+    const pending = await mutate("insights", workspace, "POST", {
+      ...hypothesis,
+      title: "Additional pending hypothesis",
+    });
+    expect(pending.status).toBe(201);
+    const pendingId = (await pending.json()).data.id;
     expect((await decide(1)).status).toBe(200);
     const revise = {
       expectedVersion: 1,
@@ -427,6 +440,10 @@ it("supports classified trend observations, separate manual history, current cit
       limitations: revise.limitations,
       sourceClass: command.sourceClass,
       current_revision: 2,
+    });
+    expect(await read("insights", pendingId)).toMatchObject({
+      status: "stale",
+      version: 2,
     });
     const stale = await read("insights", draft.id);
     expect(stale).toMatchObject({
@@ -661,16 +678,40 @@ it("recovers a pre-window receipt but requires an explicit re-review of both his
     ).toBe(409);
     expect(
       (
+        await client.query(
+          "SELECT status,version FROM intelligence_insights WHERE id=$1",
+          [insight],
+        )
+      ).rows,
+    ).toEqual([{ status: "stale", version: 2 }]);
+    expect(
+      (
         await mutate(
           "insights",
           workspace,
           "PATCH",
-          { ...edit, sources: [{ evidenceId: observation, revision: 2 }] },
+          { ...edit, expectedVersion: 2 },
+          insight,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await mutate(
+          "insights",
+          workspace,
+          "PATCH",
+          {
+            ...edit,
+            expectedVersion: 2,
+            sources: [{ evidenceId: observation, revision: 2 }],
+          },
           insight,
         )
       ).status,
     ).toBe(200);
-    expect((await accept(2)).status).toBe(200);
+    expect((await accept(2)).status).toBe(409);
+    expect((await accept(3)).status).toBe(200);
     const keys = await client.query(
       "SELECT key FROM intelligence_mutation_receipts WHERE operation='insight.create'",
     );
@@ -679,3 +720,259 @@ it("recovers a pre-window receipt but requires an explicit re-review of both his
     await client.close();
   }
 }, 60000);
+
+it("keeps enriched customer details on an older editor's replacement, until explicitly cleared", async () => {
+  const { client, workspace, mutate } = await manualWorkspace();
+  try {
+    const source = await mutate("evidence", workspace, "POST", {
+      kind: "manual_customer",
+      sourceClass: "manual_review",
+      excerpt: "Owner supplied review",
+      ...bounds,
+    });
+    expect(source.status).toBe(201);
+    const observation = (await source.json()).data;
+    const evidenceId = observation.id;
+    const sources = [{ evidenceId, revision: 1 }];
+    const shared = { title: "Owner impression", body: "Interpreted", sources };
+    const details = { ...bounds, method: "Collected by owner", sampleCount: 4 };
+    const draft = await mutate("insights", workspace, "POST", {
+      ...shared,
+      kind: "customer",
+      ...details,
+    });
+    expect(draft.status).toBe(201);
+    const idea = (await draft.json()).data;
+    const edit = {
+      ...shared,
+      action: "edit",
+      expectedVersion: 1,
+      title: "Revised claim",
+    };
+    const changed = await mutate("insights", workspace, "PATCH", edit, idea.id);
+    const corrected = await mutate(
+      "evidence",
+      workspace,
+      "PATCH",
+      { excerpt: "Corrected excerpt", expectedVersion: 1 },
+      evidenceId,
+    );
+    expect([changed.status, corrected.status]).toEqual([200, 200]);
+    expect
+      .soft((await changed.json()).data)
+      .toMatchObject({ ...details, version: 2 });
+    expect
+      .soft((await corrected.json()).data)
+      .toMatchObject({ ...bounds, revision: 2 });
+    const clear = { windowStart: null, windowEnd: null, limitations: null };
+    const current = await mutate(
+      "insights",
+      workspace,
+      "PATCH",
+      {
+        ...edit,
+        expectedVersion: 2,
+        sources: [{ evidenceId, revision: 2 }],
+        ...clear,
+        method: null,
+        sampleCount: null,
+      },
+      idea.id,
+    );
+    expect(current.status).toBe(200);
+    expect((await current.json()).data).toMatchObject({
+      ...clear,
+      method: null,
+      sampleCount: null,
+    });
+    const next = await mutate(
+      "evidence",
+      workspace,
+      "PATCH",
+      { excerpt: "Without a sampled period", ...clear, expectedVersion: 2 },
+      evidenceId,
+    );
+    expect((await next.json()).data).toMatchObject({ ...clear, revision: 3 });
+  } finally {
+    await client.close();
+  }
+}, 60000);
+
+it("rejects unsupported control characters and year zero before storage and preserves ordinary lines", async () => {
+  const { client, workspace, mutate } = await manualWorkspace();
+  try {
+    const observation = {
+      ...bounds,
+      kind: "trend_source",
+      sourceClass: "manual_observation",
+      excerpt: "One\tday\nAnother day",
+    };
+    for (const invalid of [
+      { limitations: "Private\u0000detail" },
+      { limitations: "Private\u0001detail" },
+      { excerpt: "\u000bUnsafe" },
+      { referenceUrl: "https://example.test/\u0001" },
+      { excerpt: "Private\u0084detail" },
+      { observedAt: "0000-01-01T00:00:00Z" },
+    ]) {
+      const response = await mutate("evidence", workspace, "POST", {
+        ...observation,
+        ...invalid,
+      });
+      expect.soft(response.status).toBe(400);
+    }
+    expect(
+      (
+        await client.query(
+          "SELECT count(*)::int n FROM intelligence_mutation_receipts",
+        )
+      ).rows,
+    ).toEqual([{ n: 0 }]);
+    const source = await mutate("evidence", workspace, "POST", observation);
+    expect(source.status).toBe(201);
+    const saved = (await source.json()).data;
+    expect(saved.excerpt).toBe(observation.excerpt);
+    const idea = {
+      ...bounds,
+      kind: "trend",
+      title: "An idea",
+      body: "Limited to\r\nthis sample",
+      sources: [{ evidenceId: saved.id, revision: 1 }],
+    };
+    for (const field of ["title", "body", "method", "limitations"]) {
+      const response = await mutate("insights", workspace, "POST", {
+        ...idea,
+        [field]: "Unusable\u0000text",
+      });
+      expect(response.status).toBe(400);
+    }
+    expect((await mutate("insights", workspace, "POST", idea)).status).toBe(
+      201,
+    );
+  } finally {
+    await client.close();
+  }
+}, 60000);
+
+it.each(["remove", "expire"])(
+  "scrubs all receipts of an insight that switched sources on %s and preserves unrelated commands",
+  async (mode) => {
+    const { client, repo, db, workspace, mutate, evidence } =
+      await manualWorkspace();
+    try {
+      const previous = await evidence(workspace),
+        next = await evidence(workspace);
+      const idea = {
+        kind: "trend",
+        ...bounds,
+        title: "Owner hypothesis",
+        body: "Interpretation",
+        sources: [{ evidenceId: previous.id, revision: 1 }],
+      };
+      const unaffected = await mutate("insights", workspace, "POST", idea);
+      const otherId = (await unaffected.json()).data.id;
+      const [createKey, editKey, acceptKey, archiveKey] = [
+        randomUUID(),
+        randomUUID(),
+        randomUUID(),
+        randomUUID(),
+      ];
+      const create = () =>
+        mutate("insights", workspace, "POST", idea, undefined, createKey);
+      const first = await create();
+      expect(first.status).toBe(201);
+      const id = (await first.json()).data.id;
+      const edit = () =>
+        mutate(
+          "insights",
+          workspace,
+          "PATCH",
+          {
+            action: "edit",
+            expectedVersion: 1,
+            ...bounds,
+            title: idea.title,
+            body: idea.body,
+            sources: [{ evidenceId: next.id, revision: 1 }],
+          },
+          id,
+          editKey,
+        );
+      const accept = () =>
+        mutate(
+          "insights",
+          workspace,
+          "PATCH",
+          { action: "accept", expectedVersion: 2 },
+          id,
+          acceptKey,
+        );
+      const archive = () =>
+        mutate(
+          "insights",
+          workspace,
+          "PATCH",
+          { action: "archive", expectedVersion: 3 },
+          id,
+          archiveKey,
+        );
+      for (const run of [edit, accept, archive])
+        expect((await run()).status).toBe(200);
+      const receipts = async () =>
+        (
+          await client.query(
+            "SELECT key,state,result,input_digest FROM intelligence_mutation_receipts WHERE workspace_id=$1 AND operation LIKE 'insight.%' ORDER BY key",
+            [workspace],
+          )
+        ).rows;
+      const safe = (await receipts()).find((row) => row.result.id === otherId);
+      expect(safe).toBeDefined();
+      if (mode === "remove") {
+        expect(
+          (
+            await mutate(
+              "evidence",
+              workspace,
+              "DELETE",
+              { expectedVersion: 1 },
+              next.id,
+            )
+          ).status,
+        ).toBe(200);
+      } else {
+        await client.query(
+          "UPDATE intelligence_evidence_revisions SET captured_at=now()-interval '366 days' WHERE evidence_id=$1",
+          [next.id],
+        );
+        expect(
+          await db.transaction((tx) =>
+            repo.expireRetainedContent(tx as unknown as AppTxExecutor, {
+              shouldContinue: () => true,
+              onExpired: async () => {},
+            }),
+          ),
+        ).toEqual({ evidenceExpired: 1, insightsExpired: 0 });
+      }
+      const after = await receipts();
+      expect(after).toHaveLength(5);
+      expect(after).toContainEqual(safe);
+      for (const key of [createKey, editKey, acceptKey, archiveKey])
+        expect.soft(after).toContainEqual({
+          key,
+          state: "scrubbed",
+          result: null,
+          input_digest: null,
+        });
+      for (const run of [create, edit, accept, archive]) {
+        const replay = await run();
+        expect.soft(replay.status).toBe(409);
+        expect
+          .soft((await replay.json()).error?.fields?.receipt)
+          .toBe("redacted");
+      }
+    } finally {
+      await client.close();
+    }
+  },
+  60000,
+);

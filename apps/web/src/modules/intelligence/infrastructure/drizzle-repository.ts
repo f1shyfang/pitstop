@@ -27,6 +27,7 @@ import {
   type ManualInsightContent,
   type ManualPeriod,
   observationPeriod,
+  type StoredObservation,
 } from "../application/manual-observation";
 import type {
   ResearchInputSnapshot,
@@ -774,20 +775,22 @@ export class IntelligenceRepository
     input: ManualEvidenceContent,
   ) {
     await this.lockWorkspace(workspaceId, tx);
-    const [head] = await rows<{
-      id: string;
-      origin: string;
-      current_revision: number;
-      version: number;
-      redacted_at: Date | null;
-      kind: string;
-      source_class: string | null;
-      revision_origin: string;
-      provider: string | null;
-      provider_version: string | null;
-    }>(
+    const [head] = await rows<
+      ManualPeriod & {
+        id: string;
+        origin: string;
+        current_revision: number;
+        version: number;
+        redacted_at: Date | null;
+        kind: string;
+        source_class: string | null;
+        revision_origin: string;
+        provider: string | null;
+        provider_version: string | null;
+      }
+    >(
       tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.redacted_at,r.source_class,r.origin AS revision_origin,r.provider,r.provider_version FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid FOR UPDATE OF e,r`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.redacted_at,r.source_class,r.origin AS revision_origin,r.provider,r.provider_version,${this.observations.evidencePeriod} FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid FOR UPDATE OF e,r`,
     );
     if (!head || head.redacted_at) throw new IntelligenceError("not_found");
     if (head.origin !== "manual")
@@ -821,7 +824,7 @@ export class IntelligenceRepository
       )
     )
       throw new IntelligenceError("conflict", "evidence_source_class_unknown");
-    const period = observationPeriod(input, head.kind === "trend_source");
+    const period = observationPeriod(input, head.kind === "trend_source", head);
     await this.requireManualContent(
       tx,
       workspaceId,
@@ -839,7 +842,7 @@ export class IntelligenceRepository
     );
     await this.invalidateEvidenceOpportunities(tx, workspaceId, evidenceId);
     await tx.execute(
-      sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid AND revision<>${nextRevision})`,
+      sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND (status='accepted' OR (kind='trend' AND status='draft')) AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid AND revision<>${nextRevision})`,
     );
     const [state] = await rows<{ generation: number }>(
       tx,
@@ -943,14 +946,16 @@ export class IntelligenceRepository
   ) {
     await this.lockWorkspace(workspaceId, tx);
     await this.lockInsightSources(tx, workspaceId, insightId, input.sources);
-    const [row] = await rows<{
-      version: number;
-      kind: string;
-      derivation: string;
-      status: string;
-    }>(
+    const [row] = await rows<
+      StoredObservation & {
+        version: number;
+        kind: string;
+        derivation: string;
+        status: string;
+      }
+    >(
       tx,
-      sql`SELECT version,kind,derivation,status FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
+      sql`SELECT version,kind,derivation,status,${this.observations.insightDetails} FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
     );
     if (!row) throw new IntelligenceError("not_found");
     if (row.version !== expectedVersion)
@@ -971,7 +976,7 @@ export class IntelligenceRepository
       input.sources.length > 100
     )
       throw new IntelligenceError("validation", "invalid_insight");
-    const details = hypothesisDetails(input, row.kind);
+    const details = hypothesisDetails(input, row.kind, row);
     await requireInsightSources(
       tx,
       workspaceId,
@@ -2143,7 +2148,7 @@ export class IntelligenceRepository
             evidence.id,
           );
           await tx.execute(
-            sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision<>${revision})`,
+            sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid AND (status='accepted' OR (kind='trend' AND status='draft')) AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision<>${revision})`,
           );
           const [generation] = await rows<{ generation: number }>(
             tx,
@@ -2518,9 +2523,19 @@ export class IntelligenceRepository
     await tx.execute(
       sql`UPDATE intelligence_insights SET title='Redacted',body='',${this.observations.clearInsight}status='redacted',provider_metadata=NULL,version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid)`,
     );
-    await tx.execute(
-      sql`UPDATE intelligence_mutation_receipts r SET input_digest=NULL,state='scrubbed',result=NULL FROM intelligence_receipt_sources s WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id AND s.operation=r.operation AND s.key=r.key AND s.evidence_id=${evidenceId}::uuid AND r.workspace_id=${workspaceId}::uuid`,
-    );
+    // A later edit can replace all citations. The original create and the
+    // accept/archive commands then have no source edge to the erased record.
+    // Scrub the full receipt history of each actually redacted insight too.
+    await tx.execute(sql`UPDATE intelligence_mutation_receipts r
+      SET input_digest=NULL,state='scrubbed',result=NULL
+      WHERE r.workspace_id=${workspaceId}::uuid AND (
+        EXISTS(SELECT 1 FROM intelligence_receipt_sources s
+          WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id
+            AND s.operation=r.operation AND s.key=r.key AND s.evidence_id=${evidenceId}::uuid)
+        OR (r.operation IN ('insight.create','insight.edit','insight.accept','insight.archive')
+          AND EXISTS(SELECT 1 FROM intelligence_insight_sources s
+            WHERE s.workspace_id=r.workspace_id AND s.evidence_id=${evidenceId}::uuid
+              AND s.insight_id::text=r.result->>'id')))`);
     const [state] = await rows<{ generation: number }>(
       tx,
       sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid RETURNING generation`,

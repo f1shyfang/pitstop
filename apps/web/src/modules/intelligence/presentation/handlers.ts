@@ -239,16 +239,29 @@ const observedBoundary = z.iso
   .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)
   .refine((value) => !value.startsWith("0000-"))
   .nullish();
-const observationText = z.string().trim().min(1).max(2000).nullish();
+// Validate before trimming. Preserve normal line breaks and tabs, but reject
+// other controls and unpaired surrogates that cannot round-trip through storage.
+const manualText = z
+  .string()
+  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\t\r\n]/gu, "")));
+const observationText = manualText.trim().min(1).max(2000).nullish();
 const period = {
   windowStart: observedBoundary,
   windowEnd: observedBoundary,
   limitations: observationText,
 };
 const evidenceContent = z.strictObject({
-  excerpt: z.string().trim().min(1).max(10_000),
-  referenceUrl: z.string().max(2048).nullable().optional(),
-  observedAt: z.string().datetime().nullable().optional(),
+  excerpt: manualText.trim().min(1).max(10_000),
+  referenceUrl: z
+    .string()
+    .max(2048)
+    .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value))
+    .nullish(),
+  observedAt: z
+    .string()
+    .datetime()
+    .refine((value) => !value.startsWith("0000-"))
+    .nullish(),
   ...period,
 });
 const evidenceInput = evidenceContent.extend({
@@ -272,8 +285,8 @@ const insightSource = z
 const insightInput = z
   .object({
     kind: z.enum(["customer", "trend"]),
-    title: z.string().trim().min(1).max(200),
-    body: z.string().trim().min(1).max(10_000),
+    title: manualText.trim().min(1).max(200),
+    body: manualText.trim().min(1).max(10_000),
     sources: z.array(insightSource).min(1).max(100),
     ...hypothesisDetails,
   })
@@ -295,8 +308,8 @@ const insightPatch = z.discriminatedUnion("action", [
     .object({
       action: z.literal("edit"),
       expectedVersion: z.number().int().positive(),
-      title: z.string().trim().min(1).max(200),
-      body: z.string().trim().min(1).max(10_000),
+      title: manualText.trim().min(1).max(200),
+      body: manualText.trim().min(1).max(10_000),
       sources: z.array(insightSource).min(1).max(100),
       ...hypothesisDetails,
     })

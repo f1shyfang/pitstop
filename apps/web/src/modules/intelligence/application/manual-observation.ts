@@ -44,11 +44,27 @@ function detail(value: string | null | undefined) {
   return text;
 }
 
-export function observationPeriod(input: ManualPeriod, required: boolean) {
-  const start =
-    input.windowStart == null ? null : Date.parse(input.windowStart);
-  const end = input.windowEnd == null ? null : Date.parse(input.windowEnd);
-  const limitations = detail(input.limitations);
+// A legacy customer editor does not send these keys. Omission preserves the
+// current details, whereas explicit nulls clear them. Trends always resubmit
+// the full period and limitations for review.
+export function observationPeriod(
+  input: ManualPeriod,
+  required: boolean,
+  prior?: ManualPeriod,
+) {
+  const retainBounds =
+    !required &&
+    input.windowStart === undefined &&
+    input.windowEnd === undefined;
+  const from = retainBounds ? prior?.windowStart : input.windowStart;
+  const to = retainBounds ? prior?.windowEnd : input.windowEnd;
+  const start = from == null ? null : Date.parse(from);
+  const end = to == null ? null : Date.parse(to);
+  const limitations = detail(
+    !required && input.limitations === undefined
+      ? prior?.limitations
+      : input.limitations,
+  );
   if (
     (start === null) !== (end === null) ||
     (required && (start === null || limitations === null)) ||
@@ -67,9 +83,22 @@ export function observationPeriod(input: ManualPeriod, required: boolean) {
   };
 }
 
-export function hypothesisDetails(input: ManualInsightContent, kind: string) {
-  const method = detail(input.method);
-  const count = input.sampleCount ?? null;
+export type StoredObservation = ManualPeriod &
+  Pick<ManualInsightContent, "method" | "sampleCount">;
+export function hypothesisDetails(
+  input: ManualInsightContent,
+  kind: string,
+  prior?: StoredObservation,
+) {
+  const method = detail(
+    kind === "customer" && input.method === undefined
+      ? prior?.method
+      : input.method,
+  );
+  const count =
+    (kind === "customer" && input.sampleCount === undefined
+      ? prior?.sampleCount
+      : input.sampleCount) ?? null;
   if (
     count !== null &&
     (!Number.isInteger(count) ||
@@ -79,7 +108,7 @@ export function hypothesisDetails(input: ManualInsightContent, kind: string) {
   )
     throw new IntelligenceError("validation", "invalid_observation_sample");
   return {
-    ...observationPeriod(input, kind === "trend"),
+    ...observationPeriod(input, kind === "trend", prior),
     method,
     sampleCount: count,
   };
