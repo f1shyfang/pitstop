@@ -7,6 +7,17 @@ import {
   GET as getCustomAttachment,
   POST as postCustomAttachment,
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
+import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
+import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import {
+  DELETE as archiveSet,
+  PATCH as editSet,
+  GET as getSet,
+} from "@/app/api/workspaces/[workspaceId]/creative/sets/[setId]/route";
+import {
+  POST as createSet,
+  GET as listSets,
+} from "@/app/api/workspaces/[workspaceId]/creative/sets/route";
 import { appendAuditReturningId } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
@@ -80,6 +91,7 @@ describe.skipIf(!nativeUrl)(
     let client: ReturnType<typeof postgres>;
     let db: AppDb;
     const oldEnv = {
+      database: process.env.DATABASE_URL,
       origin: process.env.APP_ORIGIN,
       token: process.env.INTERNAL_JOB_TOKEN,
       scopes: process.env.INTERNAL_JOB_SCOPES,
@@ -135,6 +147,7 @@ describe.skipIf(!nativeUrl)(
       }
       db = drizzle(client, { schema });
       fixture.db = db;
+      process.env.DATABASE_URL = nativeUrl;
       billing = createBillingConsumerRuntime({});
       process.env.APP_ORIGIN = "https://pilot.test.invalid";
       process.env.INTERNAL_JOB_TOKEN =
@@ -149,6 +162,7 @@ describe.skipIf(!nativeUrl)(
       }
       fixture.db = undefined;
       for (const [key, value] of Object.entries({
+        DATABASE_URL: oldEnv.database,
         APP_ORIGIN: oldEnv.origin,
         INTERNAL_JOB_TOKEN: oldEnv.token,
         INTERNAL_JOB_SCOPES: oldEnv.scopes,
@@ -305,24 +319,7 @@ describe.skipIf(!nativeUrl)(
       );
       return repository;
     }
-    it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
-      const expected = JSON.parse(
-        await readFile(
-          new URL("./pilot-storage-opening-source.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { sha256: string };
-      expect(
-        createHash("sha256")
-          .update(
-            await readFile(
-              new URL("./pilot-storage-opening.ts", import.meta.url),
-            ),
-          )
-          .digest("hex"),
-      ).toBe(expected.sha256);
-      const scope = await workspace();
-      expect(await client`SELECT id FROM billing_accounts`).toHaveLength(0);
+    async function uploadImage(scope: Awaited<ReturnType<typeof workspace>>) {
       const handlers = createMediaHandlers({
         logError(error) {
           throw error;
@@ -364,8 +361,31 @@ describe.skipIf(!nativeUrl)(
         { params: Promise.resolve({ mediaId: session.uploadId }) },
       );
       expect(finalize.status).toBe(200);
+      const { media } = (await finalize.json()).data;
+      expect(media.id).toBe(session.uploadId);
+      return { mediaId: String(media.id), mediaVersion: Number(media.version) };
+    }
+    it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
+      const expected = JSON.parse(
+        await readFile(
+          new URL("./pilot-storage-opening-source.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { sha256: string };
       expect(
-        await client`SELECT quota_ledger_family,status,quota_state FROM creative_media WHERE id=${session.uploadId}`,
+        createHash("sha256")
+          .update(
+            await readFile(
+              new URL("./pilot-storage-opening.ts", import.meta.url),
+            ),
+          )
+          .digest("hex"),
+      ).toBe(expected.sha256);
+      const scope = await workspace();
+      expect(await client`SELECT id FROM billing_accounts`).toHaveLength(0);
+      const { mediaId } = await uploadImage(scope);
+      expect(
+        await client`SELECT quota_ledger_family,status,quota_state FROM creative_media WHERE id=${mediaId}`,
       ).toEqual([
         {
           quota_ledger_family: "pilot",
@@ -376,6 +396,418 @@ describe.skipIf(!nativeUrl)(
       expect(
         await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
       ).toEqual([{ used: "10", held: "0" }]);
+    });
+    it("replays an uncertain set creation only for the same scoped key and unchanged ordered selection", async () => {
+      const scope = await workspace();
+      const first = await uploadImage(scope);
+      const second = await uploadImage(scope);
+      const body = {
+        name: "Retry gallery",
+        mediaType: "image",
+        members: [
+          { ...first, position: 0 },
+          { ...second, position: 1 },
+        ],
+      };
+      const key = randomUUID();
+      const submit = (selection: unknown = body, requestKey: string = key) =>
+        createSet(
+          scope.request("sets", selection, { "Idempotency-Key": requestKey }),
+        );
+      const invalid = { ...body, mediaType: "video" };
+      expect((await submit(invalid)).status).toBe(400);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([]);
+      const attempts = await Promise.all([submit(), submit()]);
+      expect(attempts.map((attempt) => attempt.status).sort()).toEqual([
+        200, 201,
+      ]);
+      const [creation, concurrent] = await Promise.all(
+        attempts.map((attempt) => attempt.json()),
+      );
+      const set = creation.data.set;
+      expect(concurrent.data).toEqual({ set });
+      expect((await submit(invalid)).status).toBe(409);
+      expect(
+        (
+          await submit({
+            ...body,
+            members: [{ ...first, mediaId: randomUUID(), position: 0 }],
+          })
+        ).status,
+      ).toBe(409);
+      const retry = await submit(body, key.toUpperCase());
+      expect(retry.status).toBe(200);
+      expect((await retry.json()).data).toEqual({ set });
+      const alternate = scope.request("sets", body, {
+        "Idempotency-Key": key,
+      });
+      const sameWorkspace = await createSet(
+        new Request(alternate.url.replace(scope.id, scope.id.toUpperCase()), {
+          method: "POST",
+          headers: alternate.headers,
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(sameWorkspace.status).toBe(200);
+      expect((await sameWorkspace.json()).data).toEqual({ set });
+      expect((await submit(body, "invalid-key")).status).toBe(400);
+      expect((await submit({ ...body, name: "Different" })).status).toBe(409);
+      expect(
+        (
+          await submit({
+            ...body,
+            members: [
+              { ...second, position: 0 },
+              { ...first, position: 1 },
+            ],
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ id: set.id }]);
+      expect(
+        await client`SELECT target_id FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='media_set'`,
+      ).toEqual([{ target_id: set.id }]);
+      const context = { params: Promise.resolve({ setId: set.id }) };
+      const response = await editSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            name: "Renamed",
+            expectedVersion: 1,
+            members: body.members,
+          }),
+          { method: "PATCH" },
+        ),
+        context,
+      );
+      expect(response.status).toBe(200);
+      expect((await submit()).status).toBe(409);
+      expect(
+        (
+          await archiveSet(
+            new Request(
+              scope.request(`sets/${set.id}`, { expectedVersion: 2 }),
+              { method: "DELETE" },
+            ),
+            context,
+          )
+        ).status,
+      ).toBe(200);
+      expect((await submit()).status).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_sets WHERE workspace_id=${scope.id}`,
+      ).toEqual([{ id: set.id }]);
+      const replacement = await submit(body, randomUUID());
+      expect(replacement.status).toBe(201);
+      expect((await replacement.json()).data.set.id).not.toBe(set.id);
+      const other = await workspace();
+      expect((await submit()).status).toBe(404);
+      const otherResult = await createSet(
+        other.request(
+          "sets",
+          { ...body, members: [] },
+          { "Idempotency-Key": key },
+        ),
+      );
+      expect(otherResult.status).toBe(201);
+      expect((await otherResult.json()).data.set.id).not.toBe(set.id);
+    });
+    it("pages complete sets, edits exact ordered media and archives through mounted workspace routes", async () => {
+      const scope = await workspace();
+      const first = await uploadImage(scope);
+      const second = await uploadImage(scope);
+      const members = [
+        { ...second, position: 0 },
+        { ...first, position: 1 },
+      ];
+      async function create(name: string) {
+        const response = await createSet(
+          scope.request("sets", { name, mediaType: "image", members }),
+        );
+        expect(response.status).toBe(201);
+        return (await response.json()).data.set;
+      }
+      const older = await create("Older set");
+      const newer = await create("Newer set");
+      await client`UPDATE creative_sets SET created_at = '2026-12-01 14:00:00.123100+00'::timestamptz
+        + CASE WHEN id = ${newer.id} THEN interval '1 microsecond' ELSE interval '0' END
+        WHERE workspace_id = ${scope.id}`;
+      const firstPage = await listSets(scope.request("sets?limit=1"));
+      expect(firstPage.status).toBe(200);
+      expect(firstPage.headers.get("cache-control")).toBe("no-store");
+      const { sets, nextCursor } = (await firstPage.json()).data;
+      expect(sets).toEqual([newer]);
+      expect(nextCursor).toEqual(expect.any(String));
+      const next = await listSets(
+        scope.request(`sets?limit=1&cursor=${encodeURIComponent(nextCursor)}`),
+      );
+      expect((await next.json()).data).toEqual({
+        sets: [older],
+        nextCursor: null,
+      });
+      expect((await listSets(scope.request("sets?cursor=broken"))).status).toBe(
+        400,
+      );
+      // The UUID tie-breaker must also work if both timestamps are identical.
+      await client`UPDATE creative_sets SET created_at='2026-12-01 14:00:00.123100+00'::timestamptz WHERE workspace_id=${scope.id}`;
+      const tiedFirst = (
+        await (await listSets(scope.request("sets?limit=1"))).json()
+      ).data;
+      const tiedNext = (
+        await (
+          await listSets(
+            scope.request(
+              `sets?limit=1&cursor=${encodeURIComponent(tiedFirst.nextCursor)}`,
+            ),
+          )
+        ).json()
+      ).data;
+      expect(
+        [...tiedFirst.sets, ...tiedNext.sets].map((set) => set.id),
+      ).toEqual([newer.id, older.id].sort().reverse());
+      expect(tiedNext.nextCursor).toBeNull();
+      const path = `sets/${older.id}`;
+      const context = { params: Promise.resolve({ setId: older.id }) };
+      const patch = (body: unknown) =>
+        editSet(
+          new Request(scope.request(path, body), { method: "PATCH" }),
+          context,
+        );
+      const reordered = [
+        { ...first, position: 0 },
+        { ...second, position: 1 },
+      ];
+      const edit = await patch({
+        expectedVersion: 1,
+        name: "Reordered",
+        members: reordered,
+      });
+      expect(edit.status).toBe(200);
+      const revised = {
+        ...older,
+        name: "Reordered",
+        members: reordered,
+        version: 2,
+      };
+      expect((await edit.json()).data.set).toEqual(revised);
+      expect((await patch({ expectedVersion: 1, members })).status).toBe(409);
+      expect(
+        (
+          await patch({
+            expectedVersion: 2,
+            members: [
+              { ...first, mediaVersion: first.mediaVersion + 1, position: 0 },
+            ],
+          })
+        ).status,
+      ).toBe(409);
+      const reload = await getSet(scope.request(path), context);
+      expect((await reload.json()).data.set).toEqual(revised);
+      const remove = (expectedVersion: number) =>
+        archiveSet(
+          new Request(scope.request(path, { expectedVersion }), {
+            method: "DELETE",
+          }),
+          context,
+        );
+      expect((await remove(1)).status).toBe(409);
+      expect((await remove(2)).status).toBe(200);
+      expect((await getSet(scope.request(path), context)).status).toBe(404);
+      expect(
+        (await (await listSets(scope.request("sets"))).json()).data,
+      ).toEqual({ sets: [newer], nextCursor: null });
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "20", held: "0" }]);
+      const foreign = await workspace();
+      expect(
+        (
+          await getSet(foreign.request(`sets/${newer.id}`), {
+            params: Promise.resolve({ setId: newer.id }),
+          })
+        ).status,
+      ).toBe(404);
+      expect((await listSets(scope.request("sets"))).status).toBe(404);
+    });
+    it("saves only exact active set snapshots and preserves earlier drafts after reorder or archive", async () => {
+      const scope = await workspace();
+      const a = await uploadImage(scope);
+      const b = await uploadImage(scope);
+      const ordered = [
+        { ...b, position: 0 },
+        { ...a, position: 1 },
+      ];
+      const created = await createSet(
+        scope.request("sets", {
+          name: "Selected gallery",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(created.status).toBe(201);
+      const set = (await created.json()).data.set;
+      const members = ordered.map(({ mediaId, mediaVersion }) => ({
+        assetId: mediaId,
+        version: mediaVersion,
+      }));
+      const snapshot = { setId: set.id, version: 1, members };
+      async function newDraft(
+        target: typeof scope,
+        formatKey = "slideshow",
+        modeKey = "slideshow",
+      ) {
+        const result = await createCreative(
+          target.request("creatives", {
+            title: "Selected gallery",
+            formatKey,
+            modeKey,
+          }),
+        );
+        expect(result.status).toBe(201);
+        const { id } = (await result.json()).data.creative;
+        return (input: Record<string, unknown>) =>
+          saveVariant(
+            target.request(`creatives/${id}/variants`, {
+              input,
+              script: "Record this revision",
+            }),
+            { params: Promise.resolve({ creativeId: id }) },
+          );
+      }
+      const save = await newDraft(scope);
+      expect((await save({ prompt: "Unfinished draft" })).status).toBe(201);
+      const original = await save({ sets: [snapshot] });
+      expect(original.status).toBe(201);
+      const originalId = (await original.json()).data.variant.id;
+      const firstState =
+        await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`;
+      expect(firstState[0].draft_input).toEqual({ sets: [snapshot] });
+      const state = async () =>
+        (
+          await client`SELECT
+        (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${scope.id}) AS variants,
+        (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) AS scripts,
+        (SELECT count(*)::int FROM creative_annotation_revisions WHERE workspace_id=${scope.id}) AS revisions,
+        (SELECT count(*)::int FROM creative_annotation_heads WHERE workspace_id=${scope.id}) AS heads,
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='variant') AS audits`
+        )[0];
+      const before = await state();
+      expect(before).toEqual({
+        variants: 2,
+        scripts: 2,
+        revisions: 2,
+        heads: 2,
+        audits: 2,
+      });
+      const context = { params: Promise.resolve({ setId: set.id }) };
+      const reversed = [...members].reverse();
+      const reordered = await editSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            expectedVersion: 1,
+            members: [
+              { ...a, position: 0 },
+              { ...b, position: 1 },
+            ],
+          }),
+          { method: "PATCH" },
+        ),
+        context,
+      );
+      expect(reordered.status).toBe(200);
+      expect((await save({ sets: [snapshot] })).status).toBe(409);
+      const current = { ...snapshot, version: 2, members: reversed };
+      for (const changed of [
+        { ...current, version: 1 },
+        { ...current, members },
+        { ...current, members: reversed.slice(1) },
+        {
+          ...current,
+          members: [
+            { ...reversed[0], version: reversed[0].version + 1 },
+            reversed[1],
+          ],
+        },
+        { ...current, setId: randomUUID() },
+      ])
+        expect((await save({ sets: [changed] })).status).toBe(409);
+      const videoDraft = await newDraft(scope, "speaking-hook", "video");
+      expect((await videoDraft({ sets: [current] })).status).toBe(409);
+      for (const malformed of [
+        { sets: [current, current] },
+        { sets: [current], media: [members[0]] },
+        { sets: [{ ...current, members: [] }] },
+        { sets: [{ ...current, members: ordered }] },
+        { sets: "not a list" },
+      ])
+        expect((await save(malformed)).status).toBe(400);
+      expect(await state()).toEqual(before);
+      expect((await save({ sets: [current] })).status).toBe(201);
+      const after = await state();
+      expect(after).toEqual({
+        variants: 3,
+        scripts: 3,
+        revisions: 3,
+        heads: 3,
+        audits: 3,
+      });
+      const removed = await archiveSet(
+        new Request(
+          scope.request(`sets/${set.id}`, {
+            expectedVersion: 2,
+          }),
+          { method: "DELETE" },
+        ),
+        context,
+      );
+      expect(removed.status).toBe(200);
+      expect((await save({ sets: [current] })).status).toBe(409);
+      expect((await save({ sets: [{ ...current, version: 3 }] })).status).toBe(
+        409,
+      );
+      expect(await state()).toEqual(after);
+      expect(
+        await client`SELECT id,draft_input,draft_input_hash FROM creative_variants WHERE workspace_id=${scope.id} AND id=${originalId}`,
+      ).toEqual(firstState);
+      const active = await createSet(
+        scope.request("sets", {
+          name: "Another gallery",
+          mediaType: "image",
+          members: ordered,
+        }),
+      );
+      expect(active.status).toBe(201);
+      const activeId = (await active.json()).data.set.id;
+      const activeSnapshot = { ...snapshot, setId: activeId };
+      expect(
+        (
+          await save({
+            media: [{ ...members[0], version: members[0].version + 1 }],
+          })
+        ).status,
+      ).toBe(409);
+      expect((await videoDraft({ media: members })).status).toBe(409);
+      // Model an independent media lifecycle change without changing the set.
+      await client`UPDATE creative_media SET status='archived' WHERE workspace_id=${scope.id} AND id=${a.mediaId}`;
+      expect((await save({ sets: [activeSnapshot] })).status).toBe(409);
+      expect((await save({ media: members })).status).toBe(409);
+      expect(await state()).toEqual(after);
+      expect(
+        await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+      ).toEqual([{ used: "20", held: "0" }]);
+      const foreign = await workspace();
+      const saveForeign = await newDraft(foreign);
+      expect(
+        (await saveForeign({ sets: [{ ...snapshot, setId: activeId }] }))
+          .status,
+      ).toBe(409);
+      expect((await saveForeign({ media: [members[0]] })).status).toBe(409);
+      expect(
+        await client`SELECT id FROM creative_variants WHERE workspace_id=${foreign.id}`,
+      ).toHaveLength(0);
     });
     const customAttachmentCases = [
       {

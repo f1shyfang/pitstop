@@ -754,6 +754,192 @@ native(
       expect(await meter()).toMatchObject({ used: "0", held: "1" });
       expect(fetcher).not.toHaveBeenCalled();
     });
+    async function history() {
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/route"
+      );
+      const response = await GET(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/research-jobs`,
+        ),
+        { params: Promise.resolve({ workspaceId: owner.workspaceId }) },
+      );
+      return { response, data: (await response.json()).data };
+    }
+    it("reopens only current exact public findings for that job and keeps history content-free", async () => {
+      const { data } = await (await admit()).json();
+      expect((await cancel("invalid-id")).status).toBe(422);
+      const queued = (await status(data.id)).data;
+      expect(queued).toMatchObject({
+        pilotSource: true,
+        cancelRequested: false,
+        sourceResults: { deliveredCount: 0, unavailableCount: 0, findings: [] },
+      });
+      expect(await run()).toMatchObject({ jobsFinished: 1 });
+      const done = (await status(data.id)).data;
+      expect(done.sourceResults).toEqual({
+        deliveredCount: 1,
+        unavailableCount: 0,
+        findings: [
+          {
+            evidenceId: expect.any(String),
+            revision: 1,
+            excerpt: expect.stringContaining("Persisted source observation"),
+            referenceUrl: "https://example.test/source",
+            capturedAt: expect.any(String),
+            provider: "tavily",
+            providerVersion: "search",
+            sourceClass: "discovered_source",
+          },
+        ],
+      });
+      for (const item of [
+        done,
+        (await history()).data,
+        await (await cancel(data.id)).json(),
+      ]) {
+        expect(JSON.stringify(item)).not.toMatch(
+          /synthetic routed source query|input_refs|payload|synthetic-native-route-source|intent_hash/,
+        );
+      }
+      const listed = (await history()).data;
+      expect(listed).toEqual([
+        expect.objectContaining({
+          id: data.id,
+          pilotSource: true,
+          cancelRequested: false,
+        }),
+      ]);
+      expect(listed[0]).not.toHaveProperty("sourceResults");
+      expect((await (await cancel(data.id)).json()).data).not.toHaveProperty(
+        "sourceResults",
+      );
+      const { data: other } = await (
+        await admit(
+          randomUUID(),
+          "customer_sources",
+          "different source request",
+        )
+      ).json();
+      expect((await status(other.id)).data.sourceResults.findings).toEqual([]);
+      await run();
+      expect((await status(other.id)).data.sourceResults).toEqual(
+        done.sourceResults,
+      );
+      const { data: updated } = await (
+        await admit(randomUUID(), "customer_sources", "refresh this source")
+      ).json();
+      fetcher.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                title: "Revised source",
+                url: "https://example.test/source",
+                content: "Revised source evidence observed during refresh.",
+                id: "synthetic-native-route-source",
+              },
+            ],
+          }),
+        ),
+      );
+      await run();
+      const superseded = {
+        deliveredCount: 1,
+        unavailableCount: 1,
+        findings: [],
+      };
+      for (const id of [data.id, other.id]) {
+        expect((await status(id)).data.sourceResults).toEqual(superseded);
+      }
+      const refreshed = (await status(updated.id)).data.sourceResults;
+      const evidenceId = done.sourceResults.findings[0].evidenceId;
+      expect(refreshed.findings).toEqual([
+        expect.objectContaining({
+          evidenceId,
+          revision: 2,
+          excerpt: expect.stringContaining("Revised source evidence"),
+        }),
+      ]);
+      const { DELETE } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/evidence/[evidenceId]/route"
+      );
+      const erased = await DELETE(
+        request(
+          `/api/intelligence/workspaces/${owner.workspaceId}/evidence/${evidenceId}`,
+          "DELETE",
+          { expectedVersion: 2 },
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: owner.workspaceId,
+            evidenceId,
+          }),
+        },
+      );
+      expect(erased.status).toBe(200);
+      expect((await status(updated.id)).data.sourceResults).toEqual(superseded);
+      expect(await meter()).toMatchObject({ used: "3", held: "0" });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    });
+    it("checks current access on history and detail, including during a public source outage", async () => {
+      const { data } = await (
+        await admit(randomUUID(), "trend_sources")
+      ).json();
+      await run();
+      const member = randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${member},${`current-member-${member}`})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member})`;
+      routeState.actor = { ...owner.actor, userId: member } as Actor;
+      vi.stubEnv("TAVILY_API_KEY", undefined);
+      vi.stubEnv("INTELLIGENCE_RUNNER_ENABLED", "false");
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", undefined);
+      expect((await history()).data[0]).toMatchObject({
+        id: data.id,
+        type: "trend_sources",
+        pilotSource: true,
+      });
+      expect((await status(data.id)).data.sourceResults.findings).toHaveLength(
+        1,
+      );
+      expect((await status(randomUUID())).response.status).toBe(404);
+      expect((await status("invalid-id")).response.status).toBe(422);
+      expect((await cancel(data.id)).status).toBe(403);
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${member}`;
+      expect((await status(data.id)).response.status).toBe(404);
+      expect((await history()).response.status).toBe(404);
+      const other = await h.ownerFixture();
+      routeState.actor = other.actor as Actor;
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/[jobId]/route"
+      );
+      const crossWorkspace = await GET(
+        request(
+          `/api/intelligence/workspaces/${other.workspaceId}/research-jobs/${data.id}`,
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: other.workspaceId,
+            jobId: data.id,
+          }),
+        },
+      );
+      expect(crossWorkspace.status).toBe(404);
+      expect(await crossWorkspace.text()).not.toContain(
+        "Persisted source observation",
+      );
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it("hides public source findings as soon as evidence retention is due", async () => {
+      const { data } = await (await admit()).json();
+      await run();
+      await h.client`UPDATE intelligence_evidence_revisions SET captured_at=now()-interval '365 days' WHERE workspace_id=${owner.workspaceId}`;
+      expect((await status(data.id)).data.sourceResults).toEqual({
+        deliveredCount: 1,
+        unavailableCount: 1,
+        findings: [],
+      });
+    });
     it("owner cancellation releases unsent hold despite policy/provider/digest outage", async () => {
       const response = await admit();
       const { data } = await response.json();
@@ -762,6 +948,8 @@ native(
       vi.stubEnv("INTELLIGENCE_IDEMPOTENCY_HMAC_KEY", undefined);
       vi.stubEnv("INTELLIGENCE_RESEARCH_HMAC_KEYRING", undefined);
       expect((await cancel(data.id)).status).toBe(200);
+      expect((await status(data.id)).data.cancelRequested).toBe(true);
+      expect((await history()).data[0].cancelRequested).toBe(true);
       expect((await cancel(data.id)).status).toBe(200);
       expect(await run()).toMatchObject({ jobsClaimed: 0, jobsFinished: 1 });
       expect(await meter()).toMatchObject({ used: "0", held: "0" });
@@ -868,6 +1056,7 @@ native(
       expect(await meter()).toMatchObject({ used: "0", held: "0" });
       expect((await status(data.id)).data).toMatchObject({
         type: "trend_sources",
+        sourceResults: { deliveredCount: 0, unavailableCount: 0, findings: [] },
         state: "succeeded",
         billing_state: "settled",
       });

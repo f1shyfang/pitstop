@@ -1,0 +1,7 @@
+# Planning settlement foundation
+
+PR #113 supplies the Identity service contexts and the Billing adapter for Planning. The adapter accepts transaction-bound evidence verifiers. This change does not install a Planning producer, register a migration or enable commercial Relay dispatch. The separate Guido Pilot allowance remains independent.
+
+The [published checkpoint](https://github.com/f1shyfang/pitstop/tree/59393509256b3570df8aced0576dc6c82351ca23) is preserved on `MichaelF/planning-consumer-checkpoint-59393509`. It includes the proposed SQL, upgrade tests, incomplete workflow test, design contract and [recovery manifest](https://github.com/f1shyfang/pitstop/blob/59393509256b3570df8aced0576dc6c82351ca23/docs/slowlane/domains/brand/offline-recovery-manifest-2026-11-05.json). The 13 unpublished file versions are known only by hash. The checkpoint lacks the Planning billing consumer, the store's reserve-and-bind and settlement methods, and their runtime wiring.
+
+Before activating the adapter, review the producer and store against the current schema. Verify that legacy attempts cannot starve recovery, that the reservation and dispatch intent share a transaction, and that only the original effect can settle after workspace removal. Exercise the complete saved Brand capture, media lineage and Billing workflow on native PostgreSQL. The isolated adapter tests do not establish that acceptance.
