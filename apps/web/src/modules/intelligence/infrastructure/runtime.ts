@@ -20,7 +20,10 @@ import {
 } from "./drizzle-repository";
 import { createIntelligenceErasurePort } from "./erasure-repository";
 import { readIntelligencePilotCapacityEvidenceInTransaction } from "./pilot-capacity-evidence";
-import { createPilotSourceRuntime } from "./pilot-research-composition";
+import {
+  createPilotCompetitorRuntime,
+  createPilotSourceRuntime,
+} from "./pilot-research-composition";
 import { researchProviderConfigRevision } from "./provider-config";
 
 registerAuditActions("intelligence", {
@@ -143,6 +146,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
     guardMutation,
     repository,
     pilotSources: createPilotSourceRuntime(repository),
+    pilotCompetitors: createPilotCompetitorRuntime(repository),
     withPilotOwnerCapacity(tx, current, run) {
       return withIntelligencePilotOwnerCapacityInTransaction(
         tx as unknown as AppTx,

@@ -91,6 +91,10 @@ export interface IntelligencePilotSourceRuntime {
     jobId: string,
   ): Promise<unknown | null>;
 }
+export interface IntelligencePilotCompetitorRuntime
+  extends Omit<IntelligencePilotSourceRuntime, "capabilities"> {
+  capabilities(): { available: boolean; unavailableReasons: string[] };
+}
 export interface IntelligenceRuntime {
   requireActor(request: Request): Promise<IntelligenceActor>;
   withWorkspace<T>(
@@ -113,6 +117,7 @@ export interface IntelligenceRuntime {
   opportunityReadiness?: OpportunityReadiness;
   repository: IntelligenceRepository;
   pilotSources?: IntelligencePilotSourceRuntime;
+  pilotCompetitors?: IntelligencePilotCompetitorRuntime;
   /** Null until the shared Billing service defines research reservation semantics. */
   billing?: IntelligenceBillingPort | null;
   researchConfigRevision?(type: ResearchType): string;
@@ -522,6 +527,10 @@ export function createIntelligenceHandlers(
                 unavailableReasons: ["pilot_research_unavailable"],
               },
             },
+            competitorAds: runtime?.pilotCompetitors?.capabilities() ?? {
+              available: false,
+              unavailableReasons: ["pilot_research_unavailable"],
+            },
             privateClaimSharing: false,
             meta: runtime?.config.metaReady ?? false,
             tavily: runtime?.config.tavilyReady ?? false,
@@ -561,11 +570,13 @@ export function createIntelligenceHandlers(
             ? repo.radarSnapshot(
                 tx,
                 ctx.workspaceId,
-                Boolean(
-                  runtime?.config.metaReady &&
-                    runtime.config.billingReady &&
-                    runtime.config.workerReady,
-                ),
+                runtime?.pilotCompetitors
+                  ? runtime.pilotCompetitors.capabilities().available
+                  : Boolean(
+                      runtime?.config.metaReady &&
+                        runtime.config.billingReady &&
+                        runtime.config.workerReady,
+                    ),
               )
             : null,
       );
@@ -612,13 +623,14 @@ export function createIntelligenceHandlers(
             if (!z.uuid().safeParse(jobId).success)
               throw new IntelligenceError("validation", "invalid_research_job");
             const key = idempotencyKey(request);
-            if (runtime.pilotSources && current) {
+            const pilot = runtime.pilotCompetitors ?? runtime.pilotSources;
+            if (pilot && current) {
               if (!/^[\x21-\x7e]{16,128}$/u.test(key))
                 throw new IntelligenceError(
                   "validation",
                   "invalid_idempotency_key",
                 );
-              const result = await runtime.pilotSources.requestCancellation(
+              const result = await pilot.requestCancellation(
                 tx,
                 current,
                 jobId,
@@ -687,6 +699,19 @@ export function createIntelligenceHandlers(
               "unavailable",
               "intelligence_composition_incomplete",
             );
+          if (runtime.pilotCompetitors && command.type === "competitor_ads") {
+            if (!current)
+              throw new IntelligenceError(
+                "unavailable",
+                "pilot_owner_unavailable",
+              );
+            return runtime.pilotCompetitors.admit(
+              tx,
+              current,
+              command,
+              idempotencyKey(request),
+            );
+          }
           if (
             runtime.pilotSources &&
             (command.type === "customer_sources" ||
@@ -996,14 +1021,17 @@ export function createIntelligenceHandlers(
             body: { competitorId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
-              const { cancelledResearchJobIds, ...result } =
-                await repo.patchCompetitor(
-                  innerTx,
-                  ctx.workspaceId,
-                  competitorId,
-                  expectedVersion,
-                  patch,
-                );
+              const {
+                cancelledResearchJobIds = [],
+                cancellationRequestedJobIds = [],
+                ...result
+              } = await repo.patchCompetitor(
+                innerTx,
+                ctx.workspaceId,
+                competitorId,
+                expectedVersion,
+                patch,
+              );
               for (const jobId of cancelledResearchJobIds)
                 await runtime.appendAudit(innerTx, {
                   workspaceId: ctx.workspaceId,
@@ -1012,6 +1040,15 @@ export function createIntelligenceHandlers(
                   targetType: "research_job",
                   targetId: jobId,
                   outcome: "cancelled",
+                });
+              for (const jobId of cancellationRequestedJobIds)
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "research.cancel_requested",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  outcome: "requested",
                 });
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
@@ -1146,7 +1183,7 @@ export function createIntelligenceHandlers(
               competitorId,
               body.expectedVersion,
             );
-            for (const jobId of result.cancelledResearchJobIds)
+            for (const jobId of result.cancelledResearchJobIds ?? [])
               await runtime.appendAudit(tx, {
                 workspaceId: ctx.workspaceId,
                 actorUserId: actor.userId,
@@ -1154,6 +1191,15 @@ export function createIntelligenceHandlers(
                 targetType: "research_job",
                 targetId: jobId,
                 outcome: "cancelled",
+              });
+            for (const jobId of result.cancellationRequestedJobIds ?? [])
+              await runtime.appendAudit(tx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "research.cancel_requested",
+                targetType: "research_job",
+                targetId: jobId,
+                outcome: "requested",
               });
             const actualAuditId = await appendAuditReturningId(tx, {
               workspaceId: ctx.workspaceId,
