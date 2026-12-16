@@ -440,6 +440,121 @@ native("genuine ready video to same linked draft workflow", () => {
     expect(transport.publicationCalls).toHaveLength(0);
   }, 90000);
 
+  async function queuedWorkspaceCommands(
+    f: Source,
+    commands: Array<() => Promise<Response>>,
+  ) {
+    const rows: Promise<Response>[] = [];
+    const waitForWriters = async (pid: number, count: number) => {
+      const end = Date.now() + 5000;
+      do {
+        const [row] = await db.client`WITH RECURSIVE waiting(pid) AS (
+          SELECT ${pid}::int
+          UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid)) WHERE a.datname=current_database()
+        ) SELECT count(*)::int - 1 AS n FROM waiting`;
+        if (row.n >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      } while (Date.now() < end);
+      throw Error(
+        "Expected both placement writers in the workspace lock queue",
+      );
+    };
+    try {
+      await db.client.begin(async (tx) => {
+        const [gate] =
+          await tx`SELECT pg_backend_pid() AS pid FROM identity_workspaces WHERE id=${f.id} FOR UPDATE`;
+        for (const start of commands) {
+          const response = start();
+          response.catch(() => {});
+          rows.push(response);
+          await waitForWriters(gate.pid, rows.length);
+        }
+      });
+    } finally {
+      await Promise.allSettled(rows);
+    }
+    return Promise.all(rows);
+  }
+
+  it("replays one caption creation across source promotion, first review and local cancellation", async () => {
+    const f = await source();
+    const before = await financial(f);
+    const drafts = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/drafts/route"
+    );
+    const input = { requestKey: randomUUID(), caption: "Working caption" };
+    const create = () => drafts.POST(linkedRequest(f.id, "drafts", input));
+    const [created, replayed] = await queuedWorkspaceCommands(f, [
+      create,
+      create,
+    ]);
+    const saved = await linkedData(created);
+    expect(saved).toMatchObject({ state: "draft", revision: 1 });
+    expect(await linkedData(replayed)).toEqual(saved);
+    const id = saved.id;
+    const audit = () =>
+      db.client`SELECT metadata->>'state' AS state FROM identity_audit_events WHERE workspace_id=${f.id} AND target_id=${id} AND action='publishing.placement.changed'`;
+    expect(await audit()).toEqual([{ state: "draft" }]);
+    expect(
+      await db.client`SELECT p.id FROM publishing_placements p JOIN publishing_commands c ON c.workspace_id=p.workspace_id AND c.command_key=p.request_key AND c.command_digest=p.request_digest WHERE p.workspace_id=${f.id} AND p.request_key=${input.requestKey} AND c.response->>'id'=p.id::text`,
+    ).toEqual([{ id }]);
+    expect(
+      (
+        await patch(f, id, {
+          ...payload(f, input.requestKey),
+          expectedRevision: 1,
+        })
+      ).status,
+    ).toBe(409);
+    const attached = await linkedData(
+      await patch(f, id, { ...payload(f), expectedRevision: 1 }),
+    );
+    expect(attached).toEqual({ id, state: "draft", revision: 2 });
+    const reviewed = await linkedData(
+      await review(f, {
+        ...reviewBody(f, { id, expectedRevision: 2 }),
+        localDateTime: new Date(Date.now() + 3600000)
+          .toISOString()
+          .slice(0, 19),
+      }),
+    );
+    expect(reviewed).toMatchObject({ placementId: id, revision: 3 });
+    expect(await initialEditor(f, id)).toMatchObject({
+      state: "draft",
+      revision: 3,
+      canCancel: true,
+      canReschedule: false,
+    });
+    expect(await linkedData(await create())).toEqual(saved);
+    const cancel = {
+      requestKey: randomUUID(),
+      placementId: id,
+      expectedRevision: 3,
+      expectedState: "draft",
+    };
+    const result = await linkedData(await cancelReview(f, cancel));
+    expect(result).toEqual({
+      placementId: id,
+      revision: 3,
+      state: "cancelled",
+    });
+    const after = await audit();
+    expect(await linkedData(await create())).toEqual(saved);
+    expect(await linkedData(await cancelReview(f, cancel))).toEqual(result);
+    expect(await audit()).toEqual(after);
+    expect(
+      await db.client`SELECT id,state,current_revision FROM publishing_placements WHERE workspace_id=${f.id}`,
+    ).toEqual([{ id, state: "cancelled", current_revision: 3 }]);
+    expect(
+      await db.client`SELECT revision,released_at IS NOT NULL AS released FROM publishing_review_retentions WHERE workspace_id=${f.id} AND placement_id=${id}`,
+    ).toEqual([{ revision: 3, released: true }]);
+    expect(
+      await db.client`SELECT command_key FROM publishing_commands WHERE workspace_id=${f.id}`,
+    ).toHaveLength(4);
+    await expectLocalReviewOnly(f);
+    expect(await financial(f)).toEqual(before);
+  }, 90000);
+
   it.each(["cancel", "confirm"])(
     "serializes a first edited linked review when %s reaches the workspace first",
     async (winner) => {
@@ -479,38 +594,12 @@ native("genuine ready video to same linked draft workflow", () => {
       };
       const startCancel = () => cancelReview(f, cancel),
         startConfirm = () => confirm(f, approval);
-      const rows: Promise<Response>[] = [];
-      const waitForWriters = async (pid: number, count: number) => {
-        const end = Date.now() + 5000;
-        do {
-          const [row] = await db.client`WITH RECURSIVE waiting(pid) AS (
-          SELECT ${pid}::int
-          UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid)) WHERE a.datname=current_database()
-        ) SELECT count(*)::int - 1 AS n FROM waiting`;
-          if (row.n >= count) return;
-          await new Promise((resolve) => setTimeout(resolve, 15));
-        } while (Date.now() < end);
-        throw Error(
-          "Expected both placement writers in the workspace lock queue",
-        );
-      };
-      try {
-        await db.client.begin(async (tx) => {
-          const [gate] =
-            await tx`SELECT pg_backend_pid() AS pid FROM identity_workspaces WHERE id=${f.id} FOR UPDATE`;
-          for (const start of winner === "cancel"
-            ? [startCancel, startConfirm]
-            : [startConfirm, startCancel]) {
-            const response = start();
-            response.catch(() => {});
-            rows.push(response);
-            await waitForWriters(gate.pid, rows.length);
-          }
-        });
-      } finally {
-        await Promise.allSettled(rows);
-      }
-      const [accepted, refused] = await Promise.all(rows);
+      const [accepted, refused] = await queuedWorkspaceCommands(
+        f,
+        winner === "cancel"
+          ? [startCancel, startConfirm]
+          : [startConfirm, startCancel],
+      );
       expect((await linkedData(accepted)).state).toBe(
         winner === "cancel" ? "cancelled" : "scheduled",
       );
