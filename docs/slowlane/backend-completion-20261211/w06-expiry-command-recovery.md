@@ -16,6 +16,6 @@ At `1d6a3f04fddda79a7c03a9b89517f6da1167aad1` against `d7ff7a2a760470003d2c0a9ee
 
 These checks use controlled time, session, transport, placement and provider responses. There is no live posting or signed-in browser claim. Server permissions, provider policy, cancellation semantics, pricing and job ownership are unchanged.
 
-## Remaining review step
+## Reschedule review follow-up
 
-The final mixed timing run also included five **reschedule review** cases. Two passed and three failed, identically on the original base. A review can create a new draft before a response arrives. If options expire or the editor closes, the displayed earlier schedule and cancellation revision can remain stale. The server rejects that obsolete cancellation. Reconciliation of review writes is separate from this confirmation and cancellation change.
+The final mixed timing run also included five **reschedule review** cases. Two passed and three failed, identically on the original base. A review can create a new draft before a response arrives. If options expire or the editor closes, the displayed earlier schedule and cancellation revision can remain stale. The server rejects that obsolete cancellation. The [reschedule follow-up](w06-reschedule-draft-readback.md) in this change reconciles those writes. All five timing checks passed after that repair. The earlier logs and source hashes above describe the original confirmation and cancellation pass.
