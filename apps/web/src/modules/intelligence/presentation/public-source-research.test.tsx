@@ -471,3 +471,42 @@ it("counts unavailable delivered findings without relabeling them as zero result
   );
   expect(screen.queryByText("No public sources were returned.")).toBeNull();
 });
+
+it("reconciles the saved status in history when the opened job has finished", async () => {
+  const normal = implementation();
+  h.request.mockImplementation(async (path, init) =>
+    path.endsWith("/research-jobs")
+      ? [{ ...job, state: "queued" }]
+      : normal(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await screen.findByText(/Customer sources · queued/);
+  await open();
+  expect(screen.queryByText(/Customer sources · queued/)).toBeNull();
+  expect(screen.getByText(/Customer sources · succeeded/)).toBeTruthy();
+  click("Close research");
+  expect(screen.getByText(/Customer sources · succeeded/)).toBeTruthy();
+});
+it("rechecks an open finding on history refresh and no longer shows removed content", async () => {
+  const normal = implementation();
+  let unavailable = false;
+  h.request.mockImplementation((path, init) =>
+    unavailable && path.endsWith(`/research-jobs/${job.id}`)
+      ? Promise.resolve({
+          ...job,
+          sourceResults: {
+            deliveredCount: 1,
+            unavailableCount: 1,
+            findings: [],
+          },
+        })
+      : normal(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await open();
+  unavailable = true;
+  click("Refresh research history");
+  await screen.findByText(/1 delivered · 1 unavailable/);
+  expect(screen.queryByText("Public observation")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open public source" })).toBeNull();
+});

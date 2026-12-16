@@ -908,6 +908,26 @@ native(
       await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${member}`;
       expect((await status(data.id)).response.status).toBe(404);
       expect((await history()).response.status).toBe(404);
+      const other = await h.ownerFixture();
+      routeState.actor = other.actor as Actor;
+      const { GET } = await import(
+        "@/app/api/intelligence/workspaces/[workspaceId]/research-jobs/[jobId]/route"
+      );
+      const crossWorkspace = await GET(
+        request(
+          `/api/intelligence/workspaces/${other.workspaceId}/research-jobs/${data.id}`,
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: other.workspaceId,
+            jobId: data.id,
+          }),
+        },
+      );
+      expect(crossWorkspace.status).toBe(404);
+      expect(await crossWorkspace.text()).not.toContain(
+        "Persisted source observation",
+      );
       expect(fetcher).toHaveBeenCalledTimes(1);
     });
     it("hides public source findings as soon as evidence retention is due", async () => {

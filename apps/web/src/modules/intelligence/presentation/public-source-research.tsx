@@ -217,6 +217,18 @@ function PublicSourceResearch({
           return;
         if (row.id !== id || row.pilotSource !== true || !sourceType(row.type))
           throw Error("This public-source research job is unavailable.");
+        setHistory((items) =>
+          items.map((item) =>
+            item.id === row.id
+              ? {
+                  ...item,
+                  state: row.state,
+                  billing_state: row.billing_state,
+                  cancelRequested: row.cancelRequested,
+                }
+              : item,
+          ),
+        );
         setDetail(row);
         setDetailEpoch(epoch);
       } catch (cause) {
@@ -371,7 +383,13 @@ function PublicSourceResearch({
     >
       <div className="split-heading">
         <h2>Public source research</h2>
-        <Button disabled={historyLoading} onClick={() => void loadHistory()}>
+        <Button
+          disabled={historyLoading}
+          onClick={() => {
+            void loadHistory();
+            if (selectedRef.current) void readDetail(selectedRef.current);
+          }}
+        >
           Refresh research history
         </Button>
       </div>

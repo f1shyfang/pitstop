@@ -8,6 +8,7 @@ import {
 } from "@/modules/intelligence/presentation/client";
 import { ManualEvidenceClient } from "@/modules/intelligence/presentation/manual-evidence";
 import { ManualInsightsClient } from "@/modules/intelligence/presentation/manual-insights";
+import { PublicSourceResearchClient } from "@/modules/intelligence/presentation/public-source-research";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { AttributionConsent } from "@/modules/performance/client/AttributionConsent";
 import { MetricsSources } from "@/modules/performance/client/MetricsSources";
@@ -49,7 +50,7 @@ export function Extras({
       <>
         <PageHeader
           title="Radar"
-          description="Public competitor observations from the Meta Ad Library"
+          description="Competitors, public sources and customer insights"
         >
           <Button onClick={() => setModal(true)}>Your competitors</Button>
           {isWorkspaceOwner && (
@@ -64,6 +65,10 @@ export function Extras({
           )}
         </PageHeader>
         <RadarClient notify={notify} />
+        <PublicSourceResearchClient
+          evidenceGeneration={evidenceGeneration + sourceInvalidation}
+          evidencePending={pendingEvidenceScope === audienceScope}
+        />
         <ManualEvidenceClient
           invalidation={sourceInvalidation}
           onChanged={(id) => {

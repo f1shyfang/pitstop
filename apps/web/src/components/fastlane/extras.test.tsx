@@ -192,7 +192,7 @@ describe("Radar research audience entrypoint", () => {
 });
 
 it.each(["manual removal", "redacted receipt"])(
-  "clears both Radar panels after %s",
+  "rechecks public findings and clears private Radar panels after %s",
   async (scenario) => {
     const source = {
       id: "11111111-1111-4111-8111-111111111111",
@@ -214,7 +214,38 @@ it.each(["manual removal", "redacted receipt"])(
       sources: [{ evidence_id: source.id, revision: 1 }],
     };
     let removed = false;
+    const job = {
+      id: "33333333-3333-4333-8333-333333333333",
+      type: "customer_sources",
+      state: "succeeded",
+      billing_state: "settled",
+      pilotSource: true,
+      cancelRequested: false,
+    };
     fixture.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/research-jobs")) return [job];
+      if (path.endsWith(job.id))
+        return {
+          ...job,
+          sourceResults: {
+            deliveredCount: 1,
+            unavailableCount: removed ? 1 : 0,
+            findings: removed
+              ? []
+              : [
+                  {
+                    evidenceId: "44444444-4444-4444-8444-444444444444",
+                    revision: 1,
+                    excerpt: "Controlled public finding",
+                    referenceUrl: "https://example.test/finding",
+                    capturedAt: "2026-12-15T00:00:00Z",
+                    provider: "tavily",
+                    providerVersion: "search",
+                    sourceClass: "discovered_source",
+                  },
+                ],
+          },
+        };
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };
       if (init?.method === "DELETE") {
@@ -240,6 +271,16 @@ it.each(["manual removal", "redacted receipt"])(
     const insights = within(
       screen.getByRole("region", { name: "Customer insights" }),
     );
+    const research = within(
+      screen.getByRole("region", { name: "Public source research" }),
+    );
+    fireEvent.click(
+      await research.findByRole("button", { name: `Open research ${job.id}` }),
+    );
+    await research.findByText("Controlled public finding");
+    expect(
+      research.getByRole("button", { name: "Search public sources" }),
+    ).toHaveProperty("disabled", true);
     await sources.findByText("Private source statement");
     fireEvent.click(
       await insights.findByRole("button", { name: "Open insight" }),
@@ -261,5 +302,10 @@ it.each(["manual removal", "redacted receipt"])(
     expect(screen.queryByText(/Private source statement/)).toBeNull();
     expect(screen.queryByText("Private derived statement")).toBeNull();
     expect(screen.queryByText("Interpretation")).toBeNull();
+    await research.findByText(/1 delivered · 1 unavailable/);
+    expect(screen.queryByText("Controlled public finding")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Open public source" }),
+    ).toBeNull();
   },
 );
