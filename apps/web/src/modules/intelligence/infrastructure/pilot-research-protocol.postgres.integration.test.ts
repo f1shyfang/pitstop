@@ -232,58 +232,6 @@ native("canonical research protocol with actual registered verifier", () => {
       expect(line).toEqual({ held: "1", committed: "0" });
     },
   );
-  it("preserves populated source deliveries and an outstanding hold through the child batch upgrade", async () => {
-    const prior = await openResearchFixture(requiredUrl(), 38);
-    try {
-      const owner = await prior.ownerFixture();
-      const done = await prior.reserve(owner);
-      const dispatch = await prior.authorize(done, owner);
-      await prior.terminal(done, owner, true, dispatch);
-      const held = await prior.reserve(owner);
-      const snapshot = async () => ({
-        proofs: [
-          ...(await prior.client`SELECT * FROM intelligence_research_deliveries WHERE workspace_id=${owner.workspaceId}`),
-        ],
-        batches: [
-          ...(await prior.client`SELECT id,workspace_id,job_id,outcome,returned_count,inserted_count,received_at,incomplete_reason FROM intelligence_research_batches WHERE workspace_id=${owner.workspaceId}`),
-        ],
-        lines: [
-          ...(await prior.client`SELECT reservation_id,committed::text,held::text,released::text FROM billing_pilot_reservation_lines WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research' ORDER BY reservation_id`),
-        ],
-        usage: [
-          ...(await prior.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research'`),
-        ],
-      });
-      const before = await snapshot();
-      expect(before.proofs).toHaveLength(1);
-      expect(before.usage).toEqual([{ used: "1", held: "1" }]);
-      const ledger = async () => [
-        ...(await prior.client.unsafe(
-          `SELECT id,hash,created_at::text AS created_at FROM "${prior.namespace}".__drizzle_migrations ORDER BY id`,
-        )),
-      ];
-      const oldLedger = await ledger();
-      expect(oldLedger).toHaveLength(38);
-      await prior.upgrade(39);
-      const updated = await ledger();
-      expect(updated.slice(0, 38)).toEqual(oldLedger);
-      expect(updated).toHaveLength(39);
-      expect(await snapshot()).toEqual(before);
-      expect(
-        await prior.client`SELECT child_ordinal FROM intelligence_research_batches WHERE job_id=${done.job}`,
-      ).toEqual([{ child_ordinal: null }]);
-      await prior.upgrade(39);
-      expect(await ledger()).toEqual(updated);
-      expect(await snapshot()).toEqual(before);
-      await prior.client`SELECT intelligence_research_assert_family(${owner.workspaceId}::uuid,${done.job}::uuid)`;
-      expect(await prior.terminal(held, owner, false, null)).toEqual({
-        state: "released",
-      });
-      expect((await snapshot()).usage).toEqual([{ used: "1", held: "0" }]);
-    } finally {
-      await prior.close();
-    }
-  }, 120000);
   async function competitorFamily(count = 2) {
     const owner = await h.ownerFixture();
     const competitors = Array.from({ length: count }, () => randomUUID());
@@ -312,6 +260,7 @@ native("canonical research protocol with actual registered verifier", () => {
     count: number,
     last = false,
     batchOrdinal = ordinal,
+    change?: "supplied" | "unrelated",
   ) {
     const { owner, family } = f;
     const workspace = owner.workspaceId,
@@ -345,6 +294,10 @@ native("canonical research protocol with actual registered verifier", () => {
           await tx.execute(sql`INSERT INTO intelligence_research_deliveries(workspace_id,job_id,child_ordinal,batch_id,evidence_id,revision,target_type,target_id,target_version,delivery_id,usability_protocol,producer_version)
             SELECT workspace_id,${job}::uuid,${ordinal},batch_id,evidence_id,revision,target_type,target_id,target_version,gen_random_uuid(),'persisted-source-observation/v1',1
             FROM intelligence_batch_observations WHERE workspace_id=${workspace}::uuid AND batch_id=${batch}::uuid`);
+          if (change === "unrelated")
+            await tx.execute(
+              sql`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${workspace}::uuid`,
+            );
           const terminal = {
             workspace_id: workspace,
             job_id: job,
@@ -357,8 +310,8 @@ native("canonical research protocol with actual registered verifier", () => {
             producer_version: 1,
             reconciliation_epoch: 0,
           };
-          await tx.execute(sql`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash)
-            SELECT workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,intelligence_research_finality_hash(f)
+          await tx.execute(sql`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash,result_generation)
+            SELECT workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,intelligence_research_finality_hash(f),${change === "supplied" ? 2 : null}::int
             FROM jsonb_populate_record(NULL::intelligence_research_finalities,${JSON.stringify(terminal)}::jsonb) AS f`);
           if (last) {
             await h.persistAggregate(tx, owner, family, true, revision);
@@ -437,6 +390,25 @@ native("canonical research protocol with actual registered verifier", () => {
       await h.client`SELECT count(*)::int AS n FROM intelligence_research_batches WHERE job_id=${f.family.job}`,
     ).toEqual([{ n: 2 }]);
   });
+
+  it.each(["supplied", "unrelated"] as const)(
+    "rejects %s generation changes without committing deliveries",
+    async (change) => {
+      const f = await authorizedCompetitors(2);
+      await rejected(() => persistPage(f, 0, 1, false, 0, change));
+      expect(
+        await h.client`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${f.owner.workspaceId}`,
+      ).toEqual([{ generation: 1 }]);
+      expect(
+        await h.client`SELECT id FROM intelligence_research_batches WHERE job_id=${f.family.job}`,
+      ).toHaveLength(0);
+      await persistPage(f, 0, 1);
+      await persistPage(f, 1, 1, true);
+      expect(
+        await h.client`SELECT result_generation FROM intelligence_research_finalities WHERE job_id=${f.family.job}`,
+      ).toEqual([{ result_generation: null }, { result_generation: null }]);
+    },
+  );
 
   it("does not give public sources a second result slot", async () => {
     const owner = await h.ownerFixture();
@@ -687,6 +659,61 @@ native("canonical research protocol with actual registered verifier", () => {
       await Promise.allSettled(pending);
     }
   });
+});
+
+native("populated canonical 38 to 39 competitor upgrade", () => {
+  it("preserves populated source deliveries and an outstanding hold through the child batch upgrade", async () => {
+    const prior = await openResearchFixture(requiredUrl(), 38);
+    try {
+      const owner = await prior.ownerFixture();
+      const done = await prior.reserve(owner);
+      const dispatch = await prior.authorize(done, owner);
+      await prior.terminal(done, owner, true, dispatch);
+      const held = await prior.reserve(owner);
+      const snapshot = async () => ({
+        proofs: [
+          ...(await prior.client`SELECT * FROM intelligence_research_deliveries WHERE workspace_id=${owner.workspaceId}`),
+        ],
+        batches: [
+          ...(await prior.client`SELECT id,workspace_id,job_id,outcome,returned_count,inserted_count,received_at,incomplete_reason FROM intelligence_research_batches WHERE workspace_id=${owner.workspaceId}`),
+        ],
+        lines: [
+          ...(await prior.client`SELECT reservation_id,committed::text,held::text,released::text FROM billing_pilot_reservation_lines WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research' ORDER BY reservation_id`),
+        ],
+        usage: [
+          ...(await prior.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research'`),
+        ],
+      });
+      const before = await snapshot();
+      expect(before.proofs).toHaveLength(1);
+      expect(before.usage).toEqual([{ used: "1", held: "1" }]);
+      const ledger = async () => [
+        ...(await prior.client.unsafe(
+          `SELECT id,hash,created_at::text AS created_at FROM "${prior.namespace}".__drizzle_migrations ORDER BY id`,
+        )),
+      ];
+      const oldLedger = await ledger();
+      expect(oldLedger).toHaveLength(38);
+      await prior.upgrade(39);
+      const updated = await ledger();
+      expect(updated.slice(0, 38)).toEqual(oldLedger);
+      expect(updated).toHaveLength(39);
+      expect(await snapshot()).toEqual(before);
+      expect(
+        await prior.client`SELECT child_ordinal FROM intelligence_research_batches WHERE job_id=${done.job}`,
+      ).toEqual([{ child_ordinal: null }]);
+      await prior.upgrade(39);
+      expect(await ledger()).toEqual(updated);
+      expect(await snapshot()).toEqual(before);
+      await prior.client`SELECT intelligence_research_assert_family(${owner.workspaceId}::uuid,${done.job}::uuid)`;
+      expect(await prior.terminal(held, owner, false, null)).toEqual({
+        state: "released",
+      });
+      expect((await snapshot()).usage).toEqual([{ used: "1", held: "0" }]);
+    } finally {
+      await prior.close();
+    }
+  }, 120000);
 });
 
 native("populated canonical 17 to 18 research foundation upgrade", () => {

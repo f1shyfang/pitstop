@@ -97,12 +97,13 @@ type Family = { row: Row; children: Row[] };
 declare const resultBrand: unique symbol;
 /** A private known response, never a caller-supplied durable outcome claim. */
 export type PilotCompetitorResultHandle = Readonly<{ [resultBrand]: true }>;
-export type PilotCompetitorExecutionOutcome =
+export type PilotCompetitorExecutionOutcome = { changed?: boolean } & (
   | { state: "progress"; jobId: string; childOrdinal: number }
   | { state: "settled"; jobId: string; decision: "capture" | "release" }
   | { state: "unknown"; jobId: string; retry?: PilotCompetitorResultHandle }
   // This call made no HTTP request; the existing reservation may still be held.
-  | { state: "not-dispatched"; jobId: string };
+  | { state: "not-dispatched"; jobId: string }
+);
 type Known = {
   locator: Locator;
   childOrdinal: number;
@@ -371,6 +372,7 @@ export function createPilotCompetitorExecutionService(input: {
     });
     return {
       state: "settled",
+      changed: false,
       jobId: row.job_id,
       decision: receipt.state === "captured" ? "capture" : "release",
     };
@@ -460,7 +462,10 @@ export function createPilotCompetitorExecutionService(input: {
       ? "cancelled"
       : complete
         ? "succeeded"
-        : delivered > 0
+        : delivered > 0 ||
+            children.some(
+              (child) => child.terminal_reason === "provider_partial",
+            )
           ? "partial"
           : "failed";
     await tx.execute(
@@ -503,8 +508,18 @@ export function createPilotCompetitorExecutionService(input: {
         return fail();
       if (family.row.final_revision_id)
         return settled(tx, cap, scope, family.row);
-      if (child.terminal_kind)
-        return aggregate(tx, cap, scope, family, child.child_ordinal);
+      if (child.terminal_kind) {
+        const result = await aggregate(
+          tx,
+          cap,
+          scope,
+          family,
+          child.child_ordinal,
+        );
+        return result.state === "progress"
+          ? { ...result, changed: false }
+          : result;
+      }
       const current = reconcile
         ? null
         : await currentContent(tx, cap, family, child);

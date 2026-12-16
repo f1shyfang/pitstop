@@ -265,7 +265,12 @@ export class IntelligenceRepository
     id: string,
     expectedVersion: number,
     patch: Partial<CompetitorInput>,
-  ): Promise<CompetitorDto & { cancelledResearchJobIds: string[] }> {
+  ): Promise<
+    CompetitorDto & {
+      cancelledResearchJobIds: string[];
+      cancellationRequestedJobIds: string[];
+    }
+  > {
     await this.lockWorkspace(workspaceId, tx);
     const [current] = await rows<{
       id: string;
@@ -313,7 +318,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET name=${name},normalized_website=${website},description=${description},meta_page_id=${metaPageId},version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} RETURNING id,name,normalized_website,description,meta_page_id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -326,7 +331,7 @@ export class IntelligenceRepository
       metaPageId: saved.meta_page_id,
       version: saved.version,
       archivedAt: null,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -342,7 +347,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET archived_at=now(),version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} AND archived_at IS NULL RETURNING id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -351,7 +356,7 @@ export class IntelligenceRepository
       id: saved.id,
       version: saved.version,
       archived: true,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -362,9 +367,27 @@ export class IntelligenceRepository
   ) {
     const cancelled = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND accounting_protocol='legacy' AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
     );
-    return cancelled.map((row) => row.id);
+    // Pilot keeps the original reservation and dispatch fences until the worker
+    // can account for each child. Scrubbed input_refs cannot hide a planned target.
+    const requested = await rows<{ job_id: string }>(
+      tx,
+      sql`
+      UPDATE intelligence_pilot_research_operations o
+        SET cancel_requested_at=clock_timestamp()
+        FROM intelligence_research_children c
+        WHERE o.workspace_id=${workspaceId}::uuid
+          AND c.workspace_id=o.workspace_id AND c.job_id=o.job_id
+          AND c.target_kind='competitor' AND c.competitor_id=${competitorId}::uuid
+          AND o.final_revision_id IS NULL AND o.cancel_requested_at IS NULL
+        RETURNING o.job_id
+    `,
+    );
+    return {
+      cancelledResearchJobIds: cancelled.map((row) => row.id),
+      cancellationRequestedJobIds: requested.map((row) => row.job_id),
+    };
   }
 
   async listAudiences(tx: AppTxExecutor, workspaceId: string) {

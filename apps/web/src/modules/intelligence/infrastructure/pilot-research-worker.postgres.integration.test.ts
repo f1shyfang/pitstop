@@ -434,9 +434,18 @@ native(
       const a = await competitor();
       await cancel(a);
       await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${a.workspaceId}`;
-      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${a.workspaceId} AND user_id=${a.actor.userId}`;
+      const successor = randomUUID();
+      await h.client.begin(async (tx) => {
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${successor},${"replacement-" + successor})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${a.workspaceId},${successor})`;
+        await tx`UPDATE identity_workspaces SET owner_user_id=${successor},version=version+1
+            WHERE id=${a.workspaceId} AND owner_user_id=${a.actor.userId}`;
+        expect(
+          await tx`DELETE FROM identity_memberships WHERE workspace_id=${a.workspaceId} AND user_id=${a.actor.userId} RETURNING user_id`,
+        ).toEqual([{ user_id: a.actor.userId }]);
+      });
       await h.client`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${a.workspaceId}`;
-      await h.client`UPDATE intelligence_research_jobs SET state='cancelled' WHERE workspace_id=${a.workspaceId} AND id=${a.jobId}`;
+      await h.client`UPDATE intelligence_research_jobs SET state='cancelled',finished_at=clock_timestamp(),billing_state='unknown' WHERE workspace_id=${a.workspaceId} AND id=${a.jobId}`;
       const start = sends.length,
         reads = configuration.competitor.mock.calls.length;
       const original = configuration.competitor.getMockImplementation();
