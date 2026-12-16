@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { readResearchPrerequisites } from "./research-prerequisites";
 import type { ResearchConfig } from "../application/research";
 import { researchProviderConfigRevision } from "./provider-config";
+import { readResearchPrerequisites } from "./research-prerequisites";
 
 export type PublicSourceType = "customer_sources" | "trend_sources";
 

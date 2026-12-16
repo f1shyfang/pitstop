@@ -20,6 +20,7 @@ import {
 } from "../application/pilot-research-plan";
 import type { ResearchConfig } from "../application/research";
 import { IntelligenceError } from "../domain/errors";
+import { competitorGeneration } from "./competitor-generation";
 import type {
   AppTxExecutor,
   IntelligenceRepository,
@@ -28,7 +29,6 @@ import {
   type MetaConfig,
   readCompetitorAds,
 } from "./providers/meta-ad-library";
-import { competitorGeneration } from "./competitor-generation";
 import type { ProviderResult } from "./providers/shared";
 
 registerAuditActions("intelligence", {
