@@ -880,6 +880,9 @@ type ThreadMessage = {
 };
 function Thread({ threadId }: { threadId: string | null }) {
   const planningFetch = usePlanningFetch("resource-denied");
+  // A context render can replace the client without changing the conversation.
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const { generation } = usePlanningWorkspace();
   const identity = useWorkspace();
   const auth = useAuth();
@@ -904,9 +907,14 @@ function Thread({ threadId }: { threadId: string | null }) {
   const requestStatuses = useRef({
     scope: threadScope,
     rows: new Map<string, RelayRequestStatus>(),
+    pendingKeys: new Map<string, string>(),
   });
   if (requestStatuses.current.scope !== threadScope)
-    requestStatuses.current = { scope: threadScope, rows: new Map() };
+    requestStatuses.current = {
+      scope: threadScope,
+      rows: new Map(),
+      pendingKeys: new Map(),
+    };
   const [loadedScope, setLoadedScope] = useState("");
   const [title, setTitle] = useState("New chat");
   const [version, setVersion] = useState(1);
@@ -990,71 +998,14 @@ function Thread({ threadId }: { threadId: string | null }) {
     },
     [threadScope],
   );
-  const load = useCallback(async () => {
-    if (!currentThread()) return;
-    const epoch = ++threadReadEpoch.current;
-    setHistoryError(null);
-    setNewMessageError("");
-    setMoreNewMessages(false);
-    if (!threadId) {
-      setTitle("New chat");
-      setMessages([]);
-      setLoadedScope(threadScope);
-      return;
-    }
-    try {
-      const [thread, page] = await Promise.all([
-        planningFetch<{ id: string; title: string; version: number }>(
-          `/api/planning/threads/${threadId}`,
-        ),
-        planningFetch<{
-          items: typeof messages;
-          nextBeforeSequence: number | null;
-        }>(`/api/planning/threads/${threadId}/messages`),
-      ]);
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (thread.id !== threadId || !Array.isArray(page.items))
-        throw new Error("Chat history could not be verified.");
-      setLoadedScope(threadScope);
-      setTitle(thread.title);
-      setVersion(thread.version);
-      setMessages(mergeRequestStates(page.items));
-      setNextBeforeSequence(page.nextBeforeSequence);
-      setError("");
-    } catch (cause) {
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (withdrawOnDenial(cause)) return;
-      setHistoryError({
-        scope: threadScope,
-        message: errorMessage(cause, "Chat history could not load."),
-      });
-    }
-  }, [
-    threadId,
-    planningFetch,
-    currentThread,
-    threadScope,
-    mergeRequestStates,
-    withdrawOnDenial,
-  ]);
-  useEffect(() => {
-    setLoadedScope("");
-    setBlockedRequests(new Set());
-    setError("");
-    setRenameOpen(false);
-    setBusy(false);
-    setMessages([]);
-    setNextBeforeSequence(null);
-    void load();
-  }, [load]);
   const messagePoll = useRef({
     owner: "",
     pending: false,
-    followUp: false,
-    after: 0,
+    followUpAfter: null as number | null,
+    cursor: null as number | null,
   });
   const refreshNewMessages = useCallback(
-    async (afterSuccess = false) => {
+    async (answerAfter?: number) => {
       if (!threadId || !currentThread()) return;
       const epoch = threadReadEpoch.current;
       const owner = JSON.stringify([threadScope, epoch]);
@@ -1062,25 +1013,30 @@ function Thread({ threadId }: { threadId: string | null }) {
         messagePoll.current = {
           owner,
           pending: false,
-          followUp: false,
-          after: 0,
+          followUpAfter: null,
+          cursor: null,
         };
       const poll = messagePoll.current;
-      if (poll.pending) {
-        // A completed request may have committed after the active read took its snapshot.
-        if (afterSuccess) poll.followUp = true;
-        return;
-      }
+      // A newly visible answer can precede the newest question. An earlier
+      // in-flight page may also predate the answer's commit.
+      if (answerAfter != null)
+        poll.followUpAfter = Math.min(
+          poll.followUpAfter ?? answerAfter,
+          answerAfter,
+        );
+      if (poll.pending) return;
       poll.pending = true;
       try {
         do {
-          poll.followUp = false;
-          const lastSequence = Math.max(
-            poll.after,
-            Number(messagesRef.current.at(-1)?.sequence ?? 0),
-          );
+          const lastSequence =
+            poll.followUpAfter !== null
+              ? Math.min(poll.followUpAfter, poll.cursor ?? poll.followUpAfter)
+              : (poll.cursor ??
+                Number(messagesRef.current.at(-1)?.sequence ?? 0));
+          poll.followUpAfter = null;
+          poll.cursor = lastSequence;
           try {
-            const page = await planningFetch<{
+            const page = await currentFetch.current<{
               items: ThreadMessage[];
               nextAfterSequence?: number | null;
             }>(
@@ -1095,8 +1051,7 @@ function Thread({ threadId }: { threadId: string | null }) {
             )
               throw new Error("New messages could not be verified.");
             // The server may omit unavailable answers while still advancing the page.
-            poll.after =
-              after ?? Number(page.items.at(-1)?.sequence ?? lastSequence);
+            poll.cursor = after ?? null;
             setNewMessageError("");
             setMoreNewMessages(after != null);
             if (page.items.length) {
@@ -1116,7 +1071,7 @@ function Thread({ threadId }: { threadId: string | null }) {
               errorMessage(cause, "New messages could not load."),
             );
           }
-        } while (poll.followUp);
+        } while (poll.followUpAfter !== null);
       } finally {
         poll.pending = false;
       }
@@ -1125,11 +1080,83 @@ function Thread({ threadId }: { threadId: string | null }) {
       currentThread,
       threadId,
       threadScope,
-      planningFetch,
       mergeRequestStates,
       withdrawOnDenial,
     ],
   );
+  const load = useCallback(async () => {
+    if (!currentThread()) return;
+    const epoch = ++threadReadEpoch.current;
+    setHistoryError(null);
+    setNewMessageError("");
+    setMoreNewMessages(false);
+    if (!threadId) {
+      setTitle("New chat");
+      setMessages([]);
+      setLoadedScope(threadScope);
+      return;
+    }
+    try {
+      const [thread, page] = await Promise.all([
+        currentFetch.current<{ id: string; title: string; version: number }>(
+          `/api/planning/threads/${threadId}`,
+        ),
+        currentFetch.current<{
+          items: typeof messages;
+          nextBeforeSequence: number | null;
+        }>(`/api/planning/threads/${threadId}/messages`),
+      ]);
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (thread.id !== threadId || !Array.isArray(page.items))
+        throw new Error("Chat history could not be verified.");
+      // Retire reads from before this snapshot. For an answer that committed
+      // while it was in flight, ask again using current viewer permissions.
+      threadReadEpoch.current++;
+      const missing = page.items.find(
+        (question) =>
+          question.role === "user" &&
+          question.requestId &&
+          requestStatuses.current.rows.get(question.requestId)?.state ===
+            "succeeded" &&
+          !page.items.some(
+            (item) =>
+              item.requestId === question.requestId &&
+              item.role === "assistant",
+          ),
+      );
+      if (missing) void refreshNewMessages(Number(missing.sequence));
+      setLoadedScope(threadScope);
+      setTitle(thread.title);
+      setVersion(thread.version);
+      setMessages(mergeRequestStates(page.items));
+      setNextBeforeSequence(page.nextBeforeSequence);
+      setError("");
+    } catch (cause) {
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history could not load."),
+      });
+    }
+  }, [
+    threadId,
+    currentThread,
+    threadScope,
+    mergeRequestStates,
+    withdrawOnDenial,
+    refreshNewMessages,
+  ]);
+  useEffect(() => {
+    setLoadedScope("");
+    setBlockedRequests(new Set());
+    setError("");
+    setRenameOpen(false);
+    setBusy(false);
+    setMessages([]);
+    setNextBeforeSequence(null);
+    void load();
+  }, [load]);
   useEffect(() => {
     if (
       !visibleMessages.some(
@@ -1165,8 +1192,12 @@ function Thread({ threadId }: { threadId: string | null }) {
         (message) =>
           message.requestId === status.id && message.role === "assistant",
       )
-    )
-      void refreshNewMessages(true);
+    ) {
+      const question = messagesRef.current.find(
+        (message) => message.requestId === status.id && message.role === "user",
+      );
+      if (question) void refreshNewMessages(Number(question.sequence));
+    }
   };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1360,6 +1391,15 @@ function Thread({ threadId }: { threadId: string | null }) {
                     knownStatus={requestStatuses.current.rows.get(
                       message.requestId,
                     )}
+                    blockedByThread={blockedRequests.has(message.requestId)}
+                    pendingKey={requestStatuses.current.pendingKeys.get(
+                      message.requestId,
+                    )}
+                    onKeyChange={(id, key) => {
+                      if (!currentThread()) return;
+                      if (key) requestStatuses.current.pendingKeys.set(id, key);
+                      else requestStatuses.current.pendingKeys.delete(id);
+                    }}
                     onDenied={blockRequest}
                     onStatus={acceptRequestStatus}
                   />

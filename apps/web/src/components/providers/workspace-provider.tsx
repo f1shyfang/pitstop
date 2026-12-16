@@ -168,6 +168,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const activeOperation = useRef<{
     subject: string;
     controller: AbortController;
+    needsAccessCheck?: boolean;
   } | null>(null);
   const mounted = useRef(true);
   const isMounted = useCallback(() => mounted.current, []);
@@ -301,7 +302,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refresh = useCallback(
-    async (reason?: "resource-denied") => {
+    async function refreshWorkspace(reason?: "resource-denied"): Promise<void> {
       if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
         return;
       if (signOutLockedSession.current === sessionTuple) return;
@@ -316,7 +317,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         previous.authEpoch === authBinding.epoch &&
         previous.actor &&
         previous.selectedWorkspace;
-      if (recheck && activeOperation.current) return;
+      if (recheck && activeOperation.current) {
+        // A denial may refer to a newer membership than the in-flight read.
+        activeOperation.current.needsAccessCheck = true;
+        return;
+      }
+      let sameMembership = false;
 
       if (activeOperation.current) activeOperation.current.controller.abort();
       const controller = new AbortController();
@@ -378,8 +384,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           selected.id === recheck.id &&
           selected.role === recheck.role &&
           selected.joinedAt === recheck.joinedAt
-        )
+        ) {
+          sameMembership = true;
           return;
+        }
         const ready: InternalSnapshot = {
           status: "ready",
           actor: data.actor,
@@ -402,8 +410,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           authEpoch: authBinding.epoch,
         });
       } finally {
-        if (activeOperation.current?.controller === controller)
+        if (activeOperation.current?.controller === controller) {
+          const repeat =
+            sameMembership &&
+            activeOperation.current.needsAccessCheck &&
+            stillCurrent();
           activeOperation.current = null;
+          if (repeat) void refreshWorkspace("resource-denied");
+        }
       }
     },
     [
