@@ -289,7 +289,7 @@ it("blocks malformed recovery without overwriting it or dispatching and requires
   await screen.findByText(/Funding is unavailable/);
   const key =
     Object.keys(sessionStorage)[0] ??
-    `planning.angle-command.v1:${JSON.stringify(["actor-a", "workspace-a", 1, "owner", "session-a", "campaign-a", audienceId, true])}`;
+    `planning.angle-command.v1:${JSON.stringify(["actor-a", "workspace-a", "owner", "session-a", "campaign-a", audienceId, true])}`;
   sessionStorage.setItem(key, "{broken");
   view.unmount();
   render(<AngleSuggestions {...props()} />);
