@@ -2,7 +2,10 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { conflict, notFound } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
-import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
+import {
+  CreativeAssetUnavailableError,
+  createCreativeAssetPort,
+} from "@/modules/creative/infrastructure/creative-asset";
 import { workspaceId as brandWorkspaceId } from "@/modules/identity/domain/ids";
 import {
   AdvertisingDependencyUnavailableError,
@@ -96,25 +99,37 @@ async function withValidatedAdAsset<T>(
           "Refresh the selected image asset and choose its current version.",
       },
     ]);
-  return creativeAssets.withReadyAssets(
-    tx,
-    [
-      {
-        workspaceId: brandWorkspaceId(workspaceId),
-        assetId: input.creativeReference,
-        usage: "advertising",
-        expectedVersion: input.creativeVersion,
-        constraints: adImageConstraints,
+  try {
+    return await creativeAssets.withReadyAssets(
+      tx,
+      [
+        {
+          workspaceId: brandWorkspaceId(workspaceId),
+          assetId: input.creativeReference,
+          usage: "advertising",
+          expectedVersion: input.creativeVersion,
+          constraints: adImageConstraints,
+        },
+      ],
+      async ([asset]) => {
+        if (!asset)
+          throw new AdvertisingDependencyUnavailableError(
+            "Creative asset validation",
+          );
+        return persist(asset.version);
       },
-    ],
-    async ([asset]) => {
-      if (!asset)
-        throw new AdvertisingDependencyUnavailableError(
-          "Creative asset validation",
-        );
-      return persist(asset.version);
-    },
-  );
+    );
+  } catch (error) {
+    if (!(error instanceof CreativeAssetUnavailableError)) throw error;
+    throw new AdvertisingValidationError([
+      {
+        path: "creativeReference",
+        code: "unavailable",
+        message:
+          "The selected image is unavailable. Refresh the images and choose a current version.",
+      },
+    ]);
+  }
 }
 
 function getBudgetValues(

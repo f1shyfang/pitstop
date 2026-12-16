@@ -194,6 +194,18 @@ jobs:
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Advertising draft edits, owner capacity and archive recovery
+        timeout-minutes: 4
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          ADVERTISING_CAPACITY_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$ADVERTISING_CAPACITY_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Guido Pilot admission, cancellation and dataset access
         timeout-minutes: 5
         env:
