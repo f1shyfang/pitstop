@@ -7,12 +7,19 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  useWorkspace as useIdentityWorkspace,
+  WorkspaceProvider,
+} from "@/components/providers/workspace-provider";
 import { MetricsSources } from "./MetricsSources";
 
 const fixture = vi.hoisted(() => ({
   sessionId: "session-a",
   realApi: false,
+  realWorkspace: false,
+  signedIn: true,
   workspace: {
     actor: { id: "actor-a" },
     status: "ready",
@@ -21,24 +28,42 @@ const fixture = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
-vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () =>
-    Object.assign(fixture.workspace, { current: () => fixture.workspace }),
-}));
+vi.mock("@/components/providers/workspace-provider", async (original) => {
+  const actual =
+    await original<
+      typeof import("@/components/providers/workspace-provider")
+    >();
+  return {
+    ...actual,
+    useWorkspace: () => {
+      const read = fixture.realWorkspace
+        ? actual.useWorkspace
+        : () =>
+            Object.assign(fixture.workspace, {
+              current: () => fixture.workspace,
+            });
+      return read();
+    },
+  };
+});
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: true,
-    isSignedIn: true,
+    isSignedIn: fixture.signedIn,
     sessionId: fixture.sessionId,
+    userId: "clerk-a",
   }),
+  useClerk: () => ({ signOut: vi.fn() }),
 }));
 vi.mock("./api", async (original) => {
   const actual = await original<typeof import("./api")>();
   return {
     ...actual,
     usePerformanceRequest: () => {
-      const real = actual.usePerformanceRequest();
-      return fixture.realApi ? real : fixture.request;
+      const read = fixture.realApi
+        ? actual.usePerformanceRequest
+        : () => fixture.request;
+      return read();
     },
   };
 });
@@ -56,8 +81,11 @@ const option = {
   label: "My channel",
   state: "connected",
 };
+let caseSequence = 0;
 beforeEach(() => {
-  fixture.sessionId = "session-a";
+  fixture.sessionId = `session-${++caseSequence}`;
+  fixture.realWorkspace = false;
+  fixture.signedIn = true;
   fixture.realApi = false;
   fixture.workspace = {
     actor: { id: "actor-a" },
@@ -662,11 +690,36 @@ describe("source command recovery", () => {
   });
   it("uses the genuine workspace API path, envelope and original key on recovery", async () => {
     fixture.realApi = true;
+    fixture.realWorkspace = true;
     let deleted = false,
       attempts = 0;
     const calls: { path: string; init: RequestInit }[] = [];
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
       calls.push({ path, init });
+      if (path === "/api/identity/bootstrap")
+        return Response.json({
+          data: {
+            actor: {
+              id: "actor-a",
+              displayName: "Owner",
+              imageUrl: null,
+              email: null,
+              timezone: "UTC",
+              region: null,
+            },
+            workspaces: [
+              {
+                id: "a",
+                name: "Current",
+                role: "owner",
+                joinedAt: "2025-01-01T00:00:00.000Z",
+              },
+            ],
+            selectedWorkspaceId: "a",
+            preferenceVersion: 1,
+            nextWorkspaceCursor: null,
+          },
+        });
       if (init.method === "PUT") {
         deleted = true;
         if (++attempts === 1) throw Error("Reply lost");
@@ -686,7 +739,11 @@ describe("source command recovery", () => {
           ]);
       return new Response(JSON.stringify({ data }), { status: 200 });
     });
-    render(<MetricsSources />);
+    render(
+      <WorkspaceProvider>
+        <MetricsSources />
+      </WorkspaceProvider>,
+    );
     await screen.findByRole("button", { name: "Disable source" });
     await click("Disable source");
     await click("Retry original source command");
@@ -738,5 +795,469 @@ describe("source command recovery", () => {
     expect(
       screen.getByText(/Current source is active at revision 1/),
     ).toBeTruthy();
+  });
+});
+
+function Mounted() {
+  const workspace = useIdentityWorkspace();
+  return (
+    <>
+      <output aria-label="Current role">
+        {workspace.selectedWorkspace?.role}
+      </output>
+      <output aria-label="Current workspace">
+        {workspace.selectedWorkspace?.id}
+      </output>
+      <button type="button" onClick={() => void workspace.refresh()}>
+        Recheck membership
+      </button>
+      <MetricsSources key={workspace.generation} />
+    </>
+  );
+}
+
+describe("real source lifecycle rechecks", () => {
+  const wid = "30000000-0000-4000-8000-000000000001",
+    actorId = "30000000-0000-4000-8000-000000000002";
+  const metaId = "20000000-0000-4000-8000-000000000002";
+  const page = (items: unknown[] = [], nextCursor: string | null = null) => ({
+    items,
+    nextCursor,
+  });
+  const ok = (data: unknown) => Response.json({ data });
+  const failure = (status: number, code: string, message: string) =>
+    Response.json({ error: { code, message } }, { status });
+  const setupMessage =
+    "Verified Analytics account configuration is unavailable. Reconnect the account or refresh its metadata.";
+  const unavailable = () => failure(503, "PROVIDER_UNAVAILABLE", setupMessage);
+  function bootstrap(role = "owner", workspaceId = wid) {
+    return {
+      actor: {
+        id: actorId,
+        displayName: "Owner",
+        imageUrl: null,
+        email: null,
+        timezone: "UTC",
+        region: null,
+      },
+      workspaces: [
+        {
+          id: workspaceId,
+          name: "Current workspace",
+          role,
+          joinedAt: "2025-01-01T00:00:00.000Z",
+        },
+      ],
+      selectedWorkspaceId: workspaceId,
+      preferenceVersion: 1,
+      nextWorkspaceCursor: null,
+    };
+  }
+  async function mount(
+    plan: {
+      strict?: boolean;
+      role?: string;
+      write?: () => Response | Promise<Response>;
+      options?: (path: string) => Response | Promise<Response>;
+      read?: () => Response | Promise<Response>;
+    } = {},
+  ) {
+    fixture.realWorkspace = true;
+    fixture.realApi = true;
+    let current = bootstrap(plan.role);
+    const calls: { path: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      calls.push({ path, init });
+      if (path === "/api/identity/bootstrap") return ok(current);
+      if (path.includes("source-options"))
+        return plan.options ? plan.options(path) : ok(page([option]));
+      if (path.includes("/metrics-metadata")) return ok({ verified: true });
+      if (path.includes("performance/sources"))
+        return init.method
+          ? plan.write
+            ? plan.write()
+            : ok({
+                sourceId: source.source_id,
+                configurationRevision: 2,
+                state: "disabled",
+              })
+          : plan.read
+            ? plan.read()
+            : ok(page([source]));
+      throw Error("Unexpected controlled request");
+    });
+    const view = render(
+      plan.strict ? (
+        <StrictMode>
+          <WorkspaceProvider>
+            <Mounted />
+          </WorkspaceProvider>
+        </StrictMode>
+      ) : (
+        <WorkspaceProvider>
+          <Mounted />
+        </WorkspaceProvider>
+      ),
+    );
+    await act(async () => {});
+    return {
+      view,
+      calls,
+      change: (role: string, workspaceId = wid) => {
+        current = bootstrap(role, workspaceId);
+      },
+      writes: () =>
+        calls.filter(
+          (call) =>
+            ["POST", "PUT"].includes(call.init.method ?? "") &&
+            call.path.includes("performance/sources"),
+        ),
+    };
+  }
+  const click = async (name: string) => {
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name })),
+    );
+  };
+  it.each(["owner", "member"])(
+    "restarts source read after StrictMode cleanup for %s",
+    async (role) => {
+      await mount({ strict: true, role });
+      await screen.findByText(/youtube.*active.*revision 1/);
+      expect(
+        screen.getByRole("button", { name: "Refresh sources" }),
+      ).toHaveProperty("disabled", false);
+    },
+  );
+  it("preserves safe same-owner Analytics refusal through actual refresh and generation remount", async () => {
+    const h = await mount({
+      write: () => failure(403, "FORBIDDEN", "Analytics access is unavailable"),
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(h.writes()).toHaveLength(1);
+    expect(
+      screen.getByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Disable source" }),
+    ).toHaveProperty("disabled", false);
+  });
+  it("does not preserve an old denial through genuine demotion and return", async () => {
+    let h: Awaited<ReturnType<typeof mount>>;
+    h = await mount({
+      write: () => {
+        h.change("member");
+        return failure(403, "FORBIDDEN", "Analytics access is unavailable");
+      },
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(screen.queryByRole("button", { name: "Disable source" })).toBeNull();
+    h.change("owner");
+    await click("Recheck membership");
+    expect(
+      screen.queryByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeNull();
+    expect(h.writes()).toHaveLength(1);
+  });
+  it("clears refusal on a foreign workspace switch and does not replay", async () => {
+    const other = "30000000-0000-4000-8000-000000000003";
+    let h: Awaited<ReturnType<typeof mount>>;
+    h = await mount({
+      write: () => {
+        h.change("owner", other);
+        return failure(403, "FORBIDDEN", "Analytics access is unavailable");
+      },
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(screen.getByLabelText("Current workspace").textContent).toBe(other);
+    expect(
+      screen.queryByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeNull();
+    expect(h.writes()).toHaveLength(1);
+  });
+  it("keeps legacy withdrawal available and offers no impossible verify", async () => {
+    const h = await mount({
+      read: () =>
+        ok(
+          page([
+            {
+              ...source,
+              configuration_revision: "0",
+              configured: false,
+              upstream_account_id: null,
+              state: "unavailable",
+            },
+          ]),
+        ),
+    });
+    await screen.findByRole("button", { name: "Disable source" });
+    const verify = screen.queryByRole("button", {
+      name: "Verify configuration",
+    });
+    expect(!verify || verify.hasAttribute("disabled")).toBe(true);
+    expect(h.writes()).toHaveLength(0);
+  });
+  it.each(["known", "other message", "other code", "other status"])(
+    "classifies %s setup response without losing ambiguous retry",
+    async (mode) => {
+      const h = await mount({
+        options: (path) =>
+          ok(
+            page(
+              path.includes("provider=meta")
+                ? [
+                    {
+                      ...option,
+                      accountId: metaId,
+                      provider: "meta",
+                      state: "unavailable",
+                      label: "Meta account",
+                    },
+                  ]
+                : [option],
+            ),
+          ),
+        write: () =>
+          mode === "known"
+            ? unavailable()
+            : failure(
+                mode === "other status" ? 502 : 503,
+                mode === "other code"
+                  ? "INTERNAL_ERROR"
+                  : "PROVIDER_UNAVAILABLE",
+                mode === "other message"
+                  ? "Temporary service interruption"
+                  : setupMessage,
+              ),
+      });
+      fireEvent.change(screen.getByLabelText("Provider"), {
+        target: { value: "meta" },
+      });
+      await screen.findByRole("option", { name: "Meta account · unavailable" });
+      fireEvent.change(screen.getByLabelText("Connected account"), {
+        target: { value: metaId },
+      });
+      await click("Configure Analytics");
+      await click("Refresh sources");
+      if (mode === "known") {
+        expect(
+          screen.queryByRole("button", {
+            name: "Retry original source command",
+          }),
+        ).toBeNull();
+        expect(
+          screen.getByRole("button", { name: "Refresh Meta account metadata" }),
+        ).toHaveProperty("disabled", false);
+        await click("Refresh Meta account metadata");
+        expect(
+          h.calls.filter((call) => call.path.includes("/metrics-metadata"))[0]
+            .path,
+        ).toBe(`/api/advertising/${wid}/accounts/${metaId}/metrics-metadata`);
+      } else {
+        expect(
+          screen.getByRole("button", { name: "Retry original source command" }),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole("button", { name: "Refresh Meta account metadata" }),
+        ).toHaveProperty("disabled", true);
+      }
+      expect(h.writes()).toHaveLength(1);
+    },
+  );
+  it("retains the command conflict reason after late options fail", async () => {
+    const held = pending<Response>(),
+      message = "Upstream identity changed. Create a new source.";
+    await mount({
+      options: () => held.promise,
+      write: () => failure(409, "CONFLICT", message),
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    await act(async () => held.resolve(unavailable()));
+    expect(screen.getByText(message)).toBeTruthy();
+  });
+  it("labels the exact saved target rather than an unrelated selected account", async () => {
+    const unrelated = "20000000-0000-4000-8000-000000000003";
+    await mount({
+      read: () =>
+        ok(
+          page([
+            source,
+            {
+              ...source,
+              source_id: "10000000-0000-4000-8000-000000000002",
+              upstream_account_id: metaId,
+              provider: "meta",
+            },
+          ]),
+        ),
+      options: () =>
+        ok(
+          page([
+            option,
+            { ...option, accountId: unrelated, label: "Other channel" },
+          ]),
+        ),
+      write: () => Promise.reject(Error("Lost")),
+    });
+    await screen.findByRole("option", { name: "Other channel · connected" });
+    fireEvent.change(screen.getByLabelText("Connected account"), {
+      target: { value: unrelated },
+    });
+    await act(async () =>
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Disable source" })[0],
+      ),
+    );
+    const recovery = screen.getByRole("region", {
+      name: "Source command recovery",
+    });
+    expect(recovery.textContent).toContain("youtube");
+    expect(recovery.textContent).toContain(source.source_id);
+    expect(recovery.textContent).toContain(source.upstream_account_id);
+    expect(recovery.textContent).not.toContain(unrelated);
+  });
+  it("distinguishes multiple matching current sources from absence", async () => {
+    await mount({
+      read: () =>
+        ok(
+          page([
+            source,
+            { ...source, source_id: "10000000-0000-4000-8000-000000000002" },
+          ]),
+        ),
+      write: () =>
+        failure(
+          409,
+          "CONFLICT",
+          "This source already exists. Verify its configuration to use the current account connection.",
+        ),
+    });
+    await screen.findByRole("option", { name: "My channel · connected" });
+    fireEvent.change(screen.getByLabelText("Connected account"), {
+      target: { value: option.accountId },
+    });
+    await click("Configure Analytics");
+    await click("Refresh sources");
+    expect(screen.queryByText(/Source was not found/)).toBeNull();
+    expect(
+      screen.getByText(/Multiple current sources match this account/),
+    ).toBeTruthy();
+  });
+  it("clears a rechecked denial on a new successful privacy command", async () => {
+    let count = 0,
+      disabled = false;
+    const h = await mount({
+      read: () =>
+        ok(
+          page([
+            {
+              ...source,
+              ...(disabled
+                ? { state: "disabled", configuration_revision: 2 }
+                : {}),
+            },
+          ]),
+        ),
+      write: () => {
+        if (++count === 1)
+          return failure(403, "FORBIDDEN", "Analytics access is unavailable");
+        disabled = true;
+        return ok({
+          sourceId: source.source_id,
+          configurationRevision: 2,
+          state: "disabled",
+        });
+      },
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(
+      screen.getByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeTruthy();
+    await click("Disable source");
+    expect(
+      screen.queryByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeNull();
+    expect(h.writes()).toHaveLength(2);
+  });
+  it("does not retain a nonmatching same-status refusal as the safe Analytics notice", async () => {
+    const h = await mount({
+      write: () => failure(403, "FORBIDDEN", "Different authorization failure"),
+    });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(
+      screen.queryByText(
+        /Analytics access was unavailable for the last source command/,
+      ),
+    ).toBeNull();
+    expect(h.writes()).toHaveLength(1);
+  });
+  it.each(["session", "signout"])(
+    "invalidates safe refusal on %s change",
+    async (change) => {
+      const h = await mount({
+        write: () =>
+          failure(403, "FORBIDDEN", "Analytics access is unavailable"),
+      });
+      await screen.findByRole("button", { name: "Verify configuration" });
+      await click("Verify configuration");
+      expect(
+        screen.getByText(
+          /Analytics access was unavailable for the last source command/,
+        ),
+      ).toBeTruthy();
+      if (change === "session") fixture.sessionId = "replacement-session";
+      else fixture.signedIn = false;
+      h.view.rerender(
+        <WorkspaceProvider>
+          <Mounted />
+        </WorkspaceProvider>,
+      );
+      await act(async () => {});
+      expect(
+        screen.queryByText(
+          /Analytics access was unavailable for the last source command/,
+        ),
+      ).toBeNull();
+      expect(h.writes()).toHaveLength(1);
+    },
+  );
+  it("keeps a disabled command uncertain despite a setup-shaped 503", async () => {
+    const h = await mount({ write: () => unavailable() });
+    await screen.findByRole("button", { name: "Disable source" });
+    await click("Disable source");
+    expect(
+      screen.getByRole("button", { name: "Retry original source command" }),
+    ).toBeTruthy();
+    expect(h.writes()).toHaveLength(1);
+  });
+  it("allows current configured-source withdrawal after a known refused enable and deliberate review", async () => {
+    const h = await mount({ write: () => unavailable() });
+    await screen.findByRole("button", { name: "Verify configuration" });
+    await click("Verify configuration");
+    expect(
+      screen.queryByRole("button", { name: "Retry original source command" }),
+    ).toBeNull();
+    await click("Refresh sources");
+    await click("Complete source review");
+    expect(
+      screen.getByRole("button", { name: "Disable source" }),
+    ).toHaveProperty("disabled", false);
+    expect(h.writes()).toHaveLength(1);
   });
 });

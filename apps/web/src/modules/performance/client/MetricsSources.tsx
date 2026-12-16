@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError } from "@/lib/client/api-fetch";
 import { usePerformanceRequest } from "./api";
 
 const revisionSchema = z.union([
@@ -41,6 +42,7 @@ type Option = {
 };
 type Intent = {
   token: object;
+  sequence: number;
   path: string;
   method: "POST" | "PUT";
   body: string;
@@ -55,6 +57,39 @@ type Intent = {
   receipt?: Receipt;
 };
 const sourcesPath = "/api/workspaces/:workspaceId/performance/sources";
+// The app replaces this entire subtree during membership rechecks. Retain only
+// one fixed, short-lived denial notice; never retain a command, result or callback.
+let accessNotice: {
+  identity: string;
+  session: string;
+  generation: number;
+  sequence: number;
+  createdAt: number;
+  denied: boolean;
+  rechecked: boolean;
+} | null = null;
+let commandSequence = 0;
+const noticeTtl = 60_000;
+const setupUnavailable =
+  "Verified Analytics account configuration is unavailable. Reconnect the account or refresh its metadata.";
+function knownSetupRefusal(error: unknown, intent: Intent) {
+  return (
+    intent.state === "active" &&
+    error instanceof ApiError &&
+    error.status === 503 &&
+    error.code === "PROVIDER_UNAVAILABLE" &&
+    error.message === setupUnavailable
+  );
+}
+function knownAnalyticsDenial(error: unknown, intent: Intent) {
+  return (
+    intent.state === "active" &&
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.code === "FORBIDDEN" &&
+    error.message === "Analytics access is unavailable"
+  );
+}
 export function MetricsSources() {
   const workspace = useWorkspace(),
     auth = useAuth();
@@ -66,6 +101,28 @@ export function MetricsSources() {
     workspace.actor?.id &&
     workspace.selectedWorkspace?.id
   );
+  const identity = JSON.stringify([
+    auth.sessionId,
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+  ]);
+  if (accessNotice) {
+    if (
+      (accessNotice.denied &&
+        Date.now() - accessNotice.createdAt > noticeTtl) ||
+      (auth.isLoaded &&
+        (!auth.isSignedIn || auth.sessionId !== accessNotice.session)) ||
+      (workspace.status === "ready" &&
+        (identity !== accessNotice.identity ||
+          workspace.selectedWorkspace?.role !== "owner"))
+    )
+      accessNotice = null;
+    else if (
+      workspace.status === "ready" &&
+      workspace.generation !== accessNotice.generation
+    )
+      accessNotice.rechecked = true;
+  }
   const scope = JSON.stringify([
     enabled,
     auth.sessionId,
@@ -81,14 +138,20 @@ export function MetricsSources() {
     <MetricsSourceControl
       key={scope}
       enabled={enabled}
+      identity={identity}
+      session={auth.sessionId ?? ""}
       scopeCurrent={() => liveScope.current === scope}
     />
   );
 }
 function MetricsSourceControl({
   enabled,
+  identity,
+  session,
   scopeCurrent,
 }: {
+  identity: string;
+  session: string;
   enabled: boolean;
   scopeCurrent: () => boolean;
 }) {
@@ -131,6 +194,8 @@ function MetricsSourceControl({
     [cursor, setCursor] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
+    [commandError, setCommandError] = useState(""),
+    [, setNoticeRevision] = useState(0),
     [listPhase, setListPhase] = useState<"loading" | "ready" | "error">(
       "loading",
     ),
@@ -308,6 +373,8 @@ function MetricsSourceControl({
       live.current = false;
       readVersion.current++;
       readController.current?.abort();
+      readController.current = null;
+      readingRef.current = false;
     };
   }, [enabled, loadSources]);
   useEffect(() => {
@@ -397,7 +464,10 @@ function MetricsSourceControl({
       !canManage ||
       !current() ||
       busyRef.current ||
-      intentRef.current ||
+      (intentRef.current &&
+        (intentRef.current.phase !== "refused" ||
+          intentRef.current.provider !== "meta" ||
+          intentRef.current.accountId !== account)) ||
       provider !== "meta" ||
       !account
     )
@@ -405,6 +475,7 @@ function MetricsSourceControl({
     busyRef.current = true;
     setBusy(true);
     setMessage("");
+    if (accessNotice?.identity === identity) accessNotice = null;
     try {
       await requestRef.current(
         `/api/advertising/:workspaceId/accounts/${account}/metrics-metadata`,
@@ -439,7 +510,7 @@ function MetricsSourceControl({
     busyRef.current = true;
     setBusy(true);
     invalidateRead();
-    setMessage("");
+    setCommandError("");
     updateIntent({ ...original, phase: "pending" });
     try {
       const parsed = receiptSchema.safeParse(
@@ -480,6 +551,24 @@ function MetricsSourceControl({
       });
       await loadSources();
     } catch (error) {
+      if (
+        knownAnalyticsDenial(error, original) &&
+        accessNotice?.identity === identity &&
+        accessNotice.sequence === original.sequence
+      ) {
+        const actual = workspaceRef.current.current();
+        if (
+          actual.status === "ready" &&
+          (actual.actor?.id !== expected.current[0] ||
+            actual.selectedWorkspace?.id !== expected.current[1] ||
+            actual.selectedWorkspace?.role !== "owner")
+        )
+          accessNotice = null;
+        else {
+          accessNotice.denied = true;
+          accessNotice.createdAt = Date.now();
+        }
+      }
       if (!current() || intentRef.current?.token !== original.token) return;
       const status =
         error && typeof error === "object" && "status" in error
@@ -489,12 +578,13 @@ function MetricsSourceControl({
       updateIntent({
         ...original,
         phase:
-          status >= 400 && status < 500 && status !== 408
+          (status >= 400 && status < 500 && status !== 408) ||
+          knownSetupRefusal(error, original)
             ? "refused"
             : "uncertain",
         minimumRead: readSequence.current + 1,
       });
-      setMessage(
+      setCommandError(
         error instanceof Error ? error.message : "Source update failed",
       );
     } finally {
@@ -514,7 +604,8 @@ function MetricsSourceControl({
       busyRef.current ||
       intentRef.current ||
       readingRef.current ||
-      listPhase !== "ready"
+      listPhase !== "ready" ||
+      (source && state === "active" && !source.configured)
     )
       return;
     const selected = options.find(
@@ -525,8 +616,19 @@ function MetricsSourceControl({
       (!selected || (provider === "youtube" && selected.state !== "connected"))
     )
       return;
+    const sequence = ++commandSequence;
+    accessNotice = {
+      identity,
+      session,
+      generation: workspace.generation,
+      sequence,
+      createdAt: Date.now(),
+      denied: false,
+      rechecked: false,
+    };
     const next: Intent = {
       token: {},
+      sequence,
       key: crypto.randomUUID(),
       path: source
         ? `${sourcesPath}/${source.source_id}/configuration`
@@ -538,7 +640,7 @@ function MetricsSourceControl({
           : { provider, upstreamAccountId: account },
       ),
       provider: source?.provider ?? provider,
-      accountId: source?.upstream_account_id ?? account,
+      accountId: source ? (source.upstream_account_id ?? undefined) : account,
       sourceId: source?.source_id,
       expectedRevision: source?.configuration_revision,
       state,
@@ -568,6 +670,20 @@ function MetricsSourceControl({
     fresh &&
     (!!observed || sourceCursor === null);
   const locked = busy || !!intent;
+  const metadataLocked =
+    busy ||
+    (!!intent &&
+      (intent.phase !== "refused" ||
+        intent.provider !== "meta" ||
+        intent.accountId !== account));
+  const notice =
+    canManage &&
+    accessNotice?.identity === identity &&
+    accessNotice.denied &&
+    accessNotice.rechecked &&
+    Date.now() - accessNotice.createdAt <= noticeTtl
+      ? accessNotice
+      : null;
   return (
     <section
       className="surface section-space"
@@ -581,6 +697,25 @@ function MetricsSourceControl({
         additional access. Meta also requires current verified account metadata
         and the configured provider policy.
       </p>
+      {notice && (
+        <section aria-label="Analytics access notice">
+          <p>
+            Analytics access was unavailable for the last source command. Review
+            access before configuring sources.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (current() && accessNotice === notice) {
+                accessNotice = null;
+                setNoticeRevision((value) => value + 1);
+              }
+            }}
+          >
+            Dismiss access notice
+          </button>
+        </section>
+      )}
       {canManage && (
         <div className="form-row">
           <label>
@@ -621,7 +756,7 @@ function MetricsSourceControl({
           {provider === "meta" && (
             <button
               type="button"
-              disabled={locked || !account}
+              disabled={metadataLocked || !account}
               onClick={() => void refreshMeta()}
             >
               Refresh Meta account metadata
@@ -662,6 +797,13 @@ function MetricsSourceControl({
       {intent && (
         <section aria-label="Source command recovery">
           <p>
+            {intent.provider} ·{" "}
+            {intent.sourceId ? `Source ${intent.sourceId}` : "New source"} ·{" "}
+            {intent.accountId
+              ? `Account ${intent.accountId}`
+              : "Unconfigured account"}
+          </p>
+          <p>
             Requested {intent.state} source
             {intent.expectedRevision !== undefined
               ? ` from revision ${intent.expectedRevision}`
@@ -694,9 +836,11 @@ function MetricsSourceControl({
           ) : (
             <p>
               {fresh
-                ? sourceCursor
-                  ? "Source has not been found in the loaded pages."
-                  : "Source was not found in the current results."
+                ? matches.length > 1
+                  ? "Multiple current sources match this account. Review their source IDs before another command."
+                  : sourceCursor
+                    ? "Source has not been found in the loaded pages."
+                    : "Source was not found in the current results."
                 : "Current source state is unverified."}
             </p>
           )}
@@ -706,8 +850,13 @@ function MetricsSourceControl({
               disabled={!reviewable}
               onClick={() => {
                 if (current() && reviewable) {
+                  if (
+                    accessNotice?.identity === identity &&
+                    accessNotice.sequence === intent.sequence
+                  )
+                    accessNotice = null;
                   updateIntent(null);
-                  setMessage("");
+                  setCommandError("");
                 }
               }}
             >
@@ -743,7 +892,7 @@ function MetricsSourceControl({
                 <>
                   <button
                     type="button"
-                    disabled={locked || !fresh}
+                    disabled={locked || !fresh || !source.configured}
                     onClick={() => void mutate(source, "active")}
                   >
                     Verify configuration
@@ -770,6 +919,7 @@ function MetricsSourceControl({
           More sources
         </button>
       )}
+      {commandError && <p role="alert">{commandError}</p>}
       {message && <p role="status">{message}</p>}
     </section>
   );
