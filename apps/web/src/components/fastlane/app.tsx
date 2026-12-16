@@ -38,6 +38,7 @@ import {
   PageHeader,
   useStored,
 } from "./ui";
+import { useDeviceTheme } from "./use-device-theme";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -50,7 +51,7 @@ const toastScope = (state: WorkspaceState) =>
 export default function Pitstop() {
   const path = usePathname();
   const identity = useWorkspace();
-  const [dark, setDark] = useStored("dark", false);
+  const { dark, setDark, warning: themeWarning } = useDeviceTheme();
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
   const [storedChatTitle, setChatTitle] = useStored(
@@ -316,14 +317,24 @@ export default function Pitstop() {
         {identity.status === "ready" &&
         identity.actor &&
         identity.selectedWorkspace ? (
-          <WorkspaceContent
-            key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
-            path={path}
-            workspace={identity.selectedWorkspace.name}
-            dark={dark}
-            setDark={setDark}
-            notify={notify}
-          />
+          <>
+            {themeWarning && (home || path === "/settings") && (
+              <div className="inline-notice inline wrap">
+                <span role="status">{themeWarning.message}</span>
+                <Button onClick={themeWarning.retry}>
+                  {themeWarning.action}
+                </Button>
+              </div>
+            )}
+            <WorkspaceContent
+              key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
+              path={path}
+              workspace={identity.selectedWorkspace.name}
+              dark={dark}
+              setDark={setDark}
+              notify={notify}
+            />
+          </>
         ) : identity.status === "ready" &&
           identity.actor &&
           path === "/home/new" ? (
