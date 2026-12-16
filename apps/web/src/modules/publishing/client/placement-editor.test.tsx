@@ -1232,6 +1232,53 @@ describe("reopen an original YouTube review", () => {
       requestKey: expect.any(String),
     });
   });
+  it.each([
+    ["first", 409],
+    ["retry", 409],
+    ["first", 403],
+    ["retry", 404],
+  ] as const)(
+    "withdraws approval after a %s cancellation refusal (%i) until fresh readback",
+    async (attempt, status) => {
+      const saved = reviewed(),
+        changed = vi.fn();
+      state.api.request.mockResolvedValueOnce(saved);
+      if (attempt === "retry")
+        state.api.request.mockRejectedValueOnce(Error("Lost response"));
+      const reason = "Placement changed or is no longer safely cancellable.";
+      state.api.request
+        .mockRejectedValueOnce(Object.assign(Error(reason), { status }))
+        .mockResolvedValueOnce(saved);
+      render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+      await open();
+      fireEvent.click(ack());
+      expect(approval()).toHaveProperty("disabled", false);
+      const click = async (name: string) =>
+        act(async () => fireEvent.click(screen.getByRole("button", { name })));
+      await click("Cancel unconfirmed review");
+      if (attempt === "retry") {
+        expect(approval()).toBeNull();
+        await click("Retry saved cancellation");
+        expect(state.api.request.mock.calls[2]).toEqual(
+          state.api.request.mock.calls[1],
+        );
+      }
+      expect(screen.getByText(reason)).toBeTruthy();
+      expect(approval()).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+      ).toHaveProperty("disabled", true);
+      expect(changed).not.toHaveBeenCalled();
+      await open();
+      expect(ack()).toHaveProperty("checked", false);
+      expect(approval()).toHaveProperty("disabled", true);
+      expect(
+        state.api.request.mock.calls.some(([path]) =>
+          String(path).endsWith("/confirm"),
+        ),
+      ).toBe(false);
+    },
+  );
   it("refuses a new approval at its deadline but preserves an exact submitted confirmation", async () => {
     const saved = reviewed(),
       changed = vi.fn();

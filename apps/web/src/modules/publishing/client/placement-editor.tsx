@@ -390,6 +390,7 @@ export function PlacementEditor({
       let path: string, body: Record<string, unknown>;
       if (kind === "cancel") {
         if (!commandContext.canCancel) return;
+        setInitialConsent(null);
         path = "cancel";
         if (
           commandContext.state !== "draft" &&
@@ -609,6 +610,16 @@ export function PlacementEditor({
           lease.uncertain = true;
           setUncertainScope(scope);
         }
+        if (
+          lease &&
+          submitted &&
+          kind === "cancel" &&
+          lease.context.initialApproval &&
+          !lease.uncertain
+        ) {
+          setReview(null);
+          setInvalidReviewScope(scope);
+        }
         if (lease && submitted && kind === "confirm") {
           lease.retainEditor = true;
           if (!lease.uncertain) {
@@ -798,6 +809,14 @@ export function PlacementEditor({
                 />
               )}
               {context.reason && <p>{context.reason}</p>}
+              {savedApproval &&
+                !recoveringCommand &&
+                invalidReviewScope === scope && (
+                  <p>
+                    Choose Manage schedule to reload before approving or
+                    cancelling this review.
+                  </p>
+                )}
               {savedApproval &&
                 !recoveringCommand &&
                 !reviewConflicted &&
