@@ -188,7 +188,10 @@ function fixture(rows: Row[]) {
   mocks.db.mockReturnValue(db);
   const make = (
     kind: string,
-    input: { readConfiguration: (type: Type) => unknown },
+    input: {
+      readConfiguration: (type: Type) => unknown;
+      onInitialClaim?: () => void;
+    },
   ) => ({
     execute: async (locator: { jobId: string }) => {
       calls.push({ kind, method: "execute", jobId: locator.jobId });
@@ -196,9 +199,22 @@ function fixture(rows: Row[]) {
       if (!selected) throw Error("missing job");
       input.readConfiguration(selected.type);
       const behavior = behaviors.get(locator.jobId);
-      if (behavior) return behavior();
+      if (behavior) {
+        const outcome = await behavior();
+        if (
+          outcome.changed !== false &&
+          selected.authorization_count === 0 &&
+          (outcome.changed ||
+            outcome.retry ||
+            outcome.state === "settled" ||
+            outcome.state === "progress")
+        )
+          input.onInitialClaim?.();
+        return outcome;
+      }
       const persisted = after.get(locator.jobId);
       if (!persisted) throw Error("missing persisted job");
+      if (selected.authorization_count === 0) input.onInitialClaim?.();
       persisted.authorization_count++;
       persisted.finality_count++;
       persisted.attempt = 1;
@@ -346,6 +362,27 @@ describe("bounded persisted Pilot research worker", () => {
       expect(result.jobsClaimed).toBe(0);
       expect(result.jobsFinished).toBe(0);
       expect(result.continuation).toBe(false);
+    },
+  );
+  it.each(["customer_sources", "competitor_ads"] as const)(
+    "counts an acknowledged %s claim despite an uncertain transport without retry",
+    async (type) => {
+      const a = row(type),
+        f = fixture([a]);
+      f.behaviors.set(a.job_id, async () => {
+        const persisted = f.after.get(a.job_id);
+        if (!persisted) throw Error("missing row");
+        persisted.authorization_count = 1;
+        persisted.attempt = 1;
+        return { state: "unknown", changed: true, jobId: a.job_id };
+      });
+      expect(await f.run()).toEqual({
+        jobsConsidered: 1,
+        jobsClaimed: 1,
+        jobsFinished: 0,
+        continuation: false,
+      });
+      expect(f.calls.map((e) => e.method)).toEqual(["execute"]);
     },
   );
   it("performs only bounded private persistence recovery and never repeats dispatch", async () => {

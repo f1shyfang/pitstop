@@ -310,7 +310,7 @@ native(
       try {
         expect(await run()).toEqual({
           jobsConsidered: 1,
-          jobsClaimed: 0,
+          jobsClaimed: 1,
           jobsFinished: 0,
           continuation: false,
         });
@@ -416,6 +416,18 @@ native(
       }
       await cancel(b);
       const after = sends.length;
+      expect(await run()).toEqual({
+        jobsConsidered: 1,
+        jobsClaimed: 0,
+        jobsFinished: 0,
+        continuation: false,
+      });
+      const [recorded] =
+        await h.client`SELECT state,billing_state FROM intelligence_research_jobs WHERE workspace_id=${b.workspaceId} AND id=${b.jobId}`;
+      expect(recorded).toEqual({
+        state: "cancelled",
+        billing_state: "unknown",
+      });
       expect(await run()).toEqual({
         jobsConsidered: 0,
         jobsClaimed: 0,

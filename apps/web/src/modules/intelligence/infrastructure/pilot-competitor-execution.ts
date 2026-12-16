@@ -134,6 +134,8 @@ export function createPilotCompetitorExecutionService(input: {
   ) => PilotCompetitorExecutionConfiguration;
   digestSecret: string;
   dispatchBudget?: { deadline: number; signal: AbortSignal };
+  /** Worker accounting only, following confirmed commit of the first authorization. */
+  onInitialClaim?: () => void;
 }) {
   const knownResults = new WeakMap<PilotCompetitorResultHandle, Known>();
   const assertCap = (cap: ServiceCapability) =>
@@ -701,6 +703,7 @@ export function createPilotCompetitorExecutionService(input: {
         return { state: "unknown", jobId: locator.jobId };
       }
       if ("state" in authorization) return authorization;
+      if (authorization.childOrdinal === 0) input.onInitialClaim?.();
       // Only acknowledged COMMIT permits a single send. Any lost acknowledgement
       // leaves an immutable authorization and prevents a fresh provider retry.
       if (!mayDispatch())

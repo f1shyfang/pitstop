@@ -82,7 +82,9 @@ const unsubmitted = sql`EXISTS(SELECT 1 FROM intelligence_research_children c
   LEFT JOIN intelligence_research_authorizations a USING(workspace_id,job_id,child_ordinal)
   LEFT JOIN intelligence_research_finalities f USING(workspace_id,job_id,child_ordinal)
   WHERE c.workspace_id=j.workspace_id AND c.job_id=j.id AND a.dispatch_id IS NULL AND f.terminal_id IS NULL)`;
-const cancellation = sql`o.cancel_requested_at IS NOT NULL AND ${unsubmitted}`;
+// The first cancellation still retires a running job after its last send
+// became uncertain. Further passes are useful only for unsubmitted children.
+const cancellation = sql`o.cancel_requested_at IS NOT NULL AND (j.state<>'cancelled' OR ${unsubmitted})`;
 const dispatchable = sql`o.cancel_requested_at IS NULL
   AND ((j.state='queued' AND j.attempt=0) OR (j.type='competitor_ads' AND j.state='running' AND j.attempt=1))
   AND ${unsubmitted}
@@ -214,11 +216,6 @@ export async function runPilotSourceResearchBatch(
         ? await execution.cancel(locator, capability)
         : await execution.execute(locator, capability);
       assert();
-      const confirmed =
-        outcome.changed !== false &&
-        (outcome.state === "progress" ||
-          outcome.state === "settled" ||
-          (outcome.state === "unknown" && outcome.retry !== undefined));
       if (outcome.state === "unknown" && outcome.retry !== undefined) {
         const handle = outcome.retry;
         if (hasTime()) {
@@ -234,10 +231,14 @@ export async function runPilotSourceResearchBatch(
           assert();
         }
       }
-      return { outcome, confirmed };
+      return outcome;
     }
     try {
+      let initialClaim = false;
       const common = {
+        onInitialClaim() {
+          initialClaim = true;
+        },
         db: database,
         ports: createDefaultPilotResearchPorts(),
         repository,
@@ -306,20 +307,18 @@ export async function runPilotSourceResearchBatch(
       const parsed = z.array(persistedState).max(1).parse(persisted),
         after = parsed[0];
       if (after) {
-        // Only the initial family claim is counted. An unknown without its own
-        // private known-result handle cannot confirm which runner authorized it.
+        // A raced worker can advance the same ledger. Count only our
+        // acknowledged first authorization, even if transport was uncertain.
         if (
+          initialClaim &&
           !row.cancel_requested &&
           row.authorization_count === 0 &&
-          after.authorization_count > 0 &&
-          completed.confirmed &&
-          completed.outcome.state !== "not-dispatched" &&
-          completed.outcome.changed !== false
+          after.authorization_count > 0
         )
           result.jobsClaimed++;
         if (
-          completed.outcome.state === "settled" &&
-          completed.outcome.changed !== false &&
+          completed.state === "settled" &&
+          completed.changed !== false &&
           after.final_revision_id &&
           after.finality_count > row.finality_count
         )
