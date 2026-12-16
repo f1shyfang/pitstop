@@ -125,7 +125,18 @@ type PendingRefreshApply = {
   jobRevision: number;
   selectedIds: string[];
   attempt: BrandCommandAttempt;
-  outcome: "pending" | "uncertain" | "conflict";
+  outcome: "pending" | "uncertain" | "conflict" | "acknowledged";
+  acknowledgedRevision?: number;
+};
+type PendingRefreshDismiss = Omit<
+  PendingRefreshApply,
+  "selectedIds" | "acknowledgedRevision"
+>;
+type RefreshApplyReceipt = {
+  profile?: BrandProfile;
+  revision?: number;
+  result?: unknown;
+  replayed?: boolean;
 };
 type RefreshQueued = { jobId: string; replayed: boolean; status: "queued" };
 type RefreshAdmissionNotice =
@@ -299,6 +310,13 @@ function useBrandProfile({ workspace, request }: ClientProps) {
     key: string;
     context: BrandContextView;
   } | null>(null);
+  const contextRevisionFloor = useRef({ key: workspaceKey, revision: 0 });
+  const readbackLock = useRef(false);
+  const [readbackPending, setReadbackPending] = useState(false);
+  const lockWritesForReadback = (locked: boolean) => {
+    readbackLock.current = locked;
+    setReadbackPending(locked);
+  };
   const contextAttemptRef = useRef(0);
   const contextFlightRef = useRef<{ key: string; attempt: number } | null>(
     null,
@@ -339,6 +357,16 @@ function useBrandProfile({ workspace, request }: ClientProps) {
           contextAttemptRef.current !== attempt
         )
           return;
+        if (Number.isSafeInteger(context.revision) && context.revision >= 0)
+          contextRevisionFloor.current = {
+            key,
+            revision: Math.max(
+              contextRevisionFloor.current.key === key
+                ? contextRevisionFloor.current.revision
+                : 0,
+              context.revision,
+            ),
+          };
         setContextRecord({ key, context });
         setContextRead({ key, loading: false, error: "" });
       } catch {
@@ -397,6 +425,9 @@ function useBrandProfile({ workspace, request }: ClientProps) {
 
   useEffect(() => {
     recordRef.current = null;
+    contextRevisionFloor.current = { key: workspaceKey, revision: 0 };
+    readbackLock.current = false;
+    setReadbackPending(false);
     setContextRecord(null);
     setRecord(null);
     setError("");
@@ -424,9 +455,20 @@ function useBrandProfile({ workspace, request }: ClientProps) {
       currentInstance: () => number;
       attempt?: BrandCommandAttempt;
       safeError?: string;
+      exactRetry?: boolean;
     },
   ): Promise<T | null> => {
-    if (!profile) return null;
+    if (!profile || readbackLock.current) return null;
+    if (
+      !completion?.exactRetry &&
+      contextRevisionFloor.current.key === workspaceKey &&
+      contextRevisionFloor.current.revision > profile.revision
+    ) {
+      setError(
+        "Reload the current Brand profile before saving. Newer Brand context is already known.",
+      );
+      return null;
+    }
     setSaving(true);
     setError("");
     setConflicted(false);
@@ -534,7 +576,12 @@ function useBrandProfile({ workspace, request }: ClientProps) {
         : null,
     loading,
     error,
-    saving,
+    saving: saving || readbackPending,
+    commandSaving: saving,
+    profileKnownStale:
+      contextRevisionFloor.current.key === workspaceKey &&
+      contextRevisionFloor.current.revision > (profile?.revision ?? -1),
+    lockWritesForReadback,
     conflicted,
     load,
     reloadForRebase,
@@ -574,6 +621,8 @@ export function BrandProfileClient(props: ClientProps) {
   const state = useBrandProfile(props);
   const [edit, setEdit] = useState("");
   const [draft, setDraft] = useState("");
+  const [editRevision, setEditRevision] = useState<number | null>(null);
+  const [offerRevision, setOfferRevision] = useState<number | null>(null);
   const [offerDraft, setOfferDraft] = useState<string | null>(null);
   const [dateDraft, setDateDraft] = useState<string | null>(null);
   const profile = state.profile;
@@ -606,6 +655,13 @@ export function BrandProfileClient(props: ClientProps) {
   const retainApply = useCallback((pending: PendingRefreshApply | null) => {
     pendingApplyRef.current = pending;
     setPendingApply(pending);
+  }, []);
+  const pendingDismissRef = useRef<PendingRefreshDismiss | null>(null);
+  const [pendingDismiss, setPendingDismiss] =
+    useState<PendingRefreshDismiss | null>(null);
+  const retainDismiss = useCallback((pending: PendingRefreshDismiss | null) => {
+    pendingDismissRef.current = pending;
+    setPendingDismiss(pending);
   }, []);
   const [refreshNeedsReadback, setRefreshNeedsReadback] = useState(false);
   const [refreshJobRecord, setRefreshJobRecord] = useState<{
@@ -671,6 +727,7 @@ export function BrandProfileClient(props: ClientProps) {
       setRefreshJobRecord(null);
       refreshActionRef.current = false;
       retainApply(null);
+      retainDismiss(null);
       setRefreshNeedsReadback(false);
       setSelectedSuggestionRecord(null);
       setRefreshErrorRecord(null);
@@ -681,8 +738,11 @@ export function BrandProfileClient(props: ClientProps) {
       setDraft("");
       setOfferDraft(null);
       setDateDraft(null);
+      setOfferRevision(null);
+      setEditRevision(null);
     }
     return () => {
+      selectionInstanceRef.current += 1;
       refreshInstanceRef.current += 1;
       refreshAbortRef.current?.abort();
       refreshAbortRef.current = null;
@@ -690,7 +750,7 @@ export function BrandProfileClient(props: ClientProps) {
       pronunciationUploadAbortRef.current?.abort();
       pronunciationUploadAbortRef.current = null;
     };
-  }, [workspaceKey, retainApply]);
+  }, [workspaceKey, retainApply, retainDismiss]);
 
   const refreshJob =
     refreshJobRecord?.key === workspaceKey ? refreshJobRecord.job : null;
@@ -698,14 +758,23 @@ export function BrandProfileClient(props: ClientProps) {
     selectedSuggestionRecord?.key === workspaceKey &&
     selectedSuggestionRecord.jobId === refreshJob?.id &&
     selectedSuggestionRecord.jobRevision === refreshJob?.jobRevision
-      ? selectedSuggestionRecord.ids
+      ? refreshJob.suggestions
+          .filter((suggestion) =>
+            selectedSuggestionRecord.ids.includes(suggestion.id),
+          )
+          .map((suggestion) => suggestion.id)
       : [];
   const scopedPendingApply =
     pendingApply?.workspaceKey === workspaceKey ? pendingApply : null;
+  const scopedPendingDismiss =
+    pendingDismiss?.workspaceKey === workspaceKey ? pendingDismiss : null;
   const refreshSelectionAvailable =
     !!profile?.website?.value &&
     refreshJob?.status === "succeeded" &&
     !refreshNeedsReadback &&
+    !scopedPendingDismiss &&
+    !state.profileKnownStale &&
+    !state.loading &&
     refreshJob.baseKnowledgeRevision === profile.revision;
   const refreshError =
     refreshErrorRecord?.key === workspaceKey ? refreshErrorRecord.message : "";
@@ -715,6 +784,7 @@ export function BrandProfileClient(props: ClientProps) {
   const openEdit = (label: string) => {
     editInstanceRef.current += 1;
     setEdit(label);
+    setEditRevision(profile?.revision ?? null);
     setDraft(
       label === "Website"
         ? (profile?.website?.value ?? "")
@@ -724,10 +794,18 @@ export function BrandProfileClient(props: ClientProps) {
   const closeEdit = () => {
     editInstanceRef.current += 1;
     setEdit("");
+    setEditRevision(null);
     setDraft("");
   };
   const saveField = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (
+      !profile ||
+      editRevision !== profile.revision ||
+      state.profileKnownStale ||
+      state.saving
+    )
+      return;
     const key = fieldKeys[edit];
     const token: CompletionToken = {
       workspaceKey,
@@ -872,6 +950,7 @@ export function BrandProfileClient(props: ClientProps) {
     if (
       refreshActionRef.current ||
       pendingApplyRef.current ||
+      pendingDismissRef.current ||
       refreshNeedsReadback ||
       !profile?.website?.value ||
       retrySeconds > 0 ||
@@ -1032,6 +1111,22 @@ export function BrandProfileClient(props: ClientProps) {
         throw Error(
           "Current Brand profile could not be verified. Reload this result again.",
         );
+      const acknowledged = pendingApplyRef.current;
+      if (
+        acknowledged?.workspaceKey === workspaceKey &&
+        acknowledged.jobId === jobId &&
+        acknowledged.outcome === "acknowledged"
+      ) {
+        if (
+          loaded.revision <
+          (acknowledged.acknowledgedRevision ?? Number.MAX_SAFE_INTEGER)
+        )
+          throw Error("Acknowledged revision is unavailable.");
+        retainApply(null);
+        state.lockWritesForReadback(false);
+        setRefreshNeedsReadback(false);
+        return;
+      }
       const job = await props.request<RefreshJobView>(
         `/api/brand/:workspaceId/refresh/${jobId}`,
         { method: "GET", cache: "no-store", signal: controller.signal },
@@ -1049,6 +1144,15 @@ export function BrandProfileClient(props: ClientProps) {
           job.status === "dismissed")
       )
         retainApply(null);
+      const dismissal = pendingDismissRef.current;
+      if (
+        dismissal?.workspaceKey === workspaceKey &&
+        dismissal.jobId === jobId &&
+        (dismissal.outcome === "conflict" ||
+          job.status === "applied" ||
+          job.status === "dismissed")
+      )
+        retainDismiss(null);
     } catch {
       if (!controller.signal.aborted && isRefreshCurrent(token))
         setRefreshErrorRecord({
@@ -1065,7 +1169,13 @@ export function BrandProfileClient(props: ClientProps) {
   };
 
   const applySuggestions = async () => {
-    if (!profile || !refreshJob || refreshActionRef.current) return;
+    if (
+      !profile ||
+      !refreshJob ||
+      refreshActionRef.current ||
+      pendingDismissRef.current
+    )
+      return;
     let pending = pendingApplyRef.current;
     if (
       pending &&
@@ -1111,7 +1221,7 @@ export function BrandProfileClient(props: ClientProps) {
     setRefreshBusyKey(workspaceKey);
     setRefreshErrorRecord(null);
     try {
-      const result = await state.command<MutationResult>(
+      const result = await state.command<RefreshApplyReceipt>(
         `/api/brand/:workspaceId/refresh/${retained.jobId}`,
         "POST",
         {
@@ -1123,21 +1233,64 @@ export function BrandProfileClient(props: ClientProps) {
           token,
           currentInstance: () => selectionInstanceRef.current,
           attempt: retained.attempt,
+          exactRetry: retained.outcome === "uncertain",
           safeError:
             "Website suggestion apply was not confirmed. Reload the current refresh result to check its state.",
         },
       );
       if (!result || !isSelectionCurrent(token)) return;
-      state.acceptProfile(result.profile);
-      retainApply(null);
+      const revision = result.profile?.revision ?? result.revision;
+      const receiptIds =
+        result.result &&
+        typeof result.result === "object" &&
+        "selectedSuggestionIds" in result.result
+          ? result.result.selectedSuggestionIds
+          : null;
+      if (
+        !Number.isSafeInteger(revision) ||
+        Number(revision) < 1 ||
+        (!result.profile &&
+          (result.replayed !== true ||
+            JSON.stringify(receiptIds) !==
+              JSON.stringify(retained.selectedIds)))
+      )
+        throw Error("Apply receipt could not be verified.");
+      const acknowledged = {
+        ...retained,
+        outcome: "acknowledged" as const,
+        acknowledgedRevision: Number(revision),
+      };
+      retainApply(acknowledged);
       setRefreshJobRecord({
         key: workspaceKey,
         job: { ...refreshJob, status: "applied" },
       });
       setSelectedSuggestionRecord(null);
-      props.notify("Selected website suggestions applied.");
+      if (result.profile) {
+        state.acceptProfile(result.profile);
+        retainApply(null);
+        props.notify("Selected website suggestions applied.");
+      } else {
+        state.lockWritesForReadback(true);
+        const loaded = await state.load();
+        if (!isSelectionCurrent(token)) return;
+        if (!loaded || loaded.revision < Number(revision))
+          throw Error("Acknowledged profile readback is unavailable.");
+        retainApply(null);
+        state.lockWritesForReadback(false);
+        props.notify("Selected website suggestions applied.");
+      }
     } catch (caught) {
       if (isSelectionCurrent(token)) {
+        if (pendingApplyRef.current?.outcome === "acknowledged") {
+          setRefreshNeedsReadback(true);
+          setRefreshErrorRecord({
+            key: workspaceKey,
+            message:
+              "The apply is acknowledged. Reload the current refresh result to recover current Brand details; do not submit it again.",
+          });
+          return;
+        }
         const status =
           caught && typeof caught === "object" && "status" in caught
             ? Number(caught.status)
@@ -1175,14 +1328,37 @@ export function BrandProfileClient(props: ClientProps) {
       refreshActionRef.current
     )
       return;
+    const prior = pendingDismissRef.current;
+    if (
+      prior &&
+      (prior.workspaceKey !== workspaceKey ||
+        prior.jobId !== refreshJob.id ||
+        prior.outcome !== "uncertain")
+    )
+      return;
+    if (
+      !prior &&
+      (refreshNeedsReadback || state.profileKnownStale || state.loading)
+    )
+      return;
+    const retained: PendingRefreshDismiss = prior ?? {
+      workspaceKey,
+      jobId: refreshJob.id,
+      jobRevision: refreshJob.jobRevision,
+      outcome: "pending",
+      attempt: new BrandMutationKeys().begin(
+        `/api/brand/:workspaceId/refresh/${refreshJob.id}`,
+        "DELETE",
+        { jobRevision: refreshJob.jobRevision },
+        profile.revision,
+      ),
+    };
+    retainDismiss({ ...retained, outcome: "pending" });
     refreshActionRef.current = true;
     stopRefreshPolling();
-    const instance = refreshInstanceRef.current + 1;
-    refreshInstanceRef.current = instance;
-    const token: CompletionToken = { workspaceKey, instance };
-    const completion = {
-      token,
-      currentInstance: () => refreshInstanceRef.current,
+    const token: CompletionToken = {
+      workspaceKey,
+      instance: ++refreshInstanceRef.current,
     };
     setRefreshBusyKey(workspaceKey);
     setRefreshErrorRecord(null);
@@ -1192,13 +1368,29 @@ export function BrandProfileClient(props: ClientProps) {
         status: "dismissed";
         jobRevision: number;
       }>(
-        `/api/brand/:workspaceId/refresh/${refreshJob.id}`,
+        `/api/brand/:workspaceId/refresh/${retained.jobId}`,
         "DELETE",
-        { jobRevision: refreshJob.jobRevision },
-        profile.revision,
-        completion,
+        { jobRevision: retained.jobRevision },
+        Number(retained.attempt.command.expectedRevision),
+        {
+          token,
+          currentInstance: () => refreshInstanceRef.current,
+          attempt: retained.attempt,
+          exactRetry: prior?.outcome === "uncertain",
+          safeError:
+            "The dismiss outcome is not confirmed. Read the current refresh result before starting another command.",
+        },
       );
       if (!result || !isRefreshCurrent(token)) return;
+      if (
+        result.jobId !== retained.jobId ||
+        result.status !== "dismissed" ||
+        !Number.isSafeInteger(result.jobRevision) ||
+        result.jobRevision < retained.jobRevision
+      )
+        throw Error("Dismiss receipt could not be verified.");
+      retainDismiss(null);
+      setRefreshNeedsReadback(false);
       setRefreshJobRecord({
         key: workspaceKey,
         job: {
@@ -1211,10 +1403,24 @@ export function BrandProfileClient(props: ClientProps) {
       props.notify("Refresh result dismissed.");
     } catch (caught) {
       if (isRefreshCurrent(token)) {
+        const status =
+          caught && typeof caught === "object" && "status" in caught
+            ? Number(caught.status)
+            : null;
+        retainDismiss({
+          ...retained,
+          outcome:
+            status !== null && status >= 400 && status < 500
+              ? "conflict"
+              : "uncertain",
+        });
         setRefreshNeedsReadback(true);
         setRefreshErrorRecord({
           key: workspaceKey,
-          message: errorMessage(caught),
+          message:
+            status === 409
+              ? "Brand knowledge or the refresh result changed. Reload the current refresh result before dismissing again."
+              : "The dismiss outcome is not confirmed. Reload status or retry the exact original dismiss.",
         });
       }
     } finally {
@@ -1614,6 +1820,10 @@ export function BrandProfileClient(props: ClientProps) {
             value={offerText}
             onChange={(event) => {
               offerInstanceRef.current += 1;
+              if (offerRevision === null) {
+                setOfferRevision(profile.revision);
+                setDateDraft(offerDate);
+              }
               setOfferDraft(event.target.value);
             }}
           />
@@ -1625,15 +1835,49 @@ export function BrandProfileClient(props: ClientProps) {
             value={offerDate}
             onChange={(event) => {
               offerInstanceRef.current += 1;
+              if (offerRevision === null) {
+                setOfferRevision(profile.revision);
+                setOfferDraft(offerText);
+              }
               setDateDraft(event.target.value);
             }}
           />
         </label>
+        {offerRevision !== null && offerRevision !== profile.revision && (
+          <div role="alert">
+            <p>
+              The saved promotion changed. Your offer draft is kept. Current
+              saved offer: {profile.promotion?.text ?? "No offer"}{" "}
+              {profile.promotion?.lastDay ?? ""}
+            </p>
+            <Button
+              disabled={
+                state.loading || state.profileKnownStale || state.saving
+              }
+              onClick={() => setOfferRevision(profile.revision)}
+            >
+              Apply my offer to the reviewed version
+            </Button>
+          </div>
+        )}
         <div className="inline">
           <Button
             className="dark"
-            disabled={state.saving || !offerText.trim()}
+            disabled={
+              state.saving ||
+              state.loading ||
+              state.profileKnownStale ||
+              (offerRevision !== null && offerRevision !== profile.revision) ||
+              !offerText.trim()
+            }
             onClick={async () => {
+              if (
+                state.loading ||
+                state.saving ||
+                state.profileKnownStale ||
+                (offerRevision !== null && offerRevision !== profile.revision)
+              )
+                return;
               const token: CompletionToken = {
                 workspaceKey,
                 instance: offerInstanceRef.current,
@@ -1659,6 +1903,7 @@ export function BrandProfileClient(props: ClientProps) {
                   return;
                 setOfferDraft(null);
                 setDateDraft(null);
+                setOfferRevision(null);
                 void state.load();
                 props.notify("Promotion saved.");
               } catch {}
@@ -1667,7 +1912,13 @@ export function BrandProfileClient(props: ClientProps) {
             Save offer
           </Button>
           <Button
-            disabled={state.saving || !profile.promotion}
+            disabled={
+              state.saving ||
+              state.loading ||
+              state.profileKnownStale ||
+              (offerRevision !== null && offerRevision !== profile.revision) ||
+              !profile.promotion
+            }
             onClick={async () => {
               const token: CompletionToken = {
                 workspaceKey,
@@ -1694,6 +1945,7 @@ export function BrandProfileClient(props: ClientProps) {
                   return;
                 setOfferDraft(null);
                 setDateDraft(null);
+                setOfferRevision(null);
                 void state.load();
                 props.notify("Promotion cleared.");
               } catch {}
@@ -1743,6 +1995,7 @@ export function BrandProfileClient(props: ClientProps) {
           <Button
             onClick={() => {
               setEdit("Pronunciation");
+              setEditRevision(profile.revision);
               setDraft(pronunciationText);
             }}
           >
@@ -1913,6 +2166,7 @@ export function BrandProfileClient(props: ClientProps) {
             disabled={
               !profile.website?.value ||
               !!scopedPendingApply ||
+              !!scopedPendingDismiss ||
               refreshNeedsReadback ||
               state.saving ||
               isRefreshBusy ||
@@ -1976,7 +2230,9 @@ export function BrandProfileClient(props: ClientProps) {
               </div>
             )}
             <Button
-              disabled={state.saving || isRefreshBusy || isRefreshPolling}
+              disabled={
+                state.commandSaving || isRefreshBusy || isRefreshPolling
+              }
               onClick={() => void reloadRefreshResult()}
             >
               Reload current refresh result
@@ -2003,9 +2259,12 @@ export function BrandProfileClient(props: ClientProps) {
                     Choose up to two suggestions to add to your saved profile.
                   </p>
                   {refreshJob.suggestions.map((suggestion) => {
-                    const checked = selectedSuggestionIds.includes(
-                      suggestion.id,
-                    );
+                    const checked = (
+                      scopedPendingApply?.jobId === refreshJob.id &&
+                      scopedPendingApply.jobRevision === refreshJob.jobRevision
+                        ? scopedPendingApply.selectedIds
+                        : selectedSuggestionIds
+                    ).includes(suggestion.id);
                     return (
                       <label className="surface" key={suggestion.id}>
                         <span className="inline">
@@ -2051,6 +2310,7 @@ export function BrandProfileClient(props: ClientProps) {
                         isRefreshBusy ||
                         isRefreshPolling ||
                         scopedPendingApply?.outcome === "conflict" ||
+                        scopedPendingApply?.outcome === "acknowledged" ||
                         (scopedPendingApply?.outcome !== "uncertain" &&
                           (!refreshSelectionAvailable ||
                             selectedSuggestionIds.length === 0))
@@ -2068,12 +2328,16 @@ export function BrandProfileClient(props: ClientProps) {
                         state.saving ||
                         isRefreshBusy ||
                         isRefreshPolling ||
-                        refreshNeedsReadback ||
+                        (refreshNeedsReadback &&
+                          scopedPendingDismiss?.outcome !== "uncertain") ||
+                        scopedPendingDismiss?.outcome === "conflict" ||
                         !!scopedPendingApply
                       }
                       onClick={() => void dismissRefresh()}
                     >
-                      Dismiss
+                      {scopedPendingDismiss?.outcome === "uncertain"
+                        ? "Retry exact dismiss"
+                        : "Dismiss"}
                     </Button>
                   </div>
                 </>
@@ -2084,10 +2348,19 @@ export function BrandProfileClient(props: ClientProps) {
                     changed.
                   </p>
                   <Button
-                    disabled={state.saving || isRefreshBusy}
+                    disabled={
+                      state.saving ||
+                      isRefreshBusy ||
+                      (refreshNeedsReadback &&
+                        scopedPendingDismiss?.outcome !== "uncertain") ||
+                      scopedPendingDismiss?.outcome === "conflict" ||
+                      !!scopedPendingApply
+                    }
                     onClick={() => void dismissRefresh()}
                   >
-                    Dismiss
+                    {scopedPendingDismiss?.outcome === "uncertain"
+                      ? "Retry exact dismiss"
+                      : "Dismiss"}
                   </Button>
                 </>
               ))}
@@ -2118,6 +2391,30 @@ export function BrandProfileClient(props: ClientProps) {
                 }}
               />
             </label>
+            {editRevision !== profile.revision && (
+              <div role="alert">
+                <p>
+                  Brand details changed while this draft was open. Your text is
+                  kept. Review the current saved value before applying it.
+                </p>
+                <p>
+                  Current saved value:{" "}
+                  {edit === "Website"
+                    ? (profile.website?.value ?? "Empty")
+                    : edit === "Pronunciation"
+                      ? (profile.pronunciation.text?.value ?? "Empty")
+                      : (profile.fields[fieldKeys[edit]]?.value ?? "Empty")}
+                </p>
+                <Button
+                  disabled={
+                    state.loading || state.profileKnownStale || state.saving
+                  }
+                  onClick={() => setEditRevision(profile.revision)}
+                >
+                  Apply my draft to the reviewed version
+                </Button>
+              </div>
+            )}
             {state.error && (
               <p role="alert">
                 {state.error}
@@ -2135,7 +2432,15 @@ export function BrandProfileClient(props: ClientProps) {
               <Button disabled={state.saving} onClick={closeEdit}>
                 Cancel
               </Button>
-              <Button className="dark" type="submit" disabled={state.saving}>
+              <Button
+                className="dark"
+                type="submit"
+                disabled={
+                  state.saving ||
+                  state.profileKnownStale ||
+                  editRevision !== profile.revision
+                }
+              >
                 {state.saving ? "Saving…" : "Save"}
               </Button>
             </div>
@@ -2293,6 +2598,7 @@ export function BrandProductsClient(props: ClientProps) {
   const [serviceDescription, setServiceDescription] = useState<string | null>(
     null,
   );
+  const [serviceRevision, setServiceRevision] = useState<number | null>(null);
   const [formError, setFormError] = useState("");
   const [selectedPhotoFiles, setSelectedPhotoFiles] = useState<File[]>([]);
   const [readyPhotos, setReadyPhotos] = useState<ReadyBrandUpload[]>([]);
@@ -2338,6 +2644,7 @@ export function BrandProductsClient(props: ClientProps) {
       setDescription("");
       setPrice("");
       setServiceDescription(null);
+      setServiceRevision(null);
       setFormError("");
       setSelectedPhotoFiles([]);
       setReadyPhotos([]);
@@ -2391,6 +2698,13 @@ export function BrandProductsClient(props: ClientProps) {
     } catch {}
   };
   const saveService = async () => {
+    if (
+      state.loading ||
+      state.saving ||
+      state.profileKnownStale ||
+      (serviceRevision !== null && serviceRevision !== profile.revision)
+    )
+      return;
     const token: CompletionToken = {
       workspaceKey,
       instance: serviceDraftInstanceRef.current,
@@ -2415,6 +2729,7 @@ export function BrandProductsClient(props: ClientProps) {
       )
         return;
       setServiceDescription(null);
+      setServiceRevision(null);
       props.notify("Service description saved.");
     } catch {}
   };
@@ -2984,14 +3299,38 @@ export function BrandProductsClient(props: ClientProps) {
                 value={serviceText}
                 onChange={(event) => {
                   serviceDraftInstanceRef.current += 1;
+                  if (serviceRevision === null)
+                    setServiceRevision(profile.revision);
                   setServiceDescription(event.target.value);
                 }}
               />
             </label>
+            {serviceRevision !== null &&
+              serviceRevision !== profile.revision && (
+                <div role="alert">
+                  <p>
+                    The saved service description changed. Your draft is kept.
+                    Current saved description:{" "}
+                    {profile.serviceDescription?.value ?? "Empty"}
+                  </p>
+                  <Button
+                    disabled={
+                      state.loading || state.profileKnownStale || state.saving
+                    }
+                    onClick={() => setServiceRevision(profile.revision)}
+                  >
+                    Apply my service draft to the reviewed version
+                  </Button>
+                </div>
+              )}
             <Button
               className="dark"
               disabled={
                 state.saving ||
+                state.loading ||
+                state.profileKnownStale ||
+                (serviceRevision !== null &&
+                  serviceRevision !== profile.revision) ||
                 serviceText === (profile.serviceDescription?.value ?? "")
               }
               onClick={() => void saveService()}

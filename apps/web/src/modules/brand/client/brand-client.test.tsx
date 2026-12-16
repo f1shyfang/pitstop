@@ -2557,3 +2557,434 @@ it("keeps the uncertain selection locked after failed readback and does not prin
     ),
   ).toHaveLength(1);
 });
+
+const click = (name: string) => fireEvent.click(getButtonByName(name));
+const reloadName = "Reload current refresh result",
+  applyName = "Apply selected",
+  retryName = "Retry exact apply";
+const currentWebsite = (revision: number, url = "https://example.test") => {
+  const p = profileWithWebsite("workspace-a");
+  return { ...p, revision, website: { ...p.website, value: url } };
+};
+const command = (p: PendingFetch) => JSON.parse(String(p.body));
+const conflict = () =>
+  jsonFailure(
+    "CONFLICT",
+    "Brand knowledge changed. Reload before dismissing.",
+    {},
+    409,
+  );
+const checkNoNewAdmission = (p: PendingFetch[]) =>
+  expect(
+    p.filter((r) => r.method === "POST" && r.path.endsWith("/refresh")),
+  ).toHaveLength(1);
+async function uncertain() {
+  const { pending, view } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  click(applyName);
+  await act(async () => pending[4].reject(Error("lost")));
+  return { pending, view };
+}
+it("accepts the real stored revision-only apply receipt on exact replay instead of retrying a confirmed command", async () => {
+  const { pending } = await uncertain();
+  click(retryName);
+  const receipt = {
+    revision: 1,
+    result: {
+      selectedSuggestionIds: command(pending[4]).selectedSuggestionIds,
+    },
+    replayed: true,
+  };
+  expect(pending[5].body).toBe(pending[4].body);
+  expect(pending[5].headers.get("Idempotency-Key")).toBe(
+    pending[4].headers.get("Idempotency-Key"),
+  );
+  await act(async () => pending[5].resolve(jsonResponse(receipt)));
+  for (let i = 6; i < pending.length && i < 12; i++) {
+    const q = pending[i];
+    expect(q.method).toBe("GET");
+    await act(async () =>
+      q.resolve(
+        jsonResponse(
+          q.path.endsWith("/profile")
+            ? currentWebsite(1)
+            : q.path.endsWith("/context")
+              ? currentContext(1)
+              : completedRefresh({ status: "applied", jobRevision: 3 }),
+        ),
+      ),
+    );
+  }
+  expect(screen.queryByRole("button", { name: retryName })).toBeNull();
+  expect(screen.getByText("Selected suggestions were applied.")).toBeTruthy();
+  checkNoNewAdmission(pending);
+});
+it("two selections made in reverse still bind the exact job-ordered receipt", async () => {
+  const { pending } = await openCompletedRefresh();
+  click(reloadName);
+  const q = await resolveRefreshRead(pending, 4);
+  const first = completedRefresh().suggestions[0];
+  const suggestions = [
+    first,
+    {
+      ...first,
+      id: "fd07c2b3-f02f-45d5-b513-feb5c94d7982",
+      field: "whatYouDo",
+      value: "Second fact",
+    },
+  ];
+  await act(async () =>
+    q.resolve(jsonResponse(completedRefresh({ suggestions }))),
+  );
+  const boxes = screen.getAllByRole("checkbox");
+  fireEvent.click(boxes[1]);
+  fireEvent.click(boxes[0]);
+  click(applyName);
+  const selected = command(pending[7]).selectedSuggestionIds;
+  const receipt = suggestions
+    .filter((item) => selected.includes(item.id))
+    .map((item) => item.id);
+  expect(selected).toEqual(receipt);
+  checkNoNewAdmission(pending);
+});
+it("after definitive dismiss conflict and successful fresh read, Dismiss uses the reviewed revision", async () => {
+  const { pending } = await openCompletedRefresh();
+  click("Dismiss");
+  expect(pending[4].method).toBe("DELETE");
+  expect(command(pending[4]).expectedRevision).toBe(0);
+  await act(async () => pending[4].resolve(conflict()));
+  expect(getButtonByName("Dismiss").disabled).toBe(true);
+  click(reloadName);
+  const r = await resolveRefreshRead(pending, 5, 1);
+  await act(async () => r.resolve(jsonResponse(completedRefresh())));
+  expect(getButtonByName("Dismiss").disabled).toBe(false);
+  click("Dismiss");
+  checkNoNewAdmission(pending);
+  expect(command(pending[8]).expectedRevision).toBe(1);
+  expect(pending[8].headers.get("Idempotency-Key")).not.toBe(
+    pending[4].headers.get("Idempotency-Key"),
+  );
+});
+it("a new context revision revealing that the job is obsolete cannot authorize stale suggestions", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Refresh Brand context");
+  await act(async () => pending[4].resolve(jsonResponse(currentContext(1))));
+  expect(screen.getByText(/belongs to another profile revision/)).toBeTruthy();
+  click(applyName);
+  expect(
+    pending.filter((p) => p.method === "POST" && p.path.endsWith(refreshId)),
+  ).toHaveLength(0);
+});
+it.each(["context", "result"])(
+  "an edit started while a %s profile reload is held cannot overwrite a different newer website without review",
+  async (trigger) => {
+    const { pending } = await openCompletedRefresh();
+    if (trigger === "context") {
+      click("Refresh Brand context");
+      await act(async () =>
+        pending[4].resolve(jsonResponse(currentContext(1))),
+      );
+      click("Reload current Brand profile");
+    } else click(reloadName);
+    const first = trigger === "context" ? 5 : 4;
+    if (getButtonByName("Edit website").disabled) return;
+    click("Edit website");
+    const field = screen.getByLabelText("Website") as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "https://unsaved.test" } });
+    await act(async () => {
+      pending[first].resolve(
+        jsonResponse(
+          currentWebsite(1, "https://changed-by-another-member.test"),
+        ),
+      );
+      pending[first + 1].resolve(jsonResponse(currentContext(1)));
+    });
+    if (trigger === "result")
+      await act(async () =>
+        pending[first + 2].resolve(jsonResponse(completedRefresh())),
+      );
+    expect(field.value).toBe("https://unsaved.test");
+    const save = screen.queryByRole("button", {
+      name: "Save",
+    }) as HTMLButtonElement | null;
+    if (save && !save.disabled) {
+      const form = field.closest("form");
+      if (!form) throw Error("Editor form missing");
+      fireEvent.submit(form);
+    }
+    const commands = pending.filter((p) => p.method === "PATCH").map(command);
+    expect(commands.some((c) => c.expectedRevision === 1)).toBe(false);
+  },
+);
+it.each(["actor", "workspace", "generation"])(
+  "pending apply cannot notify or write with a new %s",
+  async (change) => {
+    const { pending, view } = await uncertain();
+    click(retryName);
+    activeWorkspace = makeWorkspace({
+      actor: { id: change === "actor" ? "actor-b" : "actor-a" },
+      selectedWorkspace: {
+        id: change === "workspace" ? "workspace-b" : "workspace-a",
+      },
+      generation: 2,
+    });
+    view.rerender(<BrandProfileHost />);
+    await act(async () => {
+      pending[6].resolve(
+        jsonResponse(
+          profileWithWebsite(
+            activeWorkspace.selectedWorkspace?.id ?? "workspace-a",
+          ),
+        ),
+      );
+      pending[7].resolve(jsonResponse(currentContext()));
+    });
+    await act(async () =>
+      pending[5].resolve(
+        jsonResponse({ profile: currentWebsite(1), replayed: true }),
+      ),
+    );
+    expect(screen.queryByText("Selected suggestions were applied.")).toBeNull();
+    expect(screen.queryByRole("button", { name: retryName })).toBeNull();
+    checkNoNewAdmission(pending);
+  },
+);
+it("wrong job after explicit reload cannot unlock old selection or resubmit", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  click(reloadName);
+  const r = await resolveRefreshRead(pending, 4);
+  await act(async () =>
+    r.resolve(
+      jsonResponse(
+        completedRefresh({ id: "fd07c2b3-f02f-45d5-b513-feb5c94d7989" }),
+      ),
+    ),
+  );
+  expect(getButtonByName(applyName).disabled).toBe(true);
+  checkNoNewAdmission(pending);
+});
+
+it.each(["offer", "service"])(
+  "unchanged in-progress %s not silently admitted at another editor's revision after context/profile reload",
+  async (kind) => {
+    const service = kind === "service";
+    const pending = mockFetch();
+    render(service ? <BrandHost /> : <BrandProfileHost />);
+    const snap = (revision: number, value: string) => ({
+      ...profileWithWebsite("workspace-a"),
+      revision,
+      sellingMode: "service",
+      serviceDescription: {
+        value,
+        provenance: { source: "user", actorId: "other" },
+      },
+      promotion: { text: value, lastDay: null },
+    });
+    await act(async () => {
+      pending[0].resolve(jsonResponse(snap(1, "Start")));
+      pending[1].resolve(jsonResponse(currentContext(1)));
+    });
+    const label = service ? "Describe your service" : "Your current offer";
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: "My unreconciled change" },
+    });
+    click("Refresh Brand context");
+    await act(async () => pending[2].resolve(jsonResponse(currentContext(2))));
+    click("Reload current Brand profile");
+    await act(async () => {
+      pending[3].resolve(
+        jsonResponse(snap(2, "Another editor's newer change")),
+      );
+      pending[4].resolve(jsonResponse(currentContext(2)));
+    });
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(
+      "My unreconciled change",
+    );
+    const button = screen.queryByRole("button", {
+      name: service ? "Save service details" : "Save offer",
+    });
+    if (button) fireEvent.click(button);
+    expect(
+      pending
+        .slice(5)
+        .some(
+          (e) =>
+            e.method !== "GET" &&
+            JSON.parse(String(e.body)).expectedRevision === 2,
+        ),
+    ).toBe(false);
+  },
+);
+it("confirmed same job readback does not visually lose an ambiguous selection while the retained exact replay is offered", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Apply selected");
+  await act(async () => pending[4].reject(new Error("lost")));
+  click("Reload current refresh result");
+  const r = await resolveRefreshRead(pending, 5);
+  await act(async () => r.resolve(jsonResponse(completedRefresh())));
+  const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+  expect(checkbox.checked).toBe(true);
+});
+
+it("holds acknowledged replay readback as known, blocks competing writes and recovers with GET only", async () => {
+  const { pending } = await uncertain();
+  click(retryName);
+  await waitFor(() => expect(pending).toHaveLength(6));
+  pending[5].resolve(
+    jsonResponse({
+      revision: 1,
+      result: {
+        selectedSuggestionIds: command(pending[4]).selectedSuggestionIds,
+      },
+      replayed: true,
+    }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(8));
+  expect(screen.queryByRole("button", { name: retryName })).toBeNull();
+  click("Edit website");
+  const editor = screen.getByLabelText("Website") as HTMLTextAreaElement;
+  fireEvent.change(editor, { target: { value: "https://not-sent.test" } });
+  const form = editor.closest("form");
+  if (!form) throw Error("Editor form missing");
+  fireEvent.submit(form);
+  expect(pending.filter((item) => item.method === "PATCH")).toHaveLength(0);
+  pending[6].reject(Error("Readback lost"));
+  pending[7].resolve(jsonResponse(currentContext(1)));
+  await screen.findByText(/The apply is acknowledged/);
+  expect(getButtonByName(reloadName).disabled).toBe(false);
+  click(reloadName);
+  await waitFor(() => expect(pending).toHaveLength(10));
+  pending[8].resolve(jsonResponse(currentWebsite(1)));
+  pending[9].resolve(jsonResponse(currentContext(1)));
+  await waitFor(() => expect(getButtonByName(reloadName).disabled).toBe(false));
+  expect(screen.queryByRole("button", { name: retryName })).toBeNull();
+  expect(pending.slice(6).every((item) => item.method === "GET")).toBe(true);
+  expect(editor.value).toBe("https://not-sent.test");
+  checkNoNewAdmission(pending);
+});
+it("keeps an uncertain dismiss's original key and body after a fresh newer profile read", async () => {
+  const { pending } = await openCompletedRefresh();
+  click("Dismiss");
+  await waitFor(() => expect(pending).toHaveLength(5));
+  pending[4].reject(Error("Dismiss reply lost"));
+  await screen.findByRole("button", { name: "Retry exact dismiss" });
+  expect(getButtonByName(applyName).disabled).toBe(true);
+  click(reloadName);
+  const read = await resolveRefreshRead(pending, 5, 1);
+  read.resolve(jsonResponse(completedRefresh()));
+  await waitFor(() =>
+    expect(getButtonByName("Retry exact dismiss").disabled).toBe(false),
+  );
+  click("Retry exact dismiss");
+  await waitFor(() => expect(pending).toHaveLength(9));
+  expect(pending[8].body).toBe(pending[4].body);
+  expect(pending[8].headers.get("Idempotency-Key")).toBe(
+    pending[4].headers.get("Idempotency-Key"),
+  );
+  pending[8].resolve(
+    jsonResponse({ jobId: refreshId, status: "dismissed", jobRevision: 3 }),
+  );
+  await screen.findByText("Refresh result dismissed.");
+  checkNoNewAdmission(pending);
+});
+it("only reapplies a preserved website draft to a newer revision after explicit review", async () => {
+  const { pending } = await openCompletedRefresh();
+  click("Edit website");
+  fireEvent.change(screen.getByLabelText("Website"), {
+    target: { value: "https://reviewed.test" },
+  });
+  click("Refresh Brand context");
+  pending[4].resolve(jsonResponse(currentContext(1)));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Reload current Brand profile" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(7));
+  pending[5].resolve(
+    jsonResponse(currentWebsite(1, "https://other-author.test")),
+  );
+  pending[6].resolve(jsonResponse(currentContext(1)));
+  const review = await screen.findByRole("button", {
+    name: "Apply my draft to the reviewed version",
+  });
+  expect((screen.getByLabelText("Website") as HTMLTextAreaElement).value).toBe(
+    "https://reviewed.test",
+  );
+  expect(getButtonByName("Save").disabled).toBe(true);
+  expect(pending.filter((item) => item.method === "PATCH")).toHaveLength(0);
+  fireEvent.click(review);
+  const form = screen.getByLabelText("Website").closest("form");
+  if (!form) throw Error("Editor form missing");
+  fireEvent.submit(form);
+  await waitFor(() => expect(pending).toHaveLength(8));
+  expect(command(pending[7])).toEqual({
+    expectedRevision: 1,
+    patch: { website: "https://reviewed.test" },
+  });
+});
+it.each(["offer", "service"])(
+  "reapplies a preserved %s draft only after explicit current-value review",
+  async (kind) => {
+    const service = kind === "service",
+      pending = mockFetch();
+    const snap = (revision: number, value: string) => ({
+      ...profileWithWebsite("workspace-a"),
+      revision,
+      sellingMode: "service",
+      serviceDescription: {
+        value,
+        provenance: { source: "user", actorId: "other" },
+      },
+      promotion: { text: value, lastDay: "2026-12-31" },
+    });
+    render(service ? <BrandHost /> : <BrandProfileHost />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].resolve(jsonResponse(snap(1, "Before")));
+    pending[1].resolve(jsonResponse(currentContext(1)));
+    const label = service ? "Describe your service" : "Your current offer";
+    fireEvent.change(await screen.findByLabelText(label), {
+      target: { value: "Retained local text" },
+    });
+    click("Refresh Brand context");
+    pending[2].resolve(jsonResponse(currentContext(2)));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Reload current Brand profile",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    pending[3].resolve(jsonResponse(snap(2, "Other current value")));
+    pending[4].resolve(jsonResponse(currentContext(2)));
+    const reviewName = service
+      ? "Apply my service draft to the reviewed version"
+      : "Apply my offer to the reviewed version";
+    fireEvent.click(await screen.findByRole("button", { name: reviewName }));
+    click(service ? "Save service details" : "Save offer");
+    await waitFor(() => expect(pending).toHaveLength(6));
+    expect(command(pending[5]).expectedRevision).toBe(2);
+    expect(
+      service
+        ? command(pending[5]).patch.serviceDescription
+        : command(pending[5]).text,
+    ).toBe("Retained local text");
+  },
+);
+it("keeps a newer known context floor while another context retry is pending", async () => {
+  const { pending } = await openCompletedRefresh();
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Refresh Brand context");
+  pending[4].resolve(jsonResponse(currentContext(1)));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retry Brand context" }),
+  );
+  await waitFor(() => expect(pending).toHaveLength(6));
+  click(applyName);
+  expect(
+    pending.filter(
+      (item) => item.method === "POST" && item.path.endsWith(refreshId),
+    ),
+  ).toHaveLength(0);
+  pending[5].resolve(jsonResponse(currentContext(1)));
+});
