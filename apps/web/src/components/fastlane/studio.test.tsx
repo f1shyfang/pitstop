@@ -6,9 +6,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { uploadCreativeMedia } from "@/modules/creative/client/workspace-client";
+import { MediaSetEditor } from "./media-set-editor";
 import { Studio, synchronizeStudioScriptDraft } from "./studio";
 
 type TestWorkspace = {
@@ -63,7 +66,30 @@ vi.mock("@/modules/creative/presentation/studio-builder", () => ({
   StudioBuilder: () => null,
 }));
 
-vi.mock("./app", () => ({ UploadArea: () => null }));
+const libraryUpload = vi.hoisted(() => ({
+  onFiles: null as null | ((files: File[]) => void),
+}));
+vi.mock("./app", () => ({
+  UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => {
+    libraryUpload.onFiles = onFiles;
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onFiles([new File(["image"], "image.png", { type: "image/png" })])
+        }
+      >
+        Test upload library file
+      </button>
+    );
+  },
+}));
+vi.mock("@/modules/creative/client/workspace-client", async (original) => ({
+  ...(await original<
+    typeof import("@/modules/creative/client/workspace-client")
+  >()),
+  uploadCreativeMedia: vi.fn(),
+}));
 
 vi.mock("next/image", () => ({
   default: ({
@@ -258,7 +284,11 @@ describe("Studio script revision editor", () => {
 
   beforeEach(() => {
     request.mockReset();
-    authState.sessionId = "session-test";
+    Object.assign(authState, {
+      sessionId: "session-test",
+      isLoaded: true,
+      isSignedIn: true,
+    });
     identityWorkspace.snapshot = {
       ...identityWorkspace.snapshot,
       status: "ready",
@@ -816,4 +846,877 @@ describe("reopened Custom source drafts", () => {
       "Second variant",
     );
   });
+});
+
+describe("Studio reusable media sets", () => {
+  afterEach(cleanup);
+  const image = (id: string, version = 1) => ({
+    id,
+    version,
+    status: "ready",
+    mediaType: "image",
+    mimeType: "image/png",
+    bytes: 20,
+  });
+  const saved = {
+    id: "set-a",
+    name: "Launch",
+    mediaType: "image",
+    version: 3,
+    members: [
+      { mediaId: "one", mediaVersion: 2, position: 0 },
+      { mediaId: "two", mediaVersion: 1, position: 1 },
+    ],
+  };
+  beforeEach(() => {
+    request.mockReset();
+    Object.assign(authState, {
+      sessionId: "session-test",
+      isLoaded: true,
+      isSignedIn: true,
+    });
+    identityWorkspace.snapshot = {
+      ...identityWorkspace.snapshot,
+      generation: 1,
+      selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+    };
+    request.mockImplementation((path, init) => {
+      if (init?.method === "POST" && path.endsWith("/sets"))
+        return Promise.resolve({ set: saved });
+      if (path.includes("/creatives?"))
+        return Promise.resolve({ creatives: [], nextCursor: null });
+      if (path.includes("/media?"))
+        return Promise.resolve({
+          media: [
+            image("one", 9),
+            image("two"),
+            image("three"),
+            { ...image("video"), mediaType: "video" },
+            ...(path.includes("cursor=") ? [image("older-image", 7)] : []),
+          ],
+          nextCursor: path.includes("cursor=") ? null : "next-page",
+        });
+      if (path.includes("/sets?"))
+        return Promise.resolve({
+          sets: path.includes("cursor=")
+            ? [saved, { ...saved, id: "older-set", name: "Older set" }]
+            : [saved],
+          nextCursor: path.includes("cursor=") ? null : "older-sets",
+        });
+      if (path.endsWith("/sets/set-a"))
+        return Promise.resolve(
+          init?.method === "DELETE" ? { archived: true } : { set: saved },
+        );
+      throw Error(path);
+    });
+  });
+  it("inspects exact members and saves reordered name changes with the read version", async () => {
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    const name = await screen.findByRole("textbox", { name: "Set name" });
+    fireEvent.change(name, { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move two up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save set changes" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/sets/set-a"),
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            expectedVersion: 3,
+            name: "Renamed",
+            members: [
+              { mediaId: "two", mediaVersion: 1, position: 0 },
+              { mediaId: "one", mediaVersion: 2, position: 1 },
+            ],
+          }),
+        }),
+      ),
+    );
+  });
+  it.each([
+    ["media", "next-page"],
+    ["sets", "older-sets"],
+  ])("loads next %s with its exact cursor", async (kind, cursor) => {
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Load more ${kind}` }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining(`cursor=${cursor}`),
+        expect.any(Object),
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: `Load more ${kind}` }),
+    ).toBeNull();
+    if (kind === "media")
+      expect(screen.getByText("Media older-image")).toBeTruthy();
+    else
+      expect(
+        screen.getByRole("button", { name: "Edit set Older set" }),
+      ).toBeTruthy();
+  });
+  it("changes only compatible members and preserves explicit exact versions", async () => {
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    await screen.findByRole("textbox", { name: "Set name" });
+    expect(screen.queryByRole("button", { name: /Add video/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Add one version 9" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove two" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add three version 1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save set changes" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/sets/set-a"),
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            expectedVersion: 3,
+            name: "Launch",
+            members: [
+              { mediaId: "one", mediaVersion: 2, position: 0 },
+              { mediaId: "three", mediaVersion: 1, position: 1 },
+            ],
+          }),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Edit media set" }),
+      ).toBeNull(),
+    );
+    expect(
+      request.mock.calls.filter(([path]) => path.includes("/sets?")),
+    ).toHaveLength(2);
+  });
+  it("requires confirmation to archive and reloads the list afterward", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing test transport");
+    let archived = false;
+    request.mockImplementation((path, init) => {
+      if (init?.method === "DELETE") {
+        archived = true;
+        return Promise.resolve({ archived: true });
+      }
+      if (archived && path.includes("/sets?"))
+        return Promise.resolve({ sets: [] });
+      return base(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Archive set" }));
+    expect(
+      request.mock.calls.some(([, init]) => init?.method === "DELETE"),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Keep set" }));
+    expect(
+      screen.queryByRole("button", { name: "Confirm archive set" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Archive set" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm archive set" }),
+    );
+    await screen.findByText("No media sets");
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("/sets/set-a"),
+      expect.objectContaining({
+        method: "DELETE",
+        body: JSON.stringify({ expectedVersion: 3 }),
+      }),
+    );
+  });
+  it("blocks repeat writes after a conflict until the authoritative set is reloaded", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing test transport");
+    let conflicted = false;
+    request.mockImplementation((path, init) => {
+      if (init?.method === "PATCH" && !conflicted) {
+        conflicted = true;
+        return Promise.reject(
+          Object.assign(Error("Set changed in another tab"), { status: 409 }),
+        );
+      }
+      if (conflicted && path.endsWith("/sets/set-a") && !init?.method)
+        return Promise.resolve({
+          set: { ...saved, version: 5, name: "Other editor" },
+        });
+      return base(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save set changes" }),
+    );
+    await screen.findByText("Set changed in another tab");
+    expect(
+      screen.getByRole("button", { name: "Save set changes" }),
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Reload current set" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+        "value",
+        "Other editor",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save set changes" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/sets/set-a"),
+        expect.objectContaining({
+          method: "PATCH",
+          body: expect.stringContaining('"expectedVersion":5'),
+        }),
+      ),
+    );
+  });
+  it.each(["media", "sets"])(
+    "retains loaded %s and retries the same failed cursor",
+    async (kind) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing test transport");
+      let failed = false;
+      request.mockImplementation((path, init) => {
+        if (
+          path.includes(`/creative/${kind}?`) &&
+          path.includes("cursor=") &&
+          !failed
+        ) {
+          failed = true;
+          return Promise.reject(Error("Page temporarily unavailable"));
+        }
+        return base(path, init);
+      });
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: `Load more ${kind}` }),
+      );
+      await screen.findByText("Page temporarily unavailable");
+      expect(
+        screen.getByRole("button", { name: "Edit set Launch" }),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: `Retry ${kind}` }));
+      await waitFor(() =>
+        expect(screen.queryByText("Page temporarily unavailable")).toBeNull(),
+      );
+      const pages = request.mock.calls.filter(
+        ([path]) =>
+          path.includes(`/creative/${kind}?`) && path.includes("cursor="),
+      );
+      expect(pages).toHaveLength(2);
+      expect(pages[0][0]).toBe(pages[1][0]);
+      expect(
+        screen.getAllByRole("button", { name: "Edit set Launch" }),
+      ).toHaveLength(1);
+    },
+  );
+  it.each(["workspace", "session"])(
+    "ignores a pending set read after changing %s",
+    async (kind) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing test transport");
+      let resolve!: (result: unknown) => void;
+      const pending = new Promise<unknown>((done) => {
+        resolve = done;
+      });
+      request.mockImplementation((path, init) =>
+        path.endsWith("/sets/set-a") ? pending : base(path, init),
+      );
+      const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Edit set Launch" }),
+      );
+      await screen.findByText("Loading saved set…");
+      if (kind === "session") authState.sessionId = "new-session";
+      else
+        identityWorkspace.snapshot = {
+          ...identityWorkspace.snapshot,
+          generation: 2,
+          selectedWorkspace: { id: "workspace-2", name: "Other workspace" },
+        };
+      view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+      await act(async () => {
+        resolve({ set: { ...saved, name: "Late private result" } });
+      });
+      expect(
+        screen.queryByRole("dialog", { name: "Edit media set" }),
+      ).toBeNull();
+      expect(screen.queryByDisplayValue("Late private result")).toBeNull();
+    },
+  );
+  it.each(["workspace", "session"])(
+    "ignores a pending save after changing %s",
+    async (kind) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing test transport");
+      let resolve!: (result: unknown) => void;
+      const pending = new Promise<unknown>((done) => {
+        resolve = done;
+      });
+      request.mockImplementation((path, init) =>
+        init?.method === "PATCH" ? pending : base(path, init),
+      );
+      const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Edit set Launch" }),
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Save set changes" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Save set changes" }),
+      ).toHaveProperty("disabled", true);
+      if (kind === "session") authState.sessionId = "new-session";
+      else
+        identityWorkspace.snapshot = {
+          ...identityWorkspace.snapshot,
+          generation: 2,
+          selectedWorkspace: { id: "workspace-2", name: "Other workspace" },
+        };
+      view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+      await screen.findByRole("button", { name: "Edit set Launch" });
+      const count = request.mock.calls.length;
+      await act(async () => {
+        resolve({ set: saved });
+      });
+      expect(request.mock.calls).toHaveLength(count);
+      expect(
+        screen.queryByRole("dialog", { name: "Edit media set" }),
+      ).toBeNull();
+    },
+  );
+  it("keeps membership denial explicit and requires authoritative recovery", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing test transport");
+    request.mockImplementation((path, init) =>
+      init?.method === "PATCH"
+        ? Promise.reject(
+            Object.assign(Error("Workspace membership is required"), {
+              status: 403,
+            }),
+          )
+        : base(path, init),
+    );
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save set changes" }),
+    );
+    await screen.findByText("Workspace membership is required");
+    expect(
+      screen.getByRole("button", { name: "Save set changes" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", { name: "Confirm archive set" }),
+    ).toBeNull();
+  });
+  it("retries an unavailable exact set read without offering mutation controls", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing test transport");
+    let failed = false;
+    request.mockImplementation((path, init) => {
+      if (path.endsWith("/sets/set-a") && !failed) {
+        failed = true;
+        return Promise.reject(Error("Saved set read unavailable"));
+      }
+      return base(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit set Launch" }),
+    );
+    await screen.findByText("Saved set read unavailable");
+    expect(
+      screen.queryByRole("button", { name: "Save set changes" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload current set" }));
+    await screen.findByRole("textbox", { name: "Set name" });
+    expect(
+      request.mock.calls.filter(([path]) => path.endsWith("/sets/set-a")),
+    ).toHaveLength(2);
+  });
+  it("caps a new set at 100 exact selections across media pages", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing test transport");
+    request.mockImplementation((path, init) => {
+      if (path.includes("/media?"))
+        return Promise.resolve({
+          media: path.includes("cursor=")
+            ? [image("bulk-100", 8)]
+            : Array.from({ length: 100 }, (_, index) =>
+                image(`bulk-${index}`, 4),
+              ),
+          nextCursor: path.includes("cursor=") ? null : "bulk-page",
+        });
+      return base(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New set" }));
+    const dialog = within(
+      screen.getByRole("dialog", { name: "New media set" }),
+    );
+    for (const checkbox of dialog.getAllByRole("checkbox"))
+      fireEvent.click(checkbox);
+    fireEvent.click(
+      dialog.getByRole("button", { name: "Load more available media" }),
+    );
+    const extra = await dialog.findByRole("checkbox", {
+      name: "Media bulk-100",
+    });
+    expect(extra).toHaveProperty("disabled", true);
+    expect(dialog.getByText(/100 of 100 media selected/)).toBeTruthy();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Set name" }), {
+      target: { value: "Large set" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create set" }));
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(true),
+    );
+    const body = JSON.parse(
+      String(
+        request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]
+          ?.body,
+      ),
+    );
+    expect(body.members).toHaveLength(100);
+    expect(body.members[0]).toEqual({
+      mediaId: "bulk-0",
+      mediaVersion: 4,
+      position: 0,
+    });
+  });
+  it.each(["new", "edit"])(
+    "shows failed media paging and retry inside the %s set dialog",
+    async (mode) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing test transport");
+      let failed = false;
+      request.mockImplementation((path, init) => {
+        if (path.includes("/media?") && path.includes("cursor=") && !failed) {
+          failed = true;
+          return Promise.reject(Error("Picker page unavailable"));
+        }
+        return base(path, init);
+      });
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: mode === "new" ? "New set" : "Edit set Launch",
+        }),
+      );
+      const dialog = within(
+        screen.getByRole("dialog", {
+          name: mode === "new" ? "New media set" : "Edit media set",
+        }),
+      );
+      if (mode === "new")
+        fireEvent.click(dialog.getByRole("checkbox", { name: "Media one" }));
+      else await dialog.findByRole("textbox", { name: "Set name" });
+      fireEvent.click(
+        await dialog.findByRole("button", {
+          name: "Load more available media",
+        }),
+      );
+      await dialog.findByText("Picker page unavailable");
+      fireEvent.click(
+        dialog.getByRole("button", { name: "Retry available media" }),
+      );
+      if (mode === "new") {
+        await dialog.findByRole("checkbox", { name: "Media older-image" });
+        expect(
+          dialog.getByRole("checkbox", { name: "Media one" }),
+        ).toHaveProperty("checked", true);
+        expect(
+          dialog.queryByRole("checkbox", { name: "Media video" }),
+        ).toBeNull();
+      } else {
+        await dialog.findByRole("button", {
+          name: "Add older-image version 7",
+        });
+        expect(dialog.getByText("Media one · version 2")).toBeTruthy();
+        expect(dialog.queryByRole("button", { name: /Add video/ })).toBeNull();
+      }
+    },
+  );
+  it.each(["new", "edit"])(
+    "ignores a late modal media page after a session change in %s picker",
+    async (mode) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing test transport");
+      let resolve!: (result: unknown) => void;
+      request.mockImplementation((path, init) =>
+        path.includes("/media?") && path.includes("cursor=")
+          ? new Promise((done) => {
+              resolve = done;
+            })
+          : base(path, init),
+      );
+      const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: mode === "new" ? "New set" : "Edit set Launch",
+        }),
+      );
+      const dialog = within(
+        screen.getByRole("dialog", {
+          name: mode === "new" ? "New media set" : "Edit media set",
+        }),
+      );
+      fireEvent.click(
+        await dialog.findByRole("button", {
+          name: "Load more available media",
+        }),
+      );
+      await waitFor(() => expect(resolve).toBeTruthy());
+      authState.sessionId = "replacement-session";
+      view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+      await act(async () =>
+        resolve({ media: [image("late-private-file", 7)], nextCursor: null }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByText(/late-private-file/)).toBeNull();
+    },
+  );
+  it("prevents upload refresh from overlapping either set picker", async () => {
+    let finish!: () => void;
+    vi.mocked(uploadCreativeMedia).mockReset();
+    vi.mocked(uploadCreativeMedia).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({} as never);
+        }),
+    );
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await screen.findByRole("button", { name: "Edit set Launch" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Test upload library file" }),
+    );
+    expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      screen.getByRole("button", { name: "Edit set Launch" }),
+    ).toHaveProperty("disabled", true);
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New set" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Test upload library file" }),
+    );
+    expect(uploadCreativeMedia).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Refresh" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+
+  it("refuses a newly added member that is missing from the available media snapshot", async () => {
+    const api = {
+      request: async <T,>(path: string, init?: RequestInit): Promise<T> =>
+        (await request(path, init)) as T,
+    };
+    const props = {
+      api,
+      setId: saved.id,
+      media: [image("three")] as never[],
+      onClose: vi.fn(),
+      onSaved: vi.fn(),
+      mediaCursor: null,
+      mediaLoading: false,
+      mediaError: "",
+      loadMoreMedia: vi.fn(),
+    };
+    const view = render(<MediaSetEditor {...props} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add three version 1" }),
+    );
+    view.rerender(<MediaSetEditor {...props} media={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save set changes" }));
+    await screen.findByText(/Selected media is no longer available/);
+    expect(
+      request.mock.calls.some(([, init]) => init?.method === "PATCH"),
+    ).toBe(false);
+  });
+  it("locks a creation intent during saving and retries its exact UUID/body after uncertainty and modal reopening", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing transport");
+    let finish!: (value: unknown) => void;
+    let attempts = 0;
+    request.mockImplementation((path, init) => {
+      if (path.endsWith("/sets") && init?.method === "POST") {
+        if (++attempts === 1)
+          return new Promise((_resolve, reject) => {
+            finish = () => reject(Error("Creation response lost"));
+          });
+        return Promise.resolve({ set: saved });
+      }
+      return base(path, init);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New set" }));
+    const dialog = within(
+      screen.getByRole("dialog", { name: "New media set" }),
+    );
+    fireEvent.change(dialog.getByRole("textbox", { name: "Set name" }), {
+      target: { value: "Exact intent" },
+    });
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Media one" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Create set" }));
+    await waitFor(() => expect(finish).toBeTruthy());
+    const form = dialog
+      .getByRole("textbox", { name: "Set name" })
+      .closest("form");
+    if (!form) throw Error("Missing creation form");
+    fireEvent.submit(form);
+    expect(
+      request.mock.calls.filter(
+        ([path, init]) => path.endsWith("/sets") && init?.method === "POST",
+      ),
+    ).toHaveLength(1);
+    fireEvent.change(dialog.getByRole("textbox", { name: "Set name" }), {
+      target: { value: "Changed while saving" },
+    });
+    expect(dialog.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+      "value",
+      "Exact intent",
+    );
+    expect(dialog.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Close detail" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await act(async () => finish(undefined));
+    await dialog.findByText("Creation response lost");
+    expect(dialog.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Close detail" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume set request" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact creation" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const writes = request.mock.calls.filter(
+      ([path, init]) => path.endsWith("/sets") && init?.method === "POST",
+    );
+    expect(writes).toHaveLength(2);
+    expect(writes[1][0]).toBe(writes[0][0]);
+    expect(writes[1][1]?.body).toBe(writes[0][1]?.body);
+    expect(writes[1][1]?.headers).toEqual(writes[0][1]?.headers);
+    expect(new Headers(writes[0][1]?.headers).get("Idempotency-Key")).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+  });
+  it("checks current sets without writing after a 5xx and requires explicit fresh intent after conflict", async () => {
+    const base = request.getMockImplementation();
+    if (!base) throw Error("Missing transport");
+    let attempts = 0;
+    request.mockImplementation((path, init) =>
+      path.endsWith("/sets") && init?.method === "POST"
+        ? Promise.reject(
+            Object.assign(
+              Error(
+                ++attempts === 1
+                  ? "Creation unavailable"
+                  : "Creation intent changed",
+              ),
+              { status: attempts === 1 ? 503 : 409 },
+            ),
+          )
+        : base(path, init),
+    );
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New set" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Set name" }), {
+      target: { value: "Retained name" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Media one" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create set" }));
+    await screen.findByText("Creation unavailable");
+    const writes = () =>
+      request.mock.calls.filter(
+        ([path, init]) => path.endsWith("/sets") && init?.method === "POST",
+      );
+    const before = request.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Check current sets" }));
+    await screen.findByRole("region", { name: "Current saved sets" });
+    await waitFor(() =>
+      expect(request.mock.calls.length).toBeGreaterThan(before),
+    );
+    expect(writes()).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact creation" }),
+    );
+    await screen.findByText("Creation intent changed");
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1][1]?.body).toBe(writes()[0][1]?.body);
+    expect(writes()[1][1]?.headers).toEqual(writes()[0][1]?.headers);
+    expect(
+      screen.queryByRole("button", { name: "Retry exact creation" }),
+    ).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload choices and start again" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create set" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(screen.getByDisplayValue("Retained name")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Media one" })).toHaveProperty(
+      "checked",
+      false,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create set" }));
+    await waitFor(() => expect(writes()).toHaveLength(3));
+    expect(
+      new Headers(writes()[2][1]?.headers).get("Idempotency-Key"),
+    ).not.toBe(new Headers(writes()[0][1]?.headers).get("Idempotency-Key"));
+  });
+  it.each(["session", "workspace", "actor"])(
+    "clears uncertain creation intent and ignores held results after %s changes",
+    async (scope) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing transport");
+      let finish!: (value: unknown) => void;
+      request.mockImplementation((path, init) =>
+        path.endsWith("/sets") && init?.method === "POST"
+          ? new Promise((resolve) => {
+              finish = resolve;
+            })
+          : base(path, init),
+      );
+      const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "New set" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Set name" }), {
+        target: { value: "Previous private intent" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create set" }));
+      await waitFor(() => expect(finish).toBeTruthy());
+      if (scope === "session") authState.sessionId = "replacement-session";
+      else
+        identityWorkspace.snapshot = {
+          ...identityWorkspace.snapshot,
+          generation: 2,
+          ...(scope === "actor"
+            ? { actor: { id: "actor-other" } }
+            : { selectedWorkspace: { id: "workspace-other", name: "Other" } }),
+        };
+      view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+      await act(async () => finish({ set: saved }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Resume set request" }),
+      ).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "New set" }));
+      expect(screen.getByRole("textbox", { name: "Set name" })).toHaveProperty(
+        "value",
+        "",
+      );
+    },
+  );
+  it.each(["success", "failure"])(
+    "serializes Library uploads through a %s list reload before releasing controls",
+    async (outcome) => {
+      const base = request.getMockImplementation();
+      if (!base) throw Error("Missing transport");
+      let mediaReads = 0;
+      let finishReload!: (value: unknown) => void;
+      let failReload!: (cause: unknown) => void;
+      request.mockImplementation((path, init) =>
+        path.includes("/media?") && ++mediaReads > 1
+          ? new Promise((resolve, reject) => {
+              finishReload = resolve;
+              failReload = reject;
+            })
+          : base(path, init),
+      );
+      let finishUpload!: () => void;
+      vi.mocked(uploadCreativeMedia).mockReset();
+      vi.mocked(uploadCreativeMedia).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishUpload = () => resolve({} as never);
+          }),
+      );
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await screen.findByRole("button", { name: "Edit set Launch" });
+      const upload = libraryUpload.onFiles;
+      if (!upload) throw Error("Missing upload callback");
+      const file = new File(["image"], "batch.png", { type: "image/png" });
+      act(() => {
+        upload([file]);
+        upload([file]);
+      });
+      expect(uploadCreativeMedia).toHaveBeenCalledTimes(1);
+      await act(async () => finishUpload());
+      await waitFor(() => expect(finishReload).toBeTruthy());
+      expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      act(() => {
+        upload([file]);
+      });
+      expect(uploadCreativeMedia).toHaveBeenCalledTimes(1);
+      expect(
+        screen
+          .getByRole("button", { name: "Test upload library file" })
+          .matches(":disabled"),
+      ).toBe(true);
+      await act(async () => {
+        if (outcome === "success")
+          finishReload({ media: [image("reloaded")], nextCursor: null });
+        else failReload(Error("Reload temporarily unavailable"));
+      });
+      await waitFor(() =>
+        expect(
+          screen
+            .getByRole("button", { name: "Test upload library file" })
+            .matches(":disabled"),
+        ).toBe(false),
+      );
+      if (outcome === "success")
+        expect(screen.getByRole("button", { name: "New set" })).toHaveProperty(
+          "disabled",
+          false,
+        );
+      else
+        expect(
+          screen.getByRole("button", { name: "Retry media" }),
+        ).toBeTruthy();
+    },
+  );
 });
