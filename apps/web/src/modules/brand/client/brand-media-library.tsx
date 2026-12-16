@@ -452,7 +452,13 @@ export function BrandMediaLibrary({
   const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
   const replaceTargetRef = useRef(replaceTargetId);
   replaceTargetRef.current = replaceTargetId;
+  const updateReplaceTarget = useCallback((id: string | null) => {
+    replaceTargetRef.current = id;
+    setReplaceTargetId(id);
+  }, []);
   const [replaceCapacityBlocked, setReplaceCapacityBlocked] = useState(false);
+  const [missingReplacementTarget, setMissingReplacementTarget] =
+    useState(false);
   const [replacementStage, setReplacementStage] =
     useState<ReplacementStage | null>(null);
   const updateReplacementStage = useCallback(
@@ -499,7 +505,11 @@ export function BrandMediaLibrary({
           });
           // During replacement recovery, absence must mean a missing link,
           // not merely a purpose that moved it to the other Brand library.
-          if (kind === "demo" && !replacementStageRef.current)
+          if (
+            kind === "demo" &&
+            !replacementStageRef.current &&
+            !replacementIntentRef.current
+          )
             query.set("usage", "demo");
           if (cursor) query.set("cursor", cursor);
           const result: unknown = await apiRef.current.request(
@@ -540,6 +550,16 @@ export function BrandMediaLibrary({
             "Brand returned an older library revision. Refresh the library again before continuing.",
           );
         const activeReplacement = replacementStageRef.current;
+        const reviewedTargetId = replaceTargetRef.current;
+        const missingTarget =
+          !activeReplacement &&
+          !!reviewedTargetId &&
+          !allLoaded.some((item) => item.id === reviewedTargetId);
+        setMissingReplacementTarget(missingTarget);
+        if (missingTarget)
+          setMessage(
+            "The original association is no longer saved in this Brand library. The earlier attachment may have completed; a list match does not confirm its command. Retry the exact attachment to recover its receipt, or stop the local replacement review. Neither option detaches a saved association automatically.",
+          );
         if (activeReplacement) {
           const replacementExists = allLoaded.some(
             (item) => item.id === activeReplacement.newLinkId,
@@ -550,11 +570,11 @@ export function BrandMediaLibrary({
           if (replacementExists && !previousExists) {
             replacementIntentRef.current = null;
             updateReplacementStage(null);
-            setReplaceTargetId(null);
+            updateReplaceTarget(null);
             setReplaceCapacityBlocked(false);
             setSelected([]);
             setMessage(
-              "The old Brand association is already detached. The replacement is attached and remains in this library.",
+              "The old Brand association is already detached. The replacement association remains saved; review its current purpose and availability.",
             );
           } else if (replacementExists && previousExists) {
             const validated = matchingReplacement(activeReplacement, allLoaded);
@@ -566,7 +586,7 @@ export function BrandMediaLibrary({
           } else if (!replacementExists) {
             replacementIntentRef.current = null;
             updateReplacementStage(null);
-            if (!previousExists) setReplaceTargetId(null);
+            if (!previousExists) updateReplaceTarget(null);
             setReplaceCapacityBlocked(false);
             setSelected((current) =>
               current.map((entry) =>
@@ -604,7 +624,14 @@ export function BrandMediaLibrary({
         if (ownsRead()) setLoading(false);
       }
     },
-    [isCurrent, kind, updateReplacementStage, workspace.id, workspace.status],
+    [
+      isCurrent,
+      kind,
+      updateReplacementStage,
+      updateReplaceTarget,
+      workspace.id,
+      workspace.status,
+    ],
   );
 
   const loadExistingPage = useCallback(
@@ -722,8 +749,9 @@ export function BrandMediaLibrary({
     setError("");
     setMessage("");
     setConflicted(false);
-    setReplaceTargetId(null);
+    updateReplaceTarget(null);
     setReplaceCapacityBlocked(false);
+    setMissingReplacementTarget(false);
     updateReplacementStage(null);
     setUploading(false);
     setSaving(false);
@@ -743,6 +771,7 @@ export function BrandMediaLibrary({
   }, [
     loadLibrary,
     updateReplacementStage,
+    updateReplaceTarget,
     workspace.id,
     workspace.status,
     workspaceKey,
@@ -1068,7 +1097,7 @@ export function BrandMediaLibrary({
         setSelected([]);
         updateReplacementStage(null);
         replacementIntentRef.current = null;
-        setReplaceTargetId(null);
+        updateReplaceTarget(null);
         setMessage(
           "Media association replaced. The previous file remains in Creative.",
         );
@@ -1090,7 +1119,10 @@ export function BrandMediaLibrary({
         ]);
         const exactRetry =
           replacementIntentRef.current?.signature === signature;
-        if (!target || (!exactRetry && ready[0]?.usage !== target.usage)) {
+        if (
+          (!target && !exactRetry) ||
+          (target && !exactRetry && ready[0]?.usage !== target.usage)
+        ) {
           setError(
             "Replacement media must keep the saved association's purpose.",
           );
@@ -1114,11 +1146,6 @@ export function BrandMediaLibrary({
         };
         let replacementIntent: ReplacementIntent | null = null;
         if (replaceTargetId) {
-          const target = items.find((item) => item.id === replaceTargetId);
-          if (!target)
-            throw new Error(
-              "Reload the library before reviewing this replacement.",
-            );
           const signature = JSON.stringify([
             replaceTargetId,
             usage,
@@ -1128,15 +1155,23 @@ export function BrandMediaLibrary({
           replacementIntent =
             replacementIntentRef.current?.signature === signature
               ? replacementIntentRef.current
-              : {
-                  signature,
-                  target: {
-                    id: target.id,
-                    assetId: target.assetId,
-                    assetVersion: target.assetVersion,
-                    usage: target.usage,
-                  },
-                };
+              : null;
+          if (!replacementIntent) {
+            const target = items.find((item) => item.id === replaceTargetId);
+            if (!target)
+              throw new Error(
+                "Reload the library before reviewing this replacement.",
+              );
+            replacementIntent = {
+              signature,
+              target: {
+                id: target.id,
+                assetId: target.assetId,
+                assetVersion: target.assetVersion,
+                usage: target.usage,
+              },
+            };
+          }
           replacementIntentRef.current = replacementIntent;
         }
         const receipt = await runMutation(path, "POST", body, currentRevision);
@@ -1161,6 +1196,14 @@ export function BrandMediaLibrary({
             throw new Error(
               "Reload the library before reviewing this replacement.",
             );
+          const currentTarget = items.find(
+            (item) => item.id === replaceTargetId,
+          );
+          const targetStillMatches =
+            !!currentTarget &&
+            currentTarget.assetId === target.assetId &&
+            currentTarget.assetVersion === target.assetVersion &&
+            currentTarget.usage === usage;
           updateReplacementStage({
             targetId: replaceTargetId,
             targetAssetId: target.assetId,
@@ -1168,14 +1211,14 @@ export function BrandMediaLibrary({
             newLinkId,
             asset,
             usage,
-            validated: !receipt.replayed,
+            validated: !receipt.replayed && targetStillMatches,
           });
           setSelected((current) =>
             updateSelection(current, entries[0]?.key ?? "", {
               status: "attached",
             }),
           );
-          if (receipt.replayed) {
+          if (receipt.replayed || !targetStillMatches) {
             // This receipt proves the original attachment, not current readiness.
             // A new detach needs the exact original target and ready replacement
             // to survive a fresh scoped read; a failed read leaves both intact.
@@ -1195,7 +1238,7 @@ export function BrandMediaLibrary({
           currentRevision = detachReceipt.revision;
           updateReplacementStage(null);
           replacementIntentRef.current = null;
-          setReplaceTargetId(null);
+          updateReplaceTarget(null);
           didReplaceAssociation = true;
           const entryKeys = new Set(entries.map((entry) => entry.key));
           setSelected((current) =>
@@ -1318,7 +1361,7 @@ export function BrandMediaLibrary({
       // Detaching is the explicit boundary for a revised attach command.
       mutationKeysRef.current.clear();
       setItems((current) => current.filter((item) => item.id !== targetId));
-      setReplaceTargetId(null);
+      updateReplaceTarget(null);
       setReplaceCapacityBlocked(false);
       setMessage(
         "The old Brand association is detached. Its file remains in Creative; your verified replacement is still selected. Save it to attach.",
@@ -1333,8 +1376,33 @@ export function BrandMediaLibrary({
     }
   };
 
-  const removeSelection = (key: string) =>
+  const stopReplacementReview = () => {
+    if (!isCurrent(workspaceKey) || writeRef.current || uploading) return;
+    // This only retires the local plan. Existing exact mutation keys remain
+    // scoped here; no pending server command is cancelled or replayed.
+    replacementIntentRef.current = null;
+    replaceTargetRef.current = null;
+    updateReplaceTarget(null);
+    setMissingReplacementTarget(false);
+    setReplaceCapacityBlocked(false);
+    setSelected([]);
+    setConflicted(false);
+    setError("");
+    setMessage(
+      "Local replacement review closed. Any earlier attachment was not undone; review the saved library before another change. Verified files remain in Creative.",
+    );
+  };
+  const removeSelection = (key: string) => {
+    if (
+      missingReplacementTarget &&
+      !replacementStage &&
+      selected.every((item) => item.key === key)
+    ) {
+      stopReplacementReview();
+      return;
+    }
     setSelected((current) => current.filter((item) => item.key !== key));
+  };
 
   const uploadAccept =
     kind === "demo"
@@ -1347,6 +1415,8 @@ export function BrandMediaLibrary({
     (entry) => entry.status === "attached",
   ).length;
   const allFilesSelectedCount = selected.length;
+  const attachmentUnconfirmed =
+    !!replaceTargetId && !replacementStage && !!replacementIntentRef.current;
 
   return (
     <section className="surface section-space">
@@ -1527,7 +1597,9 @@ export function BrandMediaLibrary({
                 {selected.length} selected · {readyCount} ready in Creative.
                 {attachedReplacementCount > 0
                   ? " Replacement attached; previous Brand association is retained until you finish."
-                  : " Not yet attached to Brand."}
+                  : attachmentUnconfirmed
+                    ? " Earlier attachment outcome unconfirmed; refresh alone does not confirm the command."
+                    : " Not yet attached to Brand."}
               </p>
             )}
             {selected.map((entry) => {
@@ -1542,7 +1614,9 @@ export function BrandMediaLibrary({
                       </strong>
                       <p>
                         {entry.status === "ready"
-                          ? "Ready in Creative · not attached"
+                          ? attachmentUnconfirmed
+                            ? "Ready in Creative · attachment outcome unconfirmed"
+                            : "Ready in Creative · not attached"
                           : entry.status === "attached"
                             ? "Replacement attached · old association retained"
                             : entry.status === "uploading"
@@ -1586,6 +1660,24 @@ export function BrandMediaLibrary({
                 </article>
               );
             })}
+            {missingReplacementTarget &&
+              replaceTargetId &&
+              !replacementStage && (
+                <div className="field-note">
+                  <p>
+                    The original replacement target is no longer saved here.
+                    Stopping this review clears the local selection and leaves
+                    any saved associations and Creative files intact. It does
+                    not cancel or undo an earlier attachment request.
+                  </p>
+                  <Button
+                    disabled={saving || uploading || loading}
+                    onClick={stopReplacementReview}
+                  >
+                    Stop replacement review
+                  </Button>
+                </div>
+              )}
             {replaceTargetId && replaceCapacityBlocked && !replacementStage && (
               <div className="field-note">
                 <p>
@@ -1749,8 +1841,9 @@ export function BrandMediaLibrary({
                       disabled={saving || selected.length > 0}
                       onClick={() => {
                         replacementIntentRef.current = null;
-                        setReplaceTargetId((current) =>
-                          current === item.id ? null : item.id,
+                        setMissingReplacementTarget(false);
+                        updateReplaceTarget(
+                          replaceTargetRef.current === item.id ? null : item.id,
                         );
                         setReplaceCapacityBlocked(false);
                         updateReplacementStage(null);
