@@ -324,3 +324,90 @@ it("reloads safely through strict mount cleanup without stranding the read guard
   );
   expect(writes()).toHaveLength(0);
 });
+
+it.each(["same normalized name", "combined byte limit"])(
+  "keeps all staged edits correctable before submitting %s",
+  async (issue) => {
+    const notify = vi.fn();
+    const first =
+      issue === "same normalized name" ? "Keep this draft" : "月".repeat(3000);
+    h.request.mockImplementation(async (_path, init) => {
+      if (init?.method !== "PUT") return page();
+      const body = JSON.parse(init.body);
+      if (new TextEncoder().encode(init.body).length > 16_384)
+        throw new ApiError("VALIDATION_ERROR", "Request is too large.", 413);
+      if (
+        body.items[1].name.normalize("NFKC").trim().toLowerCase() ===
+        "audience a"
+      )
+        throw new ApiError("CONFLICT", "The record changed.", 409);
+      return page(
+        [
+          { ...a, description: first },
+          { ...b, name: "New B", description: "Short" },
+        ],
+        6,
+      );
+    });
+    render(<AudienceClient notify={notify} />);
+    await screen.findByDisplayValue(a.name);
+    const descriptions = screen.getAllByLabelText("Audience description");
+    const second = screen.getAllByLabelText("Audience name")[1];
+    fireEvent.change(descriptions[0], { target: { value: first } });
+    if (issue === "same normalized name")
+      fireEvent.change(second, { target: { value: " Ａudience a " } });
+    else
+      fireEvent.change(descriptions[1], {
+        target: { value: "月".repeat(3000) },
+      });
+    click("Done");
+    await screen.findByRole("alert");
+    expect(writes()).toHaveLength(0);
+    expect(descriptions[1]).toHaveProperty("disabled", false);
+    expect(descriptions[0]).toHaveProperty("value", first);
+    fireEvent.change(second, { target: { value: "New B" } });
+    fireEvent.change(descriptions[1], { target: { value: "Short" } });
+    click("Done");
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Audiences saved"));
+    expect(writes()).toHaveLength(1);
+    expect(JSON.parse(writes()[0][1].body).items[0].description).toBe(first);
+  },
+);
+it("keeps fields editable after a definitive request size rejection", async () => {
+  h.request.mockImplementation(async (_path, init) => {
+    if (init?.method !== "PUT") return page();
+    throw new ApiError("VALIDATION_ERROR", "Request is too large.", 413);
+  });
+  render(<AudienceClient notify={vi.fn()} />);
+  await screen.findByDisplayValue(a.name);
+  const description = screen.getAllByLabelText("Audience description")[0];
+  fireEvent.change(description, { target: { value: "Keep staged text" } });
+  click("Done");
+  await screen.findByRole("alert");
+  expect(description).toHaveProperty("disabled", false);
+  expect(description).toHaveProperty("value", "Keep staged text");
+  expect(screen.queryByText(/audience set changed/)).toBeNull();
+});
+it("keeps the submitted audience visible when replay returns a later owner's list", async () => {
+  const notify = vi.fn();
+  let attempts = 0;
+  h.request.mockImplementation(async (_path, init) => {
+    if (init?.method !== "PUT") return page();
+    if (++attempts === 1) throw TypeError("Lost committed reply");
+    return page([{ ...a, name: "Later owner edit" }, b], 7);
+  });
+  render(<AudienceClient notify={notify} />);
+  await screen.findByDisplayValue(a.name);
+  fireEvent.change(screen.getAllByLabelText("Audience name")[0], {
+    target: { value: "My saved name" },
+  });
+  click("Done");
+  await screen.findByText(/could not be confirmed/);
+  click("Retry Done");
+  await screen.findByText(/audience set changed/);
+  expect(screen.getByDisplayValue("My saved name")).toBeTruthy();
+  expect(notify).not.toHaveBeenCalled();
+  expect(writes()).toHaveLength(2);
+  expect(writes()[1]).toEqual(writes()[0]);
+  expect(screen.queryByRole("button", { name: "Retry Done" })).toBeNull();
+});

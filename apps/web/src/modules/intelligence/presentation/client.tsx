@@ -612,6 +612,7 @@ function ConnectedAudiences({
   const change = (update: (rows: StagedAudience[]) => StagedAudience[]) => {
     if (!editable()) return;
     setReloadReview(false);
+    setError("");
     setDraft(update);
   };
   const move = (index: number, step: number) =>
@@ -633,13 +634,31 @@ function ConnectedAudiences({
       name.trim()
     )
       return;
-    const command = pendingRef.current ?? {
-      key: key(),
-      body: JSON.stringify({
+    let command = pendingRef.current;
+    if (!command) {
+      const names = draft.map((item) => item.name.normalize("NFKC").trim());
+      if (names.some((value) => !value || value.length > 160)) {
+        setError("Use a name of 1 to 160 characters for each audience.");
+        return;
+      }
+      if (
+        new Set(names.map((value) => value.toLowerCase())).size !== names.length
+      ) {
+        setError("Give each audience a different name before saving.");
+        return;
+      }
+      const body = JSON.stringify({
         expectedSetVersion: snapshot.setVersion,
         items: audienceItems(draft),
-      }),
-    };
+      });
+      if (new TextEncoder().encode(body).byteLength > 16_384) {
+        setError(
+          "The combined audience list is too large to save. Shorten the names or descriptions and try again.",
+        );
+        return;
+      }
+      command = { key: key(), body };
+    }
     writeFlight.current = true;
     pendingRef.current = command;
     setPending(command);
@@ -655,12 +674,19 @@ function ConnectedAudiences({
         }),
       );
       if (!current()) return;
-      if (result.setVersion <= JSON.parse(command.body).expectedSetVersion)
+      const expected = snapshot.setVersion + 1;
+      if (result.setVersion < expected)
         throw Error("The saved audience version could not be confirmed.");
-      setSnapshot(result);
-      setDraft(result.items);
       pendingRef.current = null;
       setPending(null);
+      // Exact receipt replay reads the current list, which can already
+      // include a second owner's replacement. Keep the submitted edits visible.
+      if (result.setVersion > expected) {
+        setConflicted(true);
+        return;
+      }
+      setSnapshot(result);
+      setDraft(result.items);
       setConflicted(false);
       notify("Audiences saved");
     } catch (cause) {
@@ -678,7 +704,7 @@ function ConnectedAudiences({
       ) {
         pendingRef.current = null;
         setPending(null);
-        setConflicted(![400, 422].includes(cause.status));
+        setConflicted(![400, 413, 422].includes(cause.status));
       }
     } finally {
       if (current()) {
