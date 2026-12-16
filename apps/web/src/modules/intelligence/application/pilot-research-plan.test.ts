@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   competitorResearchDigests,
+  competitorResearchPlan,
+  competitorResearchScope,
   researchPlan,
   researchRequestDigests,
   researchReservationIntent,
@@ -323,7 +325,7 @@ describe("permanent request and single-competitor digest domains", () => {
       type: "competitor_ads",
       competitorIds: [
         "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-        "11111111-1111-4111-8111-111111111111",
+        "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
       ],
     },
     { type: "customer_sources", query: "coffee", generation: 2 },
@@ -371,4 +373,242 @@ describe("permanent request and single-competitor digest domains", () => {
       competitorResearchDigests({ ...input, ...change }, key),
     ).toThrow(),
   );
+});
+
+describe("deterministic multi-competitor plans", () => {
+  const key = { id: "test-v1", secret: "fixture-only-secret" };
+  const ids = Array.from(
+    { length: 11 },
+    (_, index) =>
+      `aaaaaaaa-bbbb-4ccc-8ddd-${(index + 1).toString(16).padStart(12, "0")}`,
+  );
+  const target = (competitorId: string, targetVersion = 1) => ({
+    competitorId,
+    targetVersion,
+    metaPageId: "123456",
+    apiVersion: "v23.0",
+    countries: ["AU", "US"],
+  });
+  const command = (competitorIds: string[]) => ({
+    type: "competitor_ads",
+    competitorIds,
+  });
+
+  it("matches independent Python HMAC vectors for a sorted competitor set", () => {
+    // Python json.dumps(sort_keys=True,separators=(',',':')) + hmac.sha256.
+    const selected = ids.slice(0, 2);
+    expect(
+      researchRequestDigests(
+        "request-key-00001",
+        command([...selected].reverse()),
+        key,
+      ).commandDigest,
+    ).toBe("1ea4f5632812d99d7b115d30492e033fe51b8115fbe1cb5df00c63ea51782143");
+    expect(
+      competitorResearchScope([...selected].reverse(), key).semanticScopeHash,
+    ).toBe("eda9ef874eaad229f159e070bd203f5e0aae9ae002d215ed042a3cd7b82d5624");
+    const original = researchRequestDigests(
+      "request-key-00001",
+      command(selected),
+      key,
+    );
+    const renamed = researchRequestDigests(
+      "request-key-00001",
+      command(selected),
+      { ...key, id: "renamed-key" },
+    );
+    expect(renamed.commandDigest).toBe(original.commandDigest);
+    expect(renamed.requestKeyDigest).toBe(original.requestKeyDigest);
+    const rotated = researchRequestDigests(
+      "request-key-00001",
+      command(selected),
+      { ...key, secret: "rotated-secret" },
+    );
+    expect(rotated.commandDigest).not.toBe(original.commandDigest);
+    expect(rotated.requestKeyDigest).not.toBe(original.requestKeyDigest);
+  });
+
+  it.each([1, 2, 10])(
+    "accepts %i distinct targets and gives permutations the same command identity",
+    (size) => {
+      const selected = ids.slice(0, size);
+      const reversed = [...selected].reverse().map((id) => id.toUpperCase());
+      expect(
+        researchRequestDigests("request-key-00001", command(reversed), key),
+      ).toEqual(
+        researchRequestDigests("request-key-00001", command(selected), key),
+      );
+      const plan = competitorResearchPlan(
+        reversed.map((id, index) => target(id, size - index)),
+        key,
+      );
+      expect(plan).toEqual(
+        competitorResearchPlan(
+          selected.map((id, index) => target(id, index + 1)),
+          key,
+        ),
+      );
+      expect(plan.competitorIds).toEqual(selected);
+      expect(plan.plannedCount).toBe(size);
+      expect(plan.children.map((child) => child.ordinal)).toEqual(
+        Array.from({ length: size }, (_, ordinal) => ordinal),
+      );
+      expect(plan.children.map((child) => child.competitorId)).toEqual(
+        selected,
+      );
+      for (const [index, child] of plan.children.entries()) {
+        expect(child.requestDigest).toBe(
+          competitorResearchDigests(
+            target(selected[index] ?? "", index + 1),
+            key,
+          ).requestDigest,
+        );
+      }
+      expect(Object.isFrozen(plan)).toBe(true);
+      expect(Object.isFrozen(plan.competitorIds)).toBe(true);
+      expect(Object.isFrozen(plan.children[0])).toBe(true);
+    },
+  );
+
+  it.each(
+    [
+      [],
+      ids,
+      [ids[0], ids[0]],
+      [ids[0], ids[0]?.toUpperCase()],
+      ["invalid"],
+    ].map((selected) => ({ selected })),
+  )("rejects invalid competitor sets everywhere", ({ selected }) => {
+    expect(() =>
+      researchRequestDigests(
+        "request-key-00001",
+        { type: "competitor_ads", competitorIds: selected },
+        key,
+      ),
+    ).toThrow("invalid_research_plan");
+    expect(() => competitorResearchScope(selected, key)).toThrow(
+      "invalid_research_plan",
+    );
+    expect(() =>
+      competitorResearchPlan(
+        selected.map((id) => target(id ?? "")),
+        key,
+      ),
+    ).toThrow("invalid_research_plan");
+  });
+
+  it.each([1, 2])(
+    "rejects duplicate normalized competitors even with unique digests and target version %i",
+    (version) => {
+      const competitorId = ids[0] ?? "";
+      const first = {
+        ordinal: 0,
+        provider: "meta_ad_library",
+        adapterProtocol: "meta-ad-library/v1",
+        targetKind: "competitor",
+        competitorId,
+        targetVersion: 1,
+        digestKeyId: key.id,
+        requestDigest: "a".repeat(64),
+      };
+      expect(() =>
+        researchPlan("competitor_ads", [
+          first,
+          {
+            ...first,
+            ordinal: 1,
+            competitorId: competitorId.toUpperCase(),
+            targetVersion: version,
+            requestDigest: "b".repeat(64),
+          },
+        ]),
+      ).toThrow("invalid_research_plan");
+      expect(() =>
+        competitorResearchPlan(
+          [target(competitorId), target(competitorId.toUpperCase(), version)],
+          key,
+        ),
+      ).toThrow("invalid_research_plan");
+    },
+  );
+
+  it("preserves singleton scope/plan and key rotation semantics", () => {
+    const input = target(ids[0] ?? "");
+    const facts = competitorResearchDigests(input, key);
+    const plan = competitorResearchPlan([input], key);
+    expect(plan.semanticScopeHash).toBe(facts.semanticScopeHash);
+    expect(plan.planHash).toBe(
+      researchPlan("competitor_ads", [
+        {
+          ordinal: 0,
+          provider: "meta_ad_library",
+          adapterProtocol: "meta-ad-library/v1",
+          targetKind: "competitor",
+          competitorId: input.competitorId,
+          targetVersion: input.targetVersion,
+          digestKeyId: key.id,
+          requestDigest: facts.requestDigest,
+        },
+      ]).planHash,
+    );
+    const renamed = competitorResearchPlan([input], {
+      ...key,
+      id: "renamed-key",
+    });
+    expect(renamed.semanticScopeHash).toBe(plan.semanticScopeHash);
+    expect(renamed.children[0]?.requestDigest).toBe(
+      plan.children[0]?.requestDigest,
+    );
+    expect(renamed.planHash).not.toBe(plan.planHash);
+    const rotated = competitorResearchPlan([input], {
+      ...key,
+      secret: "rotated-secret",
+    });
+    expect(rotated.semanticScopeHash).not.toBe(plan.semanticScopeHash);
+    expect(rotated.children[0]?.requestDigest).not.toBe(
+      plan.children[0]?.requestDigest,
+    );
+  });
+
+  it("keeps semantic set identity stable while exact provider commitments change", () => {
+    const inputs = ids.slice(0, 2).map((id) => target(id));
+    const original = competitorResearchPlan(inputs, key);
+    for (const change of [{ targetVersion: 2 }, { metaPageId: "654321" }]) {
+      const changed = competitorResearchPlan(
+        inputs.map((input, index) =>
+          index === 0 ? { ...input, ...change } : input,
+        ),
+        key,
+      );
+      expect(changed.semanticScopeHash).toBe(original.semanticScopeHash);
+      expect(changed.planHash).not.toBe(original.planHash);
+      expect(changed.children[1]).toEqual(original.children[1]);
+    }
+    for (const change of [
+      { apiVersion: "v24.0" },
+      { countries: ["US", "AU"] },
+      { countries: ["au", "US"] },
+    ]) {
+      const changed = competitorResearchPlan(
+        inputs.map((input) => ({ ...input, ...change })),
+        key,
+      );
+      expect(changed.semanticScopeHash).toBe(original.semanticScopeHash);
+      expect(changed.children[0]?.requestDigest).not.toBe(
+        original.children[0]?.requestDigest,
+      );
+      expect(() =>
+        competitorResearchPlan([inputs[0], { ...inputs[1], ...change }], key),
+      ).toThrow("invalid_research_plan");
+    }
+    expect(
+      competitorResearchScope([...ids.slice(0, 2)].reverse(), key)
+        .semanticScopeHash,
+    ).toBe(original.semanticScopeHash);
+    expect(JSON.stringify(original)).not.toContain("123456");
+    expect(JSON.stringify(original)).not.toContain(key.secret);
+    expect(() =>
+      competitorResearchPlan([{ ...inputs[0], accessToken: "secret" }], key),
+    ).toThrow("invalid_research_plan");
+  });
 });

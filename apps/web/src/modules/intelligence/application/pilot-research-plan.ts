@@ -10,6 +10,12 @@ const keyId = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/u);
 const ordinal = z.number().int().min(0).max(9);
 // PostgreSQL UUID text is lowercase; commitments must survive persistence.
 const canonicalUuid = z.uuid().transform((value) => value.toLowerCase());
+const competitorIdsSchema = z
+  .array(canonicalUuid)
+  .min(1)
+  .max(10)
+  .refine((ids) => new Set(ids).size === ids.length)
+  .transform((ids) => ids.sort());
 const sourceChild = z.strictObject({
   ordinal,
   provider: z.literal("tavily"),
@@ -46,7 +52,7 @@ function invalid(): never {
   throw new IntelligenceError("validation", "invalid_research_plan");
 }
 
-/** Content-free storage plan. The owner command separately admits one target. */
+/** Content-free storage plan with exact, distinct persisted target identities. */
 export function researchPlan(type: PilotResearchType, input: unknown) {
   const parsed = z.array(childSchema).min(1).max(10).safeParse(input);
   if (!typeSchema.safeParse(type).success || !parsed.success) invalid();
@@ -55,6 +61,12 @@ export function researchPlan(type: PilotResearchType, input: unknown) {
     children.some((child, index) => child.ordinal !== index) ||
     new Set(children.map((child) => child.requestDigest)).size !==
       children.length ||
+    (type === "competitor_ads" &&
+      new Set(
+        children.map((child) =>
+          child.targetKind === "competitor" ? child.competitorId : null,
+        ),
+      ).size !== children.length) ||
     children.some(
       (child) =>
         child.targetKind !==
@@ -138,7 +150,7 @@ const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("trend_sources"), query: z.string() }),
   z.strictObject({
     type: z.literal("competitor_ads"),
-    competitorIds: z.array(canonicalUuid).length(1),
+    competitorIds: competitorIdsSchema,
   }),
 ]);
 
@@ -178,6 +190,76 @@ const competitorRequestSchema = z.strictObject({
   countries: z.array(z.string().min(1).max(64)).min(1).max(256),
 });
 
+/** Set scope excludes mutable target/provider inputs and preserves singleton identity. */
+export function competitorResearchScope(
+  competitorIds: unknown,
+  key: ResearchDigestKey,
+) {
+  const parsed = competitorIdsSchema.safeParse(competitorIds);
+  if (!parsed.success) invalid();
+  const ids = Object.freeze(parsed.data);
+  return Object.freeze({
+    keyId: key.id,
+    competitorIds: ids,
+    semanticScopeHash: keyedDigest(key, "semantic-scope", {
+      type: "competitor_ads",
+      competitorIds: ids,
+    }),
+  });
+}
+
+/** Exact snapshots from one provider configuration become a deterministic plan. */
+export function competitorResearchPlan(input: unknown, key: ResearchDigestKey) {
+  const parsed = z
+    .array(competitorRequestSchema)
+    .min(1)
+    .max(10)
+    .safeParse(input);
+  if (!parsed.success) invalid();
+  const scope = competitorResearchScope(
+    parsed.data.map((target) => target.competitorId),
+    key,
+  );
+  const first = parsed.data[0];
+  if (!first) invalid();
+  const countries = JSON.stringify(first.countries);
+  if (
+    parsed.data.some(
+      (target) =>
+        target.apiVersion !== first.apiVersion ||
+        JSON.stringify(target.countries) !== countries,
+    )
+  )
+    invalid();
+  const targets = parsed.data.sort((a, b) =>
+    a.competitorId < b.competitorId
+      ? -1
+      : a.competitorId > b.competitorId
+        ? 1
+        : 0,
+  );
+  const plan = researchPlan(
+    "competitor_ads",
+    targets.map((target, ordinal) => ({
+      ordinal,
+      provider: "meta_ad_library",
+      adapterProtocol: "meta-ad-library/v1",
+      targetKind: "competitor",
+      competitorId: target.competitorId,
+      targetVersion: target.targetVersion,
+      digestKeyId: key.id,
+      requestDigest: competitorResearchDigests(target, key).requestDigest,
+    })),
+  );
+  const children = Object.freeze(
+    plan.children.map((child) => {
+      if (child.targetKind !== "competitor") invalid();
+      return child;
+    }),
+  );
+  return Object.freeze({ ...scope, ...plan, children });
+}
+
 /** One admitted Meta target/page; only the provider commitment includes mutable inputs. */
 export function competitorResearchDigests(
   input: unknown,
@@ -188,10 +270,8 @@ export function competitorResearchDigests(
   const value = parsed.data;
   return Object.freeze({
     keyId: key.id,
-    semanticScopeHash: keyedDigest(key, "semantic-scope", {
-      type: "competitor_ads",
-      competitorIds: [value.competitorId],
-    }),
+    semanticScopeHash: competitorResearchScope([value.competitorId], key)
+      .semanticScopeHash,
     requestDigest: keyedDigest(key, "provider-request", {
       provider: "meta_ad_library",
       adapterProtocol: "meta-ad-library/v1",
