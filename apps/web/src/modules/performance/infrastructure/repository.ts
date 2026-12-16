@@ -40,6 +40,11 @@ import type { ProviderPage } from "./provider-adapter";
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
+const LEARNING_FRESHNESS_MS = 24 * 60 * 60 * 1000;
+function learningExpired(computedAt: unknown, now = Date.now()): boolean {
+  return now - performanceDate(computedAt).getTime() > LEARNING_FRESHNESS_MS;
+}
+
 type ImportBatchResult = {
   accepted: number;
   outcomes: Array<{ sourceEventId: string; status: string }>;
@@ -2700,12 +2705,14 @@ export async function computeLearning(
 
 export async function listLearnings(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
+    const now = Date.now();
     const rows =
       await sql`SELECT id,canonical_query,policy_version,evidence_hash,numerator,denominator,status,computed_at,evidence_revision_ids FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`;
     const result = [];
     for (const row of rows) {
       const { evidence_revision_ids, ...dto } = row;
       if (
+        (dto.status === "ready" && learningExpired(dto.computed_at, now)) ||
         !(await currentLearningEvidence(
           context,
           (evidence_revision_ids as string[]) ?? [],
@@ -2860,7 +2867,7 @@ export async function transitionDecision(
     }
     if (
       decision.learning_status !== "ready" ||
-      Date.now() - performanceDate(decision.computed_at).getTime() > 86400000
+      learningExpired(decision.computed_at)
     )
       throw new PerformanceError("CONFLICT", "Learning evidence is stale", 409);
     if (!from || !to || evidenceIds.length === 0)
