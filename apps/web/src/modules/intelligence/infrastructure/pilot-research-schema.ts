@@ -154,6 +154,11 @@ export const intelligenceResearchChildren = pgTable(
       t.jobId,
       t.requestDigest,
     ),
+    unique("intelligence_research_child_competitor_uq").on(
+      t.workspaceId,
+      t.jobId,
+      t.competitorId,
+    ),
     foreignKey({
       name: "intelligence_research_child_operation_fk",
       columns: [t.workspaceId, t.jobId],

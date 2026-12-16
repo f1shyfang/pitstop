@@ -38,11 +38,11 @@ native("canonical research protocol with actual registered verifier", () => {
   afterAll(async () => {
     if (h) await h.close();
   });
-  it("installs 38 migrations, reruns unchanged and models required deferred relationships", async () => {
+  it("installs 39 migrations, reruns unchanged and models required deferred relationships", async () => {
     const before = await h.client.unsafe(
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
-    expect(before).toHaveLength(38);
+    expect(before).toHaveLength(39);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,
@@ -232,13 +232,228 @@ native("canonical research protocol with actual registered verifier", () => {
       expect(line).toEqual({ held: "1", committed: "0" });
     },
   );
-  async function competitorFamily() {
+  it("preserves populated source deliveries and an outstanding hold through the child batch upgrade", async () => {
+    const prior = await openResearchFixture(requiredUrl(), 38);
+    try {
+      const owner = await prior.ownerFixture();
+      const done = await prior.reserve(owner);
+      const dispatch = await prior.authorize(done, owner);
+      await prior.terminal(done, owner, true, dispatch);
+      const held = await prior.reserve(owner);
+      const snapshot = async () => ({
+        proofs: [
+          ...(await prior.client`SELECT * FROM intelligence_research_deliveries WHERE workspace_id=${owner.workspaceId}`),
+        ],
+        batches: [
+          ...(await prior.client`SELECT id,workspace_id,job_id,outcome,returned_count,inserted_count,received_at,incomplete_reason FROM intelligence_research_batches WHERE workspace_id=${owner.workspaceId}`),
+        ],
+        lines: [
+          ...(await prior.client`SELECT reservation_id,committed::text,held::text,released::text FROM billing_pilot_reservation_lines WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research' ORDER BY reservation_id`),
+        ],
+        usage: [
+          ...(await prior.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='intelligence.research'`),
+        ],
+      });
+      const before = await snapshot();
+      expect(before.proofs).toHaveLength(1);
+      expect(before.usage).toEqual([{ used: "1", held: "1" }]);
+      const ledger = async () => [
+        ...(await prior.client.unsafe(
+          `SELECT id,hash,created_at::text AS created_at FROM "${prior.namespace}".__drizzle_migrations ORDER BY id`,
+        )),
+      ];
+      const oldLedger = await ledger();
+      expect(oldLedger).toHaveLength(38);
+      await prior.upgrade(39);
+      const updated = await ledger();
+      expect(updated.slice(0, 38)).toEqual(oldLedger);
+      expect(updated).toHaveLength(39);
+      expect(await snapshot()).toEqual(before);
+      expect(
+        await prior.client`SELECT child_ordinal FROM intelligence_research_batches WHERE job_id=${done.job}`,
+      ).toEqual([{ child_ordinal: null }]);
+      await prior.upgrade(39);
+      expect(await ledger()).toEqual(updated);
+      expect(await snapshot()).toEqual(before);
+      await prior.client`SELECT intelligence_research_assert_family(${owner.workspaceId}::uuid,${done.job}::uuid)`;
+      expect(await prior.terminal(held, owner, false, null)).toEqual({
+        state: "released",
+      });
+      expect((await snapshot()).usage).toEqual([{ used: "1", held: "0" }]);
+    } finally {
+      await prior.close();
+    }
+  }, 120000);
+  async function competitorFamily(count = 2) {
     const owner = await h.ownerFixture();
-    const competitors = [randomUUID(), randomUUID()];
+    const competitors = Array.from({ length: count }, () => randomUUID());
     for (const id of competitors)
       await h.client`INSERT INTO intelligence_competitors(workspace_id,id,name,meta_page_id) VALUES(${owner.workspaceId},${id},'Native competitor','123456')`;
     return { owner, family: await h.reserve(owner, h.newCommand(competitors)) };
   }
+  async function authorizedCompetitors(count: number) {
+    const { owner, family } = await competitorFamily(count);
+    const fence = randomUUID();
+    await h.client.begin(async (tx) => {
+      await tx`UPDATE intelligence_research_jobs SET state='running',attempt=1,started_at=clock_timestamp(),fencing_token=${fence},lease_until='2099-01-01' WHERE id=${family.job}`;
+      await tx`INSERT INTO intelligence_research_authorizations(workspace_id,job_id,child_ordinal,dispatch_id,attempt,execution_fence,execution_lease_until,request_digest,producer_version)
+        SELECT workspace_id,job_id,child_ordinal,gen_random_uuid(),1,${fence},'2099-01-01',request_digest,1 FROM intelligence_research_children
+        WHERE workspace_id=${owner.workspaceId} AND job_id=${family.job}`;
+    });
+    return { owner, family };
+  }
+
+  // Synthetic provider facts exercise the full canonical ledger and deferred
+  // checks. Runtime admission, network IO and provider rights are separate.
+  async function persistPage(
+    f: Awaited<ReturnType<typeof authorizedCompetitors>>,
+    ordinal: number,
+    count: number,
+    last = false,
+    batchOrdinal = ordinal,
+  ) {
+    const { owner, family } = f;
+    const workspace = owner.workspaceId,
+      job = family.job;
+    const revision = randomUUID(),
+      batch = randomUUID();
+    const ids = Array.from({ length: count }, () => randomUUID());
+    await h.db.transaction(async (tx) => {
+      await h.runtime.withTerminalInTransaction(
+        tx,
+        h.cap,
+        { reservationId: family.reservation, producerOperationId: job },
+        async (scope) => {
+          const [target] =
+            await tx.execute(sql`SELECT c.competitor_id,au.dispatch_id FROM intelligence_research_children c
+            JOIN intelligence_research_authorizations au USING(workspace_id,job_id,child_ordinal)
+            WHERE c.workspace_id=${workspace}::uuid AND c.job_id=${job}::uuid AND c.child_ordinal=${ordinal}`);
+          const size = Math.min(100, count);
+          await tx.execute(sql`INSERT INTO intelligence_research_batches(workspace_id,id,job_id,child_ordinal,outcome,returned_count,inserted_count)
+            VALUES(${workspace}::uuid,${batch}::uuid,${job}::uuid,${batchOrdinal},'succeeded',${size},${size})`);
+          const evidence = JSON.stringify(ids);
+          await tx.execute(sql`INSERT INTO intelligence_evidence(workspace_id,id,kind,origin,provider,provider_version,external_id)
+            SELECT ${workspace}::uuid,id::uuid,'competitor_ad','provider','meta_ad_library','v1',id
+            FROM jsonb_array_elements_text(${evidence}::jsonb) AS t(id)`);
+          await tx.execute(sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,origin,provider,provider_version,source_class)
+            SELECT ${workspace}::uuid,id::uuid,1,'Controlled competitor ad','https://example.test/observation','provider','meta_ad_library','v1','competitor_ad'
+            FROM jsonb_array_elements_text(${evidence}::jsonb) AS t(id)`);
+          await tx.execute(sql`INSERT INTO intelligence_batch_observations(workspace_id,batch_id,evidence_id,revision,target_type,target_id,competitor_id,target_version)
+            SELECT ${workspace}::uuid,${batch}::uuid,id::uuid,1,'competitor',${target.competitor_id}::uuid,${target.competitor_id}::uuid,1
+            FROM jsonb_array_elements_text(${evidence}::jsonb) AS t(id)`);
+          await tx.execute(sql`INSERT INTO intelligence_research_deliveries(workspace_id,job_id,child_ordinal,batch_id,evidence_id,revision,target_type,target_id,target_version,delivery_id,usability_protocol,producer_version)
+            SELECT workspace_id,${job}::uuid,${ordinal},batch_id,evidence_id,revision,target_type,target_id,target_version,gen_random_uuid(),'persisted-source-observation/v1',1
+            FROM intelligence_batch_observations WHERE workspace_id=${workspace}::uuid AND batch_id=${batch}::uuid`);
+          const terminal = {
+            workspace_id: workspace,
+            job_id: job,
+            child_ordinal: ordinal,
+            terminal_id: randomUUID(),
+            terminal_kind: "result",
+            dispatch_id: target.dispatch_id,
+            reason_code: null,
+            adapter_protocol: "meta-ad-library/v1",
+            producer_version: 1,
+            reconciliation_epoch: 0,
+          };
+          await tx.execute(sql`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash)
+            SELECT workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,intelligence_research_finality_hash(f)
+            FROM jsonb_populate_record(NULL::intelligence_research_finalities,${JSON.stringify(terminal)}::jsonb) AS f`);
+          if (last) {
+            await h.persistAggregate(tx, owner, family, true, revision);
+            expect(
+              await scope.settleInTransaction(tx, h.cap, {
+                reservationId: family.reservation,
+                producerOperationId: job,
+                evidenceRevision: revision,
+              }),
+            ).toEqual({ state: "captured" });
+          }
+        },
+      );
+    });
+    return batch;
+  }
+
+  it.each([[51, 50], Array.from({ length: 10 }, () => 100)])(
+    "accounts for competitor pages within the canonical delivery limit (%#)",
+    async (...counts) => {
+      const f = await authorizedCompetitors(counts.length);
+      for (const [ordinal, count] of counts.entries()) {
+        const last = ordinal === counts.length - 1;
+        await persistPage(f, ordinal, count, last);
+        expect(
+          await h.client`SELECT held::text,committed::text FROM billing_pilot_reservation_lines WHERE reservation_id=${f.family.reservation}`,
+        ).toEqual([
+          last ? { held: "0", committed: "1" } : { held: "1", committed: "0" },
+        ]);
+      }
+      expect(
+        await h.client`SELECT child_ordinal,count(*)::int AS n FROM intelligence_research_deliveries WHERE job_id=${f.family.job} GROUP BY child_ordinal ORDER BY child_ordinal`,
+      ).toEqual(counts.map((n, child_ordinal) => ({ child_ordinal, n })));
+      await h.client`SELECT intelligence_research_assert_family(${f.owner.workspaceId}::uuid,${f.family.job}::uuid)`;
+    },
+    120000,
+  );
+
+  it("refuses another ordinal for the same competitor even under a new request digest", async () => {
+    const { owner, family } = await competitorFamily();
+    await rejected(
+      () => h.client`INSERT INTO intelligence_research_children(workspace_id,job_id,child_ordinal,provider,adapter_protocol,target_kind,competitor_id,target_version,digest_key_id,request_digest)
+      SELECT workspace_id,job_id,2,provider,adapter_protocol,target_kind,competitor_id,target_version,digest_key_id,${"f".repeat(64)}
+      FROM intelligence_research_children WHERE workspace_id=${owner.workspaceId} AND job_id=${family.job} AND child_ordinal=0`,
+      "23505",
+    );
+  });
+
+  it("refuses more than 100 deliveries on one competitor and preserves the original hold", async () => {
+    const f = await authorizedCompetitors(2);
+    await rejected(() => persistPage(f, 0, 101));
+    expect(
+      await h.client`SELECT id FROM intelligence_research_batches WHERE job_id=${f.family.job}`,
+    ).toHaveLength(0);
+    expect(
+      await h.client`SELECT held::text,committed::text FROM billing_pilot_reservation_lines WHERE reservation_id=${f.family.reservation}`,
+    ).toEqual([{ held: "1", committed: "0" }]);
+  });
+
+  it("rejects a batch bound to a different child and keeps both slots available", async () => {
+    const f = await authorizedCompetitors(2);
+    await rejected(() => persistPage(f, 0, 1, false, 1));
+    await rejected(() => persistPage(f, 0, 1, false, 2));
+    await rejected(
+      () => h.client`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count)
+        VALUES(${f.owner.workspaceId},${f.family.job},'succeeded',0,0)`,
+    );
+    const batch = await persistPage(f, 0, 1);
+    await rejected(
+      () =>
+        h.client`UPDATE intelligence_research_batches SET child_ordinal=1 WHERE id=${batch}`,
+      "55000",
+    );
+    await persistPage(f, 1, 1, true);
+    expect(
+      await h.client`SELECT count(*)::int AS n FROM intelligence_research_batches WHERE job_id=${f.family.job}`,
+    ).toEqual([{ n: 2 }]);
+  });
+
+  it("does not give public sources a second result slot", async () => {
+    const owner = await h.ownerFixture();
+    const source = await h.reserve(owner),
+      dispatch = await h.authorize(source, owner);
+    await rejected(
+      () => h.client`INSERT INTO intelligence_research_batches(workspace_id,job_id,child_ordinal,outcome,returned_count,inserted_count)
+        VALUES(${owner.workspaceId},${source.job},1,'succeeded',1,1)`,
+    );
+    expect(await h.terminal(source, owner, true, dispatch)).toEqual({
+      state: "captured",
+    });
+    await rejected(
+      () => h.client`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count)
+        VALUES(${owner.workspaceId},${source.job},'succeeded',1,1)`,
+      "23505",
+    );
+  });
   async function insertFinality(
     tx: TransactionSql,
     workspace: string,

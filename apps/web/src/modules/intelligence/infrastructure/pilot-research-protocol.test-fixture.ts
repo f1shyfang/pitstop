@@ -550,6 +550,16 @@ export async function openResearchFixture(
       await tx.execute(
         sql`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash) VALUES(${workspaceId}::uuid,${f.job}::uuid,0,${finality.terminal_id}::uuid,${finality.terminal_kind},${dispatch}::uuid,'tavily-source/v1',1,0,${h.hash})`,
       );
+      await persistAggregate(tx, owner, f, capture, revision);
+    }
+    async function persistAggregate(
+      tx: AppTx,
+      owner: Awaited<ReturnType<typeof ownerFixture>>,
+      f: Awaited<ReturnType<typeof reserve>>,
+      capture: boolean,
+      revision: string,
+    ) {
+      const { workspaceId } = owner;
       const aggregate = {
         workspace_id: workspaceId,
         job_id: f.job,
@@ -641,6 +651,7 @@ export async function openResearchFixture(
       persistPrepared,
       authorize,
       persistTerminal,
+      persistAggregate,
       terminal,
       verifier,
       runtime,

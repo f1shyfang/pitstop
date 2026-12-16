@@ -10,6 +10,7 @@ import {
   unique as parityUnique,
   uniqueIndex as parityUniqueIndex,
   pgTable,
+  smallint,
   timestamp,
   uuid,
   varchar,
@@ -540,6 +541,7 @@ export const intelligenceResearchBatches = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     jobId: uuid("job_id").notNull(),
+    childOrdinal: smallint("child_ordinal"),
     outcome: varchar("outcome", { length: 16 }).notNull(),
     receivedAt: created("received_at"),
     returnedCount: integer("returned_count").notNull(),
@@ -582,9 +584,14 @@ export const intelligenceResearchBatches = pgTable(
     })
       .onDelete("no action")
       .onUpdate("no action"),
-    parityUnique("intelligence_research_batches_workspace_id_job_id_key").on(
-      t.workspaceId,
-      t.jobId,
+    parityUnique("intelligence_research_batches_child_uq")
+      .on(t.workspaceId, t.jobId, t.childOrdinal)
+      .nullsNotDistinct(),
+    parityCheck(
+      "intelligence_research_batches_child_ck",
+      paritySql.raw(
+        "child_ordinal IS NULL OR (child_ordinal >= 0 AND child_ordinal <= 9)",
+      ),
     ),
   ],
 );
