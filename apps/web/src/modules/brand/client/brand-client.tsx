@@ -39,6 +39,9 @@ type PendingPronunciationRecording = {
   text: string;
   asset: ReadyBrandUpload | null;
   attempt: BrandCommandAttempt | null;
+  rejected?: boolean;
+  denied?: boolean;
+  reviewedRevision?: number;
 };
 type MutationResult = {
   profile: BrandProfile;
@@ -295,6 +298,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
           recordRef.current = next;
           setRecord(next);
           setContextRecord(context ? { key, context } : null);
+          return response;
         }
       } catch (caught) {
         if (activeKeyRef.current === key && loadAttemptRef.current === attempt)
@@ -406,8 +410,9 @@ function useBrandProfile({ workspace, request }: ClientProps) {
 
   const reloadForRebase = async () => {
     idempotencyKeysRef.current.clear();
-    await load();
-    setConflicted(false);
+    const loaded = await load();
+    if (activeKeyRef.current === workspaceKey) setConflicted(false);
+    return loaded;
   };
 
   return {
@@ -448,6 +453,8 @@ export function BrandProfileClient(props: ClientProps) {
     null,
   );
   const pronunciationBusyRef = useRef(false);
+  const [pronunciationReplacementConsent, setPronunciationReplacementConsent] =
+    useState(false);
   const [pronunciationPending, setPronunciationPending] =
     useState<PendingPronunciationRecording | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
@@ -508,6 +515,7 @@ export function BrandProfileClient(props: ClientProps) {
       pronunciationPendingRef.current = null;
       pronunciationBusyRef.current = false;
       setPronunciationPending(null);
+      setPronunciationReplacementConsent(false);
       setRefreshJobRecord(null);
       setSelectedSuggestionRecord(null);
       setRefreshErrorRecord(null);
@@ -923,13 +931,22 @@ export function BrandProfileClient(props: ClientProps) {
   ) => {
     const port = props.mediaUploadPort;
     const workspaceId = props.workspace.id;
-    if (!port || !workspaceId || !profile || pronunciationBusyRef.current)
+    if (
+      !port ||
+      !workspaceId ||
+      !profile ||
+      pronunciationBusyRef.current ||
+      props.workspace.status !== "ready" ||
+      activeWorkspaceKeyRef.current !== workspaceKey
+    )
       return;
     if (
       retry &&
       (pronunciationPendingRef.current !== retry ||
         retry.workspaceKey !== workspaceKey ||
-        retry.text !== pronunciationText)
+        retry.text !== pronunciationText ||
+        retry.rejected ||
+        retry.denied)
     )
       return;
     if (!pronunciationText.trim()) {
@@ -947,6 +964,7 @@ export function BrandProfileClient(props: ClientProps) {
     };
     pronunciationPendingRef.current = pending;
     setPronunciationPending(pending);
+    setPronunciationReplacementConsent(false);
     pronunciationBusyRef.current = true;
     pronunciationUploadAbortRef.current?.abort();
     const controller = new AbortController();
@@ -966,6 +984,7 @@ export function BrandProfileClient(props: ClientProps) {
       completedFiles: 0,
       totalFiles: 1,
     });
+    let attaching = false;
     try {
       let audioAsset = pending.asset;
       if (!audioAsset) {
@@ -1003,6 +1022,7 @@ export function BrandProfileClient(props: ClientProps) {
         body,
         profile.revision,
       );
+      attaching = true;
       const result = await state.command<MutationResult>(
         path,
         "PUT",
@@ -1035,6 +1055,23 @@ export function BrandProfileClient(props: ClientProps) {
       }
     } catch (caught) {
       if (!controller.signal.aborted && isCurrent()) {
+        if (
+          attaching &&
+          caught &&
+          typeof caught === "object" &&
+          "status" in caught
+        ) {
+          if (
+            caught.status === 409 &&
+            "code" in caught &&
+            caught.code === "CONFLICT"
+          ) {
+            pending.rejected = true;
+            pending.reviewedRevision = undefined;
+          }
+          if (caught.status === 401 || caught.status === 403)
+            pending.denied = true;
+        }
         setPronunciationUploadProgress(null);
         setPronunciationUploadError(errorMessage(caught));
       }
@@ -1042,6 +1079,55 @@ export function BrandProfileClient(props: ClientProps) {
       if (pronunciationPendingRef.current === pending)
         pronunciationBusyRef.current = false;
     }
+  };
+
+  const reloadRecordingVersion = async () => {
+    const retained = pronunciationPendingRef.current;
+    const capturedKey = workspaceKey;
+    const instance = pronunciationUploadInstanceRef.current;
+    setPronunciationReplacementConsent(false);
+    const loaded = await state.reloadForRebase();
+    if (
+      loaded &&
+      loaded.workspaceId === props.workspace.id &&
+      retained?.rejected &&
+      !retained.denied &&
+      pronunciationPendingRef.current === retained &&
+      activeWorkspaceKeyRef.current === capturedKey &&
+      pronunciationUploadInstanceRef.current === instance
+    ) {
+      retained.reviewedRevision = loaded.revision;
+      setPronunciationPending({ ...retained });
+    }
+  };
+  const attachReviewedRecording = () => {
+    const retained = pronunciationPendingRef.current;
+    if (
+      !retained?.rejected ||
+      retained.denied ||
+      !retained.asset ||
+      !pronunciationReplacementConsent ||
+      !profile ||
+      state.loading ||
+      state.saving ||
+      pronunciationBusyRef.current ||
+      props.workspace.status !== "ready" ||
+      activeWorkspaceKeyRef.current !== workspaceKey ||
+      retained.workspaceKey !== workspaceKey ||
+      retained.text !== pronunciationText ||
+      retained.reviewedRevision !== profile.revision
+    )
+      return;
+    const next: PendingPronunciationRecording = {
+      workspaceKey,
+      file: retained.file,
+      text: retained.text,
+      asset: retained.asset,
+      attempt: null,
+    };
+    pronunciationPendingRef.current = next;
+    setPronunciationPending(next);
+    void savePronunciationAudio(next.file, next);
   };
 
   const clearPronunciationAudio = async () => {
@@ -1134,7 +1220,7 @@ export function BrandProfileClient(props: ClientProps) {
           {state.conflicted && (
             <>
               {" "}
-              <Button onClick={() => void state.reloadForRebase()}>
+              <Button onClick={() => void reloadRecordingVersion()}>
                 Reload current version
               </Button>
             </>
@@ -1430,23 +1516,84 @@ export function BrandProfileClient(props: ClientProps) {
                   text.
                 </p>
               )}
-              <Button
-                disabled={
-                  state.saving ||
-                  !!pronunciationUploadProgress ||
-                  pronunciationPending.text !== pronunciationText
-                }
-                onClick={() =>
-                  void savePronunciationAudio(
-                    pronunciationPending.file,
-                    pronunciationPending,
-                  )
-                }
-              >
-                {pronunciationPending.asset
-                  ? "Retry recording attachment"
-                  : "Retry recording upload"}
-              </Button>
+              {pronunciationPending.denied ? (
+                <p>
+                  Workspace permission no longer permits this attachment. The
+                  recording was not confirmed. Restore access before choosing
+                  another attachment.
+                </p>
+              ) : pronunciationPending.rejected ? (
+                <>
+                  <p>
+                    The recording attachment was rejected because Brand changed.
+                    Reload and review the current version before replacing its
+                    recording.
+                  </p>
+                  <Button
+                    disabled={state.loading || state.saving}
+                    onClick={() => void reloadRecordingVersion()}
+                  >
+                    Reload recording attachment version
+                  </Button>
+                  {pronunciationPending.reviewedRevision ===
+                    profile.revision && (
+                    <p>
+                      Reviewed Brand revision {profile.revision}. Attaching the
+                      retained recording will replace any recording on this
+                      version.
+                    </p>
+                  )}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={pronunciationReplacementConsent}
+                      disabled={
+                        state.loading ||
+                        state.saving ||
+                        pronunciationPending.reviewedRevision !==
+                          profile.revision ||
+                        pronunciationPending.text !== pronunciationText
+                      }
+                      onChange={(event) =>
+                        setPronunciationReplacementConsent(event.target.checked)
+                      }
+                    />
+                    Replace the recording on this reviewed Brand version
+                  </label>
+                  <Button
+                    disabled={
+                      state.loading ||
+                      state.saving ||
+                      !!pronunciationUploadProgress ||
+                      pronunciationPending.reviewedRevision !==
+                        profile.revision ||
+                      pronunciationPending.text !== pronunciationText ||
+                      !pronunciationReplacementConsent
+                    }
+                    onClick={attachReviewedRecording}
+                  >
+                    Attach retained recording to reviewed version
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  disabled={
+                    state.saving ||
+                    !!pronunciationUploadProgress ||
+                    pronunciationPending.text !== pronunciationText
+                  }
+                  onClick={() =>
+                    void savePronunciationAudio(
+                      pronunciationPending.file,
+                      pronunciationPending,
+                    )
+                  }
+                >
+                  {pronunciationPending.asset
+                    ? "Retry recording attachment"
+                    : "Retry recording upload"}
+                </Button>
+              )}
             </div>
           )}
       </section>

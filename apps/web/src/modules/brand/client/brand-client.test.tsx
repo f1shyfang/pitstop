@@ -1749,3 +1749,270 @@ describe("Brand pronunciation audio mutation responses", () => {
     expect(getButtonByName("Yes, that’s right").disabled).toBe(false);
   });
 });
+
+describe("recording attachment definitive conflict recovery", () => {
+  it("requires reviewed reload and consent before a fresh revision/key attempt without reuploading", async () => {
+    const pending = mockFetch(),
+      notify = vi.fn();
+    const asset = {
+      assetId: "00000000-0000-4000-8000-000000000303",
+      version: "creative-v1",
+      name: "retained.wav",
+      mimeType: "audio/wav",
+    };
+    const port: BrandMediaUploadPort = {
+      uploadFiles: vi.fn(async () => [asset]),
+    };
+    render(<PronunciationHost mediaUploadPort={port} notify={notify} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: {
+        files: [new File(["wav"], "retained.wav", { type: "audio/wav" })],
+      },
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2].resolve(jsonFailure("CONFLICT", "Brand changed", {}, 409)),
+    );
+    fireEvent.click(
+      (
+        await screen.findAllByRole("button", { name: "Reload current version" })
+      )[0],
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6, {
+          assetId: "00000000-0000-4000-8000-000000000304",
+          version: "other-v1",
+        }),
+        6,
+        false,
+      ),
+    );
+    const attach = await screen.findByRole("button", {
+      name: "Attach retained recording to reviewed version",
+    });
+    expect(attach).toHaveProperty("disabled", true);
+    expect(pending.filter((entry) => entry.method === "PUT")).toHaveLength(1);
+    fireEvent.click(
+      screen.getByLabelText(
+        "Replace the recording on this reviewed Brand version",
+      ),
+    );
+    fireEvent.click(attach);
+    await waitFor(() => expect(pending).toHaveLength(6));
+    expect(JSON.parse(String(pending[5].body))).toEqual({
+      expectedRevision: 6,
+      text: "Māori pronunciation",
+      audio: { assetId: asset.assetId, expectedAssetVersion: asset.version },
+    });
+    expect(pending[5].headers.get("Idempotency-Key")).not.toBe(
+      pending[2].headers.get("Idempotency-Key"),
+    );
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () =>
+      pending[5].resolve(
+        jsonFailure(
+          "PROVIDER_UNAVAILABLE",
+          "Fresh attachment response lost",
+          {},
+          503,
+        ),
+      ),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry recording attachment" }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(7));
+    expect(pending[6].body).toBe(pending[5].body);
+    expect(pending[6].headers.get("Idempotency-Key")).toBe(
+      pending[5].headers.get("Idempotency-Key"),
+    );
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      pending[6].resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 7, {
+            assetId: asset.assetId,
+            version: asset.version,
+          }),
+          result: {},
+          replayed: false,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Pronunciation recording attached."),
+    );
+  });
+});
+
+describe("recording conflict recovery scope and permission fences", () => {
+  const asset = {
+    assetId: "00000000-0000-4000-8000-000000000303",
+    version: "creative-v1",
+    name: "retained.wav",
+    mimeType: "audio/wav",
+  };
+  async function rejectedAttachment() {
+    const pending = mockFetch(),
+      notify = vi.fn();
+    const port: BrandMediaUploadPort = {
+      uploadFiles: vi.fn(async () => [asset]),
+    };
+    const view = render(
+      <PronunciationHost mediaUploadPort={port} notify={notify} />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: {
+        files: [new File(["wav"], "retained.wav", { type: "audio/wav" })],
+      },
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2].resolve(jsonFailure("CONFLICT", "Brand changed", {}, 409)),
+    );
+    return { pending, notify, port, view };
+  }
+  it.each(["workspace", "actor", "generation"])(
+    "does not restore attachment recovery after a late reload across %s replacement",
+    async (scope) => {
+      const { pending, notify, port, view } = await rejectedAttachment();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Reload recording attachment version",
+        }),
+      );
+      await waitFor(() => expect(pending).toHaveLength(5));
+      activeWorkspace = makeWorkspace({
+        generation: 2,
+        ...(scope === "workspace"
+          ? { selectedWorkspace: { id: "workspace-b" } }
+          : scope === "actor"
+            ? { actor: { id: "actor-b" } }
+            : {}),
+      });
+      view.rerender(
+        <PronunciationHost mediaUploadPort={port} notify={notify} />,
+      );
+      await act(async () =>
+        resolvePronunciationLoad(
+          pending,
+          1,
+          pronunciationProfile("workspace-a", 6),
+          6,
+          false,
+        ),
+      );
+      expect(
+        screen.queryByRole("button", {
+          name: "Attach retained recording to reviewed version",
+        }),
+      ).toBeNull();
+      expect(pending.filter((entry) => entry.method === "PUT")).toHaveLength(1);
+      expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+      expect(notify).not.toHaveBeenCalled();
+    },
+  );
+  it("does not allow a fresh attachment after permission-denied reload", async () => {
+    const { pending, notify, port } = await rejectedAttachment();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reload recording attachment version",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () => {
+      pending[3].resolve(
+        jsonFailure("FORBIDDEN", "Workspace access denied", {}, 403),
+      );
+      pending[4].resolve(
+        jsonFailure("FORBIDDEN", "Workspace access denied", {}, 403),
+      );
+    });
+    await screen.findByText("Workspace access denied");
+    expect(
+      screen.getByRole("button", {
+        name: "Attach retained recording to reviewed version",
+      }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.getByLabelText(
+        "Replace the recording on this reviewed Brand version",
+      ),
+    ).toHaveProperty("disabled", true);
+    expect(pending.filter((entry) => entry.method === "PUT")).toHaveLength(1);
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it("retires the attachment retry when role loss rejects the reviewed write", async () => {
+    const { pending, notify, port } = await rejectedAttachment();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reload recording attachment version",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6),
+        6,
+        false,
+      ),
+    );
+    fireEvent.click(
+      screen.getByLabelText(
+        "Replace the recording on this reviewed Brand version",
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Attach retained recording to reviewed version",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(6));
+    await act(async () =>
+      pending[5].resolve(
+        jsonFailure("FORBIDDEN", "Brand write access revoked", {}, 403),
+      ),
+    );
+    await screen.findByText(
+      /Workspace permission no longer permits this attachment/,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry recording attachment" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "Attach retained recording to reviewed version",
+      }),
+    ).toBeNull();
+    expect(port.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+});
