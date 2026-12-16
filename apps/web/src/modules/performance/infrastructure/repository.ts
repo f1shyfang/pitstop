@@ -1294,7 +1294,7 @@ export async function syncStatus(context: PerformanceActorContext, id: string) {
     context.transaction,
     (
       sql,
-    ) => sql`SELECT id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
+    ) => sql`SELECT id,source_id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
     FROM performance_sync_runs WHERE workspace_id=${context.workspaceId} AND id=${id}`,
   );
   if (!rows.length)
