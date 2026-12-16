@@ -698,6 +698,8 @@ function ScopedConnectionsClient({
   };
   const disconnect = async (account: AccountSummary) => {
     if (!owner || !current() || !accountVerified(account)) return;
+    const displayed = accountReadbackSchema.safeParse(account);
+    if (!displayed.success) return;
     const prior = disconnects.current.get(account.id);
     if (
       prior &&
@@ -721,7 +723,7 @@ function ScopedConnectionsClient({
         expectedAccountRevision: account.revision,
       }),
       phase: "uncertain",
-      verified: prior?.verified,
+      verified: prior?.verified ?? displayed.data,
       minimumRead: accountReadSequence.current + 1,
       read: "unverified",
     };

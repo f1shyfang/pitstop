@@ -2316,6 +2316,31 @@ describe("disconnect observed revision floor", () => {
       );
     },
   );
+  it.each([409, 503])(
+    "checks a contradictory initial revision after a %i disconnect response",
+    async (status) => {
+      await initial(
+        [
+          page([row("7", "disabled")]),
+          page([row("7", "connected")]),
+          page([row("8", "disabled")]),
+        ],
+        [Object.assign(Error("Disconnect response"), { status })],
+      );
+      await click("Refresh current accounts");
+      expect(recovered("7")).toBeNull();
+      expect(enabled("Reconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("7")).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("8")).toBeTruthy();
+      expect(enabled("Reconnect")).toBe(true);
+      expect(drop()).toHaveLength(1);
+    },
+  );
   it.each(["pending", "uncertain", "refused"])(
     "blocks current-row refresh during %s until authoritative readback",
     async (phase) => {
