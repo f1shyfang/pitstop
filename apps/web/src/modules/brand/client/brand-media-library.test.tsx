@@ -731,69 +731,127 @@ describe("Brand media library", () => {
     expect(harness.upload).not.toHaveBeenCalled();
   });
 
-  it("reuses the exact attach command key after refresh changes the visible revision", async () => {
-    harness.upload.mockResolvedValue(readyCreativeImage());
-    let profileRevision = 7;
-    let postCount = 0;
-    harness.request.mockImplementation(
-      async (path: string, init?: RequestInit) => {
-        if (path.endsWith("/profile")) return { revision: profileRevision };
-        if (path.includes("/media?") && (!init || init.method === "GET"))
-          return { items: [], nextCursor: null };
-        if (path.endsWith("/media") && init?.method === "POST") {
-          postCount += 1;
-          if (postCount === 1) throw new Error("Response connection was lost");
-          return { revision: 8, result: [], replayed: true };
+  it.each(["saved", "removed", "unreadable"])(
+    "reuses the exact attach command after a newer revision and verifies the current result: %s",
+    async (mode) => {
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      let profileRevision = 7;
+      let postCount = 0;
+      let outage = mode === "unreadable";
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision: profileRevision };
+          if (path.includes("/media?") && (!init || init.method === "GET")) {
+            if (postCount === 2 && outage)
+              throw Error("Unable to verify the current library.");
+            return {
+              items:
+                postCount === 2 && mode === "saved"
+                  ? [savedReplacementImage]
+                  : [],
+              nextCursor: null,
+            };
+          }
+          if (path.endsWith("/media") && init?.method === "POST") {
+            postCount += 1;
+            if (postCount === 1)
+              throw new Error("Response connection was lost");
+            return {
+              revision: 8,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          throw new Error(
+            `Unexpected request ${init?.method ?? "GET"} ${path}`,
+          );
+        },
+      );
+      renderLibrary();
+      await waitForLibraryLoad();
+      fireEvent.change(fileInput(), {
+        target: {
+          files: [
+            new File(["photo"], "retry-command.jpg", { type: "image/jpeg" }),
+          ],
+        },
+      });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Upload and verify selected files",
+        }),
+      );
+      await screen.findByText("Ready in Creative · not attached");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save 1 Brand association" }),
+      );
+      await screen.findByText("Response connection was lost");
+      const firstPost = harness.request.mock.calls.find(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(firstPost).toBeDefined();
+
+      profileRevision = 8;
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      expect(screen.getByText("Ready in Creative · not attached")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save 1 Brand association" }),
+      );
+      if (mode === "saved")
+        await screen.findByText("Ready media associations saved to Brand.");
+      else {
+        await screen.findByText(
+          mode === "removed"
+            ? /no longer includes every reviewed file/
+            : /Unable to verify the current library/,
+        );
+        expect(
+          screen.queryByText("Ready media associations saved to Brand."),
+        ).toBeNull();
+        expect(screen.getByText("retry-command.jpg")).toBeTruthy();
+        expect(
+          screen.getByRole("button", { name: "Save 1 Brand association" }),
+        ).toHaveProperty("disabled", mode === "unreadable");
+        if (outage) {
+          expect(
+            screen.getByText(
+              /Refresh the library to check which files are still saved/,
+            ),
+          ).toBeTruthy();
+          outage = false;
+          profileRevision = 10;
+          fireEvent.click(
+            screen.getByRole("button", { name: "Refresh library" }),
+          );
+          await screen.findByText("Ready in Creative · not attached");
+          expect(
+            screen.queryByText(
+              /Refresh the library to check which files are still saved/,
+            ),
+          ).toBeNull();
+          expect(
+            screen.getByRole("button", { name: "Save 1 Brand association" }),
+          ).toHaveProperty("disabled", false);
         }
-        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
-      },
-    );
-    renderLibrary();
-    await waitForLibraryLoad();
-    fireEvent.change(fileInput(), {
-      target: {
-        files: [
-          new File(["photo"], "retry-command.jpg", { type: "image/jpeg" }),
-        ],
-      },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Upload and verify selected files" }),
-    );
-    await screen.findByText("Ready in Creative · not attached");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save 1 Brand association" }),
-    );
-    await screen.findByText("Response connection was lost");
-    const firstPost = harness.request.mock.calls.find(
-      ([path, init]) => path.endsWith("/media") && init?.method === "POST",
-    );
-    expect(firstPost).toBeDefined();
+      }
 
-    profileRevision = 8;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
-    await waitFor(() =>
-      expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
-    );
-    expect(screen.getByText("Ready in Creative · not attached")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save 1 Brand association" }),
-    );
-    await screen.findByText("Ready media associations saved to Brand.");
-
-    const posts = harness.request.mock.calls.filter(
-      ([path, init]) => path.endsWith("/media") && init?.method === "POST",
-    );
-    expect(posts).toHaveLength(2);
-    expect(posts[1]?.[1]?.body).toBe(posts[0]?.[1]?.body);
-    expect(new Headers(posts[1]?.[1]?.headers).get("Idempotency-Key")).toBe(
-      new Headers(posts[0]?.[1]?.headers).get("Idempotency-Key"),
-    );
-    expect(JSON.parse(posts[1]?.[1]?.body as string)).toHaveProperty(
-      "expectedRevision",
-      7,
-    );
-  });
+      const posts = harness.request.mock.calls.filter(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(posts).toHaveLength(2);
+      expect(posts[1]?.[1]?.body).toBe(posts[0]?.[1]?.body);
+      expect(new Headers(posts[1]?.[1]?.headers).get("Idempotency-Key")).toBe(
+        new Headers(posts[0]?.[1]?.headers).get("Idempotency-Key"),
+      );
+      expect(JSON.parse(posts[1]?.[1]?.body as string)).toHaveProperty(
+        "expectedRevision",
+        7,
+      );
+    },
+  );
 
   it("uses Creative's demo-video context and attaches a versioned demo association", async () => {
     harness.upload.mockResolvedValue(readyCreativeVideo());
@@ -2333,6 +2391,72 @@ describe("reviewed Brand replacement recovery", () => {
     expect(harness.upload).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps an old replacement receipt separate from current state when readback fails", async () => {
+    let revision = 7;
+    let items = [savedReadyImage];
+    let posts = 0;
+    let outage = false;
+    const notify = vi.fn();
+    harness.upload.mockResolvedValue(readyCreativeImage());
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (path.includes("/media?")) {
+          if (outage) throw Error("Unable to reload current links");
+          return { items, nextCursor: null };
+        }
+        if (init?.method === "POST") {
+          if (++posts === 1) {
+            revision = 10;
+            items = [];
+            throw Error("Lost original attachment");
+          }
+          outage = true;
+          return {
+            revision: 8,
+            result: [savedReplacementImage],
+            replayed: true,
+          };
+        }
+        throw Error("Unexpected request");
+      },
+    );
+    await stageReplacement(notify);
+    await screen.findByText("Lost original attachment");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByRole("button", { name: "Stop replacement review" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace selected association" }),
+    );
+    await screen.findByText("Unable to reload current links");
+    expect(
+      screen.getByText(
+        "Replacement receipt recovered · current associations unverified",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        /old association retained|previous Brand association is retained/i,
+      ),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Finish replacing association" }),
+    ).toHaveProperty("disabled", true);
+    outage = false;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByText(/ready to attach again/);
+    expect(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    ).toHaveProperty("disabled", false);
+    expect(posts).toBe(2);
+    expect(
+      harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "DELETE",
+      ),
+    ).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it.each(["remaining", "all-removed", "never-committed"])(
     "recovers exact attachment or safely exits when the original disappears: %s",
     async (mode) => {
@@ -2432,9 +2556,14 @@ describe("reviewed Brand replacement recovery", () => {
     },
   );
 
-  it.each(["stop", "remove"])(
-    "restores ordinary attachment without remount after explicit local orphan recovery: %s",
-    async (action) => {
+  it.each([
+    ["stop", "asset-later"],
+    ["remove", "asset-later"],
+    ["stop", "asset-new"],
+    ["remove", "asset-new"],
+  ])(
+    "restores ordinary attachment without remount after explicit local orphan recovery: %s with %s",
+    async (action, assetId) => {
       let revision = 7;
       let items = [savedReadyImage];
       let posts = 0;
@@ -2453,7 +2582,7 @@ describe("reviewed Brand replacement recovery", () => {
               {
                 ...savedReplacementImage,
                 id: "link-later",
-                assetId: "asset-later",
+                assetId,
               },
             ];
             return { revision: ++revision, result: items, replayed: false };
@@ -2489,7 +2618,7 @@ describe("reviewed Brand replacement recovery", () => {
       ).toHaveLength(0);
       harness.upload.mockResolvedValue({
         ...readyCreativeImage(),
-        id: "asset-later",
+        id: assetId,
       });
       fireEvent.change(fileInput(), {
         target: {
@@ -2507,6 +2636,13 @@ describe("reviewed Brand replacement recovery", () => {
       );
       await screen.findByText("Ready media associations saved to Brand.");
       expect(posts).toBe(2);
+      const commands = harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(JSON.parse(commands[1][1].body).expectedRevision).toBe(9);
+      expect(
+        new Headers(commands[1][1].headers).get("Idempotency-Key"),
+      ).not.toBe(new Headers(commands[0][1].headers).get("Idempotency-Key"));
       expect(
         harness.request.mock.calls.filter(
           ([, init]) => init?.method === "DELETE",

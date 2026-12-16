@@ -81,6 +81,7 @@ function matchingReplacement(
 }
 type ReplacementIntent = {
   signature: string;
+  attachment: { path: string; body: Record<string, unknown> };
   target: Pick<BrandMediaView, "id" | "assetId" | "assetVersion" | "usage">;
 };
 type LibraryWrite = { scope: string };
@@ -457,6 +458,7 @@ export function BrandMediaLibrary({
     setReplaceTargetId(id);
   }, []);
   const [replaceCapacityBlocked, setReplaceCapacityBlocked] = useState(false);
+  const [replayNeedsRead, setReplayNeedsRead] = useState(false);
   const [missingReplacementTarget, setMissingReplacementTarget] =
     useState(false);
   const [replacementStage, setReplacementStage] =
@@ -603,6 +605,7 @@ export function BrandMediaLibrary({
           }
         }
         setItems(loaded);
+        setReplayNeedsRead(false);
         revisionFloorRef.current = profile.revision;
         setRevision(profile.revision);
         setSelected((current) =>
@@ -614,10 +617,13 @@ export function BrandMediaLibrary({
               !loaded.some(
                 (item) =>
                   item.assetId === entry.asset?.assetId &&
-                  item.usage === entry.usage,
+                  item.assetVersion === entry.asset?.version &&
+                  item.usage === entry.usage &&
+                  item.availability === "ready",
               ),
           ),
         );
+        return loaded;
       } catch (caught) {
         if (ownsRead()) setError(errorMessage(caught));
       } finally {
@@ -728,6 +734,7 @@ export function BrandMediaLibrary({
     listSequenceRef.current += 1;
     writeRef.current = null;
     revisionFloorRef.current = 0;
+    setReplayNeedsRead(false);
     replacementIntentRef.current = null;
     replaceTargetRef.current = null;
     uploadAbortRef.current?.abort();
@@ -1044,7 +1051,7 @@ export function BrandMediaLibrary({
       mutationRequestOptions(method, attempt.command, attempt.key),
     );
     if (!ownsWrite(owner)) return null;
-    mutationKeysRef.current.complete(path, method, body);
+    mutationKeysRef.current.complete(path, method, body, attempt.key);
     const staged = replacementStageRef.current;
     if (
       staged &&
@@ -1063,7 +1070,7 @@ export function BrandMediaLibrary({
   };
 
   const attachSelected = async () => {
-    if (saving || revision === null) return;
+    if (saving || replayNeedsRead || revision === null) return;
     const ready = selected.filter(
       (entry) => entry.status === "ready" && entry.asset && !entry.error,
     );
@@ -1164,6 +1171,7 @@ export function BrandMediaLibrary({
               );
             replacementIntent = {
               signature,
+              attachment: { path, body },
               target: {
                 id: target.id,
                 assetId: target.assetId,
@@ -1176,7 +1184,42 @@ export function BrandMediaLibrary({
         }
         const receipt = await runMutation(path, "POST", body, currentRevision);
         if (!receipt) return;
-        currentRevision = receipt.revision;
+        currentRevision = revisionFloorRef.current;
+        if (!replaceTargetId && receipt.replayed) {
+          // An old receipt can outlive the links it once created. Preserve
+          // unconfirmed choices and stop this batch until the list is current.
+          setReplayNeedsRead(true);
+          setMessage("");
+          const current = await refreshLibrary(owner);
+          if (!ownsWrite(owner) || !current) return;
+          if (
+            !entries.every((entry) =>
+              current.some(
+                (item) =>
+                  item.assetId === entry.asset?.assetId &&
+                  item.assetVersion === entry.asset?.version &&
+                  item.usage === usage &&
+                  item.availability === "ready",
+              ),
+            )
+          ) {
+            setMessage(
+              "The current library no longer includes every reviewed file as ready. Review the remaining selection before saving again.",
+            );
+            return;
+          }
+          // A recovery read may also have removed already-saved selections
+          // from later groups. Do not send those stale groups automatically.
+          if ([...groups.keys()].at(-1) !== usage) {
+            setMessage(
+              "Earlier attachment confirmed. Review any remaining files before saving again.",
+            );
+            return;
+          }
+          setMessage("Ready media associations saved to Brand.");
+          notify("Brand media saved.");
+          return;
+        }
         if (replaceTargetId) {
           const result = Array.isArray(receipt.result) ? receipt.result : [];
           const newLinkId = result.find(
@@ -1219,6 +1262,7 @@ export function BrandMediaLibrary({
             }),
           );
           if (receipt.replayed || !targetStillMatches) {
+            setMessage("");
             // This receipt proves the original attachment, not current readiness.
             // A new detach needs the exact original target and ready replacement
             // to survive a fresh scoped read; a failed read leaves both intact.
@@ -1287,7 +1331,7 @@ export function BrandMediaLibrary({
     listAbortRef.current?.abort();
     const controller = new AbortController();
     listAbortRef.current = controller;
-    await loadLibrary(workspaceKey, controller.signal);
+    return loadLibrary(workspaceKey, controller.signal);
   };
 
   const reloadForRebase = async () => {
@@ -1378,8 +1422,15 @@ export function BrandMediaLibrary({
 
   const stopReplacementReview = () => {
     if (!isCurrent(workspaceKey) || writeRef.current || uploading) return;
-    // This only retires the local plan. Existing exact mutation keys remain
-    // scoped here; no pending server command is cancelled or replayed.
+    // The next ordinary save is a new decision at the current revision.
+    // Retire only this attachment, never another association's retry.
+    const attachment = replacementIntentRef.current?.attachment;
+    if (attachment)
+      mutationKeysRef.current.complete(
+        attachment.path,
+        "POST",
+        attachment.body,
+      );
     replacementIntentRef.current = null;
     replaceTargetRef.current = null;
     updateReplaceTarget(null);
@@ -1416,7 +1467,8 @@ export function BrandMediaLibrary({
   ).length;
   const allFilesSelectedCount = selected.length;
   const attachmentUnconfirmed =
-    !!replaceTargetId && !replacementStage && !!replacementIntentRef.current;
+    replayNeedsRead ||
+    (!!replaceTargetId && !replacementStage && !!replacementIntentRef.current);
 
   return (
     <section className="surface section-space">
@@ -1596,10 +1648,14 @@ export function BrandMediaLibrary({
               <p role="status">
                 {selected.length} selected · {readyCount} ready in Creative.
                 {attachedReplacementCount > 0
-                  ? " Replacement attached; previous Brand association is retained until you finish."
-                  : attachmentUnconfirmed
-                    ? " Earlier attachment outcome unconfirmed; refresh alone does not confirm the command."
-                    : " Not yet attached to Brand."}
+                  ? replacementStage?.validated
+                    ? " Replacement attached. The previous Brand association is retained until you finish."
+                    : " Earlier replacement attachment confirmed. Check the current associations before finishing."
+                  : replayNeedsRead
+                    ? " Earlier attachment confirmed. Refresh the library to check which files are still saved."
+                    : attachmentUnconfirmed
+                      ? " The earlier attachment outcome is unconfirmed. Refresh alone does not confirm the command."
+                      : " Not yet attached to Brand."}
               </p>
             )}
             {selected.map((entry) => {
@@ -1614,11 +1670,15 @@ export function BrandMediaLibrary({
                       </strong>
                       <p>
                         {entry.status === "ready"
-                          ? attachmentUnconfirmed
-                            ? "Ready in Creative · attachment outcome unconfirmed"
-                            : "Ready in Creative · not attached"
+                          ? replayNeedsRead
+                            ? "Ready in Creative · current associations unverified"
+                            : attachmentUnconfirmed
+                              ? "Ready in Creative · attachment outcome unconfirmed"
+                              : "Ready in Creative · not attached"
                           : entry.status === "attached"
-                            ? "Replacement attached · old association retained"
+                            ? replacementStage?.validated
+                              ? "Replacement attached · old association retained"
+                              : "Replacement receipt recovered · current associations unverified"
                             : entry.status === "uploading"
                               ? `Uploading ${entry.progress === null ? "" : `${Math.round(entry.progress * 100)}%`}`
                               : entry.status === "failed"
@@ -1722,6 +1782,7 @@ export function BrandMediaLibrary({
                 disabled={
                   saving ||
                   revision === null ||
+                  replayNeedsRead ||
                   readyCount === 0 ||
                   (replacementStage !== null && !replacementStage.validated) ||
                   (!!replaceTargetId &&
