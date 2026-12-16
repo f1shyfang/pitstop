@@ -368,12 +368,8 @@ export function PaidAdvertisingSettings() {
       const prior = parentBaseline.current;
       const current = liveParentFields.current;
       const dirty = (key: keyof ParentFields) => {
-        if (
-          settled &&
-          parentGroups[settled.group].includes(key) &&
-          current[key] === settled.fields[key]
-        )
-          return false;
+        if (settled && parentGroups[settled.group].includes(key))
+          return current[key] !== settled.fields[key];
         return Boolean(preserve && prior && current[key] !== prior.fields[key]);
       };
       // Untouched dates keep their server instant when a staged timezone is retained.
@@ -394,8 +390,14 @@ export function PaidAdvertisingSettings() {
         timezone: setTimezone,
       };
       for (const key of Object.keys(next) as (keyof ParentFields)[]) {
-        if (dirty(key)) fields[key] = prior?.fields[key] ?? canonical[key];
-        else {
+        if (dirty(key)) {
+          // A later decision belongs to the submitted value, even if it returns
+          // to the older baseline. Keep that comparison through later reads.
+          fields[key] =
+            settled && parentGroups[settled.group].includes(key)
+              ? settled.fields[key]
+              : (prior?.fields[key] ?? canonical[key]);
+        } else {
           setters[key](next[key]);
           fields[key] = next[key];
         }

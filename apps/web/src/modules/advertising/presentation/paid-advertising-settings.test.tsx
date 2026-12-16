@@ -1618,6 +1618,205 @@ describe("saved offline hierarchy editing", () => {
       true,
     );
   });
+  it.each(["name", "amount", "new blank start", "zone", "changed twice"])(
+    "a new decision during save survives even when back to original %s",
+    async (which) => {
+      const h = setup();
+      await open();
+      const isName = which === "name" || which === "changed twice";
+      const field = isName
+        ? "Campaign name"
+        : which === "amount"
+          ? "Budget amount"
+          : which === "zone"
+            ? "Display timezone"
+            : "Starts at";
+      const action = isName ? "Save name" : "Save budget and schedule";
+      const before = (screen.getByLabelText(field) as HTMLInputElement).value;
+      const posted = isName
+        ? "Submitted name"
+        : which === "amount"
+          ? "42"
+          : which === "zone"
+            ? "Europe/Paris"
+            : "2028-01-02T06:00";
+      change(field, posted);
+      const held = capture(
+        (path, init) =>
+          path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+      );
+      await click(action);
+      expect(held.count()).toBe(1);
+      const final = which === "changed twice" ? "Later edit" : before;
+      expect(screen.getByLabelText(field)).toHaveProperty("disabled", false);
+      change(field, final);
+      expect(screen.getByLabelText(field)).toHaveProperty("value", final);
+      const next = {
+        ...h.row(),
+        revision: 7,
+        ...(isName
+          ? { name: posted }
+          : which === "amount"
+            ? { amountMinor: "4200" }
+            : which === "zone"
+              ? { displayTimezone: posted }
+              : { startsAt: `${posted}:00.000Z` }),
+      };
+      h.change(next);
+      await held.reply(envelope(next));
+      expect(screen.getByLabelText(field)).toHaveProperty("value", final);
+      expect(screen.getByRole("button", { name: action })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      const reread = capture(
+        (path, init) =>
+          path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+      );
+      await click("Edit ad Saved ad");
+      expect(screen.getByLabelText(field)).toHaveProperty("value", final);
+      await reread.reply(envelope(next));
+      expect(screen.getByLabelText(field)).toHaveProperty("value", final);
+      expect(screen.getByRole("button", { name: action })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      await click("Keep staged campaign edits at revision 7");
+      expect(screen.getByLabelText(field)).toHaveProperty("value", final);
+      expect(puts()).toHaveLength(1);
+      await click(action);
+      const reviewed = puts()[1];
+      expect(reviewed.expectedRevision).toBe(7);
+      if (isName) expect(reviewed.campaign.name).toBe(final);
+      else if (which === "amount") expect(reviewed.campaign.amount).toBe(final);
+      else if (which === "zone") expect(reviewed.campaign.timezone).toBe(final);
+      else expect(reviewed.campaign.startsAt).toBeNull();
+    },
+  );
+
+  it("keeps a reverted pending group through an unrelated parent reload", async () => {
+    const h = setup();
+    await open();
+    change("Campaign name", "Submitted");
+    const write = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save name");
+    change("Campaign name", "Draft");
+    h.change({ ...h.row(), revision: 7, name: "Submitted" });
+    await write.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Draft",
+    );
+    change("Budget amount", "47");
+    const budget = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save budget and schedule");
+    h.change({ ...h.row(), revision: 8, amountMinor: "4700" });
+    await budget.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Draft",
+    );
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await click("Keep staged campaign edits at revision 8");
+    const read = capture(
+      (path, init) => path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+    );
+    await click("Edit ad Saved ad");
+    await read.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Draft",
+    );
+    await click("Save name");
+    expect(puts()[2]).toEqual({
+      expectedRevision: 8,
+      campaign: { name: "Draft" },
+    });
+  });
+  it("respects a deliberate current-value choice while a reread is held", async () => {
+    const h = setup();
+    await open();
+    change("Campaign name", "Submitted");
+    const write = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save name");
+    change("Campaign name", "Draft");
+    h.change({ ...h.row(), revision: 7, name: "Submitted" });
+    await write.reply(envelope(h.row()));
+    const read = capture(
+      (path, init) => path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+    );
+    await click("Edit ad Saved ad");
+    await click("Use current campaign fields");
+    await read.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Submitted",
+    );
+    expect(
+      screen.queryByRole("region", { name: "Changed campaign fields" }),
+    ).toBeNull();
+  });
+  it("preserves current budget acknowledgement during an unrelated name settlement", async () => {
+    const h = setup();
+    await open();
+    change("Budget amount", "92");
+    fireEvent.click(
+      screen.getByLabelText(/I understand a currency\/account change/),
+    );
+    change("Campaign name", "Submitted");
+    const write = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save name");
+    h.change({ ...h.row(), revision: 7, name: "Submitted" });
+    await write.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Budget amount")).toHaveProperty(
+      "value",
+      "92",
+    );
+    expect(
+      screen.getByLabelText(/I understand a currency\/account change/),
+    ).toHaveProperty("checked", true);
+  });
+  it("retires budget acknowledgement for a reverted amount after its submitted amount settles", async () => {
+    const h = setup();
+    await open();
+    change("Budget amount", "42");
+    fireEvent.click(
+      screen.getByLabelText(/I understand a currency\/account change/),
+    );
+    const write = capture(
+      (path, init) =>
+        path.endsWith(`/campaigns/${campaignId}`) && init.method === "PUT",
+    );
+    await click("Save budget and schedule");
+    change("Budget amount", "25.00");
+    h.change({ ...h.row(), revision: 7, amountMinor: "4200" });
+    await write.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Budget amount")).toHaveProperty(
+      "value",
+      "25.00",
+    );
+    expect(
+      screen.getByLabelText(/I understand a currency\/account change/),
+    ).toHaveProperty("checked", false);
+    expect(
+      screen.getByRole("button", { name: "Save budget and schedule" }),
+    ).toHaveProperty("disabled", true);
+  });
   it("edits a saved ad set with its exact full replacement and stable identity", async () => {
     const h = setup();
     fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
