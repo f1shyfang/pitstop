@@ -851,6 +851,7 @@ export const intelligenceInvalidationOutbox = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    researchBatchId: uuid("research_batch_id"),
     eventProtocol: varchar("event_protocol", { length: 24 })
       .default("research_use_v1")
       .notNull(),
@@ -869,6 +870,23 @@ export const intelligenceInvalidationOutbox = pgTable(
     createdAt: created(),
   },
   (t): ParityExtraConfig[] => [
+    parityUniqueIndex("intelligence_outbox_research_generation_uq")
+      .on(t.workspaceId, t.generation)
+      .where(paritySql`${t.researchBatchId} IS NOT NULL`),
+    parityForeignKey({
+      name: "intelligence_outbox_research_batch_fk",
+      columns: [t.workspaceId, t.researchBatchId],
+      foreignColumns: [
+        intelligenceResearchBatches.workspaceId,
+        intelligenceResearchBatches.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_outbox_research_batch_ck",
+      paritySql`${t.researchBatchId} IS NULL OR (${t.eventProtocol}='research_use_v1' AND ${t.eventType}='corrected' AND ${t.destination}='planning' AND ${t.evidenceId} IS NOT NULL)`,
+    ),
     parityUniqueIndex("intelligence_outbox_tenant_event_uq").on(
       t.workspaceId,
       t.id,

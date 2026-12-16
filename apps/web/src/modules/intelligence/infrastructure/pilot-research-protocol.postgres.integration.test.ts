@@ -43,7 +43,7 @@ native("canonical research protocol with actual registered verifier", () => {
       `SELECT * FROM "${h.namespace}".__drizzle_migrations ORDER BY id`,
     );
     expect(before).toHaveLength(h.registeredMigrationEntryCount);
-    expect(before.length).toBeGreaterThanOrEqual(44);
+    expect(before.length).toBeGreaterThanOrEqual(45);
     const catalog = async () => ({
       relations:
         await h.client`SELECT relname,relkind FROM pg_class WHERE relnamespace=${h.namespace}::regnamespace ORDER BY relname`,
@@ -662,9 +662,9 @@ native("canonical research protocol with actual registered verifier", () => {
   });
 });
 
-native("populated canonical 38 to 39 competitor upgrade", () => {
+native("populated canonical 44 to 45 competitor upgrade", () => {
   it("preserves populated source deliveries and an outstanding hold through the child batch upgrade", async () => {
-    const prior = await openResearchFixture(requiredUrl(), 38);
+    const prior = await openResearchFixture(requiredUrl(), 44);
     try {
       const owner = await prior.ownerFixture();
       const done = await prior.reserve(owner);
@@ -694,16 +694,16 @@ native("populated canonical 38 to 39 competitor upgrade", () => {
         )),
       ];
       const oldLedger = await ledger();
-      expect(oldLedger).toHaveLength(38);
-      await prior.upgrade(39);
+      expect(oldLedger).toHaveLength(44);
+      await prior.upgrade(45);
       const updated = await ledger();
-      expect(updated.slice(0, 38)).toEqual(oldLedger);
-      expect(updated).toHaveLength(39);
+      expect(updated.slice(0, 44)).toEqual(oldLedger);
+      expect(updated).toHaveLength(45);
       expect(await snapshot()).toEqual(before);
       expect(
         await prior.client`SELECT child_ordinal FROM intelligence_research_batches WHERE job_id=${done.job}`,
       ).toEqual([{ child_ordinal: null }]);
-      await prior.upgrade(39);
+      await prior.upgrade(45);
       expect(await ledger()).toEqual(updated);
       expect(await snapshot()).toEqual(before);
       await prior.client`SELECT intelligence_research_assert_family(${owner.workspaceId}::uuid,${done.job}::uuid)`;

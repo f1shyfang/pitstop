@@ -626,6 +626,28 @@ native(
         await pending;
       }
     });
+    it("distinguishes a returned ad without copy from no ads and preserves the last usable revision", async () => {
+      const first = await accepted(1);
+      const adRow = ad("missing-copy");
+      const service1 = service(async () => response([adRow]));
+      await service1.execution.execute(locator(first), h.cap);
+      await assertSettled(first, "capture", 1);
+      const again = { ...first, jobId: await admit(first) };
+      const service2 = service(async () =>
+        response([{ ...adRow, ad_creative_bodies: [] }]),
+      );
+      await service2.execution.execute(locator(again), h.cap);
+      await assertSettled(again, "release", 0);
+      const [batch] =
+        await h.client`SELECT returned_count, inserted_count FROM intelligence_research_batches WHERE job_id=${again.jobId}`;
+      expect(batch).toEqual({ returned_count: 1, inserted_count: 0 });
+      expect(
+        await h.client`SELECT revision,excerpt FROM intelligence_evidence_revisions WHERE workspace_id=${again.workspaceId}`,
+      ).toEqual([{ revision: 1, excerpt: adRow.ad_creative_bodies[0] }]);
+      expect(
+        await h.client`SELECT id FROM intelligence_invalidation_outbox WHERE workspace_id=${again.workspaceId}`,
+      ).toHaveLength(0);
+    });
     it("reports provider pagination without usable excerpts as partial with no charge", async () => {
       const f = await accepted(1),
         s = service(async () =>
@@ -725,6 +747,22 @@ native(
       const [proof] =
         await h.client`SELECT d.evidence_id,d.revision,f.result_generation FROM intelligence_research_deliveries d JOIN intelligence_research_finalities f USING(workspace_id,job_id,child_ordinal) WHERE d.workspace_id=${w} AND d.job_id=${current.jobId}`;
       expect(proof).toMatchObject({ revision: 2, result_generation: 2 });
+      const [binding] =
+        await h.client`SELECT research_batch_id, b.job_id FROM intelligence_invalidation_outbox i JOIN intelligence_research_batches b ON b.workspace_id=i.workspace_id AND b.id=i.research_batch_id WHERE i.workspace_id=${w} AND i.generation=2`;
+      expect(binding.job_id).toBe(current.jobId);
+      await expect(
+        h.client`UPDATE intelligence_invalidation_outbox SET research_batch_id=${batch} WHERE workspace_id=${w} AND generation=2`,
+      ).rejects.toMatchObject({
+        code: "23514",
+        message: "Research correction binding immutable",
+      });
+      await expect(
+        h.client`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination,research_batch_id)
+        VALUES(${w},3,'research_use_v1','corrected',${proof.evidence_id},'planning',${binding.research_batch_id})`,
+      ).rejects.toMatchObject({
+        code: "23514",
+        message: "Research correction lacks its own delivery",
+      });
 
       await expect(
         h.client.begin(async (tx) => {
