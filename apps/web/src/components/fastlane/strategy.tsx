@@ -9,6 +9,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { CampaignResearchPanel } from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
 import {
   Button,
@@ -578,6 +579,12 @@ function Planner({
   const angleListScopeRef = useRef<AngleListScope | null>(null);
   const briefRequestRevisionRef = useRef(0);
   const router = useRouter();
+  const [researchLocked, setResearchLocked] = useState(false);
+  const researchLockRef = useRef(false);
+  const setResearchLock = useCallback((locked: boolean) => {
+    researchLockRef.current = locked;
+    setResearchLocked(locked);
+  }, []);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
   const [angles, setAngles] = useState<PlanningAngle[]>([]);
@@ -641,6 +648,47 @@ function Planner({
     audienceId,
   });
   activeScopeRef.current = { generation, workspaceId, campaignId, audienceId };
+  const draftFields = (source: Campaign) =>
+    JSON.stringify([
+      source.audienceId ?? "",
+      source.objectiveText ?? "",
+      source.angleIds ?? [],
+      ["organic", "paid"].map(
+        (kind) =>
+          source.accountRefs
+            ?.filter((ref) => ref.kind === kind)
+            .map((ref) => ref.id) ?? [],
+      ),
+      source.channel ?? "",
+      source.format ?? "",
+      source.pace ?? "",
+      source.spokenCaptions,
+      source.currentStep,
+    ]);
+  const researchDirty =
+    Boolean(
+      editingAngle ||
+        archiveAngle ||
+        angleName.trim() ||
+        angleDescription.trim(),
+    ) ||
+    (campaign
+      ? draftFields(campaign) !==
+        draftFields({
+          ...campaign,
+          audienceId,
+          objectiveText: objective,
+          angleIds,
+          accountRefs: (
+            Object.entries(accountIds) as Array<["organic" | "paid", string[]]>
+          ).flatMap(([kind, ids]) => ids.map((id) => ({ kind, id }))),
+          channel,
+          format,
+          pace,
+          spokenCaptions: captions,
+          currentStep: step,
+        })
+      : false);
   const labels = [
     "Angles",
     "Where it runs",
@@ -649,6 +697,30 @@ function Planner({
     "Review",
   ];
 
+  const applyCampaign = useCallback(
+    (loaded: Campaign, fallbackObjective = "") => {
+      setCampaign(loaded);
+      setStep(loaded.currentStep);
+      setObjective(loaded.objectiveText ?? fallbackObjective);
+      setAudienceId(loaded.audienceId ?? "");
+      setAngleIds(loaded.angleIds ?? []);
+      setChannel(loaded.channel ?? "");
+      setFormat(loaded.format ?? "");
+      setPace(loaded.pace ?? "");
+      setCaptions(loaded.spokenCaptions);
+      setAccountIds({
+        organic:
+          loaded.accountRefs
+            ?.filter((ref) => ref.kind === "organic")
+            .map((ref) => ref.id) ?? [],
+        paid:
+          loaded.accountRefs
+            ?.filter((ref) => ref.kind === "paid")
+            .map((ref) => ref.id) ?? [],
+      });
+    },
+    [],
+  );
   const load = useCallback(async () => {
     setBusy(true);
     setError("");
@@ -663,31 +735,14 @@ function Planner({
         throw campaignResult.reason;
       }
       const loaded = campaignResult.value;
-      setCampaign(loaded);
-      setStep(loaded.currentStep);
       if (audienceResult.status === "fulfilled")
         setAudiencesList(audienceResult.value.items);
       else
         setError("Campaign saved. Audience details are unavailable right now.");
-      if (goalResult.status === "fulfilled")
-        setObjective(loaded.objectiveText ?? goalResult.value?.text ?? "");
-      else setObjective(loaded.objectiveText ?? "");
-      setAudienceId(loaded.audienceId ?? "");
-      setAngleIds(loaded.angleIds ?? []);
-      setChannel(loaded.channel ?? "");
-      setFormat(loaded.format ?? "");
-      setPace(loaded.pace ?? "");
-      setCaptions(loaded.spokenCaptions);
-      setAccountIds({
-        organic:
-          loaded.accountRefs
-            ?.filter((item) => item.kind === "organic")
-            .map((item) => item.id) ?? [],
-        paid:
-          loaded.accountRefs
-            ?.filter((item) => item.kind === "paid")
-            .map((item) => item.id) ?? [],
-      });
+      applyCampaign(
+        loaded,
+        goalResult.status === "fulfilled" ? (goalResult.value?.text ?? "") : "",
+      );
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Campaign could not load.",
@@ -695,7 +750,7 @@ function Planner({
     } finally {
       setBusy(false);
     }
-  }, [campaignId, planningFetch]);
+  }, [campaignId, planningFetch, applyCampaign]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -1023,7 +1078,7 @@ function Planner({
   }, [channel, planningFetch]);
 
   const save = async (nextStep = step) => {
-    if (!campaign) return false;
+    if (!campaign || researchLockRef.current) return false;
     setBusy(true);
     setError("");
     try {
@@ -1084,7 +1139,8 @@ function Planner({
   const mutateTransition = async (
     action: "review" | "approve" | "revise" | "archive",
   ) => {
-    if (!campaign || transitionPending.current) return;
+    if (!campaign || transitionPending.current || researchLockRef.current)
+      return;
     transitionPending.current = true;
     setTransitioning(true);
     const requestGeneration = generation;
@@ -1307,6 +1363,7 @@ function Planner({
     invalidateAngleRequests();
   };
   const saveAngleEdit = async () => {
+    if (researchLockRef.current) return;
     if (
       !editingAngle ||
       pendingAngleIdRef.current ||
@@ -1510,6 +1567,7 @@ function Planner({
     }
   };
   const confirmAngleArchive = async () => {
+    if (researchLockRef.current) return;
     if (
       !archiveAngle ||
       (angleMutationError?.id === archiveAngle.id &&
@@ -1611,8 +1669,35 @@ function Planner({
           {error}
         </div>
       )}
+      <CampaignResearchPanel
+        campaign={campaign}
+        dirty={researchDirty}
+        blocked={busy || transitioning || pendingAngleId !== null}
+        onLockChange={setResearchLock}
+        onDetached={(version) => {
+          setError("");
+          setCampaign((current) =>
+            current?.id === campaign.id
+              ? { ...current, version: Math.max(current.version, version) }
+              : current,
+          );
+        }}
+        onReload={(current) => {
+          setError("");
+          setAngleName("");
+          setAngleDescription("");
+          setEditingAngle(null);
+          setArchiveAngle(null);
+          setAngleMutationError(null);
+          applyCampaign(current);
+        }}
+      />
       {campaign.state !== "draft" ? (
-        <section className="surface planner-step">
+        <section
+          className="surface planner-step"
+          inert={researchLocked}
+          aria-busy={researchLocked}
+        >
           <h2>
             {campaign.state === "review"
               ? "Brief submitted for review"
@@ -1725,8 +1810,16 @@ function Planner({
           </div>
         </section>
       ) : (
-        <div className="planner-layout">
-          <section className="surface planner-step">
+        <div
+          className="planner-layout"
+          inert={researchLocked}
+          aria-busy={researchLocked}
+        >
+          <section
+            className="surface planner-step"
+            inert={researchLocked}
+            aria-busy={researchLocked}
+          >
             <h2 className="label">
               {labels[step - 1]} · {step} of 5
             </h2>
@@ -2017,7 +2110,7 @@ function Planner({
                 <form
                   onSubmit={async (event) => {
                     event.preventDefault();
-                    if (!audienceId) return;
+                    if (!audienceId || researchLockRef.current) return;
                     const requestScope = angleListScopeRef.current;
                     if (!requestScope || requestScope.audienceId !== audienceId)
                       return;
@@ -2097,7 +2190,7 @@ function Planner({
                 <Button
                   disabled={!audienceId || pendingAngleId !== null}
                   onClick={async () => {
-                    if (!audienceId) return;
+                    if (!audienceId || researchLockRef.current) return;
                     try {
                       const request = await planningFetch<{ id: string }>(
                         "/api/planning/angle-suggestions",

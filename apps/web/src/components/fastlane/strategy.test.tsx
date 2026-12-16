@@ -44,6 +44,36 @@ const {
   };
 });
 
+const researchHarness = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/modules/planning/presentation/campaign-research-panel")
+  >("@/modules/planning/presentation/campaign-research-panel");
+  return {
+    CampaignResearchPanel: (
+      props: Parameters<typeof actual.CampaignResearchPanel>[0],
+    ) =>
+      researchHarness.enabled ? (
+        <actual.CampaignResearchPanel {...props} />
+      ) : null,
+  };
+});
+beforeEach(() => {
+  researchHarness.enabled = false;
+});
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, sessionId: "session-a" }),
+}));
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => ({
+    status: "ready",
+    actor: { id: "actor-a" },
+    generation: getGeneration(),
+    selectedWorkspace: { id: getWorkspaceId(), role: "owner" },
+  }),
+}));
+
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: nextIdempotencyKey,
   usePlanningFetch: () => planningFetch,
@@ -759,6 +789,137 @@ describe("Planner angle pagination", () => {
       .getAllByRole("listitem")
       .some((item) => item.textContent?.includes(value));
   }
+
+  it("reads retained research and offers explicit owner recovery in the mounted planner", async () => {
+    researchHarness.enabled = true;
+    planningFetch.mockImplementation((path: string) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === `${campaignPath}/research`)
+        return Promise.resolve({
+          campaignId: "campaign-1",
+          campaignVersion: 1,
+          researchEpoch: 4,
+          use: {
+            version: 4,
+            opportunityId: "opportunity",
+            opportunityVersion: 2,
+            insightId: "insight",
+            insightVersion: 3,
+            audienceId: audienceA.id,
+            audienceVersion: 1,
+            state: "stale",
+            available: false,
+          },
+        });
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?"))
+        return Promise.resolve({ items: [], nextCursor: null });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Research use is stale.");
+    fireEvent.click(screen.getByRole("button", { name: "Detach research" }));
+    await screen.findByRole("dialog", {
+      name: "Detach research from this campaign?",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Keep research" }));
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+
+  it("preserves mounted unsaved angle input and resumes campaign saves with the confirmed detached version", async () => {
+    researchHarness.enabled = true;
+    let saved = campaign();
+    let selectedUse: Record<string, unknown> | null = {
+      version: 1,
+      opportunityId: "opportunity",
+      opportunityVersion: 1,
+      insightId: "insight",
+      insightVersion: 1,
+      audienceId: audienceA.id,
+      audienceVersion: 1,
+      state: "revoked",
+      available: false,
+    };
+    const patches: Record<string, unknown>[] = [];
+    const heldDetach = deferred<unknown>();
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === campaignPath) {
+          if (init?.method === "PATCH") {
+            const body = JSON.parse(String(init.body));
+            patches.push(body);
+            saved = { ...saved, ...body, version: saved.version + 1 };
+          }
+          return saved;
+        }
+        if (path === `${campaignPath}/research`) {
+          if (init?.method === "POST") {
+            selectedUse = null;
+            saved = { ...saved, version: saved.version + 1 };
+            return heldDetach.promise;
+          }
+          return {
+            campaignId: saved.id,
+            campaignVersion: saved.version,
+            researchEpoch: selectedUse ? 1 : 2,
+            use: selectedUse,
+          };
+        }
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return { items: [], nextCursor: null };
+        throw new Error(`Unexpected request ${path}`);
+      },
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Research use is revoked.");
+    const name = screen.getByLabelText("Angle name");
+    fireEvent.change(name, { target: { value: "Unsaved angle" } });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Detach research",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh research" }));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Refresh research",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    expect((name as HTMLInputElement).value).toBe("Unsaved angle");
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Detach research" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm detach" }));
+    await screen.findByText(/A research detach is unresolved/);
+    fireEvent.click(screen.getByRole("button", { name: /2.*Where it runs/ }));
+    expect(patches).toHaveLength(0);
+    await act(async () =>
+      heldDetach.resolve({
+        campaignId: saved.id,
+        campaignVersion: saved.version,
+        researchEpoch: 2,
+        use: null,
+      }),
+    );
+    await screen.findByText("No research link is selected.");
+    await screen.findByText(/Research detached/);
+    fireEvent.click(screen.getByRole("button", { name: /2.*Where it runs/ }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]?.expectedVersion).toBe(2);
+  });
 
   function prepareReview() {
     workspaceRequest.mockReset();
