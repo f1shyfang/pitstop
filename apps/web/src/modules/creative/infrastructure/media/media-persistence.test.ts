@@ -180,6 +180,15 @@ describe("workspace scoped media collections and persona base review", () => {
         [ws, uploadId],
       );
       expect(storageVersionRow.storage_version).toBe("verified-version-1");
+      // PostgreSQL orders these records within one millisecond. Rounding the
+      // second row to a JS Date would skip the third row on the next page.
+      await database.query(
+        `UPDATE creative_media SET created_at = '2026-12-01 14:00:00.123100+00'::timestamptz
+           + CASE id WHEN $2 THEN interval '200 microseconds'
+                     WHEN $3 THEN interval '100 microseconds' ELSE interval '0' END
+         WHERE workspace_id = $1`,
+        [ws, uploadId, media2],
+      );
       const pageOne = await transaction((tx) =>
         createPostgresMediaUploadRepository(tx).listReady({
           workspaceId: ws,
@@ -195,7 +204,11 @@ describe("workspace scoped media collections and persona base review", () => {
           cursor: { createdAt: last.createdAt, id: last.id },
         }),
       );
-      expect(pageTwo).toHaveLength(1);
+      expect([...pageOne, ...pageTwo].map((item) => item.id)).toEqual([
+        uploadId,
+        media2,
+        media1,
+      ]);
       expect(
         [...pageOne, ...pageTwo].every(
           (item) => item.id !== uploadId || item.context === "persona_base",

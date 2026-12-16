@@ -61,6 +61,7 @@ async function loadSet(
   tx: MediaSqlTx,
   workspaceId: string,
   setId: string,
+  creatorId?: string,
 ): Promise<MediaSet | null> {
   const rows = await tx.unsafe<
     SetRow & {
@@ -73,8 +74,9 @@ async function loadSet(
        FROM creative_sets s LEFT JOIN creative_set_members m
          ON m.workspace_id = s.workspace_id AND m.set_id = s.id
       WHERE s.workspace_id = $1 AND s.id = $2 AND s.archived_at IS NULL
+        AND ($3::uuid IS NULL OR s.created_by=$3)
       ORDER BY m.position`,
-    [workspaceId, setId],
+    [workspaceId, setId, creatorId ?? null],
   );
   if (!rows.length) return null;
   const row = rows[0];
@@ -111,10 +113,46 @@ export function createPostgresMediaSetRepository(
         input.mediaType,
       );
       const [set] = await sql.unsafe<SetRow>(
-        `INSERT INTO creative_sets (workspace_id, created_by, name, media_type)
-           VALUES ($1, $2, $3, $4) RETURNING id, name, media_type, version`,
-        [input.workspaceId, input.actorId, input.name, input.mediaType],
+        `INSERT INTO creative_sets (workspace_id, created_by, name, media_type, id)
+           VALUES ($1, $2, $3, $4, COALESCE($5::uuid,gen_random_uuid()))
+           ON CONFLICT (id) DO NOTHING
+           RETURNING id, name, media_type, version`,
+        [
+          input.workspaceId,
+          input.actorId,
+          input.name,
+          input.mediaType,
+          input.creationId ?? null,
+        ],
       );
+      if (!set) {
+        // The original row is the creation receipt. Never recreate a set
+        // after a rename, replacement or archive with the original key.
+        const original = input.creationId
+          ? await loadSet(
+              sql,
+              input.workspaceId,
+              input.creationId,
+              input.actorId,
+            )
+          : null;
+        if (
+          original?.version !== 1 ||
+          original.name !== input.name ||
+          original.mediaType !== input.mediaType ||
+          original.members.length !== verified.length ||
+          original.members.some(
+            (item, position) =>
+              item.position !== position ||
+              item.mediaId !== verified[position].id ||
+              item.mediaVersion !== verified[position].version,
+          )
+        )
+          throw new MediaSetConflictError(
+            "The original set request has changed. Reload the sets before continuing.",
+          );
+        return { ...original, replayed: true };
+      }
       for (let position = 0; position < verified.length; position += 1) {
         const member = verified[position];
         await sql.unsafe(
@@ -143,24 +181,38 @@ export function createPostgresMediaSetRepository(
     async list(input) {
       const rows = await sql.unsafe<
         SetRow & {
+          created_at: string;
           media_id: string | null;
           media_version: number | null;
           position: number | null;
         }
       >(
-        `SELECT s.id, s.name, s.media_type, s.version, m.media_id, m.media_version, m.position
-           FROM creative_sets s LEFT JOIN creative_set_members m
+        `WITH page AS (
+           SELECT id, workspace_id, name, media_type, version, created_at
+             FROM creative_sets
+            WHERE workspace_id = $1 AND archived_at IS NULL
+              AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
+            ORDER BY created_at DESC, id DESC LIMIT $4
+         )
+         SELECT s.id, s.name, s.media_type, s.version, m.media_id, m.media_version, m.position,
+                to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+           FROM page s LEFT JOIN creative_set_members m
              ON m.workspace_id = s.workspace_id AND m.set_id = s.id
-          WHERE s.workspace_id = $1 AND s.archived_at IS NULL
-          ORDER BY s.created_at DESC, s.id DESC, m.position ASC LIMIT $2`,
-        [input.workspaceId, input.limit * 100],
+          ORDER BY s.created_at DESC, s.id DESC, m.position ASC`,
+        [
+          input.workspaceId,
+          input.cursor?.createdAt ?? null,
+          input.cursor?.id ?? null,
+          input.limit,
+        ],
       );
-      const grouped = new Map<string, MediaSet>();
+      const grouped = new Map<string, MediaSet & { createdAt: string }>();
       for (const row of rows) {
         let set = grouped.get(row.id);
         if (!set) {
           set = {
             id: row.id,
+            createdAt: row.created_at,
             name: row.name,
             mediaType: row.media_type,
             version: Number(row.version),
@@ -180,7 +232,7 @@ export function createPostgresMediaSetRepository(
           });
         }
       }
-      return [...grouped.values()].slice(0, input.limit);
+      return [...grouped.values()];
     },
 
     async replaceMembers(input) {

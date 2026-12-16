@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
+import { z } from "zod";
 
 export type UploadContext =
   | "library"
@@ -680,8 +681,36 @@ export function deriveStableMediaUploadId(
   actorId: string,
   idempotencyKey: string,
 ): string {
+  return stableMediaCommandId(
+    "creative-media-upload-v1",
+    workspaceId,
+    actorId,
+    idempotencyKey,
+  );
+}
+
+export function deriveStableMediaSetId(
+  workspaceId: string,
+  actorId: string,
+  idempotencyKey: string,
+): string {
+  return stableMediaCommandId(
+    "creative-set-create-v1",
+    workspaceId,
+    actorId,
+    idempotencyKey,
+  );
+}
+
+function stableMediaCommandId(
+  domain: string,
+  workspaceId: string,
+  actorId: string,
+  idempotencyKey: string,
+) {
   const digest = createHash("sha256")
-    .update("creative-media-upload-v1\\0")
+    .update(domain)
+    .update("\\0")
     .update(workspaceId)
     .update("\\0")
     .update(actorId)
@@ -693,6 +722,40 @@ export function deriveStableMediaUploadId(
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const mediaCursor = z.object({
+  createdAt: z.iso.datetime(),
+  id: z.string().uuid(),
+});
+export type MediaCursor = z.infer<typeof mediaCursor>;
+
+export function decodeMediaCursor(value?: string): MediaCursor | undefined {
+  if (value === undefined) return undefined;
+  try {
+    if (value.length > 1024 || !/^[a-zA-Z0-9_-]+$/.test(value))
+      throw new Error("Invalid cursor encoding");
+    return mediaCursor.parse(
+      JSON.parse(Buffer.from(value, "base64url").toString("utf8")),
+    );
+  } catch {
+    throw new MediaValidationError(
+      "invalid_cursor",
+      "Media page cursor is invalid.",
+    );
+  }
+}
+
+export function mediaPage<T extends MediaCursor>(rows: T[], limit: number) {
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  const nextCursor =
+    rows.length > limit && last
+      ? Buffer.from(
+          JSON.stringify({ createdAt: last.createdAt, id: last.id }),
+        ).toString("base64url")
+      : null;
+  return { items, nextCursor };
 }
 
 export function createMediaService(dependencies: {
@@ -761,44 +824,15 @@ export function createMediaService(dependencies: {
           "Media list query is invalid.",
         );
       }
-      let cursor: { createdAt: string; id: string } | undefined;
-      if (input.cursor) {
-        try {
-          const decoded = JSON.parse(
-            Buffer.from(input.cursor, "base64url").toString("utf8"),
-          ) as Record<string, unknown>;
-          if (
-            typeof decoded.createdAt !== "string" ||
-            !Number.isFinite(Date.parse(decoded.createdAt)) ||
-            typeof decoded.id !== "string" ||
-            !/^[0-9a-f-]{36}$/i.test(decoded.id)
-          )
-            throw new Error("invalid cursor");
-          cursor = { createdAt: decoded.createdAt, id: decoded.id };
-        } catch {
-          throw new MediaValidationError(
-            "invalid_cursor",
-            "Media page cursor is invalid.",
-          );
-        }
-      }
       const rows = await dependencies.repository.listReady({
         workspaceId: input.workspaceId,
         limit: limit + 1,
-        cursor,
+        cursor: decodeMediaCursor(input.cursor),
         search: search || undefined,
         context: input.context,
       });
-      const hasMore = rows.length > limit;
-      const media = rows.slice(0, limit);
-      const last = media.at(-1);
-      const nextCursor =
-        hasMore && last
-          ? Buffer.from(
-              JSON.stringify({ createdAt: last.createdAt, id: last.id }),
-            ).toString("base64url")
-          : null;
-      return { media, nextCursor };
+      const page = mediaPage(rows, limit);
+      return { media: page.items, nextCursor: page.nextCursor };
     },
 
     async prepareUploadIntent(input: {
