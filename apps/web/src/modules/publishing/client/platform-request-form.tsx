@@ -171,12 +171,16 @@ export function PlatformRequestForm({
   const save = async (command: Intent) => {
     if (!live.current || !current()) return;
     if (command.expiresAt <= Date.now()) {
-      clearPlatformRequest(memoryScope, memoryOwner.current, command.key);
+      setMessage(
+        clearPlatformRequest(
+          memoryScope,
+          memoryOwner.current,
+          command.key,
+          "expired",
+        ),
+      );
       intentRef.current = null;
       setIntent(null);
-      setMessage(
-        "Recovery for this platform request expired. Its outcome remains unknown. Check recent requests before saving a new request.",
-      );
       return;
     }
     const pending = { ...command, phase: "pending" as const };
@@ -251,6 +255,8 @@ export function PlatformRequestForm({
           ? "Saving the platform request."
           : "The platform request outcome is unknown. Reopen the form to recover it."}
       </p>
+    ) : message ? (
+      <p role="status">{message}</p>
     ) : null;
   return (
     <section className="section-space" aria-label="Platform request">
@@ -330,8 +336,9 @@ export function PlatformRequestForm({
         <div role="status">
           <p>
             The platform request outcome is unknown. Retry the exact request or
-            stop retrying. A new save could create a duplicate. Recovery here
-            lasts until this page is left.
+            stop retrying. A new save could create a duplicate. Exact retry is
+            available for up to 15 minutes on this page while access can be
+            verified.
           </p>
           <button
             type="button"
@@ -346,16 +353,16 @@ export function PlatformRequestForm({
             type="button"
             onClick={() => {
               if (intentRef.current?.phase !== "uncertain") return;
-              clearPlatformRequest(
-                memoryScope,
-                memoryOwner.current,
-                intentRef.current.key,
+              setMessage(
+                clearPlatformRequest(
+                  memoryScope,
+                  memoryOwner.current,
+                  intentRef.current.key,
+                  "stopped",
+                ),
               );
               intentRef.current = null;
               setIntent(null);
-              setMessage(
-                "The previous save remains unconfirmed. Check recent requests before deliberately saving a new request. A new save could create a duplicate.",
-              );
             }}
           >
             Stop retrying this request

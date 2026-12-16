@@ -405,3 +405,42 @@ it("ignores the original held reply after a recovered exact retry succeeds", asy
   expect(server.size).toBe(1);
   expect(screen.queryByRole("button", { name: retry })).toBeNull();
 });
+
+it.each(["expiry", "overlap", "expired retry"])(
+  "keeps a safe notice through an extra refresh after %s",
+  async (reason) => {
+    await start();
+    await screen.findByRole("button", { name: retry });
+    if (reason === "overlap") {
+      holdBootstrap = true;
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(bootstrapReleases).toHaveLength(1));
+      await act(async () => window.dispatchEvent(new Event("online")));
+      await waitFor(() => expect(bootstrapReleases).toHaveLength(2));
+      holdBootstrap = false;
+      await act(async () => {
+        bootstrapReleases[0]();
+        bootstrapReleases[1]();
+      });
+    } else {
+      vi.spyOn(Date, "now").mockReturnValue(
+        Date.now() + platformRequestRecoveryMs + 1,
+      );
+      if (reason === "expired retry") await press(retry);
+      await act(async () => window.dispatchEvent(new Event("online")));
+    }
+    await screen.findByRole("button", { name: label });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: label });
+    expect(screen.getByText(/outcome remains unknown/)).toBeTruthy();
+    await press(label);
+    expect(screen.getByText(/outcome remains unknown/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: retry })).toBeNull();
+    expect(details()).toHaveProperty("value", "");
+    expect(writes).toHaveLength(1);
+    currentRole = "owner";
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: label });
+    expect(screen.queryByText(/outcome remains unknown/)).toBeNull();
+  },
+);

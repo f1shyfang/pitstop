@@ -18,6 +18,21 @@ type Entry = {
 // The provider callback is stable only within one mounted provider and auth epoch.
 // No component, current() callback, credential or notification callback is retained.
 const memory = new WeakMap<WorkspaceState["clear"], Entry>();
+const warnings = {
+  expired:
+    "Recovery for an earlier platform request expired. Its outcome remains unknown. Check recent requests before saving a new request.",
+  interrupted:
+    "An earlier platform request could not be restored safely after access refreshed. Its outcome remains unknown. Check recent requests before saving a new request.",
+  stopped:
+    "The previous save remains unconfirmed. Check recent requests before deliberately saving a new request. A new save could create a duplicate.",
+};
+type NoticeReason = keyof typeof warnings;
+// Keep only the reason and authority through repeated automatic refreshes.
+// Opening the form never restores the retired command body or its key.
+const notices = new WeakMap<
+  WorkspaceState["clear"],
+  { authority: string; reason: NoticeReason }
+>();
 export function platformRequestAuthority(state: WorkspaceState) {
   return state.actor && state.selectedWorkspace
     ? JSON.stringify([
@@ -43,6 +58,7 @@ export function retainPlatformRequest(
   if (prior) forget(state.clear, prior);
   const authority = platformRequestAuthority(state);
   if (!authority) return;
+  notices.delete(state.clear);
   const key = state.clear;
   const entry: Entry = {
     authority,
@@ -63,19 +79,33 @@ export function retainPlatformRequest(
   };
   memory.set(key, entry);
 }
+function markUncertain(
+  state: WorkspaceState,
+  entry: Entry,
+  reason: NoticeReason,
+) {
+  forget(state.clear, entry);
+  notices.set(state.clear, { authority: entry.authority, reason });
+  return { command: null, warning: warnings[reason] };
+}
 export function clearPlatformRequest(
   state: WorkspaceState,
   owner: object,
   commandKey: string,
+  reason?: NoticeReason,
 ) {
-  if (typeof state.clear !== "function") return;
+  const message = reason ? warnings[reason] : "";
+  if (typeof state.clear !== "function") return message;
   const entry = memory.get(state.clear);
   if (
     entry &&
     (entry.owner === owner || entry.expired) &&
     entry.key === commandKey
-  )
-    forget(state.clear, entry);
+  ) {
+    if (reason) markUncertain(state, entry, reason);
+    else forget(state.clear, entry);
+  }
+  return message;
 }
 export function releasePlatformRequest(
   state: WorkspaceState,
@@ -110,7 +140,15 @@ export function restorePlatformRequest(
   const empty = { command: null, warning: "" };
   if (typeof state.clear !== "function") return empty;
   const entry = memory.get(state.clear);
-  if (!entry || entry.owner) return empty;
+  if (!entry) {
+    const notice = notices.get(state.clear);
+    if (!notice) return empty;
+    if (notice.authority === platformRequestAuthority(state))
+      return { command: null, warning: warnings[notice.reason] };
+    notices.delete(state.clear);
+    return empty;
+  }
+  if (entry.owner) return empty;
   if (platformRequestAuthority(state) !== entry.authority) {
     forget(state.clear, entry);
     return empty;
@@ -120,24 +158,14 @@ export function restorePlatformRequest(
     !entry.command ||
     entry.command.expiresAt <= Date.now()
   ) {
-    forget(state.clear, entry);
-    return {
-      command: null,
-      warning:
-        "Recovery for an earlier platform request expired. Its outcome remains unknown. Check recent requests before saving a new request.",
-    };
+    return markUncertain(state, entry, "expired");
   }
   if (
     state.status !== "ready" ||
     entry.releasedGeneration === null ||
     state.generation !== entry.releasedGeneration + 1
   ) {
-    forget(state.clear, entry);
-    return {
-      command: null,
-      warning:
-        "An earlier platform request could not be restored safely after access refreshed. Its outcome remains unknown. Check recent requests before saving a new request.",
-    };
+    return markUncertain(state, entry, "interrupted");
   }
   entry.owner = owner;
   entry.releasedGeneration = null;
