@@ -274,8 +274,12 @@ export function SavedAdDraftEditor({
       ? ({
           ...base.body,
           name: draft.name.trim(),
-          message: draft.message || null,
-          destinationUrl: draft.destinationUrl.trim() || null,
+          message: dirty.current.has("message")
+            ? draft.message || null
+            : (base.body as z.infer<typeof adFields>).message,
+          destinationUrl: dirty.current.has("destinationUrl")
+            ? draft.destinationUrl.trim() || null
+            : (base.body as z.infer<typeof adFields>).destinationUrl,
           ...(replacement
             ? {
                 creativeReference: replacement.id,

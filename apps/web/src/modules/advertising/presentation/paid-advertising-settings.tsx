@@ -173,6 +173,74 @@ function localDateTimeToIso(value: string, timeZone: string): string | null {
   return new Date(unique[0]!).toISOString();
 }
 
+type ParentFields = Record<
+  | "editedName"
+  | "accountChoice"
+  | "budgetAmount"
+  | "budgetMode"
+  | "budgetCurrency"
+  | "startsAt"
+  | "endsAt"
+  | "timezone",
+  string
+>;
+function parentFields(row: CampaignDetail, timeZone?: string): ParentFields {
+  const zone =
+    timeZone ??
+    row.displayTimezone ??
+    row.account?.providerTimezone ??
+    Intl.DateTimeFormat().resolvedOptions().timeZone ??
+    "UTC";
+  let dateZone = zone;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: dateZone }).format(0);
+  } catch {
+    dateZone = row.displayTimezone ?? row.account?.providerTimezone ?? "UTC";
+  }
+  return {
+    editedName: row.name,
+    accountChoice: row.accountId ?? "",
+    budgetAmount:
+      row.amountMinor && row.currency
+        ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2)
+        : "",
+    budgetMode: row.budgetMode ?? "daily",
+    budgetCurrency: row.account?.currency ?? row.currency ?? "USD",
+    startsAt: row.startsAt ? toZonedDateTimeLocal(row.startsAt, dateZone) : "",
+    endsAt: row.endsAt ? toZonedDateTimeLocal(row.endsAt, dateZone) : "",
+    timezone: zone,
+  };
+}
+type ParentGroup = "name" | "account" | "budget";
+const parentGroups: Record<ParentGroup, (keyof ParentFields)[]> = {
+  name: ["editedName"],
+  account: ["accountChoice"],
+  budget: [
+    "budgetAmount",
+    "budgetMode",
+    "budgetCurrency",
+    "startsAt",
+    "endsAt",
+    "timezone",
+  ],
+};
+function parentMaterial(row: CampaignDetail, group: ParentGroup) {
+  if (group === "name") return JSON.stringify(row.name);
+  const account = [
+    row.accountId,
+    row.account?.currency,
+    row.account?.minorUnitExponent,
+    row.account?.providerTimezone,
+    row.account?.state,
+  ];
+  const budget = [row.amountMinor, row.currency, row.budgetMode];
+  return JSON.stringify(
+    group === "account"
+      ? [account, budget]
+      : [account, budget, row.startsAt, row.endsAt, row.displayTimezone],
+  );
+}
+
 export function PaidAdvertisingSettings() {
   const { request } = useWorkspaceApi();
   const workspace = useWorkspace();
@@ -265,6 +333,90 @@ export function PaidAdvertisingSettings() {
   const [endsAt, setEndsAt] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [acknowledgeBudgetClear, setAcknowledgeBudgetClear] = useState(false);
+  const parentBaseline = useRef<{
+    row: CampaignDetail;
+    fields: ParentFields;
+  } | null>(null);
+  const [parentReview, setParentReview] = useState<
+    Record<ParentGroup, boolean>
+  >({ name: false, account: false, budget: false });
+  const parentReviewRef = useRef(parentReview);
+  parentReviewRef.current = parentReview;
+  const liveParentFields = useRef<ParentFields>({
+    editedName,
+    accountChoice,
+    budgetAmount,
+    budgetMode,
+    budgetCurrency,
+    startsAt,
+    endsAt,
+    timezone,
+  });
+  liveParentFields.current = {
+    editedName,
+    accountChoice,
+    budgetAmount,
+    budgetMode,
+    budgetCurrency,
+    startsAt,
+    endsAt,
+    timezone,
+  };
+  const installParentFields = useCallback(
+    (row: CampaignDetail, preserve: boolean) => {
+      const prior = parentBaseline.current;
+      const current = liveParentFields.current;
+      const dirty = (key: keyof ParentFields) =>
+        Boolean(preserve && prior && current[key] !== prior.fields[key]);
+      // Untouched dates keep their server instant when a staged timezone is retained.
+      const next = parentFields(
+        row,
+        dirty("timezone") ? current.timezone : undefined,
+      );
+      const canonical = parentFields(row);
+      const fields = { ...canonical };
+      const setters: Record<keyof ParentFields, (value: string) => void> = {
+        editedName: setEditedName,
+        accountChoice: setAccountChoice,
+        budgetAmount: setBudgetAmount,
+        budgetMode: (value) => setBudgetMode(value as "daily" | "lifetime"),
+        budgetCurrency: setBudgetCurrency,
+        startsAt: setStartsAt,
+        endsAt: setEndsAt,
+        timezone: setTimezone,
+      };
+      for (const key of Object.keys(next) as (keyof ParentFields)[]) {
+        if (dirty(key)) fields[key] = prior?.fields[key] ?? canonical[key];
+        else {
+          setters[key](next[key]);
+          fields[key] = next[key];
+        }
+      }
+      const review = { name: false, account: false, budget: false };
+      for (const group of Object.keys(parentGroups) as ParentGroup[]) {
+        review[group] = Boolean(
+          preserve &&
+            (parentReviewRef.current[group] ||
+              (prior &&
+                parentMaterial(prior.row, group) !==
+                  parentMaterial(row, group) &&
+                parentGroups[group].some(dirty))),
+        );
+      }
+      if (
+        !preserve ||
+        !prior ||
+        parentMaterial(prior.row, "budget") !== parentMaterial(row, "budget")
+      ) {
+        setAcknowledgeBudgetClear(false);
+        setAcknowledgeAccountBudgetClear(false);
+      }
+      parentBaseline.current = { row, fields };
+      parentReviewRef.current = review;
+      setParentReview(review);
+    },
+    [],
+  );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, startTransition] = useTransition();
@@ -288,6 +440,8 @@ export function PaidAdvertisingSettings() {
     localDraftGeneration.current++;
     // Uncommitted hierarchy fields belong to one authenticated campaign scope.
     // Refreshes and validation failures within that scope retain the draft.
+    parentBaseline.current = null;
+    setParentReview({ name: false, account: false, budget: false });
     setEditedName("");
     setAdSetName("");
     setCountry("US");
@@ -511,32 +665,10 @@ export function PaidAdvertisingSettings() {
       )
       .then((row) => {
         if (valid() && row.id === campaignKey) {
+          installParentFields(row, false);
           setDetail(row);
           setDetailDataScope(requestedScope);
-          setAccountChoice(row.accountId ?? "");
-          setAcknowledgeAccountBudgetClear(false);
-          setEditedName(row.name);
           setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
-          setBudgetAmount(
-            row.amountMinor && row.currency
-              ? formatMinorUnits(
-                  row.amountMinor,
-                  row.account?.minorUnitExponent ?? 2,
-                )
-              : "",
-          );
-          setBudgetMode(row.budgetMode ?? "daily");
-          setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-          const zone =
-            row.displayTimezone ??
-            row.account?.providerTimezone ??
-            Intl.DateTimeFormat().resolvedOptions().timeZone ??
-            "UTC";
-          setTimezone(zone);
-          setStartsAt(
-            row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "",
-          );
-          setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
         }
       })
       .catch((error) => {
@@ -561,7 +693,7 @@ export function PaidAdvertisingSettings() {
     return () => {
       controller.abort();
     };
-  }, [campaignId, accountScopeKey]);
+  }, [campaignId, accountScopeKey, installParentFields]);
 
   const reloadDetail = async (
     minimumRevision = 0,
@@ -607,35 +739,12 @@ export function PaidAdvertisingSettings() {
         return false;
       setDetail(row);
       setDetailDataScope(requestedScope);
+      installParentFields(row, preserveDrafts);
       if (!preserveDrafts) {
-        setAccountChoice(row.accountId ?? "");
-        setAcknowledgeAccountBudgetClear(false);
-        setEditedName(row.name);
-        setAdSetForNewAd((selected) =>
-          row.adSets.some((set) => set.id === selected && !set.archivedAt)
-            ? selected
-            : (row.adSets.find((set) => !set.archivedAt)?.id ?? ""),
+        setAdSetForNewAd(
+          (selected) =>
+            selected || row.adSets.find((set) => !set.archivedAt)?.id || "",
         );
-        setBudgetAmount(
-          row.amountMinor && row.currency
-            ? formatMinorUnits(
-                row.amountMinor,
-                row.account?.minorUnitExponent ?? 2,
-              )
-            : "",
-        );
-        setBudgetMode(row.budgetMode ?? "daily");
-        setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-        const zone =
-          row.displayTimezone ??
-          row.account?.providerTimezone ??
-          Intl.DateTimeFormat().resolvedOptions().timeZone ??
-          "UTC";
-        setTimezone(zone);
-        setStartsAt(
-          row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "",
-        );
-        setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
       }
       return row;
     } finally {
@@ -694,7 +803,7 @@ export function PaidAdvertisingSettings() {
 
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!detail || !editedName.trim()) return;
+    if (!detail || parentReview.name || !editedName.trim()) return;
     const valid = captureLocalDraftScope();
     startTransition(async () => {
       try {
@@ -773,8 +882,9 @@ export function PaidAdvertisingSettings() {
   function createAd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      !detail ||
-      !adSetForNewAd ||
+      !detail?.adSets.some(
+        (set) => set.id === adSetForNewAd && !set.archivedAt,
+      ) ||
       !adName.trim() ||
       !selectedImage ||
       imagesLoading
@@ -847,7 +957,8 @@ export function PaidAdvertisingSettings() {
       !detail ||
       detail.accountId === (accountChoice || null) ||
       pending ||
-      accountSaveUnresolved
+      accountSaveUnresolved ||
+      parentReview.account
     )
       return;
     const target = accountChoice
@@ -976,7 +1087,7 @@ export function PaidAdvertisingSettings() {
 
   function saveBudgetAndSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!detail) return;
+    if (!detail || parentReview.budget) return;
     const hasAmount = Boolean(budgetAmount.trim());
     if (
       hasAmount &&
@@ -1173,6 +1284,54 @@ export function PaidAdvertisingSettings() {
               onArchived={reloadChangedCampaign}
               onReload={async () => Boolean(await reloadDetail())}
             />
+            {Object.values(parentReview).some(Boolean) && (
+              <section aria-label="Changed campaign fields">
+                <p>
+                  Saved campaign fields changed at revision {detail.revision}.
+                  Review the current values before keeping staged edits.
+                </p>
+                <p>
+                  Current name {detail.name} · account{" "}
+                  {detail.account?.name ?? detail.accountId ?? "unattached"} ·
+                  budget{" "}
+                  {detail.amountMinor === null
+                    ? "none"
+                    : `${detail.currency} ${formatMinorUnits(detail.amountMinor, detail.account?.minorUnitExponent ?? 2)}`}{" "}
+                  · starts {detail.startsAt ?? "unset"} · ends{" "}
+                  {detail.endsAt ?? "unset"} · timezone{" "}
+                  {parentFields(detail).timezone}.
+                </p>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    parentBaseline.current = {
+                      row: detail,
+                      fields: {
+                        ...parentFields(detail, timezone),
+                        timezone: parentFields(detail).timezone,
+                      },
+                    };
+                    setParentReview({
+                      name: false,
+                      account: false,
+                      budget: false,
+                    });
+                    setAcknowledgeBudgetClear(false);
+                    setAcknowledgeAccountBudgetClear(false);
+                  }}
+                >
+                  Keep staged campaign edits at revision {detail.revision}
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => installParentFields(detail, false)}
+                >
+                  Use current campaign fields
+                </button>
+              </section>
+            )}
             <form onSubmit={saveCampaign}>
               <label htmlFor="advertising-edit-name">Campaign name</label>
               <input
@@ -1181,7 +1340,10 @@ export function PaidAdvertisingSettings() {
                 value={editedName}
                 onChange={(event) => setEditedName(event.target.value)}
               />
-              <button type="submit" disabled={pending || !editedName.trim()}>
+              <button
+                type="submit"
+                disabled={pending || parentReview.name || !editedName.trim()}
+              >
                 Save name
               </button>
             </form>
@@ -1287,6 +1449,7 @@ export function PaidAdvertisingSettings() {
                   disabled={
                     pending ||
                     accountSaveUnresolved ||
+                    parentReview.account ||
                     detail.accountId === (accountChoice || null) ||
                     (accountChoice !== "" && !nextAccount) ||
                     (Boolean(nextAccount) &&
@@ -1374,6 +1537,7 @@ export function PaidAdvertisingSettings() {
                 type="submit"
                 disabled={
                   pending ||
+                  parentReview.budget ||
                   (Boolean(detail.accountId) &&
                     budgetCurrency !==
                       (detail.account?.currency ?? budgetCurrency))
@@ -1509,6 +1673,13 @@ export function PaidAdvertisingSettings() {
                   value={adSetForNewAd}
                   onChange={(event) => setAdSetForNewAd(event.target.value)}
                 >
+                  {!detail.adSets.some(
+                    (set) => set.id === adSetForNewAd && !set.archivedAt,
+                  ) && (
+                    <option value={adSetForNewAd} disabled>
+                      Choose an active ad set
+                    </option>
+                  )}
                   {detail.adSets
                     .filter((set) => !set.archivedAt)
                     .map((set) => (
@@ -1614,7 +1785,13 @@ export function PaidAdvertisingSettings() {
                 <button
                   type="submit"
                   disabled={
-                    pending || imagesLoading || !adName.trim() || !selectedImage
+                    pending ||
+                    imagesLoading ||
+                    !adName.trim() ||
+                    !selectedImage ||
+                    !detail.adSets.some(
+                      (set) => set.id === adSetForNewAd && !set.archivedAt,
+                    )
                   }
                 >
                   Save ad draft

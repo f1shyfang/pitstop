@@ -1146,6 +1146,286 @@ describe("saved offline hierarchy editing", () => {
       fireEvent.click(screen.getByRole("button", { name })),
     );
   };
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const open = async () => {
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    await screen.findByRole("heading", { name: "Saved ad set" });
+  };
+  const puts = () =>
+    context.fetch.mock.calls
+      .filter(
+        ([url, init]) =>
+          init?.method === "PUT" && url.endsWith(`/campaigns/${campaignId}`),
+      )
+      .map(([, init]) => JSON.parse(String(init.body)));
+  const capture = (match: (path: string, init: RequestInit) => boolean) => {
+    const original = context.fetch.getMockImplementation();
+    if (!original) throw Error("Missing controlled transport");
+    let resolve!: (r: Response) => void;
+    let called = 0;
+    context.fetch.mockImplementation((url, init = {}) => {
+      const path = new URL(String(url), window.location.origin).pathname;
+      if (match(path, init) && !called++)
+        return new Promise<Response>((r) => {
+          resolve = r;
+        });
+      return original(url, init);
+    });
+    return {
+      reply: async (r: Response) => {
+        await act(async () => {
+          resolve(r);
+        });
+      },
+      count: () => called,
+    };
+  };
+  it("fresh child GET must not authorize stale parent name save", async () => {
+    const h = setup();
+    await open();
+    h.change({ ...h.row(), revision: 7, name: "Updated by another owner" });
+    await click("Edit ad Saved ad");
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Updated by another owner",
+    );
+    await click("Save name");
+    expect(puts()).not.toContainEqual({
+      expectedRevision: 7,
+      campaign: { name: "Draft" },
+    });
+  });
+  it("editing only parent timezone cannot revert a newer budget or erase newer start", async () => {
+    const h = setup();
+    await open();
+    change("Display timezone", "Europe/Paris");
+    h.change({
+      ...h.row(),
+      revision: 7,
+      amountMinor: "8900",
+      startsAt: "2028-01-02T06:00:00.000Z",
+    });
+    await click("Edit ad set Saved ad set");
+    expect(screen.getByLabelText("Display timezone")).toHaveProperty(
+      "value",
+      "Europe/Paris",
+    );
+    expect(screen.getByLabelText("Budget amount")).toHaveProperty(
+      "value",
+      "89.00",
+    );
+    expect(screen.getByLabelText("Starts at")).toHaveProperty(
+      "value",
+      "2028-01-02T07:00",
+    );
+    expect(
+      screen.getByRole("button", { name: "Save budget and schedule" }),
+    ).toHaveProperty("disabled", true);
+    await click("Save budget and schedule");
+    const bad = puts().find(
+      (cmd) =>
+        cmd.expectedRevision === 7 &&
+        (Number(cmd.campaign.amount) === 25 || cmd.campaign.startsAt === null),
+    );
+    expect(bad).toBeUndefined();
+    await click("Keep staged campaign edits at revision 7");
+    await click("Edit ad Saved ad");
+    expect(screen.getByLabelText("Display timezone")).toHaveProperty(
+      "value",
+      "Europe/Paris",
+    );
+    expect(screen.getByLabelText("Starts at")).toHaveProperty(
+      "value",
+      "2028-01-02T07:00",
+    );
+    await click("Save budget and schedule");
+    expect(puts()[0]).toMatchObject({
+      expectedRevision: 7,
+      campaign: {
+        amount: "89.00",
+        startsAt: "2028-01-02T06:00:00.000Z",
+        timezone: "Europe/Paris",
+      },
+    });
+  });
+  it("stale budget-clear consent does not follow newly saved higher budget", async () => {
+    const h = setup();
+    await open();
+    change("Saved Meta account", newAccount.id);
+    const box = screen.getByLabelText(
+      /I understand this account or currency change/,
+    );
+    fireEvent.click(box);
+    h.change({ ...h.row(), revision: 7, amountMinor: "8900" });
+    await click("Edit ad Saved ad");
+    expect(
+      screen.getByLabelText(/I understand this account or currency change/),
+    ).toHaveProperty("checked", false);
+    await click("Save account attachment");
+    expect(
+      puts().find(
+        (c) =>
+          c.expectedRevision === 7 &&
+          c.campaign.acknowledgeBudgetClear === true,
+      ),
+    ).toBeUndefined();
+  });
+  it("current ad set select must not show B but send an archived A", async () => {
+    includeAdDrafts = true;
+    const h = setup();
+    const other = "e1111111-4444-4444-8444-cccccccccccc";
+    const otherSet = {
+      ...savedSet(),
+      id: other,
+      name: "Other ad set",
+      ads: [],
+    };
+    h.change({ ...h.row(), adSets: [savedSet(), otherSet] });
+    await open();
+    change("New ad", "New child");
+    change("Ready image", imageId);
+    expect(screen.getByLabelText("Ad set")).toHaveProperty("value", setId);
+    h.change({
+      ...h.row(),
+      revision: 7,
+      adSets: [
+        {
+          ...savedSet(),
+          archivedAt: "2026-01-01T00:00:00.000Z",
+          ads: [{ ...savedAd(), archivedAt: "2026-01-01T00:00:00.000Z" }],
+        },
+        otherSet,
+      ],
+    });
+    await click("Edit ad set Other ad set");
+    expect(
+      screen.getByRole("button", { name: "Save ad draft" }),
+    ).toHaveProperty("disabled", true);
+    const observed = (screen.getByLabelText("Ad set") as HTMLSelectElement)
+      .value;
+    expect(screen.getByLabelText("Ready image")).toHaveProperty(
+      "value",
+      imageId,
+    );
+    await click("Save ad draft");
+    const posted = context.fetch.mock.calls
+      .filter(([url, init]) => init?.method === "POST" && url.endsWith("/ads"))
+      .map(([url]) => url);
+    expect(posted).toHaveLength(0);
+    expect(observed).toBe(setId);
+    change("Ad set", other);
+    expect(
+      screen.getByRole("button", { name: "Save ad draft" }),
+    ).toHaveProperty("disabled", false);
+  });
+  it("edit only name preserves a server-supported empty-string ad message", async () => {
+    const h = setup();
+    h.change({
+      ...h.row(),
+      adSets: [{ ...savedSet(), ads: [{ ...savedAd(), message: "" }] }],
+    });
+    await open();
+    await click("Edit ad Saved ad");
+    change("Saved ad name", "New title");
+    await click("Save ad changes");
+    expect(h.commands[0].body.ad).toMatchObject({
+      name: "New title",
+      message: "",
+    });
+  });
+  it("child save returning later revision cannot grant new account detach permission", async () => {
+    const h = setup();
+    await open();
+    await click("Edit ad Saved ad");
+    change("Saved ad message", "New");
+    const held = capture(
+      (path, init) => path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+    );
+    await click("Save ad changes");
+    const next = {
+      ...h.row(),
+      revision: 8,
+      accountId: newAccount.id,
+      account: {
+        id: newAccount.id,
+        name: newAccount.name,
+        currency: "EUR",
+        minorUnitExponent: 2,
+        providerTimezone: newAccount.timezone,
+        state: "connected",
+      },
+      amountMinor: null,
+      currency: null,
+      budgetMode: null,
+    };
+    h.change(Object.assign(h.row(), next));
+    await held.reply(envelope(next));
+    await click("Save account attachment");
+    expect(
+      puts().find(
+        (x) => x.expectedRevision === 8 && x.campaign.accountId === null,
+      ),
+    ).toBeUndefined();
+  });
+  it("requires review of changed dirty parent fields while preserving edits", async () => {
+    const h = setup();
+    await open();
+    change("Campaign name", "My title");
+    h.change({ ...h.row(), revision: 7, name: "Another title" });
+    await click("Edit ad Saved ad");
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "My title",
+    );
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByText(/Current name Another title/)).toBeTruthy();
+    await click("Keep staged campaign edits at revision 7");
+    await click("Save name");
+    expect(puts()[0]).toEqual({
+      expectedRevision: 7,
+      campaign: { name: "My title" },
+    });
+  });
+  it("advances parent CAS without a review when only child data changed", async () => {
+    const h = setup();
+    await open();
+    change("Campaign name", "My title");
+    h.change({ ...h.row(), revision: 7 });
+    await click("Edit ad Saved ad");
+    expect(
+      screen.queryByRole("region", { name: "Changed campaign fields" }),
+    ).toBeNull();
+    await click("Save name");
+    expect(puts()[0]).toEqual({
+      expectedRevision: 7,
+      campaign: { name: "My title" },
+    });
+  });
+  it("preserves edits entered while a child refresh is held", async () => {
+    const h = setup();
+    await open();
+    const held = capture(
+      (path, init) => path.endsWith(`/campaigns/${campaignId}`) && !init.method,
+    );
+    await click("Edit ad Saved ad");
+    change("Campaign name", "Typed while reading");
+    h.change({ ...h.row(), revision: 7, name: "Remote title" });
+    await held.reply(envelope(h.row()));
+    expect(screen.getByLabelText("Campaign name")).toHaveProperty(
+      "value",
+      "Typed while reading",
+    );
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
   it("edits a saved ad set with its exact full replacement and stable identity", async () => {
     const h = setup();
     fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
