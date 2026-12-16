@@ -1,5 +1,5 @@
 "use client";
-import { SignInButton } from "@clerk/nextjs";
+import { SignInButton, useAuth } from "@clerk/nextjs";
 import {
   type ReactNode,
   useCallback,
@@ -641,9 +641,65 @@ export function IdentityMembers({
   notify: (message: string) => void;
 }) {
   const identity = useWorkspace();
-  const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
   const owner = identity.selectedWorkspace?.role === "owner";
   const { request } = useWorkspaceApi();
+  const auth = useAuth();
+  const currentLeaveAuth = useRef(auth);
+  currentLeaveAuth.current = auth;
+  const leaveScopeKey = (current: typeof identity, session: typeof auth) =>
+    JSON.stringify([
+      current.status,
+      current.actor?.id,
+      current.selectedWorkspace?.id,
+      current.selectedWorkspace?.name,
+      current.selectedWorkspace?.role,
+      current.generation,
+      session.sessionId,
+      Boolean(session.isLoaded && session.isSignedIn),
+    ]);
+  const leaveScope = leaveScopeKey(identity, auth);
+  const leaveFrame = useRef({ scope: leaveScope });
+  if (leaveFrame.current.scope !== leaveScope)
+    leaveFrame.current = { scope: leaveScope };
+  const leaveAlive = useRef(true);
+  const leaveRunning = useRef<object | null>(null);
+  const [leaveConfirmation, setLeaveConfirmation] = useState<{
+    frame: typeof leaveFrame.current;
+    name: string;
+  } | null>(null);
+  const [leavePending, setLeavePending] = useState<object | null>(null);
+  const [leaveError, setLeaveError] = useState<{
+    frame: object;
+    message: string;
+  } | null>(null);
+  const leaveIsCurrent = (frame: typeof leaveFrame.current) => {
+    const current = identity.current();
+    return (
+      leaveAlive.current &&
+      leaveFrame.current === frame &&
+      current.status === "ready" &&
+      Boolean(current.actor && current.selectedWorkspace) &&
+      current.selectedWorkspace?.role === "member" &&
+      Boolean(
+        currentLeaveAuth.current.isLoaded &&
+          currentLeaveAuth.current.isSignedIn &&
+          currentLeaveAuth.current.sessionId,
+      ) &&
+      leaveScopeKey(current, currentLeaveAuth.current) === frame.scope
+    );
+  };
+  const visibleLeave =
+    leaveConfirmation?.frame === leaveFrame.current &&
+    leaveIsCurrent(leaveConfirmation.frame)
+      ? leaveConfirmation
+      : null;
+  const leaving = leavePending === leaveFrame.current;
+  useEffect(() => {
+    leaveAlive.current = true;
+    return () => {
+      leaveAlive.current = false;
+    };
+  }, []);
   const roster = useWorkspacePage<Member>("/members");
   const invitations = useWorkspacePage<Invitation>("/invitations", owner);
   const [email, setEmail] = useState("");
@@ -726,21 +782,37 @@ export function IdentityMembers({
     }
   };
   const leave = async () => {
-    if (!selectedWorkspaceId) return;
-    setBusy(true);
+    const confirmation = visibleLeave;
+    if (
+      !confirmation ||
+      !leaveIsCurrent(confirmation.frame) ||
+      leaveRunning.current === confirmation.frame
+    )
+      return;
+    leaveRunning.current = confirmation.frame;
+    setLeavePending(confirmation.frame);
+    setLeaveError(null);
     try {
       await request(path("/leave"), { method: "POST", body: "{}" });
-      await identity.refresh();
+      if (!leaveIsCurrent(confirmation.frame)) return;
+      setLeaveConfirmation(null);
       notify("You left the workspace.");
+      await identity.refresh();
     } catch (cause) {
-      setError(messageOf(cause));
+      if (leaveIsCurrent(confirmation.frame))
+        setLeaveError({ frame: confirmation.frame, message: messageOf(cause) });
     } finally {
-      setBusy(false);
+      if (leaveRunning.current === confirmation.frame)
+        leaveRunning.current = null;
+      if (leaveIsCurrent(confirmation.frame)) setLeavePending(null);
     }
   };
   return (
     <>
       {error && <p role="alert">{error}</p>}
+      {leaveError?.frame === leaveFrame.current &&
+        leaveIsCurrent(leaveFrame.current) &&
+        leaveError.message && <p role="alert">{leaveError.message}</p>}
       <section className="surface section-space">
         <h2 className="label">People</h2>
         {roster.status === "loading" ? (
@@ -786,8 +858,16 @@ export function IdentityMembers({
         {!owner && (
           <Button
             className="danger"
-            onClick={() => void leave()}
-            disabled={busy}
+            onClick={() => {
+              const frame = leaveFrame.current;
+              if (!leaveIsCurrent(frame)) return;
+              setLeaveError(null);
+              setLeaveConfirmation({
+                frame,
+                name: identity.selectedWorkspace?.name ?? "this workspace",
+              });
+            }}
+            disabled={busy || leaving || !leaveIsCurrent(leaveFrame.current)}
           >
             Leave workspace
           </Button>
@@ -901,6 +981,33 @@ export function IdentityMembers({
             </Button>
           )}
         </section>
+      )}
+      {visibleLeave && (
+        <Modal
+          title="Leave workspace"
+          onClose={() => {
+            if (!leaving) setLeaveConfirmation(null);
+          }}
+        >
+          <p>
+            Leave {visibleLeave.name}? You will lose access to this workspace.
+          </p>
+          <div className="modal-actions">
+            <Button
+              className="danger"
+              disabled={leaving}
+              onClick={() => void leave()}
+            >
+              {leaving ? "Leaving…" : "Confirm leave"}
+            </Button>
+            <Button
+              disabled={leaving}
+              onClick={() => setLeaveConfirmation(null)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </Modal>
       )}
       {confirm && (
         <Modal title="Manage workspace member" onClose={() => setConfirm(null)}>

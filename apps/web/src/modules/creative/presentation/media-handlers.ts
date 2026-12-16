@@ -1326,22 +1326,31 @@ export function createMediaHandlers(dependencies: {
             .safeParse(await readBoundedJson(request));
           if (!parsed.success)
             return httpError("INVALID_INPUT", "Invalid persona draft.", 400);
-          const persona = await dependencies.identity.withWorkspaceMutation(
-            request,
-            "member",
-            async (principal, tx) => {
-              const value = await createPersonaService(
-                dependencies.personaRepository(tx),
-              ).create(principal, parsed.data);
-              await tx.audit?.({
-                action: "persona.create",
-                targetType: "persona",
-                targetId: value.id,
-              });
-              return value;
-            },
-          );
-          return successResponse({ persona }, 201);
+          const key = request.headers.get("Idempotency-Key");
+          if (key !== null && !uuid.safeParse(key).success)
+            return httpError(
+              "INVALID_INPUT",
+              "A persona creation key must be a UUID.",
+              400,
+            );
+          const { replayed, ...persona } =
+            await dependencies.identity.withWorkspaceMutation(
+              request,
+              "member",
+              async (principal, tx) => {
+                const value = await createPersonaService(
+                  dependencies.personaRepository(tx),
+                ).create(principal, parsed.data, key ?? undefined);
+                if (!value.replayed)
+                  await tx.audit?.({
+                    action: "persona.create",
+                    targetType: "persona",
+                    targetId: value.id,
+                  });
+                return value;
+              },
+            );
+          return successResponse({ persona }, replayed ? 200 : 201);
         });
       },
       async GET(
@@ -1359,16 +1368,17 @@ export function createMediaHandlers(dependencies: {
                 "Invalid persona list query.",
                 400,
               );
-            const personas = await dependencies.identity.withWorkspaceRead(
+            const page = await dependencies.identity.withWorkspaceRead(
               request,
               async (principal, tx) =>
                 createPersonaService(dependencies.personaRepository(tx)).list(
                   principal,
                   limit,
+                  new URL(request.url).searchParams.get("cursor") ?? undefined,
                 ),
             );
             return successResponse({
-              personas,
+              ...page,
               training: {
                 available: false,
                 reason:

@@ -1351,7 +1351,7 @@ function trackedRepositoryHash(repositoryRoot: string): string {
   const tracked = execFileSync(
     "git",
     ["-C", repositoryRoot, "ls-files", "-z"],
-    { encoding: "buffer" },
+    { encoding: "buffer", maxBuffer: 4 * 1024 * 1024 },
   )
     .toString("utf8")
     .split("\0")
