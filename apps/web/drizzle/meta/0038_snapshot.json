@@ -1,5 +1,5 @@
 {
-  "id": "adbea6a1-f5c1-4002-8776-89259c8db72f",
+  "id": "25c70a15-dff7-4c4a-8471-355f99348a9a",
   "prevId": "b92eb47d-aecd-4a6a-8cb0-e72f3e66669f",
   "version": "7",
   "dialect": "postgresql",
@@ -7819,6 +7819,12 @@
           "type": "varchar(24)",
           "primaryKey": false,
           "notNull": true
+        },
+        "result_generation": {
+          "name": "result_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "dispatch_id": {
           "name": "dispatch_id",

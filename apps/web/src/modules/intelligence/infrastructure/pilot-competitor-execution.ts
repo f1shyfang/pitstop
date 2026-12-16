@@ -28,6 +28,7 @@ import {
   type MetaConfig,
   readCompetitorAds,
 } from "./providers/meta-ad-library";
+import { competitorGeneration } from "./competitor-generation";
 import type { ProviderResult } from "./providers/shared";
 
 registerAuditActions("intelligence", {
@@ -174,7 +175,7 @@ export function createPilotCompetitorExecutionService(input: {
     );
     assertCap(cap);
     const result =
-      await tx.execute(sql`SELECT j.workspace_id,j.id AS job_id,o.reservation_id,j.requested_by,j.type,j.provider,j.accounting_protocol,j.generation,s.generation AS current_generation,j.config_revision,j.input_refs,j.state,j.attempt,j.fencing_token,(j.lease_until>clock_timestamp()) IS TRUE AS lease_live,o.final_revision_id,o.producer_version::text,o.reconciliation_epoch::text,(o.cancel_requested_at IS NOT NULL) AS cancel_requested,(g.state='active') AS grant_active,(w.owner_user_id=j.requested_by) AS owner_current,o.planned_count,o.plan_hash,c.child_ordinal,c.adapter_protocol,c.target_kind,c.competitor_id,c.target_version,c.request_digest,c.digest_key_id,au.dispatch_id,au.execution_fence,(au.execution_lease_until>clock_timestamp()) IS TRUE AS authorization_live,f.terminal_kind,f.reason_code AS terminal_reason
+      await tx.execute(sql`SELECT j.workspace_id,j.id AS job_id,o.reservation_id,j.requested_by,j.type,j.provider,j.accounting_protocol,${competitorGeneration} AS generation,s.generation AS current_generation,j.config_revision,j.input_refs,j.state,j.attempt,j.fencing_token,(j.lease_until>clock_timestamp()) IS TRUE AS lease_live,o.final_revision_id,o.producer_version::text,o.reconciliation_epoch::text,(o.cancel_requested_at IS NOT NULL) AS cancel_requested,(g.state='active') AS grant_active,(w.owner_user_id=j.requested_by) AS owner_current,o.planned_count,o.plan_hash,c.child_ordinal,c.adapter_protocol,c.target_kind,c.competitor_id,c.target_version,c.request_digest,c.digest_key_id,au.dispatch_id,au.execution_fence,(au.execution_lease_until>clock_timestamp()) IS TRUE AS authorization_live,f.terminal_kind,f.reason_code AS terminal_reason
       FROM intelligence_research_jobs j JOIN intelligence_pilot_research_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id
       JOIN intelligence_research_children c ON c.workspace_id=o.workspace_id AND c.job_id=o.job_id
       JOIN intelligence_workspace_state s ON s.workspace_id=j.workspace_id JOIN identity_workspaces w ON w.id=j.workspace_id

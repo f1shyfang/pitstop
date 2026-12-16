@@ -1,5 +1,6 @@
 ALTER TABLE "intelligence_research_batches" DROP CONSTRAINT "intelligence_research_batches_workspace_id_job_id_key";--> statement-breakpoint
 ALTER TABLE "intelligence_research_batches" ADD COLUMN "child_ordinal" smallint;--> statement-breakpoint
+ALTER TABLE "intelligence_research_finalities" ADD COLUMN "result_generation" integer;--> statement-breakpoint
 ALTER TABLE "intelligence_research_batches" ADD CONSTRAINT "intelligence_research_batches_child_uq" UNIQUE NULLS NOT DISTINCT("workspace_id","job_id","child_ordinal");--> statement-breakpoint
 ALTER TABLE "intelligence_research_children" ADD CONSTRAINT "intelligence_research_child_competitor_uq" UNIQUE("workspace_id","job_id","competitor_id");--> statement-breakpoint
 ALTER TABLE "intelligence_research_batches" ADD CONSTRAINT "intelligence_research_batches_child_ck" CHECK (child_ordinal IS NULL OR (child_ordinal >= 0 AND child_ordinal <= 9));
@@ -29,7 +30,12 @@ BEGIN
     SELECT 1 FROM public.intelligence_research_children c
     JOIN public.intelligence_research_authorizations au USING(workspace_id,job_id,child_ordinal)
     JOIN public.intelligence_pilot_research_operations o USING(workspace_id,job_id)
+    JOIN public.intelligence_research_jobs j ON j.workspace_id=c.workspace_id AND j.id=c.job_id
+    JOIN public.intelligence_workspace_state s ON s.workspace_id=j.workspace_id
     WHERE c.workspace_id=NEW.workspace_id AND c.job_id=NEW.job_id
+      AND s.generation=coalesce((SELECT max(f.result_generation)
+        FROM public.intelligence_research_finalities f
+        WHERE f.workspace_id=c.workspace_id AND f.job_id=c.job_id),j.generation)
       AND c.child_ordinal=NEW.child_ordinal AND c.target_kind='competitor'
       AND o.final_revision_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM public.intelligence_research_finalities f
@@ -67,6 +73,55 @@ $$;
 --> statement-breakpoint
 CREATE TRIGGER research_delivery_child BEFORE INSERT ON public.intelligence_research_deliveries
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_bind_delivery_child();
+
+--> statement-breakpoint
+-- Accepted generations never change. A correction in a delivered child may
+-- advance the workspace, but cannot authorize unrelated changes or stale work.
+-- This derived checkpoint is append-only and outside the v1 outcome hash.
+CREATE FUNCTION public.intelligence_research_stamp_result_generation()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+  expected integer;
+  observed integer;
+  corrections integer;
+BEGIN
+  IF NEW.result_generation IS NOT NULL THEN
+    RAISE EXCEPTION 'Research result generation is server-derived' USING ERRCODE='23514';
+  END IF;
+  IF NEW.adapter_protocol<>'meta-ad-library/v1' OR NEW.terminal_kind<>'result'
+    OR NOT EXISTS (
+      SELECT 1 FROM public.intelligence_research_deliveries d
+      WHERE d.workspace_id=NEW.workspace_id AND d.job_id=NEW.job_id
+        AND d.child_ordinal=NEW.child_ordinal AND d.creation_transaction_id=txid_current()
+    ) THEN RETURN NEW; END IF;
+
+  SELECT coalesce((SELECT max(f.result_generation)
+      FROM public.intelligence_research_finalities f
+      WHERE f.workspace_id=j.workspace_id AND f.job_id=j.id),j.generation),s.generation
+    INTO STRICT expected,observed FROM public.intelligence_research_jobs j
+    JOIN public.intelligence_workspace_state s ON s.workspace_id=j.workspace_id
+    WHERE j.workspace_id=NEW.workspace_id AND j.id=NEW.job_id
+    FOR UPDATE OF s;
+  IF observed=expected THEN RETURN NEW; END IF;
+
+  SELECT count(DISTINCT i.generation) INTO corrections
+    FROM public.intelligence_research_deliveries d
+    JOIN public.intelligence_invalidation_outbox i
+      ON i.workspace_id=d.workspace_id AND i.evidence_id=d.evidence_id
+    WHERE d.workspace_id=NEW.workspace_id AND d.job_id=NEW.job_id
+      AND d.child_ordinal=NEW.child_ordinal AND d.creation_transaction_id=txid_current()
+      AND i.generation>expected AND i.generation<=observed
+      AND i.event_protocol='research_use_v1' AND i.event_type='corrected' AND i.destination='planning';
+  IF observed-expected<>corrections THEN
+    RAISE EXCEPTION 'Unrelated workspace change during research' USING ERRCODE='23514';
+  END IF;
+  NEW.result_generation:=observed;
+  RETURN NEW;
+END;
+$;
+--> statement-breakpoint
+CREATE TRIGGER research_result_generation BEFORE INSERT ON public.intelligence_research_finalities
+FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_stamp_result_generation();
 
 --> statement-breakpoint
 -- The accepted plan has one source or one to ten distinct competitors.

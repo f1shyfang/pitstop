@@ -295,6 +295,7 @@ native("canonical research protocol with actual registered verifier", () => {
     const { owner, family } = await competitorFamily(count);
     const fence = randomUUID();
     await h.client.begin(async (tx) => {
+      await tx`INSERT INTO intelligence_workspace_state(workspace_id) VALUES(${owner.workspaceId}) ON CONFLICT DO NOTHING`;
       await tx`UPDATE intelligence_research_jobs SET state='running',attempt=1,started_at=clock_timestamp(),fencing_token=${fence},lease_until='2099-01-01' WHERE id=${family.job}`;
       await tx`INSERT INTO intelligence_research_authorizations(workspace_id,job_id,child_ordinal,dispatch_id,attempt,execution_fence,execution_lease_until,request_digest,producer_version)
         SELECT workspace_id,job_id,child_ordinal,gen_random_uuid(),1,${fence},'2099-01-01',request_digest,1 FROM intelligence_research_children
