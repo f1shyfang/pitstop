@@ -145,6 +145,7 @@ export async function placementCancelHandler(request: Request) {
           requestKey: z.string().uuid(),
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
+          expectedState: z.enum(["draft", "scheduled"]).optional(),
         })
         .strict(),
     ),
