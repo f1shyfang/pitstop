@@ -449,7 +449,10 @@ function PostChoices() {
       </section>
     );
   return (
-    <>
+    <fieldset
+      disabled={recovery.loading}
+      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+    >
       <p>
         Changes save to this workspace. Only new downstream content uses these
         preferences. {saving ? "Saving…" : ""}
@@ -530,7 +533,7 @@ function PostChoices() {
         Existing posts are unchanged. These settings do not create content or
         publish it.
       </p>
-    </>
+    </fieldset>
   );
 }
 
@@ -544,49 +547,55 @@ function PostLabels() {
     );
   return (
     <section className="surface">
-      <h2 className="label">Post labels</h2>
-      <PreferenceRecovery {...recovery} />
-      <p>
-        Saved as preferences for new work. Platform-required labels still apply.
-      </p>
-      <InfoRow
-        title="TikTok"
-        description="Preference for the made-with-AI label on eligible new content."
+      <fieldset
+        disabled={recovery.loading}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       >
-        <span>{prefs.tiktokAiLabel ? "On" : "Off"}</span>
-        <Toggle
-          label="TikTok made with AI label"
-          value={prefs.tiktokAiLabel}
-          onChange={(value) => save({ tiktokAiLabel: value })}
-        />
-      </InfoRow>
-      <InfoRow
-        title="Instagram"
-        description="Instagram labels are not sent by Planning."
-      >
-        <span className="tag">Platform-managed</span>
-      </InfoRow>
-      <InfoRow
-        title="YouTube"
-        description="Planning does not set YouTube labels."
-      >
-        <span className="tag">Unavailable</span>
-      </InfoRow>
-      <InfoRow
-        title="Warmed accounts"
-        description="Preference for the ad disclosure label on new warmed-account work."
-      >
-        <span>{prefs.warmedAdLabel ? "On" : "Off"}</span>
-        <Toggle
-          label="Warmed accounts disclose as ads"
-          value={prefs.warmedAdLabel}
-          onChange={(value) => save({ warmedAdLabel: value })}
-        />
-      </InfoRow>
-      <p>
-        Changing a preference does not change existing content or send anything
-        to a platform.
-      </p>
+        <h2 className="label">Post labels</h2>
+        <PreferenceRecovery {...recovery} />
+        <p>
+          Saved as preferences for new work. Platform-required labels still
+          apply.
+        </p>
+        <InfoRow
+          title="TikTok"
+          description="Preference for the made-with-AI label on eligible new content."
+        >
+          <span>{prefs.tiktokAiLabel ? "On" : "Off"}</span>
+          <Toggle
+            label="TikTok made with AI label"
+            value={prefs.tiktokAiLabel}
+            onChange={(value) => save({ tiktokAiLabel: value })}
+          />
+        </InfoRow>
+        <InfoRow
+          title="Instagram"
+          description="Instagram labels are not sent by Planning."
+        >
+          <span className="tag">Platform-managed</span>
+        </InfoRow>
+        <InfoRow
+          title="YouTube"
+          description="Planning does not set YouTube labels."
+        >
+          <span className="tag">Unavailable</span>
+        </InfoRow>
+        <InfoRow
+          title="Warmed accounts"
+          description="Preference for the ad disclosure label on new warmed-account work."
+        >
+          <span>{prefs.warmedAdLabel ? "On" : "Off"}</span>
+          <Toggle
+            label="Warmed accounts disclose as ads"
+            value={prefs.warmedAdLabel}
+            onChange={(value) => save({ warmedAdLabel: value })}
+          />
+        </InfoRow>
+        <p>
+          Changing a preference does not change existing content or send
+          anything to a platform.
+        </p>
+      </fieldset>
     </section>
   );
 }

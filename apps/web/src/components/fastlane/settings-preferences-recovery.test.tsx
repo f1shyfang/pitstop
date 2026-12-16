@@ -70,6 +70,7 @@ let conflict = false;
 let failRead = false;
 let holdRead = false;
 let holdWrite = false;
+let loseWriteResponse = false;
 let releaseWrite: ((value: Response) => void) | undefined;
 let releaseRead: ((value: Response) => void) | undefined;
 const calls: { method: string; path: string; body: string }[] = [];
@@ -97,6 +98,7 @@ beforeEach(() => {
   failRead = false;
   holdRead = false;
   holdWrite = false;
+  loseWriteResponse = false;
   releaseWrite = undefined;
   releaseRead = undefined;
   calls.length = 0;
@@ -154,6 +156,10 @@ beforeEach(() => {
             if (patch.expectedVersion !== stored.version) return failure(409);
             const { expectedVersion, ...values } = patch;
             stored = { ...stored, ...values, version: stored.version + 1 };
+            if (loseWriteResponse) {
+              loseWriteResponse = false;
+              throw Error("Preference save response lost");
+            }
             return response(stored);
           }
           if (holdRead) {
@@ -413,3 +419,132 @@ it.each(["success", "conflict"] as const)(
     ).toBe("true");
   },
 );
+it.each([false, true])(
+  "disables editing during an explicit reload and enables fresh edits after readback (labels %s)",
+  async (labels) => {
+    render(
+      <View
+        path={labels ? "/settings/post-labels" : "/settings/post-choices"}
+      />,
+    );
+    const name = labels ? "TikTok made with AI label" : "Women only";
+    await screen.findByRole(labels ? "switch" : "button", { name });
+    conflict = true;
+    edit(labels);
+    await screen.findByText("Post preferences changed. Reload before saving.");
+    holdRead = true;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved preferences" }),
+    );
+    await waitFor(() => expect(releaseRead).toBeDefined());
+    const control = screen.getByRole(labels ? "switch" : "button", { name });
+    expect(control.matches(":disabled")).toBe(true);
+    const before = writes().length;
+    edit(labels);
+    expect(writes()).toHaveLength(before);
+    await act(async () => releaseRead?.(response(stored)));
+    expect(
+      screen
+        .getByRole(labels ? "switch" : "button", { name })
+        .matches(":disabled"),
+    ).toBe(false);
+    edit(labels);
+    await waitFor(() => expect(writes()).toHaveLength(before + 1));
+    expect(JSON.parse(writes().at(-1)?.body ?? "{}").expectedVersion).toBe(
+      stored.version - 1,
+    );
+  },
+);
+it("reloads authoritative values after an uncertain committed write and saves only the next deliberate edit", async () => {
+  render(<View path="/settings/post-choices" />);
+  await screen.findByRole("button", { name: "Women only" });
+  loseWriteResponse = true;
+  edit(false);
+  await screen.findByText("Preference save response lost");
+  expect(stored).toMatchObject({ version: 2, people: "women" });
+  expect(writes()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Always" }));
+  expect(writes()).toHaveLength(1);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reload saved preferences" }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText("Preference save response lost")).toBeNull(),
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "Women only" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(
+    screen
+      .getAllByRole("button", { name: "Sometimes" })[0]
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(writes()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Always" }));
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  expect(JSON.parse(writes()[1].body)).toEqual({
+    expectedVersion: 2,
+    businessName: "always",
+  });
+  expect(stored).toMatchObject({
+    version: 3,
+    people: "women",
+    businessName: "always",
+  });
+});
+it.each(["success", "conflict"] as const)(
+  "ignores a held old-workspace write %s and cancels queued old edits",
+  async (outcome) => {
+    render(<View path="/settings/post-choices" />);
+    await screen.findByRole("button", { name: "Women only" });
+    holdWrite = true;
+    edit(false);
+    await waitFor(() => expect(releaseWrite).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Always" }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Men only" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true"),
+    );
+    await act(async () =>
+      releaseWrite?.(
+        outcome === "success"
+          ? response({ ...initial, version: 2, people: "women" })
+          : failure(409),
+      ),
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Men only" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen
+        .getAllByRole("button", { name: "Sometimes" })[0]
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(writes()).toHaveLength(1);
+  },
+);
+it("uses initial version zero for the first member edit", async () => {
+  stored = { ...initial, version: 0 };
+  render(<View path="/settings/post-labels" />);
+  await screen.findByRole("switch", { name: "TikTok made with AI label" });
+  expect(writes()).toHaveLength(0);
+  edit(true);
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(JSON.parse(writes()[0].body)).toEqual({
+    expectedVersion: 0,
+    tiktokAiLabel: true,
+  });
+  await waitFor(() =>
+    expect(stored).toMatchObject({ version: 1, tiktokAiLabel: true }),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});
