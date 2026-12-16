@@ -7,6 +7,7 @@ import {
   RadarClient,
 } from "@/modules/intelligence/presentation/client";
 import { ManualEvidenceClient } from "@/modules/intelligence/presentation/manual-evidence";
+import { ManualInsightsClient } from "@/modules/intelligence/presentation/manual-insights";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { AttributionConsent } from "@/modules/performance/client/AttributionConsent";
 import { MetricsSources } from "@/modules/performance/client/MetricsSources";
@@ -20,6 +21,15 @@ export function Extras({
   path: string;
   notify: (s: string) => void;
 }) {
+  const [redactedEvidence, setRedactedEvidence] = useState<{
+    scope: string;
+    id: string;
+  } | null>(null);
+  const [pendingEvidenceScope, setPendingEvidenceScope] = useState<
+    string | null
+  >(null);
+  const [evidenceGeneration, setEvidenceGeneration] = useState(0);
+  const [sourceInvalidation, setSourceInvalidation] = useState(0);
   const [modal, setModal] = useState(false);
   const [audiencesScope, setAudiencesScope] = useState<string | null>(null);
   const workspace = useWorkspace();
@@ -54,7 +64,26 @@ export function Extras({
           )}
         </PageHeader>
         <RadarClient notify={notify} />
-        <ManualEvidenceClient />
+        <ManualEvidenceClient
+          invalidation={sourceInvalidation}
+          onChanged={(id) => {
+            setEvidenceGeneration((value) => value + 1);
+            setRedactedEvidence(id ? { scope: audienceScope, id } : null);
+          }}
+          onPendingChange={(pending) =>
+            setPendingEvidenceScope(pending ? audienceScope : null)
+          }
+        />
+        <ManualInsightsClient
+          onRedacted={() => setSourceInvalidation((value) => value + 1)}
+          evidenceGeneration={evidenceGeneration}
+          evidencePending={pendingEvidenceScope === audienceScope}
+          redactedEvidenceId={
+            redactedEvidence?.scope === audienceScope
+              ? redactedEvidence.id
+              : undefined
+          }
+        />
         {modal && (
           <Modal
             title="Your competitors"
