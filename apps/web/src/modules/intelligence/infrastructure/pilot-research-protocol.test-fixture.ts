@@ -316,7 +316,15 @@ export async function openResearchFixture(
         retained: [],
       }),
     );
-    const actualErasure = createIntelligenceErasurePort();
+    let columns = await columnsForRegisteredPrefix(
+      client,
+      namespace,
+      selectedLength,
+    );
+    const actualErasure = createIntelligenceErasurePort(
+      undefined,
+      () => columns.evidencePeriod,
+    );
     async function pre0047Compatibility(tx: AppTxExecutor) {
       const raw = await tx.execute<{
         coverage: boolean;
@@ -361,11 +369,6 @@ export async function openResearchFixture(
         return actualErasure.recordEvidenceErasure(tx, workspaceId, input);
       },
     };
-    let columns = await columnsForRegisteredPrefix(
-      client,
-      namespace,
-      selectedLength,
-    );
     class PrefixRepository extends IntelligenceRepository {
       protected override get observations() {
         return columns;

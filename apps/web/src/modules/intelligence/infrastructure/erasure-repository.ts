@@ -10,6 +10,7 @@ import {
 } from "../application/erasure";
 import { IntelligenceError } from "../domain/errors";
 import type { AppTxExecutor } from "./drizzle-repository";
+import { observationColumns } from "./manual-observation-columns";
 
 async function rows<T>(
   tx: AppTxExecutor,
@@ -25,6 +26,8 @@ const unavailable = (reason: string) =>
 export function createIntelligenceErasurePort(
   readKeyring: () => string | undefined = () =>
     process.env.INTELLIGENCE_ERASURE_HMAC_KEYRING,
+  readPeriod: () => typeof observationColumns.evidencePeriod = () =>
+    observationColumns.evidencePeriod,
 ): IntelligenceErasurePort<AppTxExecutor> {
   async function contentKeys(tx: AppTxExecutor, workspaceId: string) {
     const ring = parseErasureKeyring(readKeyring());
@@ -134,9 +137,7 @@ export function createIntelligenceErasurePort(
       }>(
         tx,
         sql`SELECT provider,provider_version,external_id,excerpt,reference_url,payload,
-        to_char(window_start AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "windowStart",
-        to_char(window_end AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "windowEnd",
-        limitations FROM intelligence_evidence_revisions WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
+        ${readPeriod()} FROM intelligence_evidence_revisions r WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${input.evidenceId}::uuid ORDER BY revision FOR UPDATE`,
       );
       const snapshots: ErasureContent[] = [
         {
