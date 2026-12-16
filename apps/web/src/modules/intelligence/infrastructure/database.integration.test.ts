@@ -48,7 +48,7 @@ describe.skipIf(!enabled)(
           const repository = new IntelligenceRepository((_workspace, run) =>
             db.transaction((tx) => run(tx as unknown as AppTxExecutor)),
           );
-          const runtime: Parameters<typeof createIntelligenceHandlers>[0] = {
+          const handlers = createIntelligenceHandlers({
             requireActor: async () => ({
               userId: "10000000-0000-4000-8000-000000000001",
               clerkUserId: "test-member",
@@ -98,8 +98,7 @@ describe.skipIf(!enabled)(
             },
             queueJob: (tx, input) => repository.queueResearchJob(tx, input),
             appendAudit: async () => {},
-          };
-          const handlers = createIntelligenceHandlers(runtime);
+          });
           const workspaceA = randomUUID();
           const workspaceB = randomUUID();
           await sql`INSERT INTO users(id) VALUES ('10000000-0000-4000-8000-000000000001')`;
@@ -943,12 +942,6 @@ describe.skipIf(!enabled)(
             (await putAudiences({ expectedSetVersion: 2, items: [] })).status,
           ).toBe(409);
 
-          // Only this manual-route fixture is ready. Shared research capability
-          // assertions above/below retain their original false privacy config.
-          const manualHandlers = createIntelligenceHandlers({
-            ...runtime,
-            config: { ...runtime.config, privacyReady: true },
-          });
           const mutate = (
             method: string,
             key: string,
@@ -967,8 +960,8 @@ describe.skipIf(!enabled)(
               body: JSON.stringify(body),
             });
             return route === "evidence"
-              ? manualHandlers.evidence(request, workspaceA, id)
-              : manualHandlers.insights(request, workspaceA, id);
+              ? handlers.evidence(request, workspaceA, id)
+              : handlers.insights(request, workspaceA, id);
           };
           const createdEvidence = await mutate(
             "POST",
