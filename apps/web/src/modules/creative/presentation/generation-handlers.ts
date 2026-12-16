@@ -14,6 +14,7 @@ import type {
 } from "../domain/contracts";
 import {
   errorResponse,
+  MEDIA_SELECTION_MAX_BYTES,
   readBoundedJson,
   sharedBillingErrorResponse,
   sharedIdentityErrorResponse,
@@ -72,7 +73,7 @@ export function createGenerationHandlers(dependencies: {
       }
       let body: unknown;
       try {
-        body = await readBoundedJson(request);
+        body = await readBoundedJson(request, MEDIA_SELECTION_MAX_BYTES);
       } catch {
         return errorResponse(
           "VALIDATION_ERROR",
@@ -341,7 +342,7 @@ export function createGenerationHandlers(dependencies: {
       }
       let body: unknown;
       try {
-        body = await readBoundedJson(request);
+        body = await readBoundedJson(request, MEDIA_SELECTION_MAX_BYTES);
       } catch {
         return errorResponse(
           "VALIDATION_ERROR",

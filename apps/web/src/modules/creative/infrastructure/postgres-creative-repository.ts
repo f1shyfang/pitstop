@@ -9,6 +9,7 @@ import type {
   CreativeVariantRecord,
 } from "@/modules/creative/domain/contracts";
 import { CreativeNotFoundError } from "@/modules/creative/domain/contracts";
+import { checkDraftMedia } from "./draft-media";
 
 export type CreativeSqlTransaction = CreativeTransaction;
 export type CreativeExistingEffect =
@@ -386,8 +387,12 @@ export function createPostgresCreativeRepository(): CreativeRepository {
     },
 
     async createVariant(tx, principal, creativeId, input) {
-      const [parent] = await tx.unsafe<{ id: string }>(
-        `SELECT id FROM creative_creatives
+      const [parent] = await tx.unsafe<{
+        id: string;
+        format_key: string;
+        mode_key: string;
+      }>(
+        `SELECT id,format_key,mode_key FROM creative_creatives
             WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
             FOR UPDATE`,
         [principal.workspaceId, creativeId],
@@ -402,6 +407,7 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         );
         if (!variant) throw new CreativeNotFoundError();
       }
+      await checkDraftMedia(tx, principal.workspaceId, parent, input.input);
       const draftInput = { ...input.input };
       delete draftInput.snapshotHash;
       const draftHash = digest({
