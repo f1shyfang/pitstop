@@ -1,0 +1,5 @@
+{
+  ".github/workflows/brand-kit-native.yml": "2acc23cbbbf88f7b0be4ba60f2706afebc956e9ec4c35f3a84bf0726ae5029e6",
+  "apps/web/src/modules/intelligence/infrastructure/bound-routes.integration.test.ts": "3035b5d0b9fdc1b545727c1c375b9047b1538995cfe1ef1cc80027854f4ee830",
+  "apps/web/src/modules/intelligence/infrastructure/database.integration.test.ts": "15716d76d77d18f2b9e040ca581f46ceab73e357236c6dd338257ca36de2974f"
+}
