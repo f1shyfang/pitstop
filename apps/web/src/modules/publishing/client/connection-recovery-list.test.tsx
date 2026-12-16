@@ -13,6 +13,10 @@ import { ConnectionRecoveryList } from "./connection-recovery-list";
 
 const mock = vi.hoisted(() => ({
   workspace: {
+    status: "ready",
+    current() {
+      return this;
+    },
     actor: { id: "owner-a" },
     selectedWorkspace: { id: "workspace-a", role: "owner" },
     generation: 1,
@@ -189,4 +193,55 @@ describe("standalone existing OAuth flow recovery UI", () => {
     expect(screen.queryByText("youtube")).toBeNull();
     expect(window.sessionStorage.length).toBe(0);
   });
+});
+
+it("locks every action for a flow with unresolved account selection", async () => {
+  mock.request.mockResolvedValue({
+    items: [
+      {
+        ...pending,
+        actions: {
+          resumeAuthorization: true,
+          chooseAccount: true,
+          cancelKnown: true,
+        },
+      },
+    ],
+    nextCursor: null,
+  });
+  render(
+    <ConnectionRecoveryList lockedFlowId={pending.flowId} notify={vi.fn()} />,
+  );
+  for (const name of [
+    "Resume authorization",
+    "Choose account",
+    "Cancel authorization",
+  ]) {
+    const button = await screen.findByRole("button", { name });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button);
+  }
+  expect(
+    mock.request.mock.calls.some(([, init]) => init?.method === "POST"),
+  ).toBe(false);
+});
+it("ignores recovery acknowledgement after authoritative owner role changes before rerender", async () => {
+  let finish!: (value: unknown) => void;
+  mock.request.mockImplementation((path: string) =>
+    path.endsWith("/cancel")
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : Promise.resolve({ items: [pending], nextCursor: null }),
+  );
+  const notify = vi.fn(),
+    changed = vi.fn();
+  render(<ConnectionRecoveryList notify={notify} onChanged={changed} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel authorization" }),
+  );
+  mock.workspace.selectedWorkspace.role = "member";
+  await act(async () => finish({ status: "denied" }));
+  expect(notify).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
 });
