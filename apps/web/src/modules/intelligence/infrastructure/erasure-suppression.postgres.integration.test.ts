@@ -14,6 +14,7 @@ import {
   originalFinancialProof,
   sourceOperation,
 } from "./erasure-suppression.test-fixture";
+import { withManualAuthoring } from "./manual-authoring.test-fixture";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -243,24 +244,26 @@ native("keyed erasure and original source suppression", () => {
     const { POST } = await import(
       "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
     );
-    const response = await POST(
-      new Request(
-        `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/evidence`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Origin: "http://127.0.0.1:1",
-            "sec-fetch-site": "same-origin",
-            "Idempotency-Key": key,
+    const response = await withManualAuthoring(() =>
+      POST(
+        new Request(
+          `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/evidence`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Origin: "http://127.0.0.1:1",
+              "sec-fetch-site": "same-origin",
+              "Idempotency-Key": key,
+            },
+            body: JSON.stringify({
+              excerpt,
+              ...(referenceUrl ? { referenceUrl } : {}),
+            }),
           },
-          body: JSON.stringify({
-            excerpt,
-            ...(referenceUrl ? { referenceUrl } : {}),
-          }),
-        },
+        ),
+        { params: Promise.resolve({ workspaceId: f.workspaceId }) },
       ),
-      { params: Promise.resolve({ workspaceId: f.workspaceId }) },
     );
     return { status: response.status, body: await response.json() };
   }
