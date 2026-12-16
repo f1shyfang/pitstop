@@ -31,6 +31,42 @@ type Job = {
     findings: Finding[];
   };
 };
+type ObservedStatus = Pick<Job, "state" | "billing_state" | "cancelRequested">;
+const terminal = (state: string) =>
+  ["succeeded", "partial", "failed", "cancelled"].includes(state);
+function mergeStatus(
+  previous: ObservedStatus | undefined,
+  incoming: ObservedStatus,
+): ObservedStatus {
+  if (!previous)
+    return {
+      state: incoming.state,
+      billing_state: incoming.billing_state,
+      cancelRequested: incoming.cancelRequested,
+    };
+  const rank = (state: string) =>
+    terminal(state) ? 3 : state === "running" ? 2 : state === "queued" ? 1 : 0;
+  const billingRank = (state: string) =>
+    state === "settled" ? 3 : state === "unknown" ? 2 : 1;
+  return {
+    state:
+      terminal(previous.state) || rank(previous.state) > rank(incoming.state)
+        ? previous.state
+        : incoming.state,
+    billing_state:
+      billingRank(previous.billing_state) > billingRank(incoming.billing_state)
+        ? previous.billing_state
+        : incoming.billing_state,
+    cancelRequested: previous.cancelRequested || incoming.cancelRequested,
+  };
+}
+function sameStatus(left: ObservedStatus | undefined, right: ObservedStatus) {
+  return (
+    left?.state === right.state &&
+    left.billing_state === right.billing_state &&
+    left.cancelRequested === right.cancelRequested
+  );
+}
 type Command = {
   kind: "start" | "cancel";
   path: string;
@@ -120,9 +156,8 @@ function PublicSourceResearch({
   const onFindingsRef = useRef(onFindings);
   onFindingsRef.current = onFindings;
   const lastFindings = useRef("");
-  const observedStatuses = useRef(
-    new Map<string, Pick<Job, "state" | "billing_state" | "cancelRequested">>(),
-  );
+  const observedStatuses = useRef(new Map<string, ObservedStatus>());
+  const recheckDetail = useRef<((id: string) => void) | null>(null);
   const selectedRef = useRef<string | null>(null);
   const evidenceRef = useRef({
     generation: evidenceGeneration,
@@ -170,7 +205,6 @@ function PublicSourceResearch({
   const loadHistory = useCallback(() => {
     const attempt = ++historySequence.current;
     const live = () => current() && historySequence.current === attempt;
-    observedStatuses.current.clear();
     setHistoryLoading(true);
     setHistoryError("");
     setCapabilityError("");
@@ -192,14 +226,35 @@ function PublicSourceResearch({
       .current<Job[]>(jobsPath)
       .then((rows) => {
         if (!live()) return;
-        setHistory(
-          rows
-            .filter((row) => row.pilotSource === true && sourceType(row.type))
-            .map((row) => ({
-              ...row,
-              ...observedStatuses.current.get(row.id),
-            })),
-        );
+        let selectedAdvanced = false;
+        const next = rows
+          .filter((row) => row.pilotSource === true && sourceType(row.type))
+          .map((row) => {
+            const previous = observedStatuses.current.get(row.id);
+            const status = mergeStatus(previous, row);
+            observedStatuses.current.set(row.id, status);
+            if (
+              selectedRef.current === row.id &&
+              !sameStatus(previous, status)
+            ) {
+              selectedAdvanced = true;
+              setDetail((currentDetail) =>
+                currentDetail?.id === row.id &&
+                !sameStatus(currentDetail, status)
+                  ? { ...currentDetail, ...status, sourceResults: undefined }
+                  : currentDetail,
+              );
+            }
+            return { ...row, ...status };
+          });
+        setHistory(next);
+        if (
+          selectedAdvanced &&
+          selectedRef.current &&
+          !detailBusy.current &&
+          !evidenceRef.current.pending
+        )
+          recheckDetail.current?.(selectedRef.current);
       })
       .catch((error) => {
         if (!live()) return;
@@ -211,7 +266,7 @@ function PublicSourceResearch({
       });
   }, [current]);
   const readDetail = useCallback(
-    async (id: string, poll = false) => {
+    async (id: string, poll = false, recheck = false) => {
       if (
         !current() ||
         evidenceRef.current.pending ||
@@ -230,43 +285,54 @@ function PublicSourceResearch({
         setPollPaused(false);
       }
       try {
-        const row = await requestRef.current<Job>(
-          `${jobsPath}/${encodeURIComponent(id)}`,
-        );
-        if (
-          !current() ||
-          attempt !== detailSequence.current ||
-          evidenceRef.current.pending ||
-          evidenceRef.current.generation !== epoch
-        )
-          return;
-        if (row.id !== id || row.pilotSource !== true || !sourceType(row.type))
-          throw Error("This public-source research job is unavailable.");
-        const status = {
-          state: row.state,
-          billing_state: row.billing_state,
-          cancelRequested: row.cancelRequested,
-        };
-        observedStatuses.current.set(id, status);
-        setHistory((items) =>
-          items.map((item) => (item.id === id ? { ...item, ...status } : item)),
-        );
-        if (row.sourceResults?.deliveredCount) {
-          const signature = JSON.stringify([
-            row.id,
-            row.sourceResults.unavailableCount,
-            row.sourceResults.findings.map(({ evidenceId, revision }) => [
-              evidenceId,
-              revision,
-            ]),
-          ]);
-          if (signature !== lastFindings.current) {
-            lastFindings.current = signature;
-            onFindingsRef.current?.();
+        // An advanced list observation can overtake this request. Recheck once
+        // for matching detail; never attach older findings to newer metadata.
+        for (let pass = 0; pass < (recheck ? 1 : 2); pass++) {
+          const row = await requestRef.current<Job>(
+            `${jobsPath}/${encodeURIComponent(id)}`,
+          );
+          if (
+            !current() ||
+            attempt !== detailSequence.current ||
+            evidenceRef.current.pending ||
+            evidenceRef.current.generation !== epoch
+          )
+            return;
+          if (
+            row.id !== id ||
+            row.pilotSource !== true ||
+            !sourceType(row.type)
+          )
+            throw Error("This public-source research job is unavailable.");
+          const status = mergeStatus(observedStatuses.current.get(id), row);
+          observedStatuses.current.set(id, status);
+          setHistory((items) =>
+            items.map((item) =>
+              item.id === id ? { ...item, ...status } : item,
+            ),
+          );
+          const older = !sameStatus(row, status);
+          if (older && pass === 0 && !recheck) continue;
+          const accepted = older
+            ? { ...row, ...status, sourceResults: undefined }
+            : row;
+          if (accepted.sourceResults?.deliveredCount) {
+            const signature = JSON.stringify([
+              accepted.id,
+              accepted.sourceResults.unavailableCount,
+              accepted.sourceResults.findings.map(
+                ({ evidenceId, revision }) => [evidenceId, revision],
+              ),
+            ]);
+            if (signature !== lastFindings.current) {
+              lastFindings.current = signature;
+              onFindingsRef.current?.();
+            }
           }
+          setDetail(accepted);
+          setDetailEpoch(epoch);
+          break;
         }
-        setDetail(row);
-        setDetailEpoch(epoch);
       } catch (cause) {
         if (current() && attempt === detailSequence.current) {
           setDetail(null);
@@ -281,6 +347,9 @@ function PublicSourceResearch({
     },
     [current],
   );
+  recheckDetail.current = (id) => {
+    void readDetail(id, true, true);
+  };
   useEffect(() => {
     alive.current = true;
     void loadHistory();
@@ -349,6 +418,27 @@ function PublicSourceResearch({
       });
       if (!current(true) || !commands.current.includes(command)) return;
       forget(command);
+      if (
+        command.kind === "cancel" &&
+        result.cancelRequested === true &&
+        command.jobId
+      ) {
+        const previous = observedStatuses.current.get(command.jobId);
+        if (previous) {
+          const status = { ...previous, cancelRequested: true };
+          observedStatuses.current.set(command.jobId, status);
+          setHistory((rows) =>
+            rows.map((row) =>
+              row.id === command.jobId ? { ...row, ...status } : row,
+            ),
+          );
+          setDetail((row) =>
+            row?.id === command.jobId
+              ? { ...row, ...status, sourceResults: undefined }
+              : row,
+          );
+        }
+      }
       if (command.kind === "start") setQuery("");
       setNotice(
         command.kind === "start"

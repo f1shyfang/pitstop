@@ -57,7 +57,9 @@ const detail = {
     findings: [finding],
   },
 };
+let defaultHistoryJob = job;
 beforeEach(() => {
+  defaultHistoryJob = job;
   h.customer = true;
   h.trend = true;
   h.workspace = {
@@ -86,7 +88,7 @@ beforeEach(() => {
       };
     if (init?.method) return { id: job.id, state: "queued" };
     if (path.endsWith(`/research-jobs/${job.id}`)) return detail;
-    return [job];
+    return [defaultHistoryJob];
   });
 });
 afterEach(() => {
@@ -180,6 +182,7 @@ it("preserves exact uncertain start retry through evidence activity and capabili
   expect(writes[1][1].headers).toEqual(writes[0][1].headers);
 });
 it("records explicit cancellation independently of new-search capability and displays pending/unknown honestly", async () => {
+  defaultHistoryJob = { ...job, state: "running", billing_state: "unknown" };
   h.customer = false;
   const base = implementation();
   h.request.mockImplementation((path, init) =>
@@ -319,6 +322,7 @@ it("keeps readable research when capability loading fails and denies new starts"
   ).toBe(true);
 });
 it("retains an uncertain cancellation key and reopens its current status without capability readiness", async () => {
+  defaultHistoryJob = { ...job, state: "running", billing_state: "unknown" };
   h.customer = false;
   h.trend = false;
   const base = implementation();
@@ -415,6 +419,7 @@ it("retains in-flight start completion across non-scope evidence refresh without
 });
 
 it("bounds automatic status reads and never redispatches unknown work", async () => {
+  defaultHistoryJob = { ...job, state: "running", billing_state: "unknown" };
   const base = implementation();
   h.request.mockImplementation((path, init) =>
     path.endsWith(`/research-jobs/${job.id}`) && !init?.method
@@ -532,6 +537,7 @@ it("preserves a terminal detail when a late history response still says queued",
   expect(screen.queryByText(/Customer sources · queued/)).toBeNull();
 });
 it("reports a finished job when cancellation lost the race to completion", async () => {
+  defaultHistoryJob = { ...job, state: "queued", billing_state: "reserved" };
   const normal = implementation();
   let completed = false;
   h.request.mockImplementation(async (path, init) => {
@@ -641,4 +647,210 @@ it("allows cancellation of queued work while preserving an unrelated uncertain a
   const writes = h.request.mock.calls.filter(([, init]) => init?.method);
   expect(writes).toHaveLength(3);
   expect(writes[2]).toEqual(writes[0]);
+});
+it.each([
+  {
+    name: "terminal",
+    newStatus: {
+      state: "succeeded",
+      billing_state: "settled",
+      cancelRequested: false,
+    },
+    expected: /Customer sources · succeeded/,
+  },
+  {
+    name: "running",
+    newStatus: {
+      state: "running",
+      billing_state: "reserved",
+      cancelRequested: false,
+    },
+    expected: /Customer sources · running/,
+  },
+  {
+    name: "cancellation",
+    newStatus: {
+      state: "queued",
+      billing_state: "reserved",
+      cancelRequested: true,
+    },
+    expected: /Cancellation requested/,
+  },
+])(
+  "keeps $name progress when newer history arrives before an older detail refresh",
+  async ({ newStatus, expected }) => {
+    const normal = implementation();
+    let historyReads = 0;
+    let detailReads = 0;
+    let finish!: (value: unknown) => void;
+    const queued = {
+      ...job,
+      state: "queued",
+      billing_state: "reserved",
+      cancelRequested: false,
+    };
+    h.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/research-jobs") && !init?.method)
+        return [++historyReads === 1 ? queued : { ...queued, ...newStatus }];
+      if (path.endsWith(job.id) && !init?.method) {
+        if (++detailReads === 2)
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        return queued;
+      }
+      return normal(path, init);
+    });
+    render(<PublicSourceResearchClient />);
+    click(
+      (await screen.findByRole("button", { name: "Open research job-a" }))
+        .textContent ?? "Open research job-a",
+    );
+    await screen.findByRole("button", { name: "Cancel research" });
+    click("Refresh research history");
+    await waitFor(() => expect(finish).toBeTruthy());
+    await screen.findByText(expected);
+    await act(async () => finish(queued));
+    if (newStatus.cancelRequested)
+      expect(
+        screen.queryByRole("button", { name: "Cancel research" }),
+      ).toBeNull();
+    click("Close research");
+    expect(screen.getByText(expected)).toBeTruthy();
+    expect(screen.queryByText("Public observation")).toBeNull();
+  },
+);
+it("keeps cancellation and running detail progress when an older history page arrives later", async () => {
+  const normal = implementation();
+  let reads = 0;
+  let finish!: (value: unknown) => void;
+  const queued = {
+    ...job,
+    state: "queued",
+    billing_state: "reserved",
+    cancelRequested: false,
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/research-jobs") && !init?.method)
+      return ++reads === 1
+        ? [queued]
+        : new Promise((resolve) => {
+            finish = resolve;
+          });
+    if (path.endsWith(job.id) && !init?.method)
+      return { ...queued, state: "running", cancelRequested: true };
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  click(
+    (await screen.findByRole("button", { name: "Open research job-a" }))
+      .textContent ?? "Open research job-a",
+  );
+  await screen.findByText("Cancellation was requested.");
+  click("Refresh research history");
+  await waitFor(() => expect(finish).toBeTruthy());
+  await screen.findByText("Cancellation was requested.");
+  await act(async () => finish([queued]));
+  expect(screen.queryByRole("button", { name: "Cancel research" })).toBeNull();
+  click("Close research");
+  expect(screen.getByText(/Customer sources · running/)).toBeTruthy();
+  expect(screen.getByText(/Cancellation requested/)).toBeTruthy();
+});
+it("bounds stale-detail reconciliation and never invents completed findings from a history row", async () => {
+  const normal = implementation();
+  let historyReads = 0;
+  let detailReads = 0;
+  let finish!: (value: unknown) => void;
+  const queued = {
+    ...job,
+    state: "queued",
+    billing_state: "reserved",
+    cancelRequested: false,
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/research-jobs") && !init?.method)
+      return [++historyReads === 1 ? queued : job];
+    if (path.endsWith(job.id) && !init?.method) {
+      if (++detailReads === 2)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      return { ...queued, sourceResults: detail.sourceResults };
+    }
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  await open();
+  click("Refresh research history");
+  await waitFor(() => expect(finish).toBeTruthy());
+  await screen.findByText(/Customer sources · succeeded/);
+  await act(async () => finish(queued));
+  await screen.findByText(
+    "Findings are unavailable. Refresh research status to retry.",
+  );
+  expect(detailReads).toBe(3);
+  expect(screen.queryByText("Public observation")).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("rechecks completed findings after history advances beyond already-returned detail", async () => {
+  const normal = implementation();
+  let historyReads = 0;
+  let detailReads = 0;
+  let finish!: (value: unknown) => void;
+  const queued = {
+    ...job,
+    state: "queued",
+    billing_state: "reserved",
+    cancelRequested: false,
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/research-jobs") && !init?.method)
+      return ++historyReads === 1
+        ? [queued]
+        : new Promise((resolve) => {
+            finish = resolve;
+          });
+    if (path.endsWith(job.id) && !init?.method)
+      return ++detailReads < 3 ? queued : detail;
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  click(
+    (await screen.findByRole("button", { name: "Open research job-a" }))
+      .textContent ?? "Open research job-a",
+  );
+  await screen.findByRole("button", { name: "Cancel research" });
+  click("Refresh research history");
+  await waitFor(() => expect(detailReads).toBe(2));
+  await act(async () => finish([job]));
+  await screen.findByText("Public observation");
+  expect(detailReads).toBe(3);
+  click("Close research");
+  expect(screen.getByText(/Customer sources · succeeded/)).toBeTruthy();
+});
+it("retains acknowledged cancellation when subsequent list and detail reads are older", async () => {
+  const normal = implementation();
+  const queued = {
+    ...job,
+    state: "queued",
+    billing_state: "reserved",
+    cancelRequested: false,
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) return { id: job.id, cancelRequested: true };
+    if (path.endsWith("/research-jobs")) return [queued];
+    if (path.endsWith(job.id)) return queued;
+    return normal(path, init);
+  });
+  render(<PublicSourceResearchClient />);
+  click(
+    (await screen.findByRole("button", { name: "Open research job-a" }))
+      .textContent ?? "Open research job-a",
+  );
+  click(
+    (await screen.findByRole("button", { name: "Cancel research" }))
+      .textContent ?? "Cancel research",
+  );
+  await screen.findByText("Cancellation was requested.");
+  expect(screen.queryByRole("button", { name: "Cancel research" })).toBeNull();
 });
