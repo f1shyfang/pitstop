@@ -100,9 +100,24 @@ export type PlacementCancelRequest = {
   requestKey: string;
   placementId: string;
   expectedRevision: number;
+  expectedState?: "draft" | "scheduled";
 };
 export type PlacementCancelResult = {
   placementId: string;
   revision: number;
   state: "cancelled";
 };
+export function matchesPlacementCancellation(
+  value: unknown,
+  placementId: string,
+  revision: number,
+): value is PlacementCancelResult {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const receipt = value as Partial<PlacementCancelResult>;
+  return (
+    Object.keys(value).length === 3 &&
+    receipt.placementId === placementId &&
+    receipt.revision === revision &&
+    receipt.state === "cancelled"
+  );
+}

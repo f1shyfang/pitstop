@@ -2,6 +2,7 @@ import type {
   DuplicateRiskAcknowledgement,
   DuplicateRiskWarning,
 } from "../application/pilot-publication-risk-contract";
+import { isInitialUnconfirmedReview } from "./initial-review";
 import type { InstagramReviewReceiptHandle } from "./instagram-review-contract";
 import {
   assertLinkedDraftSource,
@@ -52,6 +53,7 @@ import type {
   PlacementReviewResult,
   ReviewedDestination,
 } from "../scheduling-contracts";
+import { matchesPlacementCancellation } from "../scheduling-contracts";
 import type {
   CreativePort,
   CreativeReadyMedia,
@@ -1565,13 +1567,21 @@ export async function cancelSchedulingPlacement(
 ): Promise<PlacementCancelResult> {
   ensurePublishingAuditActionsRegistered();
   const digest = intentDigest("cancel", context.actor.userId, input);
-  const prior = await replay<PlacementCancelResult>(
-    tx,
-    context,
-    input.requestKey,
-    digest,
-  );
-  if (prior) return prior;
+  const prior = await replay<unknown>(tx, context, input.requestKey, digest);
+  if (prior !== null) {
+    if (
+      !matchesPlacementCancellation(
+        prior,
+        input.placementId,
+        input.expectedRevision,
+      )
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The saved cancellation no longer matches this placement.",
+      );
+    return prior;
+  }
   const [placement] = await tx
     .select()
     .from(publishingPlacements)
@@ -1585,7 +1595,11 @@ export async function cancelSchedulingPlacement(
     .limit(1);
   if (!placement)
     throw new PublishingError("NOT_FOUND", "Placement not found.");
-  if (placement.currentRevision !== input.expectedRevision)
+  if (
+    placement.currentRevision !== input.expectedRevision ||
+    (input.expectedState !== undefined &&
+      placement.state !== input.expectedState)
+  )
     throw new PublishingError(
       "CONFLICT",
       "Placement changed or is no longer safely cancellable.",
@@ -1611,11 +1625,22 @@ export async function cancelSchedulingPlacement(
       "CONFLICT",
       "The placement snapshot changed after review.",
     );
+  const initialReview = await isInitialUnconfirmedReview(
+    tx,
+    placement,
+    stored,
+    currentSnapshot,
+  );
+  if (initialReview && input.expectedState !== "draft")
+    throw new PublishingError(
+      "CONFLICT",
+      "Review the unconfirmed placement before cancelling it.",
+    );
   const scheduled = placement.state === "scheduled";
   const approvedDigest = placement.approvedDigest;
   const revisedDraft =
-    placement.state === "draft" && input.expectedRevision > 1;
-  if (!scheduled && !revisedDraft)
+    !initialReview && placement.state === "draft" && input.expectedRevision > 1;
+  if (!scheduled && !revisedDraft && !initialReview)
     throw new PublishingError(
       "CONFLICT",
       "Placement is no longer safely cancellable.",
@@ -1639,12 +1664,9 @@ export async function cancelSchedulingPlacement(
       "CONFLICT",
       "The pending review is not a cancellable manual reschedule.",
     );
-  const history = await inspectPlacementJobs(
-    tx,
-    placement,
-    stored,
-    inspectUnusedPostJob,
-  );
+  const history = initialReview
+    ? { current: null, historical: [] }
+    : await inspectPlacementJobs(tx, placement, stored, inspectUnusedPostJob);
   if (revisedDraft && history.historical.length === 0)
     throw new PublishingError(
       "CONFLICT",
@@ -1661,7 +1683,7 @@ export async function cancelSchedulingPlacement(
       ),
     )
     .for("update");
-  if (revisedDraft && !hold)
+  if ((revisedDraft || initialReview) && !hold)
     throw new PublishingError(
       "CONFLICT",
       "The pending review media hold is missing.",
@@ -1727,7 +1749,7 @@ export async function cancelSchedulingPlacement(
       assetVersion: currentSnapshot.assetVersion,
     });
   const now = await databaseNow(tx);
-  await tx
+  const releasedHolds = await tx
     .update(publishingReviewRetentions)
     .set({ releasedAt: now })
     .where(
@@ -1735,8 +1757,25 @@ export async function cancelSchedulingPlacement(
         eq(publishingReviewRetentions.workspaceId, context.workspaceId),
         eq(publishingReviewRetentions.placementId, placement.id),
         eq(publishingReviewRetentions.revision, input.expectedRevision),
+        ...(initialReview && hold
+          ? [
+              eq(publishingReviewRetentions.mediaId, hold.mediaId),
+              eq(
+                publishingReviewRetentions.creativeVersionId,
+                hold.creativeVersionId,
+              ),
+              eq(publishingReviewRetentions.assetVersion, hold.assetVersion),
+              eq(publishingReviewRetentions.expiresAt, hold.expiresAt),
+            ]
+          : []),
         sql`${publishingReviewRetentions.releasedAt} IS NULL`,
       ),
+    )
+    .returning({ placementId: publishingReviewRetentions.placementId });
+  if (initialReview && hold?.releasedAt === null && releasedHolds.length !== 1)
+    throw new PublishingError(
+      "CONFLICT",
+      "The original review media hold changed.",
     );
   const [cancelledPlacement] = await tx
     .update(publishingPlacements)
