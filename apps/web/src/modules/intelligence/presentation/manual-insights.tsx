@@ -491,6 +491,10 @@ function ManualInsights({
       }
     }
   }
+  const citesTrend = (ids: string[]) =>
+    ids.some((id) =>
+      evidence.some((row) => row.id === id && row.kind === "trend_source"),
+    );
   async function checkEditor(start: boolean) {
     const record = view.current.detail;
     const draft =
@@ -512,7 +516,10 @@ function ManualInsights({
       !displayReady ||
       !current(true) ||
       !privacyRef.current ||
-      (draft.kind === "trend" && !trendsRef.current) ||
+      ((draft.kind === "trend" ||
+        draft.detailsEnabled ||
+        citesTrend(draft.sources.map((ref) => ref.evidenceId))) &&
+        !trendsRef.current) ||
       busyRef.current ||
       pending ||
       evidencePending
@@ -553,7 +560,9 @@ function ManualInsights({
     sources.every((ref) =>
       evidence.some(
         (row) =>
-          row.id === ref.evidenceId && row.current_revision === ref.revision,
+          row.id === ref.evidenceId &&
+          row.current_revision === ref.revision &&
+          (row.kind !== "trend_source" || trendsSupported),
       ),
     );
   const selectedSources = (detail?.sources ?? []).map((ref) => ({
@@ -570,7 +579,15 @@ function ManualInsights({
       loading ||
       (!archive &&
         (!privacyRef.current ||
-          (command.requiresTrendSupport && !trendsRef.current)))
+          ((command.requiresTrendSupport ||
+            citesTrend(command.sourceIds ?? [])) &&
+            !trendsRef.current)))
+    )
+      return;
+    if (
+      !pending &&
+      JSON.parse(command.body).action === "accept" &&
+      !validSources(selectedSources)
     )
       return;
     if (
@@ -657,17 +674,19 @@ function ManualInsights({
       return;
     try {
       assertManualText([editor.title, editor.body]);
-      const requiresTrendSupport =
+      const hasMetadata =
         editor.kind === "trend" ||
         editor.detailsEnabled ||
         hasObservationDetails(editor);
+      const requiresTrendSupport =
+        hasMetadata || citesTrend(editor.sources.map((ref) => ref.evidenceId));
       if (requiresTrendSupport && !trendsRef.current)
         throw Error("Manual trend support is unavailable. Refresh insights.");
       const body = {
         title: editor.title.trim(),
         body: editor.body.trim(),
         sources: editor.sources,
-        ...(requiresTrendSupport
+        ...(hasMetadata
           ? observationInput(editor, editor.kind === "trend", true)
           : {}),
         ...(detail
@@ -683,7 +702,7 @@ function ManualInsights({
         body: encoded,
         key: crypto.randomUUID(),
         notice: "Insight saved.",
-        sourceIds: refsFor(detail, editor).map((source) => source.evidenceId),
+        sourceIds: editor.sources.map((source) => source.evidenceId),
         requiresTrendSupport,
       });
     } catch (cause) {
@@ -691,6 +710,7 @@ function ManualInsights({
     }
   }
   const switchKind = (next: "customer" | "trend") => {
+    if (next === kindRef.current) return;
     if (
       editor ||
       pending ||
@@ -902,7 +922,10 @@ function ManualInsights({
                     disabled={
                       locked ||
                       ((detail.kind === "trend" ||
-                        hasObservationDetails(observationDraft(detail))) &&
+                        hasObservationDetails(observationDraft(detail)) ||
+                        citesTrend(
+                          selectedSources.map((source) => source.evidenceId),
+                        )) &&
                         !trendsSupported)
                     }
                     onClick={() => void checkEditor(true)}
@@ -1123,7 +1146,10 @@ function ManualInsights({
                 requiresTrendSupport:
                   confirm === "accept" &&
                   (detail.kind === "trend" ||
-                    hasObservationDetails(observationDraft(detail))),
+                    hasObservationDetails(observationDraft(detail)) ||
+                    citesTrend(
+                      selectedSources.map((source) => source.evidenceId),
+                    )),
                 sourceIds: selectedSources.map((source) => source.evidenceId),
                 notice:
                   confirm === "accept"
@@ -1151,7 +1177,9 @@ function ManualInsights({
               !displayReady ||
               loading ||
               ((!privacy ||
-                (pending.requiresTrendSupport && !trendsSupported)) &&
+                ((pending.requiresTrendSupport ||
+                  citesTrend(pending.sourceIds ?? [])) &&
+                  !trendsSupported)) &&
                 JSON.parse(pending.body).action !== "archive")
             }
             onClick={() => void execute(pending)}
@@ -1161,8 +1189,14 @@ function ManualInsights({
         </p>
       )}
       {displayReady && closeReview && (
-        <section aria-label="Review trend insight dismissal">
-          <p>Closing discards unsaved trend insight edits.</p>
+        <section
+          aria-label={
+            editor?.kind === "trend"
+              ? "Review trend insight dismissal"
+              : "Review customer insight dismissal"
+          }
+        >
+          <p>Closing discards unsaved insight edits.</p>
           <Button
             disabled={busy || !!pending}
             onClick={() => {
@@ -1176,10 +1210,14 @@ function ManualInsights({
               setCloseReview(false);
             }}
           >
-            Discard trend insight edits
+            {editor?.kind === "trend"
+              ? "Discard trend insight edits"
+              : "Discard customer insight edits"}
           </Button>
           <Button onClick={() => setCloseReview(false)}>
-            Keep editing trend insight
+            {editor?.kind === "trend"
+              ? "Keep editing trend insight"
+              : "Keep editing customer insight"}
           </Button>
         </section>
       )}
@@ -1188,12 +1226,13 @@ function ManualInsights({
           disabled={busy || !!pending}
           onClick={() => {
             if (
-              editor?.kind === "trend" &&
+              editor &&
+              (editor.kind === "trend" || editor.detailsEnabled) &&
               (detail
                 ? JSON.stringify(editor) !==
                   JSON.stringify({
-                    kind: "trend",
-                    detailsEnabled: true,
+                    kind: editor.kind,
+                    detailsEnabled: editor.detailsEnabled,
                     ...observationDraft(detail),
                     title: detail.title,
                     body: detail.body,

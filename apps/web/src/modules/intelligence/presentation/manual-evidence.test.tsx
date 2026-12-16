@@ -1173,3 +1173,138 @@ it("shows enriched customer observation metadata and sends explicit null clears 
   expect(body).not.toHaveProperty("kind");
   expect(body).not.toHaveProperty("sourceClass");
 });
+
+it.each([false, true])(
+  "keeps loaded evidence and readiness when reselecting the current history (trend=%s)",
+  async (trends) => {
+    h.manualTrends = true;
+    h.transport.mockResolvedValue([row, trend]);
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    if (trends) {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    const reads = h.request.mock.calls.length;
+    click(trends ? "Manual trends" : "Customer evidence");
+    await act(async () => {});
+    expect(screen.getByText(trends ? trend.excerpt : row.excerpt)).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: trends ? "Add manual trend" : "Add manual evidence",
+      }),
+    ).toBeTruthy();
+    expect(h.request).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it.each(["create", "correct", "enriched-customer"])(
+  "keeps dirty %s fields when Add is clicked during an evidence editor",
+  async (mode) => {
+    h.manualTrends = true;
+    const current =
+      mode === "enriched-customer"
+        ? {
+            ...trend,
+            ...row,
+            windowStart: trend.windowStart,
+            windowEnd: trend.windowEnd,
+            limitations: trend.limitations,
+          }
+        : trend;
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith(current.id) ? current : [current],
+    );
+    render(<ManualEvidenceClient />);
+    await screen.findByRole("button", { name: "Manual trends" });
+    if (mode !== "enriched-customer") {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    const add =
+      mode === "enriched-customer" ? "Add manual evidence" : "Add manual trend";
+    click(mode === "create" ? add : "Correct evidence");
+    await screen.findByLabelText("Limitations");
+    fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+      target: { value: "Unsaved reviewed evidence" },
+    });
+    fireEvent.change(screen.getByLabelText("Limitations"), {
+      target: { value: "Unsaved limits" },
+    });
+    click(add);
+    expect(screen.getByDisplayValue("Unsaved reviewed evidence")).toBeTruthy();
+    expect(screen.getByDisplayValue("Unsaved limits")).toBeTruthy();
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
+
+it.each(["trend", "enriched-customer", "plain-customer"])(
+  "permits exact redaction recovery without current trend capability for %s",
+  async (mode) => {
+    h.manualTrends = true;
+    h.privacy = false;
+    let deletes = 0;
+    const current =
+      mode === "trend"
+        ? trend
+        : mode === "enriched-customer"
+          ? { ...row, limitations: "Known limitations" }
+          : row;
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method === "DELETE") {
+        if (++deletes === 1) throw Error("Unknown removal outcome");
+        return { localComplete: true, pendingDestinations: [] };
+      }
+      return path.endsWith(current.id) ? current : [current];
+    });
+    render(<ManualEvidenceClient />);
+    await screen.findByRole("button", { name: "Manual trends" });
+    if (mode === "trend") {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    click("Redact evidence");
+    await screen.findByRole("button", { name: "Confirm redaction" });
+    click("Confirm redaction");
+    await screen.findByText("Unknown removal outcome");
+    h.capabilityError = true;
+    click("Refresh evidence");
+    const retry = await screen.findByRole("button", {
+      name: "Retry exact command",
+    });
+    expect(retry).toHaveProperty("disabled", false);
+    click("Retry exact command");
+    await screen.findByText(
+      "Removed locally. No downstream updates are pending.",
+    );
+    const commands = h.request.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(commands).toHaveLength(2);
+    expect(commands[1]).toEqual(commands[0]);
+  },
+);
+
+it("asks before dismissing dirty enriched customer observation details", async () => {
+  h.manualTrends = true;
+  const current = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved limits",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(row.id) ? current : [current],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Limitations");
+  fireEvent.change(screen.getByLabelText("Limitations"), {
+    target: { value: "Unsaved customer limits" },
+  });
+  click("Close evidence editor");
+  expect(screen.getByDisplayValue("Unsaved customer limits")).toBeTruthy();
+  click("Keep editing customer evidence");
+  expect(screen.getByDisplayValue("Unsaved customer limits")).toBeTruthy();
+});

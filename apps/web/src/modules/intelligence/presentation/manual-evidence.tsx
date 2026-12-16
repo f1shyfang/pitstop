@@ -594,15 +594,17 @@ function ManualEvidence({
         body: encoded,
         key: crypto.randomUUID(),
         requiresTrendSupport:
-          editor.kind === "trend_source" ||
-          editor.explicitClass ||
-          editor.detailsEnabled,
+          editor.mode !== "redact" &&
+          (editor.kind === "trend_source" ||
+            editor.explicitClass ||
+            editor.detailsEnabled),
       });
     } catch (cause) {
       setError(message(cause));
     }
   }
   const switchHistory = (kind: "manual_customer" | "trend_source") => {
+    if (kind === historyKindRef.current) return;
     if (
       editor ||
       pending ||
@@ -666,9 +668,17 @@ function ManualEvidence({
             privacyReady &&
             (historyKind !== "trend_source" || trendsSupported) && (
               <Button
-                disabled={busy || !!pending}
+                disabled={busy || !!pending || !!editor || loading}
                 onClick={() => {
-                  if (!isCurrent(true) || !privacyRef.current) return;
+                  if (
+                    editor ||
+                    pending ||
+                    busyRef.current ||
+                    loading ||
+                    !isCurrent(true) ||
+                    !privacyRef.current
+                  )
+                    return;
                   selection.current = null;
                   setError("");
                   setNotice("");
@@ -1004,8 +1014,14 @@ function ManualEvidence({
             </p>
           )}
           {closeReview && (
-            <section aria-label="Review trend dismissal">
-              <p>Closing discards unsaved trend edits.</p>
+            <section
+              aria-label={
+                editor.kind === "trend_source"
+                  ? "Review trend dismissal"
+                  : "Review customer evidence dismissal"
+              }
+            >
+              <p>Closing discards unsaved evidence edits.</p>
               <Button
                 disabled={busy || !!pending}
                 onClick={() => {
@@ -1016,10 +1032,14 @@ function ManualEvidence({
                   setConflicted(false);
                 }}
               >
-                Discard trend edits
+                {editor.kind === "trend_source"
+                  ? "Discard trend edits"
+                  : "Discard customer evidence edits"}
               </Button>
               <Button onClick={() => setCloseReview(false)}>
-                Keep editing trend
+                {editor.kind === "trend_source"
+                  ? "Keep editing trend"
+                  : "Keep editing customer evidence"}
               </Button>
             </section>
           )}
@@ -1027,7 +1047,7 @@ function ManualEvidence({
             disabled={busy || !!pending}
             onClick={() => {
               if (
-                editor.kind === "trend_source" &&
+                (editor.kind === "trend_source" || editor.detailsEnabled) &&
                 editor.mode !== "redact" &&
                 (editor.mode === "create"
                   ? !!(
@@ -1077,7 +1097,11 @@ function ManualEvidence({
             The outcome is uncertain. Retry the same command before starting
             another change.{" "}
             <Button
-              disabled={pending.requiresTrendSupport && !trendsSupported}
+              disabled={
+                pending.method !== "DELETE" &&
+                pending.requiresTrendSupport &&
+                !trendsSupported
+              }
               onClick={() => void execute(pending)}
             >
               Retry exact command

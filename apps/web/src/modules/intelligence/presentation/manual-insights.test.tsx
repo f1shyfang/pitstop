@@ -1536,3 +1536,288 @@ it("keeps enriched customer edits unavailable without support and requires a met
     limitations: enriched.limitations,
   });
 });
+
+it.each([false, true])(
+  "keeps loaded insights and readiness when reselecting the current history (trend=%s)",
+  async (trends) => {
+    h.manualTrends = true;
+    const original = h.request.getMockImplementation();
+    if (!original) throw Error("Missing controlled transport");
+    h.request.mockImplementation((path, init) =>
+      path.endsWith("/insights") && !init?.method
+        ? Promise.resolve([insight, trendInsight])
+        : original(path, init),
+    );
+    render(<ManualInsightsClient />);
+    await screen.findByText(insight.title);
+    if (trends) {
+      click("Trend insights");
+      await screen.findByText(trendInsight.title);
+    }
+    const reads = h.request.mock.calls.length;
+    click(trends ? "Trend insights" : "Customer insights");
+    await act(async () => {});
+    expect(
+      screen.getByText(trends ? trendInsight.title : insight.title),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: trends ? "Add trend insight" : "Add customer insight",
+      }),
+    ).toBeTruthy();
+    expect(h.request).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it.each(["method", "sampleCount"])(
+  "asks before dismissing an enriched customer insight with unsaved %s",
+  async (field) => {
+    h.manualTrends = true;
+    const enriched = { ...trendInsight, kind: "customer" };
+    const original = h.request.getMockImplementation();
+    if (!original) throw Error("Missing controlled transport");
+    h.request.mockImplementation((path, init) =>
+      path.includes("/insights") && !init?.method
+        ? Promise.resolve(path.endsWith("/insights") ? [enriched] : enriched)
+        : original(path, init),
+    );
+    render(<ManualInsightsClient />);
+    await screen.findByText(enriched.title);
+    click("Open insight");
+    await screen.findByText(enriched.body);
+    click("Edit insight");
+    const label =
+      field === "method" ? "Method (optional)" : "Sample count (optional)";
+    await screen.findByLabelText(label);
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: field === "method" ? "Unsaved customer method" : "9" },
+    });
+    click("Close insight");
+    expect(screen.getByLabelText(label)).toHaveProperty(
+      "value",
+      field === "method" ? "Unsaved customer method" : "9",
+    );
+    click("Keep editing customer insight");
+    expect(screen.getByLabelText(label)).toHaveProperty(
+      "value",
+      field === "method" ? "Unsaved customer method" : "9",
+    );
+  },
+);
+
+it.each(["absent", "lost", "lost-retry", "plain", "supported"])(
+  "bounds customer acceptance on exact cited trend support: %s",
+  async (mode) => {
+    const mixed = {
+      ...insight,
+      sources: [
+        {
+          evidence_id: trendEvidence.id,
+          revision: trendEvidence.current_revision,
+        },
+      ],
+    };
+    const current = mode === "plain" ? insight : mixed;
+    h.manualTrends = mode !== "absent" && mode !== "plain";
+    let writes = 0;
+    h.request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          research: { privacy: h.privacy, manualTrends: h.manualTrends },
+        };
+      if (init?.method) {
+        writes += 1;
+        if (mode === "lost-retry" && writes === 1)
+          throw Error("Unknown acceptance outcome");
+        return { ...current, status: "accepted", version: 5 };
+      }
+      if (path.endsWith(`/insights/${insight.id}`)) return current;
+      if (path.endsWith("/insights")) return [current];
+      if (path.endsWith(`/evidence/${evidence.id}`))
+        return mode === "plain" ? evidence : trendEvidence;
+      return [evidence, trendEvidence];
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText(insight.title);
+    click("Open insight");
+    await screen.findByText(insight.body);
+    if (mode === "lost-retry") {
+      click("Accept insight");
+      click("Confirm acceptance");
+      await screen.findByText("Unknown acceptance outcome");
+    }
+    if (mode.startsWith("lost")) {
+      h.manualTrends = false;
+      click("Refresh insights");
+      await waitFor(() =>
+        expect(screen.queryByText("Loading insights…")).toBeNull(),
+      );
+    }
+    const label =
+      mode === "lost-retry" ? "Retry exact command" : "Accept insight";
+    if (["plain", "supported"].includes(mode)) {
+      click(label);
+      click("Confirm acceptance");
+      await screen.findByText("Insight accepted.");
+    } else {
+      expect(screen.getByRole("button", { name: label })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      click(label);
+    }
+    expect(writes).toBe(
+      ["supported", "plain", "lost-retry"].includes(mode) ? 1 : 0,
+    );
+  },
+);
+
+it("suspends a customer edit citing a trend and preserves its exact pending command across support loss", async () => {
+  h.manualTrends = true;
+  const mixed = {
+    ...insight,
+    sources: [{ evidence_id: trendEvidence.id, revision: 3 }],
+  };
+  let attempts = 0;
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return { research: { privacy: true, manualTrends: h.manualTrends } };
+    if (init?.method) {
+      attempts += 1;
+      throw Error("Unknown edit outcome");
+    }
+    if (path.includes("/insights"))
+      return path.endsWith("/insights") ? [mixed] : mixed;
+    return path.endsWith("/evidence") ? [trendEvidence] : trendEvidence;
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  await screen.findByText(insight.body);
+  click("Edit insight");
+  fireEvent.change(await screen.findByLabelText("Insight body"), {
+    target: { value: "Retained mixed-source edit" },
+  });
+  click("Save insight");
+  await screen.findByText("Unknown edit outcome");
+  const command = h.request.mock.calls.find(
+    ([, init]) => init?.method === "PATCH",
+  );
+  expect(JSON.parse(command?.[1].body)).not.toHaveProperty("windowStart");
+  h.manualTrends = false;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(screen.queryByText("Loading insights…")).toBeNull(),
+  );
+  expect(screen.queryByDisplayValue("Retained mixed-source edit")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Retry exact command" }),
+  ).toHaveProperty("disabled", true);
+  click("Retry exact command");
+  expect(attempts).toBe(1);
+  h.manualTrends = true;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Retry exact command" }),
+    ).toHaveProperty("disabled", false),
+  );
+  click("Retry exact command");
+  await screen.findByText("Unknown edit outcome");
+  const retries = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "PATCH",
+  );
+  expect(retries).toHaveLength(2);
+  expect(retries[1]).toEqual(command);
+});
+
+it("preserves a new customer draft citing a trend while support is rechecked without adding trend metadata", async () => {
+  h.manualTrends = true;
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled transport");
+  h.request.mockImplementation((path, init) =>
+    path.endsWith("/evidence")
+      ? Promise.resolve([trendEvidence])
+      : path.endsWith(`/evidence/${evidence.id}`)
+        ? Promise.resolve(trendEvidence)
+        : original(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  click("Add customer insight");
+  fireEvent.change(await screen.findByLabelText("Insight title"), {
+    target: { value: "Customer draft with trend source" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Unsaved source interpretation" },
+  });
+  fireEvent.click(screen.getByLabelText(/Exact trend observation/));
+  h.manualTrends = false;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(screen.queryByText("Loading insights…")).toBeNull(),
+  );
+  expect(
+    screen.queryByDisplayValue("Unsaved source interpretation"),
+  ).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  h.manualTrends = true;
+  click("Refresh insights");
+  await screen.findByDisplayValue("Unsaved source interpretation");
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  const command = h.request.mock.calls.find(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(JSON.parse(command?.[1].body)).toEqual({
+    kind: "customer",
+    title: "Customer draft with trend source",
+    body: "Unsaved source interpretation",
+    sources: [{ evidenceId: evidence.id, revision: 3 }],
+  });
+});
+
+it("allows exact archive recovery for a customer citing a trend after capability failure", async () => {
+  h.manualTrends = true;
+  const mixed = {
+    ...insight,
+    sources: [{ evidence_id: trendEvidence.id, revision: 3 }],
+  };
+  let attempts = 0;
+  let unavailable = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities")) {
+      if (unavailable) throw Error("Capability unavailable");
+      return { research: { privacy: true, manualTrends: true } };
+    }
+    if (init?.method) {
+      if (++attempts === 1) throw Error("Unknown archive outcome");
+      return { ...mixed, status: "archived" };
+    }
+    if (path.includes("/insights"))
+      return path.endsWith("/insights") ? [mixed] : mixed;
+    return path.endsWith("/evidence") ? [trendEvidence] : trendEvidence;
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  await screen.findByText(insight.body);
+  click("Archive insight");
+  click("Confirm archive");
+  await screen.findByText("Unknown archive outcome");
+  unavailable = true;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(screen.queryByText("Loading insights…")).toBeNull(),
+  );
+  expect(
+    screen.getByRole("button", { name: "Retry exact command" }),
+  ).toHaveProperty("disabled", false);
+  click("Retry exact command");
+  await screen.findByText("Insight archived.");
+  const commands = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "PATCH",
+  );
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+});
