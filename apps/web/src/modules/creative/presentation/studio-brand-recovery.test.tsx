@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { StrictMode } from "react";
+import { type ComponentProps, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   useWorkspace,
@@ -353,6 +353,7 @@ it.each(["quotes", "jobs"])(
     await mount((path) => {
       if (path.endsWith(`/${stage}`) && writes(stage).length === 1)
         throw Error("lost");
+      return undefined;
     });
     await inspect();
     await click("Get current quote");
@@ -509,6 +510,7 @@ it.each(["focus", "online"])(
   async (event) => {
     await mount((path) => {
       if (path.endsWith("/jobs")) throw Error("response lost");
+      return undefined;
     });
     await inspect();
     await click("Get current quote");
@@ -590,6 +592,7 @@ it("reconciles only the original quote after refresh and requires a fresh review
   await mount((path) => {
     if (path.endsWith("/quotes") && writes("quotes").length === 1)
       throw Error("Lost quote reply");
+    return undefined;
   });
   await inspect();
   await click("Get current quote");
@@ -707,6 +710,7 @@ it("expires the page-memory recovery bridge without issuing a replacement comman
   freeze();
   await mount((path) => {
     if (path.endsWith("/jobs")) throw Error("Lost approved reply");
+    return undefined;
   });
   await inspect();
   await click("Get current quote");
