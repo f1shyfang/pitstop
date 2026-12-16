@@ -10,6 +10,7 @@ import {
   unique as parityUnique,
   uniqueIndex as parityUniqueIndex,
   pgTable,
+  smallint,
   timestamp,
   uuid,
   varchar,
@@ -540,6 +541,7 @@ export const intelligenceResearchBatches = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     jobId: uuid("job_id").notNull(),
+    childOrdinal: smallint("child_ordinal"),
     outcome: varchar("outcome", { length: 16 }).notNull(),
     receivedAt: created("received_at"),
     returnedCount: integer("returned_count").notNull(),
@@ -582,9 +584,14 @@ export const intelligenceResearchBatches = pgTable(
     })
       .onDelete("no action")
       .onUpdate("no action"),
-    parityUnique("intelligence_research_batches_workspace_id_job_id_key").on(
-      t.workspaceId,
-      t.jobId,
+    parityUnique("intelligence_research_batches_child_uq")
+      .on(t.workspaceId, t.jobId, t.childOrdinal)
+      .nullsNotDistinct(),
+    parityCheck(
+      "intelligence_research_batches_child_ck",
+      paritySql.raw(
+        "child_ordinal IS NULL OR (child_ordinal >= 0 AND child_ordinal <= 9)",
+      ),
     ),
   ],
 );
@@ -844,6 +851,7 @@ export const intelligenceInvalidationOutbox = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    researchBatchId: uuid("research_batch_id"),
     eventProtocol: varchar("event_protocol", { length: 24 })
       .default("research_use_v1")
       .notNull(),
@@ -862,6 +870,23 @@ export const intelligenceInvalidationOutbox = pgTable(
     createdAt: created(),
   },
   (t): ParityExtraConfig[] => [
+    parityUniqueIndex("intelligence_outbox_research_generation_uq")
+      .on(t.workspaceId, t.generation)
+      .where(paritySql`${t.researchBatchId} IS NOT NULL`),
+    parityForeignKey({
+      name: "intelligence_outbox_research_batch_fk",
+      columns: [t.workspaceId, t.researchBatchId],
+      foreignColumns: [
+        intelligenceResearchBatches.workspaceId,
+        intelligenceResearchBatches.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "intelligence_outbox_research_batch_ck",
+      paritySql`${t.researchBatchId} IS NULL OR (${t.eventProtocol}='research_use_v1' AND ${t.eventType}='corrected' AND ${t.destination}='planning' AND ${t.evidenceId} IS NOT NULL)`,
+    ),
     parityUniqueIndex("intelligence_outbox_tenant_event_uq").on(
       t.workspaceId,
       t.id,
