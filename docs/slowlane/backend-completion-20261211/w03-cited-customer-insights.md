@@ -17,3 +17,7 @@ The route fixture controls identity, policy readiness and external transports. T
 The first independent review found five interaction failures. A refreshed list now closes an outdated detail while keeping its exact reload action. A dirty draft keeps its original version. A redaction affecting either the previous or proposed citations cancels a pending retry. The editor waits for the exact reads to settle before allowing retry. A fresh workspace getter within the same session no longer interrupts an open request, and detail controls cannot supersede a list refresh in progress.
 
 On `ee14c2536190d607c0dd4982c0d8985dcd7d5ebd`, the six focused suites passed all 94 cases, including seven additional cases. All 15 PostgreSQL cases passed on the same registered migration sequence. Route generation, TypeScript and scoped Biome passed. The new red logs preserve the failures observed before the relevant fixes. These counts supersede the earlier run.
+
+## Integration with current main
+
+Checked source `ae656d299924a35e0447bbb7d4144156b8ef13fa` against `ff219c9388b018e066b24f3b39c20230d2745864`. All 94 focused tests and 15 PostgreSQL route cases passed. Route generation, TypeScript and scoped Biome passed. The integrated rerun covers the same cases as the focused results above.
