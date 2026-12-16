@@ -1210,64 +1210,102 @@ it("rechecks a newer answer after a held post-send snapshot replaces the thread"
   expect(screen.getAllByText(second.text)).toHaveLength(1);
   expect(answerReads).toBe(2);
 });
-it("retains an exact pending cancellation when its question moves to older history", async () => {
-  let sent = false;
-  const keys: string[] = [];
-  relayTransport(async (_path, init) => {
-    if (init?.method === "POST") {
-      const key = new Headers(init.headers).get("Idempotency-Key");
-      if (key) keys.push(key);
-      throw Error("Lost reply");
-    }
-    return relayStatus();
-  });
-  const transport = fixture.planningFetch.getMockImplementation();
-  const first = {
-    id: "first",
-    sequence: 1,
-    role: "user",
-    text: "Oldest question",
-    intent: "general",
-    requestId: "request-1",
-    requestState: "running",
-  };
-  const messages = Array.from({ length: 50 }, (_, index) => ({
-    id: String(index + 2),
-    sequence: index + 2,
-    role: "user",
-    intent: "general",
-    text: `Later ${index + 2}`,
-  }));
-  fixture.planningFetch.mockImplementation(async (path, init) => {
-    if (path.endsWith("/messages")) {
+it.each([true, false])(
+  "retains an exact pending cancellation through older history and denial %s",
+  async (initiallyDenied) => {
+    let sent = false;
+    let restricted = false;
+    const held = deferred<unknown>();
+    const keys: string[] = [];
+    relayTransport(async (_path, init) => {
       if (init?.method === "POST") {
-        sent = true;
-        return { message: messages.at(-1) };
+        const key = new Headers(init.headers).get("Idempotency-Key");
+        if (key) keys.push(key);
+        throw Error("Lost reply");
       }
-      return {
-        items: sent ? messages : [first, ...messages.slice(0, 49)],
-        nextBeforeSequence: sent ? 2 : null,
-      };
+      if (restricted && sent) return held.promise;
+      if (restricted)
+        throw Object.assign(Error("Request restricted."), { status: 404 });
+      return relayStatus();
+    });
+    const transport = fixture.planningFetch.getMockImplementation();
+    const first = {
+      id: "first",
+      sequence: 1,
+      role: "user",
+      text: "Oldest question",
+      intent: "general",
+      requestId: "request-1",
+      requestState: "running",
+    };
+    const messages = Array.from({ length: 50 }, (_, index) => ({
+      id: String(index + 2),
+      sequence: index + 2,
+      role: "user",
+      intent: "general",
+      text: `Later ${index + 2}`,
+    }));
+    fixture.planningFetch.mockImplementation(async (path, init) => {
+      if (path.endsWith("/messages")) {
+        if (init?.method === "POST") {
+          sent = true;
+          return { message: messages.at(-1) };
+        }
+        return {
+          items: sent ? messages : [first, ...messages.slice(0, 49)],
+          nextBeforeSequence: sent ? 2 : null,
+        };
+      }
+      if (path.includes("beforeSequence=2"))
+        return { items: [first], nextBeforeSequence: null };
+      return transport?.(path, init);
+    });
+    render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel request" }),
+    );
+    await screen.findByText("Lost reply");
+    if (initiallyDenied) {
+      restricted = true;
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry request status" }),
+      );
+      await screen.findByText("Request restricted.");
+      expect(
+        screen.queryByRole("button", { name: "Retry exact cancellation" }),
+      ).toBeNull();
     }
-    if (path.includes("beforeSequence=2"))
-      return { items: [first], nextBeforeSequence: null };
-    return transport?.(path, init);
-  });
-  render(<Pitstop />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Cancel request" }),
-  );
-  await screen.findByText("Lost reply");
-  const input = screen.getByRole("textbox", { name: "Message Guido" });
-  fireEvent.change(input, { target: { value: "Later 51" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await screen.findByText("Later 51");
-  expect(screen.queryByText(first.text)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Load older messages" }));
-  await screen.findByText(first.text);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Retry exact cancellation" }),
-  );
-  await waitFor(() => expect(keys).toHaveLength(2));
-  expect(keys[1]).toBe(keys[0]);
-});
+    const input = screen.getByRole("textbox", { name: "Message Guido" });
+    fireEvent.change(input, { target: { value: "Later 51" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Later 51");
+    expect(screen.queryByText(first.text)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load older messages" }),
+    );
+    await screen.findByText(first.text);
+    if (initiallyDenied) {
+      expect(
+        screen.queryByRole("button", { name: "Retry exact cancellation" }),
+      ).toBeNull();
+      expect(screen.queryByText("running", { exact: true })).toBeNull();
+      await act(async () =>
+        held.reject(Object.assign(Error("Read unavailable."), { status: 503 })),
+      );
+      await screen.findByText("Read unavailable.");
+      expect(
+        screen.queryByRole("button", { name: "Retry exact cancellation" }),
+      ).toBeNull();
+      expect(keys).toHaveLength(1);
+      restricted = false;
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry request status" }),
+      );
+    }
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry exact cancellation" }),
+    );
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).toBe(keys[0]);
+  },
+);

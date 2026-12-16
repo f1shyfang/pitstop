@@ -76,6 +76,7 @@ export function RelayRequestStatusPanel({
   initialError,
   knownStatus,
   pendingKey,
+  blockedByThread = false,
   onKeyChange,
   onDenied,
   onStatus,
@@ -86,6 +87,7 @@ export function RelayRequestStatusPanel({
   initialError?: string;
   knownStatus?: RelayRequestStatus;
   pendingKey?: string;
+  blockedByThread?: boolean;
   onKeyChange?: (id: string, key: string | null) => void;
   onDenied?: (requestId: string) => void;
   onStatus: (status: RelayRequestStatus) => void;
@@ -252,20 +254,23 @@ export function RelayRequestStatusPanel({
     });
     void read();
   }, [frame, read, scope]);
+  // A previously denied request may return through Load older. Its cached
+  // row and retry key stay hidden until a fresh authorized response arrives.
+  const accessBlocked = blockedByThread || current?.blocked === true;
   const status = current?.status;
   const active = status
     ? unresolved(status.state, status.errorCode) || status.cancellationPending
     : unresolved(initialState ?? "", initialError);
   useEffect(() => {
-    if (!ready || !active || current?.blocked) return;
+    if (!ready || !active || accessBlocked) return;
     const timer = setInterval(() => void read(), 3000);
     return () => clearInterval(timer);
-  }, [active, current?.blocked, read, ready]);
+  }, [active, accessBlocked, read, ready]);
   async function cancel() {
     if (
       !valid() ||
       frame.write ||
-      current?.blocked ||
+      accessBlocked ||
       (!frame.key && !frame.latest?.canCancel)
     )
       return;
@@ -319,25 +324,25 @@ export function RelayRequestStatusPanel({
   if (!ready || !current) return null;
   return (
     <section aria-label="Relay request status">
-      {!current.blocked && (
+      {!accessBlocked && (
         <small role="status">
           {status?.state ?? initialState}
           {errorCode ? ` · ${errorCode}` : ""}
         </small>
       )}
-      {!current.blocked && status?.cancellationPending && (
+      {!accessBlocked && status?.cancellationPending && (
         <p role="status">
           Cancellation requested. The outcome is unresolved and awaiting
           reconciliation.
         </p>
       )}
-      {!current.blocked && status?.state === "cancelled" && (
+      {!accessBlocked && status?.state === "cancelled" && (
         <p role="status">
           The request was cancelled in Planning. A provider call already in
           progress may still finish externally.
         </p>
       )}
-      {!current.blocked && current.pending && !status?.cancellationPending && (
+      {!accessBlocked && current.pending && !status?.cancellationPending && (
         <p role="status">
           Cancellation is not yet confirmed. Retry the exact cancellation or
           refresh status.
@@ -352,7 +357,7 @@ export function RelayRequestStatusPanel({
       >
         {current.error ? "Retry request status" : "Refresh request status"}
       </button>
-      {!current.blocked &&
+      {!accessBlocked &&
         ((current.pending && !status?.cancellationPending) ||
           status?.canCancel) && (
           <button

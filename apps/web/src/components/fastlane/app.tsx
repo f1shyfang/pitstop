@@ -1448,6 +1448,7 @@ function Thread({ threadId }: { threadId: string | null }) {
                     knownStatus={requestStatuses.current.rows.get(
                       message.requestId,
                     )}
+                    blockedByThread={blockedRequests.has(message.requestId)}
                     pendingKey={requestStatuses.current.pendingKeys.get(
                       message.requestId,
                     )}
