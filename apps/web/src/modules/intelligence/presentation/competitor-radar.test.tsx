@@ -1135,7 +1135,7 @@ it.each(["cancelled", "succeeded", "unresolved"] as const)(
     };
     f.data.radar = radar({
       generation: 3,
-      status: "running_previous_results",
+      status: "running",
       newestRefresh: {
         id: resultJobId,
         state: "running",
@@ -1154,7 +1154,7 @@ it.each(["cancelled", "succeeded", "unresolved"] as const)(
     fireEvent.click(cancel);
     await screen.findByText("Lost older cancellation");
     await waitFor(() =>
-      expect(screen.getByText(/running previous results/)).toBeTruthy(),
+      expect(screen.getByText(/active competitors · running$/)).toBeTruthy(),
     );
     expect(
       screen.getByRole("button", { name: "Cancel research " + resultJobId }),
