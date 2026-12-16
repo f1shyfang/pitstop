@@ -823,7 +823,10 @@ describe("Brand products profile load ownership", () => {
       resolveWorkspaceLoad(pending, "workspace-a", 1, 200, latestProfile),
     );
     await waitFor(() => expect(pending).toHaveLength(7));
-    await act(async () => pending[6]?.resolve(jsonResponse(latestProfile)));
+    expect(pending[6].path).toContain("/media?");
+    await act(async () =>
+      pending[6]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
     await waitFor(() =>
       expect(getButtonByName("Attach demo").disabled).toBe(false),
     );
@@ -3345,3 +3348,89 @@ it("ack failure when a modal is already open still permits deliberate recovery f
     ),
   ).toBe(true);
 });
+
+it.each(["upload", "detach"])(
+  "rechecks the saved demo inside the dialog after a late context update during %s",
+  async (kind) => {
+    const pending = mockFetch();
+    let finish!: (values: (typeof audio)[]) => void;
+    const uploadFiles = vi.fn(
+      async () =>
+        new Promise<(typeof audio)[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<BrandHost mediaUploadPort={{ uploadFiles }} />);
+    const start = profileWithProduct("workspace-a", 4);
+    await act(async () => pending[0].resolve(jsonResponse(start)));
+    click("Manage demo video");
+    const saved = {
+      id: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+      usage: "demo",
+      productId: start.products[0].id,
+      availability: "ready",
+    };
+    await act(async () =>
+      pending[2].resolve(
+        jsonResponse({
+          items: kind === "upload" ? [] : [saved],
+          nextCursor: null,
+        }),
+      ),
+    );
+    if (kind === "upload") {
+      fireEvent.change(screen.getByLabelText("Choose demo video"), {
+        target: {
+          files: [
+            new File(["video"], "mug-demo.mov", { type: "video/quicktime" }),
+          ],
+        },
+      });
+      click("Attach demo");
+    }
+    await act(async () => pending[1].resolve(jsonResponse(currentContext(5))));
+    if (kind === "upload")
+      await act(async () =>
+        finish([
+          {
+            assetId: saved.id,
+            version: "2",
+            mimeType: "video/quicktime",
+            name: "mug-demo.mov",
+          },
+        ]),
+      );
+    else await act(async () => click("Detach saved demo"));
+    const dialog = screen.getByRole("dialog");
+    const reload = Array.from(dialog.querySelectorAll("button")).find(
+      (b) => !b.disabled && /reload/i.test(b.textContent ?? ""),
+    );
+    expect(pending).toHaveLength(3);
+    if (!reload) throw Error("missing in-dialog demo readback");
+    fireEvent.click(reload);
+    await act(async () => {
+      pending[3].resolve(jsonResponse(profileWithProduct("workspace-a", 5)));
+      pending[4].resolve(jsonResponse(currentContext(5)));
+    });
+    await waitFor(() => expect(pending).toHaveLength(6));
+    expect(pending[5].path).toContain("/media?");
+    expect(pending.slice(3).every((p) => p.method === "GET")).toBe(true);
+    // Another editor added a demo. Never present replacement as first attachment.
+    await act(async () =>
+      pending[5].resolve(
+        jsonResponse({
+          items: [{ ...saved, id: "00000000-0000-4000-8000-000000000708" }],
+          nextCursor: null,
+        }),
+      ),
+    );
+    const retry = getButtonByName(
+      kind === "upload" ? "Replace demo" : "Detach saved demo",
+    );
+    expect(retry.disabled).toBe(false);
+    fireEvent.click(retry);
+    expect(pending[6].method).toBe(kind === "upload" ? "PUT" : "DELETE");
+    expect(command(pending[6]).expectedRevision).toBe(5);
+    expect(uploadFiles).toHaveBeenCalledTimes(kind === "upload" ? 1 : 0);
+  },
+);

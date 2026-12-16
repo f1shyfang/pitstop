@@ -3030,22 +3030,42 @@ export function BrandProductsClient(props: ClientProps) {
     productDemoUploadAbortRef.current = null;
     setProductDemoManager(null);
   };
+  const demoNeedsReload =
+    productDemoManager !== null &&
+    (state.profileKnownStale ||
+      state.conflicted ||
+      productDemoManager.revision !== profile.revision);
   const reloadProductDemoForRebase = async () => {
-    if (!productDemoManager) return;
+    if (
+      !productDemoManager ||
+      productDemoManager.saving ||
+      productDemoManager.uploading ||
+      productDemoManager.loadingSavedDemo ||
+      state.loading
+    )
+      return;
     const manager = productDemoManager;
     setProductDemoManager({ ...manager, saving: true, error: "" });
     try {
-      await state.reloadForRebase();
-      const currentProfile = await props.request<BrandProfile>(
-        "/api/brand/:workspaceId/profile",
-        { method: "GET", cache: "no-store" },
-      );
+      const currentProfile = await state.reloadForRebase();
+      const isCurrent = () =>
+        activeWorkspaceKeyRef.current === workspaceKey &&
+        productDemoManagerInstanceRef.current === manager.instance;
+      if (!isCurrent()) return;
       if (
-        activeWorkspaceKeyRef.current !== workspaceKey ||
-        productDemoManagerInstanceRef.current !== manager.instance
+        !currentProfile ||
+        currentProfile.revision !== state.currentProfile()?.revision ||
+        !currentProfile.products.some(
+          (product) => product.id === manager.productId && !product.archivedAt,
+        )
       )
-        return;
-      state.acceptProfile(currentProfile);
+        throw new Error(
+          "Could not verify the current product. Reload before changing its demo.",
+        );
+      // A newer profile may have a different attachment. Recheck it before
+      // offering replacement or removal, retaining the local upload.
+      await loadSavedProductDemo(manager.productId, manager.instance);
+      if (!isCurrent()) return;
       setProductDemoManager((current) =>
         current?.instance === manager.instance
           ? {
@@ -3178,6 +3198,8 @@ export function BrandProductsClient(props: ClientProps) {
   const saveProductDemo = async () => {
     if (
       !productDemoManager ||
+      demoNeedsReload ||
+      productDemoManager.uploading ||
       productDemoManager.saving ||
       productDemoManager.loadingSavedDemo ||
       productDemoManager.savedDemoError
@@ -3282,7 +3304,15 @@ export function BrandProductsClient(props: ClientProps) {
     }
   };
   const detachProductDemo = async () => {
-    if (!productDemoManager?.attached || productDemoManager.saving) return;
+    if (
+      !productDemoManager?.attached ||
+      demoNeedsReload ||
+      productDemoManager.saving ||
+      productDemoManager.uploading ||
+      productDemoManager.loadingSavedDemo ||
+      productDemoManager.savedDemoError
+    )
+      return;
     const manager = productDemoManager;
     setProductDemoManager({ ...manager, saving: true, error: "" });
     try {
@@ -4139,7 +4169,11 @@ export function BrandProductsClient(props: ClientProps) {
                 )}
               <Button
                 disabled={
-                  productDemoManager.saving || productDemoManager.uploading
+                  demoNeedsReload ||
+                  productDemoManager.saving ||
+                  productDemoManager.uploading ||
+                  productDemoManager.loadingSavedDemo ||
+                  !!productDemoManager.savedDemoError
                 }
                 onClick={() => void detachProductDemo()}
               >
@@ -4209,12 +4243,17 @@ export function BrandProductsClient(props: ClientProps) {
           {productDemoManager.error && (
             <p role="alert">{productDemoManager.error}</p>
           )}
-          {productDemoManager.error && state.conflicted && (
+          {demoNeedsReload && (
             <div className="field-note">
-              Reload the current version to rebase, then retry the demo change.
-              Your selected file and verified asset will stay here.
+              Reload to review the current product and saved demo. Your selected
+              file and verified upload will stay here.
               <Button
-                disabled={productDemoManager.saving || state.loading}
+                disabled={
+                  productDemoManager.saving ||
+                  productDemoManager.uploading ||
+                  productDemoManager.loadingSavedDemo ||
+                  state.loading
+                }
                 onClick={() => void reloadProductDemoForRebase()}
               >
                 Reload current version
@@ -4240,7 +4279,7 @@ export function BrandProductsClient(props: ClientProps) {
                 !props.mediaUploadPort ||
                 !productDemoManager.file ||
                 productDemoManager.selectionInvalid ||
-                state.conflicted
+                demoNeedsReload
               }
               onClick={() => void saveProductDemo()}
             >
