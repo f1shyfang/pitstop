@@ -1721,6 +1721,79 @@ describe("Studio reusable media sets", () => {
   );
 });
 
+describe("retained persona draft lifecycle", () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    Object.assign(authState, {
+      isLoaded: true,
+      isSignedIn: true,
+      sessionId: "persona-session",
+    });
+    identityWorkspace.snapshot = {
+      ...identityWorkspace.snapshot,
+      status: "ready",
+      actor: { id: "actor-1" },
+      selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+      generation: 1,
+    };
+    request.mockReset();
+    request.mockImplementation(async (path) => {
+      if (path.includes("/personas?"))
+        return {
+          personas: [
+            {
+              id: "persona-1",
+              name: "Maya",
+              version: 2,
+              attributes: {
+                age: 28,
+                gender: "Woman",
+                details: "Saved profile",
+              },
+              baseMediaId: null,
+              baseMediaVersion: null,
+              baseReviewedAt: null,
+              trainingStatus: "draft",
+            },
+          ],
+          training: { available: false, reason: "Training is gated." },
+        };
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/creatives?"))
+        return { creatives: [], nextCursor: null };
+      if (path.endsWith("/personas/persona-1"))
+        return {
+          persona: {
+            id: "persona-1",
+            name: "Maya",
+            version: 2,
+            attributes: { age: 28, gender: "Woman", details: "Saved profile" },
+            baseMediaId: null,
+            baseMediaVersion: null,
+            baseReviewedAt: null,
+            trainingStatus: "draft",
+          },
+        };
+      throw Error(path);
+    });
+  });
+  it("opens a saved persona for versioned editing", async () => {
+    render(<Studio path="/studio/influencers" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open persona Maya" }),
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "Persona name" }),
+    ).toHaveProperty("value", "Maya");
+    expect(
+      screen.getByRole("button", { name: "Save profile changes" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Archive persona" }),
+    ).toBeTruthy();
+  });
+});
+
 describe("ordinary saved variant input resumption", () => {
   afterEach(cleanup);
   it("inspects persisted exact ordered source references and exposes an explicit resume action after reload", async () => {
