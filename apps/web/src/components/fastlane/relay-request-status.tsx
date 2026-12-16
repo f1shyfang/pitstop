@@ -129,6 +129,7 @@ export function RelayRequestStatusPanel({
     write: false,
     read: 0,
     reading: false,
+    denied: false,
   });
   if (slot.current.scope !== scope)
     slot.current = {
@@ -138,6 +139,7 @@ export function RelayRequestStatusPanel({
       write: false,
       read: 0,
       reading: false,
+      denied: false,
     };
   const frame = slot.current;
   const [view, setView] = useState<{
@@ -187,6 +189,7 @@ export function RelayRequestStatusPanel({
           "The same request version returned conflicting status. Refresh current status.",
         );
       frame.latest = status;
+      frame.denied = false;
       if (
         !unresolved(status.state, status.errorCode) &&
         !status.cancellationPending
@@ -205,37 +208,45 @@ export function RelayRequestStatusPanel({
     },
     [frame, scope, valid, requestId],
   );
-  const read = useCallback(async () => {
-    if (!valid() || frame.reading || frame.write) return;
-    frame.reading = true;
-    const sequence = ++frame.read;
-    setView((old) => ({ ...old, scope, reading: true, error: "" }));
-    try {
-      const value = await callbacks.current.request<unknown>(
-        `/api/planning/requests/${encodeURIComponent(requestId)}`,
-      );
-      if (valid() && frame.read === sequence)
-        apply(relayRequestStatus(value, requestId));
-    } catch (error) {
-      if (valid() && frame.read === sequence) {
-        if (denied(error)) callbacks.current.onDenied?.(requestId);
-        setView((old) => ({
-          ...old,
-          scope,
-          blocked: denied(error) || old.blocked,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Request status could not load.",
-        }));
+  const read = useCallback(
+    async (poll = false) => {
+      // A timer already queued before effect cleanup must respect a denial.
+      if (!valid() || frame.reading || frame.write || (poll && frame.denied))
+        return;
+      frame.reading = true;
+      const sequence = ++frame.read;
+      setView((old) => ({ ...old, scope, reading: true, error: "" }));
+      try {
+        const value = await callbacks.current.request<unknown>(
+          `/api/planning/requests/${encodeURIComponent(requestId)}`,
+        );
+        if (valid() && frame.read === sequence)
+          apply(relayRequestStatus(value, requestId));
+      } catch (error) {
+        if (valid() && frame.read === sequence) {
+          if (denied(error)) {
+            frame.denied = true;
+            callbacks.current.onDenied?.(requestId);
+          }
+          setView((old) => ({
+            ...old,
+            scope,
+            blocked: denied(error) || old.blocked,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Request status could not load.",
+          }));
+        }
+      } finally {
+        if (valid() && frame.read === sequence) {
+          frame.reading = false;
+          setView((old) => ({ ...old, reading: false }));
+        }
       }
-    } finally {
-      if (valid() && frame.read === sequence) {
-        frame.reading = false;
-        setView((old) => ({ ...old, reading: false }));
-      }
-    }
-  }, [apply, frame, requestId, scope, valid]);
+    },
+    [apply, frame, requestId, scope, valid],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -263,13 +274,14 @@ export function RelayRequestStatusPanel({
     : unresolved(initialState ?? "", initialError);
   useEffect(() => {
     if (!ready || !active || accessBlocked) return;
-    const timer = setInterval(() => void read(), 3000);
+    const timer = setInterval(() => void read(true), 3000);
     return () => clearInterval(timer);
   }, [active, accessBlocked, read, ready]);
   async function cancel() {
     if (
       !valid() ||
       frame.write ||
+      frame.denied ||
       accessBlocked ||
       (!frame.key && !frame.latest?.canCancel)
     )
@@ -299,7 +311,10 @@ export function RelayRequestStatusPanel({
       if (valid()) apply(relayRequestStatus(result, requestId));
     } catch (error) {
       if (valid()) {
-        if (denied(error)) callbacks.current.onDenied?.(requestId);
+        if (denied(error)) {
+          frame.denied = true;
+          callbacks.current.onDenied?.(requestId);
+        }
         setView((old) => ({
           ...old,
           blocked: denied(error) || old.blocked,
