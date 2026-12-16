@@ -7,12 +7,19 @@ import { PilotAccountingError } from "@/modules/billing/domain/pilot-accounting"
 import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
 import { createPilotResearchRuntime } from "@/modules/billing/infrastructure/pilot-runtime";
 import { IntelligenceError } from "../domain/errors";
-import type { IntelligencePilotSourceRuntime } from "../presentation/handlers";
+import type {
+  IntelligencePilotCompetitorRuntime,
+  IntelligencePilotSourceRuntime,
+} from "../presentation/handlers";
+import { readCompetitorConfiguration } from "./competitor-configuration";
 import type {
   AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
-import { admitPilotSourceResearch } from "./pilot-research-admission";
+import {
+  admitPilotCompetitorResearch,
+  admitPilotSourceResearch,
+} from "./pilot-research-admission";
 import { createIntelligencePilotResearchEvidenceVerifier } from "./pilot-research-evidence";
 import {
   type PublicSourceType,
@@ -69,17 +76,7 @@ export function createPilotSourceRuntime(
           configRevision: configured.revision,
         });
       } catch (error) {
-        if (error instanceof PilotPersistenceError)
-          throw new IntelligenceError(
-            "unavailable",
-            "pilot_research_unavailable",
-          );
-        if (error instanceof PilotAccountingError)
-          throw new IntelligenceError(
-            "conflict",
-            "pilot_research_capacity_unavailable",
-          );
-        throw error;
+        return admissionFailure(error);
       }
     },
     async requestCancellation(tx, current, jobId) {
@@ -93,6 +90,68 @@ export function createPilotSourceRuntime(
   };
 }
 
+export function createPilotCompetitorRuntime(
+  repository: IntelligenceRepository,
+): IntelligencePilotCompetitorRuntime {
+  return {
+    capabilities() {
+      const current = readCompetitorConfiguration();
+      return {
+        available: current.ready,
+        unavailableReasons: current.unavailableReasons,
+      };
+    },
+    async admit(tx, current, command, requestKey) {
+      if (command.type !== "competitor_ads")
+        throw new IntelligenceError("unavailable", "research_type_unavailable");
+      const configured = readCompetitorConfiguration();
+      if (!configured.keyring)
+        throw new IntelligenceError(
+          "unavailable",
+          "research_keyring_unavailable",
+        );
+      try {
+        return await admitPilotCompetitorResearch({
+          tx: tx as unknown as AppTx,
+          current,
+          ports: createDefaultPilotResearchPorts(),
+          command,
+          requestKey,
+          repository,
+          keyring: configured.keyring,
+          config: configured.config,
+          configRevision: configured.revision,
+          // Missing wire configuration stays invalid for new work while exact
+          // retained-key replay remains available through the coordinator.
+          apiVersion: configured.meta.apiVersion ?? "",
+          countries: configured.meta.countries ?? [],
+        });
+      } catch (error) {
+        return admissionFailure(error);
+      }
+    },
+    async requestCancellation(tx, current, jobId) {
+      return requestCancellation(
+        tx as unknown as AppTx,
+        current,
+        repository,
+        jobId,
+      );
+    },
+  };
+}
+
+function admissionFailure(error: unknown): never {
+  if (error instanceof PilotPersistenceError)
+    throw new IntelligenceError("unavailable", "pilot_research_unavailable");
+  if (error instanceof PilotAccountingError)
+    throw new IntelligenceError(
+      "conflict",
+      "pilot_research_capacity_unavailable",
+    );
+  throw error;
+}
+
 async function requestCancellation(
   tx: AppTx,
   current: WorkspaceContext,
@@ -101,7 +160,7 @@ async function requestCancellation(
 ) {
   const executor = tx as unknown as AppTxExecutor;
   const rows = await tx.execute(sql`
-    SELECT j.id,j.state,j.type,j.accounting_protocol,o.final_revision_id
+    SELECT j.id,j.state,j.type,j.accounting_protocol,o.final_revision_id,(o.cancel_requested_at IS NOT NULL) AS cancel_requested
       FROM intelligence_research_jobs j
       LEFT JOIN intelligence_pilot_research_operations o
         ON o.workspace_id=j.workspace_id AND o.job_id=j.id
@@ -111,7 +170,7 @@ async function requestCancellation(
   if (!row || row.accounting_protocol === "legacy") return null;
   if (
     row.accounting_protocol !== "pilot_research_v1" ||
-    !sourceType(String(row.type))
+    !(sourceType(String(row.type)) || row.type === "competitor_ads")
   )
     throw new IntelligenceError("unavailable", "research_type_unavailable");
   // Only record authorized intent in the user's transaction. Billing's worker
@@ -133,8 +192,16 @@ async function requestCancellation(
       targetId: jobId,
       metadata: { outcome: "requested" },
     });
+  const status = await repository.researchStatus(
+    executor,
+    current.workspaceId,
+    jobId,
+  );
   return {
-    ...(await repository.researchStatus(executor, current.workspaceId, jobId)),
-    cancelRequested: !row.final_revision_id,
+    ...status,
+    cancelRequested:
+      changed.length > 0 ||
+      row.cancel_requested === true ||
+      status.cancelRequested === true,
   };
 }
