@@ -409,7 +409,7 @@ function DraftEditor({
   };
 
   const edit = (draft: FeedbackDraft) => {
-    if (!isCurrentScope()) return;
+    if (!isCurrentScope() || storageChanged || !checkBaseline()) return;
     setEditingId(draft.id);
     setEditConflict(false);
     setKind(draft.kind);
@@ -460,9 +460,8 @@ function DraftEditor({
       setLoadError("");
       setLoadState("ready");
       setSaveError("");
+      // Reset applies to stored drafts only. Keep the editor as a new draft.
       setEditingId(null);
-      setText("");
-      setKind("Bug");
       setEditorOpen(true);
     } catch {
       if (isCurrentScope())

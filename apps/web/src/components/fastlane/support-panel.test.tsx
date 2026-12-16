@@ -859,3 +859,67 @@ it("ignores unrelated storage events and does not reload or erase active input",
     (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
   ).toBe("Active input");
 });
+
+it.each([true, false])(
+  "preserves the unsaved draft through an explicit saved-data reset (editing %s)",
+  async (editing) => {
+    const id = "original-00000001";
+    localStorage.setItem(keyA, envelope([draft(id, "Original note")]));
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true),
+    );
+    render(<SupportPanel notify={vi.fn()} />);
+    await screen.findByText("Original note");
+    if (editing)
+      fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Idea" }));
+    fireEvent.change(screen.getByLabelText("Feedback draft"), {
+      target: { value: "Unsubmitted idea" },
+    });
+    localStorage.setItem(keyA, "Bad saved data");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload saved drafts" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Reset drafts for this account and workspace",
+      }),
+    );
+    expect(localStorage.getItem(keyA)).toBeNull();
+    expect(
+      (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+    ).toBe("Unsubmitted idea");
+    expect(screen.queryByRole("button", { name: "Cancel edit" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    const saved = JSON.parse(localStorage.getItem(keyA) ?? "{}");
+    expect(saved.drafts).toHaveLength(1);
+    expect(saved.drafts[0]).toMatchObject({
+      kind: "Idea",
+      text: "Unsubmitted idea",
+    });
+    expect(saved.drafts[0].id).not.toBe(id);
+  },
+);
+it("checks for a newer record before replacing text with a saved draft", async () => {
+  localStorage.setItem(
+    keyA,
+    envelope([draft("original-00000001", "Original note")]),
+  );
+  render(<SupportPanel notify={vi.fn()} />);
+  await screen.findByText("Original note");
+  fireEvent.change(screen.getByLabelText("Feedback draft"), {
+    target: { value: "Unsubmitted question" },
+  });
+  const newer = envelope([draft("original-00000001", "Newer saved draft")]);
+  localStorage.setItem(keyA, newer);
+  fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+  expect(
+    (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
+  ).toBe("Unsubmitted question");
+  expect(localStorage.getItem(keyA)).toBe(newer);
+  expect(
+    screen.getByRole("button", { name: "Reload saved drafts" }),
+  ).toBeTruthy();
+});
