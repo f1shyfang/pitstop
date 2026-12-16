@@ -458,16 +458,18 @@ function useBrandProfile({ workspace, request }: ClientProps) {
       exactRetry?: boolean;
     },
   ): Promise<T | null> => {
-    if (!profile || readbackLock.current) return null;
+    if (activeKeyRef.current !== workspaceKey) return null;
+    if (!profile || readbackLock.current)
+      throw new Error("Reload current Brand details before saving.");
     if (
       !completion?.exactRetry &&
       contextRevisionFloor.current.key === workspaceKey &&
       contextRevisionFloor.current.revision > profile.revision
     ) {
-      setError(
-        "Reload the current Brand profile before saving. Newer Brand context is already known.",
-      );
-      return null;
+      const message =
+        "Reload the current Brand profile before saving. Newer Brand context is already known.";
+      setError(message);
+      throw new Error(message);
     }
     setSaving(true);
     setError("");
@@ -482,9 +484,21 @@ function useBrandProfile({ workspace, request }: ClientProps) {
       );
       if (activeKeyRef.current !== workspaceKey) return null;
       if (!completion?.attempt)
-        idempotencyKeysRef.current.complete(path, method, body);
+        idempotencyKeysRef.current.complete(path, method, body, attempt.key);
       return response;
     } catch (caught) {
+      // A definite refusal can be retired. A lost response must keep the
+      // exact original command even when another form reloads the profile.
+      if (
+        !completion?.attempt &&
+        caught &&
+        typeof caught === "object" &&
+        "status" in caught &&
+        caught.status === 409 &&
+        "code" in caught &&
+        caught.code === "CONFLICT"
+      )
+        idempotencyKeysRef.current.complete(path, method, body, attempt.key);
       const draftIsCurrent =
         !completion ||
         isCompletionCurrent(
@@ -538,7 +552,6 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   };
 
   const reloadForRebase = async () => {
-    idempotencyKeysRef.current.clear();
     const loaded = await load();
     if (activeKeyRef.current === workspaceKey) setConflicted(false);
     return loaded;
@@ -578,6 +591,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
     error,
     saving: saving || readbackPending,
     commandSaving: saving,
+    readbackPending,
     profileKnownStale:
       contextRevisionFloor.current.key === workspaceKey &&
       contextRevisionFloor.current.revision > (profile?.revision ?? -1),
@@ -589,6 +603,25 @@ function useBrandProfile({ workspace, request }: ClientProps) {
     acceptProfile,
     mutate,
   };
+}
+
+function ReloadBrandDraft({
+  state,
+}: {
+  state: ReturnType<typeof useBrandProfile>;
+}) {
+  return (
+    <div className="field-note">
+      Newer Brand details are available. Reload them to continue with this
+      draft.
+      <Button
+        disabled={state.loading || state.saving}
+        onClick={() => void state.load()}
+      >
+        Reload profile and keep draft
+      </Button>
+    </div>
+  );
 }
 
 function BrandContextStatus({
@@ -948,6 +981,9 @@ export function BrandProfileClient(props: ClientProps) {
 
   const startRefresh = async () => {
     if (
+      state.profileKnownStale ||
+      state.saving ||
+      state.loading ||
       refreshActionRef.current ||
       pendingApplyRef.current ||
       pendingDismissRef.current ||
@@ -1709,7 +1745,8 @@ export function BrandProfileClient(props: ClientProps) {
     state.context?.revision === profile.revision ? state.context : null;
   const pronunciationConfirmed = currentContext
     ? currentContext.pronunciation.confirmed
-    : !profile.pronunciation.audio &&
+    : !state.profileKnownStale &&
+      !profile.pronunciation.audio &&
       Boolean(profile.pronunciation.confirmedAt);
   const offerExpired =
     !!profile.promotion && !!currentContext && !currentContext.promotion;
@@ -2165,6 +2202,8 @@ export function BrandProfileClient(props: ClientProps) {
           <Button
             disabled={
               !profile.website?.value ||
+              state.profileKnownStale ||
+              state.loading ||
               !!scopedPendingApply ||
               !!scopedPendingDismiss ||
               refreshNeedsReadback ||
@@ -2366,7 +2405,13 @@ export function BrandProfileClient(props: ClientProps) {
               ))}
             {refreshJob.status === "failed" && (
               <Button
-                disabled={state.saving || isRefreshBusy || retrySeconds > 0}
+                disabled={
+                  state.saving ||
+                  state.loading ||
+                  state.profileKnownStale ||
+                  isRefreshBusy ||
+                  retrySeconds > 0
+                }
                 onClick={() => void startRefresh()}
               >
                 {retrySeconds > 0
@@ -2391,6 +2436,18 @@ export function BrandProfileClient(props: ClientProps) {
                 }}
               />
             </label>
+            {state.readbackPending ? (
+              <Button
+                disabled={
+                  state.commandSaving || isRefreshBusy || isRefreshPolling
+                }
+                onClick={() => void reloadRefreshResult()}
+              >
+                Reload saved website result
+              </Button>
+            ) : (
+              state.profileKnownStale && <ReloadBrandDraft state={state} />
+            )}
             {editRevision !== profile.revision && (
               <div role="alert">
                 <p>
@@ -2429,7 +2486,7 @@ export function BrandProfileClient(props: ClientProps) {
               </p>
             )}
             <div className="modal-actions">
-              <Button disabled={state.saving} onClick={closeEdit}>
+              <Button disabled={state.commandSaving} onClick={closeEdit}>
                 Cancel
               </Button>
               <Button
@@ -3500,6 +3557,13 @@ export function BrandProductsClient(props: ClientProps) {
           <form
             onSubmit={async (event) => {
               event.preventDefault();
+              if (
+                state.profileKnownStale ||
+                state.saving ||
+                state.loading ||
+                photoUploadProgress
+              )
+                return;
               setFormError("");
               const totalSelectedFiles =
                 selectedPhotoFiles.length + (selectedDemoFile ? 1 : 0);
@@ -3871,6 +3935,7 @@ export function BrandProductsClient(props: ClientProps) {
             )}
             {photoUploadError && <p role="alert">{photoUploadError}</p>}
             {formError && <p role="alert">{formError}</p>}
+            {state.profileKnownStale && <ReloadBrandDraft state={state} />}
             {formError && state.conflicted && (
               <div className="field-note">
                 Reload the current version to rebase this draft, then retry.
@@ -3891,7 +3956,13 @@ export function BrandProductsClient(props: ClientProps) {
               <Button
                 type="submit"
                 className="dark"
-                disabled={state.saving || !!photoUploadProgress || !name.trim()}
+                disabled={
+                  state.saving ||
+                  state.profileKnownStale ||
+                  state.loading ||
+                  !!photoUploadProgress ||
+                  !name.trim()
+                }
               >
                 {state.saving ? "Saving…" : "Save product"}
               </Button>

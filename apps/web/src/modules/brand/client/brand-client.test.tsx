@@ -39,13 +39,19 @@ vi.mock("../../../components/fastlane/ui", async () => {
       onClick,
       disabled,
       className,
+      type = "button",
     }: {
       children: React.ReactNode;
+      type?: "button" | "submit";
       onClick?: () => void;
       disabled?: boolean;
       className?: string;
     }) =>
-      React.createElement("button", { onClick, disabled, className }, children),
+      React.createElement(
+        "button",
+        { onClick, disabled, className, type },
+        children,
+      ),
     Icon: () => null,
     Modal: ({
       children,
@@ -59,7 +65,7 @@ vi.mock("../../../components/fastlane/ui", async () => {
       open === undefined || open
         ? React.createElement(
             "div",
-            null,
+            { role: "dialog" },
             React.createElement(
               "button",
               { type: "button", onClick: onClose },
@@ -266,7 +272,7 @@ function pronunciationProfile(
         provenance: { source: "user" as const, actorId: "actor-a" },
       },
       audio,
-      confirmedAt: null,
+      confirmedAt: null as string | null,
     },
   };
 }
@@ -2987,4 +2993,355 @@ it("keeps a newer known context floor while another context retry is pending", a
     ),
   ).toHaveLength(0);
   pending[5].resolve(jsonResponse(currentContext(1)));
+});
+
+const audio = {
+  assetId: "00000000-0000-4000-8000-000000000303",
+  version: "creative-v1",
+  name: "retained.wav",
+  mimeType: "audio/wav",
+};
+const retainedAudioFile = new File(["wav"], "retained.wav", {
+  type: "audio/wav",
+});
+it.each(["late-context", "post-uncertainty"])(
+  "recording can recover after profile changes at %s",
+  async (rel) => {
+    const pending = mockFetch();
+    let ready!: (assets: (typeof audio)[]) => void;
+    const uploadFiles = vi.fn(
+      async () =>
+        new Promise<(typeof audio)[]>((res) => {
+          ready = res;
+        }),
+    );
+    render(<PronunciationHost mediaUploadPort={{ uploadFiles }} />);
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+    const choose = screen.getByLabelText(
+      "Choose audio recording",
+    ) as HTMLInputElement;
+    fireEvent.change(choose, { target: { files: [retainedAudioFile] } });
+    if (rel === "post-uncertainty") {
+      await act(async () => ready([audio]));
+      await act(async () => pending[2].reject(new Error("lost")));
+    }
+    click("Refresh Brand context");
+    await act(async () =>
+      pending[pending.length - 1].resolve(jsonResponse(currentContext(6))),
+    );
+    if (rel === "post-uncertainty") {
+      const retry = getButtonByName("Retry recording attachment");
+      if (!retry.disabled) fireEvent.click(retry);
+    } else await act(async () => ready([audio]));
+    const put = pending.filter((p) => p.method === "PUT");
+    if (put.length > Number(rel === "post-uncertainty"))
+      await act(async () => put[put.length - 1].resolve(conflict()));
+    click("Reload current Brand profile");
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6),
+        6,
+        false,
+      ),
+    );
+
+    expect(
+      screen.queryByText(/Uploading recording|Checking recording readiness/),
+    ).toBeNull();
+    expect(choose.disabled).toBe(false);
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", {
+        name: /Retry recording attachment|Reload recording attachment version/,
+      }),
+    ).toBeTruthy();
+  },
+);
+it("demo manager remains recoverable if held context observes a newer profile during the upload", async () => {
+  const pending = mockFetch();
+  let ready!: (assets: (typeof audio)[]) => void;
+  const uploadFiles = vi.fn(
+    async () =>
+      new Promise<(typeof audio)[]>((res) => {
+        ready = res;
+      }),
+  );
+  render(<BrandHost mediaUploadPort={{ uploadFiles }} />);
+  await act(async () =>
+    pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4))),
+  );
+  click("Manage demo video");
+  await act(async () =>
+    pending[2].resolve(jsonResponse({ items: [], nextCursor: null })),
+  );
+  fireEvent.change(screen.getByLabelText("Choose demo video"), {
+    target: {
+      files: [new File(["video"], "mug-demo.mov", { type: "video/quicktime" })],
+    },
+  });
+  click("Attach demo");
+  await act(async () => pending[1].resolve(jsonResponse(currentContext(5))));
+  await act(async () =>
+    ready([{ ...audio, mimeType: "video/quicktime", name: "mug-demo.mov" }]),
+  );
+
+  expect(pending).toHaveLength(3);
+  expect(uploadFiles).toHaveBeenCalledTimes(1);
+  expect(
+    Array.from(document.querySelectorAll("button")).some(
+      (b) =>
+        !b.disabled &&
+        /Reload.*version|Retry upload or attach|Attach demo/.test(
+          b.textContent,
+        ),
+    ),
+  ).toBe(true);
+});
+it.each(["offer", "service"])(
+  "definite 409 on %s followed by newer profile reload and explicit review uses newer revision",
+  async (kind) => {
+    const service = kind === "service";
+    const pending = mockFetch();
+    render(service ? <BrandHost /> : <BrandProfileHost />);
+    const snap = (revision: number, value: string) => ({
+      ...profileWithWebsite("workspace-a"),
+      revision,
+      sellingMode: "service",
+      serviceDescription: {
+        value,
+        provenance: { source: "user", actorId: "other" },
+      },
+      promotion: { text: value, lastDay: null },
+    });
+    await act(async () => {
+      pending[0].resolve(jsonResponse(snap(1, "Start")));
+      pending[1].resolve(jsonResponse(currentContext(1)));
+    });
+    const label = service ? "Describe your service" : "Your current offer";
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: "My content" },
+    });
+    const save = service ? "Save service details" : "Save offer";
+    click(save);
+    await act(async () => pending[2].resolve(conflict()));
+    click("Refresh Brand context");
+    await act(async () => pending[3].resolve(jsonResponse(currentContext(2))));
+    click("Reload current Brand profile");
+    await act(async () => {
+      pending[4].resolve(
+        jsonResponse(snap(2, "Another editor's newer change")),
+      );
+      pending[5].resolve(jsonResponse(currentContext(2)));
+    });
+    click(
+      service
+        ? "Apply my service draft to the reviewed version"
+        : "Apply my offer to the reviewed version",
+    );
+    click(save);
+
+    expect(command(pending[6]).expectedRevision).toBe(2);
+    expect(pending[6].headers.get("Idempotency-Key")).not.toBe(
+      pending[2].headers.get("Idempotency-Key"),
+    );
+  },
+);
+it("an internally blocked new refresh preserves the existing succeeded result", async () => {
+  const { pending } = await openCompletedRefresh();
+  click("Refresh Brand context");
+  await act(async () => pending[4].resolve(jsonResponse(currentContext(2))));
+  click("Refresh brand profile");
+  checkNoNewAdmission(pending);
+  expect(screen.queryByRole("button", { name: reloadName })).toBeTruthy();
+});
+
+it.each(["website", "product"])(
+  "newer held context does not force a dirty %s modal to discard input for profile recheck",
+  async (kind) => {
+    const pending = mockFetch();
+    const product = kind === "product";
+    render(product ? <BrandHost /> : <BrandProfileHost />);
+    await act(async () => pending[0].resolve(jsonResponse(currentWebsite(1))));
+    click(product ? "Add product" : "Edit website");
+    const input = screen.getByRole("textbox", {
+      name: product ? "Product name" : "Website",
+    }) as HTMLInputElement;
+    const text = product
+      ? "Product I just wrote"
+      : "https://private-new-draft.test";
+    fireEvent.change(input, { target: { value: text } });
+    await act(async () => pending[1].resolve(jsonResponse(currentContext(2))));
+    const dialog = screen.getByRole("dialog");
+    const save = getButtonByName(product ? "Save product" : "Save");
+    expect(save.disabled).toBe(true);
+    expect(pending).toHaveLength(2);
+    const recovery = [...dialog.querySelectorAll("button")].filter(
+      (b) =>
+        !b.disabled &&
+        /reload|recheck|review current|retry|refresh|check current/i.test(
+          b.textContent ?? "",
+        ),
+    );
+
+    expect(input.value).toBe(text);
+    expect(recovery.length).toBeGreaterThan(0);
+    fireEvent.click(recovery[0]);
+    await act(async () => {
+      pending[2].resolve(jsonResponse(currentWebsite(2)));
+      pending[3].resolve(jsonResponse(currentContext(2)));
+    });
+    expect(input.value).toBe(text);
+    expect(pending.every((entry) => entry.method === "GET")).toBe(true);
+  },
+);
+it("demo detach returns to an actionable state when an independent held initial context returns newer before detach", async () => {
+  const pending = mockFetch();
+  render(<BrandHost />);
+  await act(async () =>
+    pending[0].resolve(jsonResponse(profileWithProduct("workspace-a", 4))),
+  );
+  click("Manage demo video");
+  await act(async () =>
+    pending[2].resolve(
+      jsonResponse({
+        items: [
+          {
+            id: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+            usage: "demo",
+            productId: profileWithProduct("workspace-a", 4).products[0].id,
+            availability: "ready",
+          },
+        ],
+        nextCursor: null,
+      }),
+    ),
+  );
+  await act(async () => pending[1].resolve(jsonResponse(currentContext(5))));
+  await act(async () => click("Detach saved demo"));
+
+  expect(pending.length).toBe(3);
+  expect(
+    (
+      screen
+        .getByRole("dialog")
+        .querySelector(".modal-actions button") as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+it("current text-only confirmation disappears after a newer Brand context retracts it", async () => {
+  const pending = mockFetch();
+  render(<PronunciationHost />);
+  const base = pronunciationProfile("workspace-a", 5);
+  await act(async () =>
+    resolvePronunciationLoad(
+      pending,
+      0,
+      {
+        ...base,
+        pronunciation: {
+          ...base.pronunciation,
+          confirmedAt: "2026-12-17T00:00:00.000Z",
+        },
+      },
+      5,
+      true,
+    ),
+  );
+  const text = "Confirmed for the currently available text and audio.";
+  expect(screen.getByText(text)).toBeTruthy();
+  click("Refresh Brand context");
+  await act(async () => pending[2].resolve(jsonResponse(currentContext(6))));
+  expect(screen.getByText(/belongs to another profile revision/)).toBeTruthy();
+  expect(screen.queryByText(text)).toBeNull();
+});
+it("after definitive active-job conflict and terminal readback a new refresh uses the current reviewed revision", async () => {
+  const pending = mockFetch();
+  render(<BrandProfileHost />);
+  await act(async () => {
+    pending[0].resolve(jsonResponse(currentWebsite(1)));
+    pending[1].resolve(jsonResponse(currentContext(1)));
+  });
+  click("Refresh brand profile");
+  await act(async () =>
+    pending[2].resolve(
+      jsonFailure(
+        "CONFLICT",
+        "A refresh job is already queued or running.",
+        { existingJobId: refreshId },
+        409,
+      ),
+    ),
+  );
+  click("Open existing refresh");
+  for (const i of [3, 4])
+    await act(async () =>
+      pending[i].resolve(
+        jsonResponse(completedRefresh({ status: "applied", jobRevision: 3 })),
+      ),
+    );
+  click(reloadName);
+  const q = await resolveRefreshRead(pending, 5, 2);
+  await act(async () =>
+    q.resolve(
+      jsonResponse(completedRefresh({ status: "applied", jobRevision: 3 })),
+    ),
+  );
+  click("Refresh brand profile");
+
+  expect(command(pending[8]).expectedRevision).toBe(2);
+  expect(pending[8].headers.get("Idempotency-Key")).not.toBe(
+    pending[2].headers.get("Idempotency-Key"),
+  );
+});
+it("ack failure when a modal is already open still permits deliberate recovery from that modal", async () => {
+  const { pending } = await uncertain();
+  click(retryName);
+  await act(async () =>
+    pending[5].resolve(
+      jsonResponse({
+        revision: 2,
+        result: {
+          selectedSuggestionIds: [completedRefresh().suggestions[0].id],
+        },
+        replayed: true,
+      }),
+    ),
+  );
+  if (getButtonByName("Edit website").disabled) {
+    await act(async () => {
+      pending[6].resolve(jsonResponse({}, 500));
+      pending[7].resolve(jsonResponse(currentContext(2)));
+    });
+    expect(getButtonByName(reloadName).disabled).toBe(false);
+    return;
+  }
+  click("Edit website");
+  const field = screen.getByRole("textbox", {
+    name: "Website",
+  }) as HTMLTextAreaElement;
+  fireEvent.change(field, {
+    target: { value: "https://editing-during-load.test" },
+  });
+  await act(async () => {
+    pending[6].resolve(jsonResponse({}, 500));
+    pending[7].resolve(jsonResponse(currentContext(2)));
+  });
+  const dialog = screen.getByRole("dialog");
+
+  expect(field.value).toBe("https://editing-during-load.test");
+  expect(
+    [...dialog.querySelectorAll("button")].some(
+      (b) => !b.disabled && /retry|reload|recheck/i.test(b.textContent ?? ""),
+    ),
+  ).toBe(true);
 });
