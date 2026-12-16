@@ -15,6 +15,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { generationCatalogEntry } from "../domain/generation-catalog";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -108,7 +109,14 @@ export function StudioBuilder({
   const workspace = useWorkspace();
   const query = useSearchParams();
   const queryTab = query.get("tab");
-  const format = formats.find((entry) => entry.slug.split("?")[0] === slug);
+  const modeKey = getModeKey(slug, queryTab);
+  const format = formats.find((entry) => {
+    const catalog = generationCatalogEntry(entry.slug);
+    return (
+      catalog.formatKey === slug &&
+      (slug !== "ai" || catalog.modeKey === modeKey)
+    );
+  });
   if (!format) {
     return (
       <Empty
@@ -130,7 +138,6 @@ export function StudioBuilder({
       />
     );
   }
-  const modeKey = getModeKey(slug, queryTab);
   return (
     <StudioBuilderForm
       key={`${slug}:${modeKey}:${workspaceScopeKey(workspace)}:${auth.sessionId ?? ""}:${Boolean(auth.isLoaded && auth.isSignedIn)}`}

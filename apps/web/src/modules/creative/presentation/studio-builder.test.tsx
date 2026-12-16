@@ -28,8 +28,9 @@ vi.mock("@clerk/nextjs", () => ({
     sessionId: "checked-session",
   }),
 }));
+const navigation = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(navigation.query),
 }));
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
@@ -76,7 +77,18 @@ vi.mock("@/components/fastlane/ui", () => ({
       {description}
     </div>
   ),
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    description,
+  }: {
+    title: string;
+    description?: string;
+  }) => (
+    <>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </>
+  ),
   Pills: ({
     items,
     value,
@@ -87,6 +99,7 @@ vi.mock("@/components/fastlane/ui", () => ({
   }) => <span>{items.includes(value) ? value : ""}</span>,
 }));
 afterEach(() => {
+  navigation.query = "";
   cleanup();
   uploadState.upload.mockReset();
   uploadState.onFiles = null;
@@ -159,6 +172,94 @@ it("loads older compatible sets and saves the selected member versions in order 
   ]);
   expect(pages).toBe(2);
 });
+
+it.each([
+  {
+    query: "",
+    name: "Images",
+    mode: "ai:image",
+    description: /approved Brand image/,
+  },
+  {
+    query: "tab=images",
+    name: "Images",
+    mode: "ai:image",
+    description: /approved Brand image/,
+  },
+  {
+    query: "tab=videos",
+    name: "Videos",
+    mode: "ai:video",
+    description: /short clip with a text prompt/,
+  },
+])(
+  "keeps the AI title, guidance and saved inputs aligned for $query",
+  async ({ query, name, mode, description }) => {
+    navigation.query = query;
+    request.mockReset();
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          capabilities: [
+            {
+              formatKey: "ai",
+              modeKey: mode,
+              available: false,
+              reason: "Unavailable for testing.",
+            },
+          ],
+        };
+      if (path.includes("/creative/media?")) return { media: [] };
+      if (path.includes("/creative/sets?")) return { sets: [] };
+      if (path.endsWith("/creative/creatives") && init?.method === "POST")
+        return {
+          creative: {
+            ...JSON.parse(String(init.body)),
+            id: "ai-draft",
+            version: 1,
+          },
+        };
+      if (path.endsWith("/ai-draft/variants") && init?.method === "POST")
+        return {
+          variant: {
+            id: "ai-variant",
+            creativeId: "ai-draft",
+            inputHash: "draft-hash",
+          },
+        };
+      throw Error(`Unexpected AI Studio request: ${path}`);
+    });
+    const onSaved = vi.fn();
+    render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={onSaved} />);
+    await screen.findByText("Unavailable for testing.");
+    expect
+      .soft((screen.getByLabelText("Draft title") as HTMLInputElement).value)
+      .toBe(`${name} draft`);
+    expect.soft(screen.queryByText(description)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "A quiet sunrise" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    const writes = request.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(writes).toEqual([
+      expect.objectContaining({
+        title: `${name} draft`,
+        formatKey: "ai",
+        modeKey: mode,
+      }),
+      expect.objectContaining({
+        input: expect.objectContaining({
+          formatKey: "ai",
+          modeKey: mode,
+          prompt: "A quiet sunrise",
+        }),
+      }),
+    ]);
+  },
+);
 
 it("saves Wall of Text as an image draft while its static renderer remains unavailable", async () => {
   request.mockReset();
