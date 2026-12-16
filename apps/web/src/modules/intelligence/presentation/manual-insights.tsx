@@ -1,0 +1,889 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/fastlane/ui";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+
+type Source = { evidence_id: string; revision: number };
+type Insight = {
+  id: string;
+  kind: string;
+  derivation: string;
+  title: string;
+  body: string;
+  status: string;
+  version: number;
+  sources?: Source[];
+};
+type Evidence = {
+  id: string;
+  kind: string;
+  origin: string;
+  excerpt: string;
+  current_revision: number;
+};
+type Selection = { evidenceId: string; revision: number };
+type Editor = { title: string; body: string; sources: Selection[] };
+type Command = {
+  path: string;
+  method: string;
+  body: string;
+  key: string;
+  notice: string;
+  sourceIds?: string[];
+};
+const base = "/api/intelligence/workspaces/:workspaceId";
+const insights = `${base}/insights`;
+const message = (cause: unknown) =>
+  cause instanceof Error
+    ? cause.message
+    : "Insights are unavailable. Refresh to retry.";
+const customerEvidence = (item: Evidence) => item.kind === "manual_customer";
+
+const refsFor = (record: Insight | null, draft: Editor | null) => [
+  ...(record?.sources ?? []).map((ref) => ({
+    evidenceId: ref.evidence_id,
+    revision: ref.revision,
+  })),
+  ...(draft?.sources ?? []),
+];
+
+export function ManualInsightsClient({
+  evidenceGeneration = 0,
+  evidencePending = false,
+  redactedEvidenceId,
+  onRedacted,
+}: {
+  evidenceGeneration?: number;
+  evidencePending?: boolean;
+  redactedEvidenceId?: string;
+  onRedacted?: () => void;
+}) {
+  const workspace = useWorkspace();
+  if (
+    workspace.status !== "ready" ||
+    !workspace.actor ||
+    !workspace.selectedWorkspace
+  )
+    return null;
+  return (
+    <ManualInsights
+      key={[
+        workspace.actor.id,
+        workspace.selectedWorkspace.id,
+        workspace.generation,
+        workspace.selectedWorkspace.role,
+      ].join("\u0000")}
+      evidenceGeneration={evidenceGeneration}
+      evidencePending={evidencePending}
+      redactedEvidenceId={redactedEvidenceId}
+      onRedacted={onRedacted}
+    />
+  );
+}
+
+function ManualInsights({
+  evidenceGeneration,
+  evidencePending,
+  redactedEvidenceId,
+  onRedacted,
+}: {
+  evidenceGeneration: number;
+  evidencePending: boolean;
+  redactedEvidenceId?: string;
+  onRedacted?: () => void;
+}) {
+  const workspace = useWorkspace();
+  const { request } = useWorkspaceApi();
+  const onRedactedRef = useRef(onRedacted);
+  onRedactedRef.current = onRedacted;
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const actorId = workspace.actor?.id;
+  const workspaceId = workspace.selectedWorkspace?.id;
+  const generation = workspace.generation;
+  const role = workspace.selectedWorkspace?.role;
+  const owner = role === "owner";
+  const alive = useRef(true);
+  const sequence = useRef(0);
+  const busyRef = useRef(false);
+  const privacyRef = useRef(false);
+  const removedIds = useRef(new Set<string>());
+  const commandEpoch = useRef(0);
+  const evidenceScope = useRef({
+    generation: evidenceGeneration,
+    pending: evidencePending,
+    redactedId: redactedEvidenceId,
+  });
+  const [displayGeneration, setDisplayGeneration] =
+    useState(evidenceGeneration);
+  const displayReady =
+    !evidencePending &&
+    displayGeneration === evidenceGeneration &&
+    evidenceScope.current.redactedId === redactedEvidenceId;
+  const [privacy, setPrivacy] = useState(false);
+  const [items, setItems] = useState<Insight[]>([]);
+  const [recoveryId, setRecoveryId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Insight | null>(null);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editorChecked, setEditorChecked] = useState(true);
+  const [confirm, setConfirm] = useState<"accept" | "archive" | null>(null);
+  const [pending, setPending] = useState<Command | null>(null);
+  const [conflicted, setConflicted] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const view = useRef({ detail, editor, recoveryId });
+  view.current = { detail, editor, recoveryId };
+  const current = useCallback(
+    (manage = false) => {
+      const now = workspace.current();
+      return (
+        alive.current &&
+        now.status === "ready" &&
+        now.actor?.id === actorId &&
+        now.selectedWorkspace?.id === workspaceId &&
+        now.generation === generation &&
+        now.selectedWorkspace?.role === role &&
+        (!manage || role === "owner")
+      );
+    },
+    [workspace.current, actorId, workspaceId, generation, role],
+  );
+  const choices = useCallback(
+    async (refs: Selection[], recent: boolean, attempt: number) => {
+      const byId = new Map<string, Evidence>();
+      let failed = false;
+      let removed = false;
+      let listError = "";
+      const removals: string[] = [];
+      if (recent) {
+        try {
+          const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
+          for (const row of rows.filter(customerEvidence))
+            if (!removedIds.current.has(row.id)) byId.set(row.id, row);
+        } catch (cause) {
+          listError = `Evidence could not be loaded. ${message(cause)}`;
+        }
+      }
+      for (const id of new Set(refs.map((ref) => ref.evidenceId))) {
+        if (!current() || attempt !== sequence.current) return null;
+        byId.delete(id);
+        if (removedIds.current.has(id)) {
+          failed = true;
+          removed = true;
+          continue;
+        }
+        try {
+          const row = await requestRef.current<Evidence>(
+            `${base}/evidence/${encodeURIComponent(id)}`,
+          );
+          if (row.id === id && customerEvidence(row)) byId.set(id, row);
+          else {
+            failed = true;
+            removed = true;
+            removals.push(id);
+          }
+        } catch (cause) {
+          failed = true;
+          if (
+            cause instanceof ApiError &&
+            [401, 403, 404, 410].includes(cause.status)
+          ) {
+            removed = true;
+            removals.push(id);
+          }
+        }
+      }
+      if (!current() || attempt !== sequence.current) return null;
+      for (const id of removals) removedIds.current.add(id);
+      return {
+        rows: [...byId.values()],
+        failed,
+        removed,
+        error:
+          listError ||
+          (failed
+            ? "Some citations could not be loaded. Reload insight to retry."
+            : ""),
+      };
+    },
+    [current],
+  );
+  const purge = useCallback((removed = false) => {
+    setItems([]);
+    setDetail(null);
+    setEditor(null);
+    setEvidence([]);
+    setConfirm(null);
+    setEditorChecked(false);
+    view.current = {
+      detail: null,
+      editor: null,
+      recoveryId: view.current.recoveryId,
+    };
+    if (removed) {
+      commandEpoch.current++;
+      setPending(null);
+      busyRef.current = false;
+      setBusy(false);
+      onRedactedRef.current?.();
+    }
+  }, []);
+  const reload = useCallback(
+    async (reset = false) => {
+      const attempt = ++sequence.current;
+      const retained = reset
+        ? { detail: null, editor: null, recoveryId: null }
+        : view.current;
+      setLoading(true);
+      setItems([]);
+      setConfirm(null);
+      setError("");
+      setEditorChecked(!retained.editor);
+      // Rereading the list does not change a retained editor's expected version.
+      if (reset) {
+        setConflicted(false);
+        purge();
+        setRecoveryId(null);
+      }
+      privacyRef.current = false;
+      setPrivacy(false);
+      const [rows, caps] = await Promise.allSettled([
+        requestRef.current<Insight[]>(insights),
+        requestRef.current<{ research?: { privacy?: boolean } }>(
+          `${base}/capabilities`,
+        ),
+      ]);
+      if (!current() || sequence.current !== attempt) return;
+      const ready =
+        caps.status === "fulfilled" && caps.value.research?.privacy === true;
+      privacyRef.current = ready;
+      setPrivacy(ready);
+      const checked =
+        retained.detail || retained.editor
+          ? await choices(
+              refsFor(retained.detail, retained.editor),
+              !!retained.editor,
+              attempt,
+            )
+          : null;
+      if (!current() || sequence.current !== attempt) return;
+      if (checked?.removed) {
+        purge(true);
+        setError(
+          checked.error ||
+            "A cited source was removed. Local insight content was cleared.",
+        );
+      } else {
+        if (rows.status === "fulfilled")
+          setItems(rows.value.filter((item) => item.kind === "customer"));
+        else setError(message(rows.reason));
+        if (checked) {
+          setEvidence(checked.rows);
+          setEditorChecked(ready && !checked.failed);
+          if (checked.error) setError(checked.error);
+        }
+      }
+      setDisplayGeneration(evidenceScope.current.generation);
+      setLoading(false);
+    },
+    [current, choices, purge],
+  );
+  useEffect(() => {
+    alive.current = true;
+    void reload();
+    return () => {
+      alive.current = false;
+      sequence.current++;
+    };
+  }, [reload]);
+  useEffect(() => {
+    if (
+      evidenceScope.current.generation === evidenceGeneration &&
+      evidenceScope.current.pending === evidencePending &&
+      evidenceScope.current.redactedId === redactedEvidenceId
+    )
+      return;
+    evidenceScope.current = {
+      generation: evidenceGeneration,
+      pending: evidencePending,
+      redactedId: redactedEvidenceId,
+    };
+    sequence.current++;
+    if (redactedEvidenceId) removedIds.current.add(redactedEvidenceId);
+    setConfirm(null);
+    setEvidence([]);
+    setEditorChecked(false);
+    if (!pending) {
+      busyRef.current = false;
+      setBusy(false);
+    }
+    const affected =
+      redactedEvidenceId &&
+      (refsFor(view.current.detail, view.current.editor).some(
+        (ref) => ref.evidenceId === redactedEvidenceId,
+      ) ||
+        pending?.sourceIds?.includes(redactedEvidenceId));
+    if (affected) {
+      purge();
+      if (pending?.sourceIds?.includes(redactedEvidenceId)) {
+        commandEpoch.current++;
+        setPending(null);
+        busyRef.current = false;
+        setBusy(false);
+        setNotice(
+          "A cited source was redacted. The pending insight command was cleared. Reload insights.",
+        );
+      }
+    }
+    if (!evidencePending) void reload();
+  }, [
+    evidenceGeneration,
+    evidencePending,
+    redactedEvidenceId,
+    pending,
+    reload,
+    purge,
+  ]);
+
+  async function open(item?: Pick<Insight, "id">) {
+    if (!current() || busyRef.current || pending || evidencePending || editor)
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setDetail(null);
+    setRecoveryId(null);
+    setEditor(null);
+    setEvidence([]);
+    setConfirm(null);
+    setConflicted(false);
+    const attempt = ++sequence.current;
+    setRecoveryId(item?.id ?? null);
+    try {
+      const loaded = item
+        ? await requestRef.current<Insight>(
+            `${insights}/${encodeURIComponent(item.id)}`,
+          )
+        : null;
+      if (!current() || attempt !== sequence.current) return;
+      if (loaded && (loaded.kind !== "customer" || loaded.id !== item?.id))
+        throw Error("This insight is unavailable here.");
+      const checked = await choices(refsFor(loaded, null), !loaded, attempt);
+      if (!checked || !current() || attempt !== sequence.current) return;
+      setEvidence(checked.rows);
+      if (checked.error) setError(checked.error);
+      if (checked.removed) purge(true);
+      else {
+        setDetail(loaded);
+        if (loaded)
+          setItems((rows) =>
+            loaded.status === "archived"
+              ? rows.filter((row) => row.id !== loaded.id)
+              : rows.map((row) => (row.id === loaded.id ? loaded : row)),
+          );
+      }
+      if (!loaded && current(true) && privacyRef.current) {
+        setEditor({ title: "", body: "", sources: [] });
+        setEditorChecked(true);
+      }
+    } catch (cause) {
+      if (current() && attempt === sequence.current) setError(message(cause));
+    } finally {
+      if (current() && attempt === sequence.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function checkEditor(start: boolean) {
+    const record = view.current.detail;
+    const draft =
+      start && record
+        ? {
+            title: record.title,
+            body: record.body,
+            sources: refsFor(record, null),
+          }
+        : view.current.editor;
+    if (
+      !draft ||
+      !current(true) ||
+      !privacyRef.current ||
+      busyRef.current ||
+      pending ||
+      evidencePending
+    )
+      return;
+    const attempt = ++sequence.current;
+    busyRef.current = true;
+    setBusy(true);
+    setConfirm(null);
+    setError("");
+    setEditorChecked(false);
+    try {
+      const checked = await choices(refsFor(record, draft), true, attempt);
+      if (!checked || !current(true) || sequence.current !== attempt) return;
+      if (checked.removed) {
+        purge(true);
+        setError(
+          checked.error ||
+            "A cited source was removed. Local insight content was cleared.",
+        );
+      } else {
+        setEvidence(checked.rows);
+        setEditor(draft);
+        setEditorChecked(!checked.failed);
+        if (checked.error) setError(checked.error);
+      }
+    } finally {
+      if (current() && sequence.current === attempt) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  const validSources = (sources: Selection[]) =>
+    sources.length > 0 &&
+    sources.length <= 100 &&
+    new Set(sources.map((ref) => ref.evidenceId)).size === sources.length &&
+    sources.every((ref) =>
+      evidence.some(
+        (row) =>
+          row.id === ref.evidenceId && row.current_revision === ref.revision,
+      ),
+    );
+  const selectedSources = (detail?.sources ?? []).map((ref) => ({
+    evidenceId: ref.evidence_id,
+    revision: ref.revision,
+  }));
+  async function execute(command: Command) {
+    const archive = JSON.parse(command.body).action === "archive";
+    if (
+      !current(true) ||
+      busyRef.current ||
+      evidenceScope.current.pending ||
+      (!archive && !privacyRef.current)
+    )
+      return;
+    const epoch = commandEpoch.current;
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    setPending(command);
+    try {
+      await requestRef.current(command.path, {
+        method: command.method,
+        body: command.body,
+        headers: { "Idempotency-Key": command.key },
+      });
+      if (!current(true) || commandEpoch.current !== epoch) return;
+      setPending(null);
+      setNotice(command.notice);
+      await reload(true);
+    } catch (cause) {
+      if (!current() || commandEpoch.current !== epoch) return;
+      if (cause instanceof ApiError && cause.fields?.receipt === "redacted") {
+        // A scrubbed receipt does not identify which of its sources was erased.
+        // Clear the whole view, then require a fresh read before reuse.
+        purge(true);
+        setRecoveryId(null);
+        setNotice(
+          "The receipt was redacted. Local insight content and the pending command were cleared.",
+        );
+        setError("");
+        return;
+      }
+      setError(message(cause));
+      if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500
+      ) {
+        setPending(null);
+        setConflicted(true);
+        if ([401, 403, 404].includes(cause.status)) {
+          setDetail(null);
+          setEditor(null);
+          setEvidence([]);
+          setItems([]);
+        }
+      }
+    } finally {
+      if (current() && commandEpoch.current === epoch) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  function save() {
+    if (
+      !editor ||
+      !current(true) ||
+      !privacyRef.current ||
+      busyRef.current ||
+      pending ||
+      conflicted ||
+      !editorChecked ||
+      !validSources(editor.sources)
+    )
+      return;
+    const body = {
+      title: editor.title.trim(),
+      body: editor.body.trim(),
+      sources: editor.sources,
+      ...(detail
+        ? { action: "edit", expectedVersion: detail.version }
+        : { kind: "customer" }),
+    };
+    void execute({
+      path: detail ? `${insights}/${encodeURIComponent(detail.id)}` : insights,
+      method: detail ? "PATCH" : "POST",
+      body: JSON.stringify(body),
+      key: crypto.randomUUID(),
+      notice: "Insight saved.",
+      sourceIds: editor.sources.map((source) => source.evidenceId),
+    });
+  }
+  const locked = busy || !!pending || conflicted;
+  return (
+    <section className="surface section-space" aria-label="Customer insights">
+      <div className="split-heading">
+        <h2>Customer insights</h2>
+        <div className="inline">
+          <Button
+            disabled={busy || !!pending || !displayReady}
+            onClick={() => void reload()}
+          >
+            Refresh insights
+          </Button>
+          {owner && privacy && (
+            <Button
+              disabled={
+                busy || !!pending || loading || !displayReady || !!editor
+              }
+              onClick={() => void open()}
+            >
+              Add customer insight
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="muted">
+        Up to 100 recent customer insights. Manual interpretations are
+        owner-authored and unverified. Sharing is disabled.
+      </p>
+      {evidencePending && (
+        <p role="status">
+          Customer insights are paused while an evidence change is unresolved.
+        </p>
+      )}
+      {!privacy && (
+        <p className="muted">
+          Private insight authoring and acceptance are currently unavailable.
+          Existing insights remain readable and owners can archive them.
+        </p>
+      )}
+      {loading && <p role="status">Loading insights…</p>}
+      {!loading && !error && items.length === 0 && (
+        <p>No recent customer insights.</p>
+      )}
+      {displayReady &&
+        items.map((item) => (
+          <article key={item.id} className="surface section-space">
+            <h3>{item.title}</h3>
+            <p>
+              {item.derivation === "manual"
+                ? "Manual interpretation"
+                : "Provider-derived insight"}{" "}
+              · {item.status} · Version {item.version}
+            </p>
+            <Button
+              disabled={busy || !!pending || !!editor}
+              onClick={() => void open(item)}
+            >
+              Open insight
+            </Button>
+          </article>
+        ))}
+      {error && <p role="alert">{error}</p>}
+      {displayReady && recoveryId && (
+        <Button
+          disabled={busy || !!pending || !!editor}
+          onClick={() => void open({ id: recoveryId })}
+        >
+          Reload insight
+        </Button>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {busy && <p role="status">Checking or saving insight…</p>}
+      {displayReady && detail && !editor && (
+        <section className="surface section-space" aria-label="Insight detail">
+          <h3>{detail.title}</h3>
+          <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
+          <p>
+            {detail.derivation === "manual"
+              ? "Manual interpretation"
+              : "Provider-derived insight"}{" "}
+            · {detail.status} · Version {detail.version}
+          </p>
+          {(detail.sources ?? []).map((ref) => {
+            const row = evidence.find(
+              (item) =>
+                item.id === ref.evidence_id &&
+                item.current_revision === ref.revision,
+            );
+            return (
+              <p key={ref.evidence_id}>
+                Citation {ref.evidence_id} · Revision {ref.revision} ·{" "}
+                {row
+                  ? `${row.excerpt} · ${row.origin === "manual" ? "Unverified manual evidence" : "Unverified provider source"}`
+                  : "Source revision unavailable. Reload insight or edit its citations."}
+              </p>
+            );
+          })}
+          {owner && (
+            <div className="inline">
+              {privacy &&
+                detail.derivation === "manual" &&
+                detail.status !== "archived" && (
+                  <Button
+                    disabled={locked}
+                    onClick={() => void checkEditor(true)}
+                  >
+                    Edit insight
+                  </Button>
+                )}
+              {privacy &&
+                detail.derivation === "manual" &&
+                ["draft", "stale"].includes(detail.status) && (
+                  <Button
+                    disabled={locked || !validSources(selectedSources)}
+                    onClick={() => setConfirm("accept")}
+                  >
+                    Accept insight
+                  </Button>
+                )}
+              {detail.status !== "archived" && (
+                <Button disabled={locked} onClick={() => setConfirm("archive")}>
+                  Archive insight
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+      {displayReady && editor && (!editorChecked || !privacy) && (
+        <Button
+          disabled={busy || !!pending || !privacy}
+          onClick={() => void checkEditor(false)}
+        >
+          Recheck draft sources
+        </Button>
+      )}
+      {displayReady && editor && editorChecked && privacy && (
+        <form
+          className="surface section-space"
+          aria-label="Insight editor"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <label>
+            Insight title
+            <input
+              required
+              maxLength={200}
+              value={editor.title}
+              disabled={locked || !privacy}
+              onChange={(event) =>
+                setEditor({ ...editor, title: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            Insight body
+            <textarea
+              required
+              maxLength={10000}
+              value={editor.body}
+              disabled={locked || !privacy}
+              onChange={(event) =>
+                setEditor({ ...editor, body: event.target.value })
+              }
+            />
+          </label>
+          <Button
+            type="button"
+            disabled={locked || !privacy}
+            onClick={() => void checkEditor(false)}
+          >
+            Reload evidence choices
+          </Button>
+          <p>{editor.sources.length} of 100 citations selected.</p>
+          <fieldset disabled={locked || !privacy}>
+            <legend>Select exact customer evidence revisions</legend>
+            {editor.sources
+              .filter(
+                (ref) =>
+                  !evidence.some(
+                    (row) =>
+                      row.id === ref.evidenceId &&
+                      row.current_revision === ref.revision,
+                  ),
+              )
+              .map((ref) => (
+                <p key={ref.evidenceId}>
+                  Citation {ref.evidenceId} · Revision {ref.revision}{" "}
+                  unavailable or changed.{" "}
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      setEditor({
+                        ...editor,
+                        sources: editor.sources.filter((item) => item !== ref),
+                      })
+                    }
+                  >
+                    Remove unavailable citation
+                  </Button>
+                </p>
+              ))}
+            {evidence.map((row) => {
+              const checked = editor.sources.some(
+                (ref) =>
+                  ref.evidenceId === row.id &&
+                  ref.revision === row.current_revision,
+              );
+              return (
+                <label key={row.id}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={
+                      !checked &&
+                      editor.sources.length >= 100 &&
+                      !editor.sources.some((ref) => ref.evidenceId === row.id)
+                    }
+                    onChange={() =>
+                      setEditor({
+                        ...editor,
+                        sources: checked
+                          ? editor.sources.filter(
+                              (ref) => ref.evidenceId !== row.id,
+                            )
+                          : editor.sources.length >= 100 &&
+                              !editor.sources.some(
+                                (ref) => ref.evidenceId === row.id,
+                              )
+                            ? editor.sources
+                            : [
+                                ...editor.sources.filter(
+                                  (ref) => ref.evidenceId !== row.id,
+                                ),
+                                {
+                                  evidenceId: row.id,
+                                  revision: row.current_revision,
+                                },
+                              ],
+                      })
+                    }
+                  />
+                  {row.excerpt} · Revision {row.current_revision} ·{" "}
+                  {row.origin === "manual"
+                    ? "Unverified manual evidence"
+                    : "Unverified provider source"}
+                </label>
+              );
+            })}
+          </fieldset>
+          <Button
+            type="submit"
+            disabled={
+              locked ||
+              !privacy ||
+              !editor.title.trim() ||
+              !editor.body.trim() ||
+              !validSources(editor.sources)
+            }
+          >
+            Save insight
+          </Button>
+        </form>
+      )}
+      {displayReady && confirm && detail && !editor && (
+        <section aria-label={`Confirm ${confirm}`}>
+          <p>
+            {confirm === "accept"
+              ? "Accept this exact insight version and its recorded citations?"
+              : "Archive this insight? Downstream references may become unavailable."}
+          </p>
+          <Button
+            disabled={locked}
+            onClick={() =>
+              void execute({
+                path: `${insights}/${encodeURIComponent(detail.id)}`,
+                method: "PATCH",
+                body: JSON.stringify({
+                  action: confirm,
+                  expectedVersion: detail.version,
+                }),
+                key: crypto.randomUUID(),
+                sourceIds: selectedSources.map((source) => source.evidenceId),
+                notice:
+                  confirm === "accept"
+                    ? "Insight accepted."
+                    : "Insight archived.",
+              })
+            }
+          >
+            {confirm === "accept" ? "Confirm acceptance" : "Confirm archive"}
+          </Button>
+        </section>
+      )}
+      {conflicted && (
+        <p>
+          The record or its citations changed, or this command was rejected.
+          Close and reload before another change.
+        </p>
+      )}
+      {pending && !busy && (
+        <p>
+          The outcome is uncertain. Retry the exact command before another
+          change.{" "}
+          <Button
+            disabled={
+              evidencePending ||
+              (!privacy && JSON.parse(pending.body).action !== "archive")
+            }
+            onClick={() => void execute(pending)}
+          >
+            Retry exact command
+          </Button>
+        </p>
+      )}
+      {displayReady && (detail || editor || confirm) && (
+        <Button
+          disabled={busy || !!pending}
+          onClick={() => {
+            setDetail(null);
+            setRecoveryId(null);
+            setEditor(null);
+            setEvidence([]);
+            setConfirm(null);
+            setConflicted(false);
+            setError("");
+          }}
+        >
+          Close insight
+        </Button>
+      )}
+    </section>
+  );
+}

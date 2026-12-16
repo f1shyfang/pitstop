@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
@@ -55,7 +61,15 @@ function message(error: unknown) {
 }
 
 /** Private state belongs to exactly one actor/workspace generation. */
-export function ManualEvidenceClient() {
+export function ManualEvidenceClient({
+  onChanged,
+  onPendingChange,
+  invalidation = 0,
+}: {
+  invalidation?: number;
+  onChanged?: (redactedEvidenceId?: string) => void;
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const workspace = useWorkspace();
   if (
     workspace.status !== "ready" ||
@@ -69,10 +83,25 @@ export function ManualEvidenceClient() {
     workspace.generation,
     workspace.selectedWorkspace.role,
   ].join("\u0000");
-  return <ManualEvidence key={scope} />;
+  return (
+    <ManualEvidence
+      key={scope}
+      invalidation={invalidation}
+      onChanged={onChanged}
+      onPendingChange={onPendingChange}
+    />
+  );
 }
 
-function ManualEvidence() {
+function ManualEvidence({
+  onChanged,
+  onPendingChange,
+  invalidation = 0,
+}: {
+  invalidation?: number;
+  onChanged?: (redactedEvidenceId?: string) => void;
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const workspace = useWorkspace();
   const { request } = useWorkspaceApi();
   const requestRef = useRef(request);
@@ -146,6 +175,18 @@ function ManualEvidence() {
     };
   }, [reload]);
 
+  const lastInvalidation = useRef(invalidation);
+  useLayoutEffect(() => {
+    if (lastInvalidation.current === invalidation) return;
+    lastInvalidation.current = invalidation;
+    setItems([]);
+    setEditor((value) => (value?.mode === "create" ? value : null));
+    setConflicted(false);
+    setError("");
+    setNotice("A cited source was removed. Refreshing evidence.");
+    void reload();
+  }, [invalidation, reload]);
+
   async function open(item: Evidence, mode: "correct" | "redact") {
     if (
       !isCurrent(true) ||
@@ -163,7 +204,11 @@ function ManualEvidence() {
       const current = await requestRef.current<Evidence>(
         `${path}/${encodeURIComponent(item.id)}`,
       );
-      if (!isCurrent(true) || (mode === "correct" && !privacyRef.current))
+      if (
+        lastInvalidation.current !== invalidation ||
+        !isCurrent(true) ||
+        (mode === "correct" && !privacyRef.current)
+      )
         return;
       if (!manual(current) || (mode === "correct" && !correctable(current)))
         throw new Error(
@@ -178,7 +223,8 @@ function ManualEvidence() {
         observedAt: current.observed_at ?? "",
       });
     } catch (cause) {
-      if (isCurrent()) setError(message(cause));
+      if (lastInvalidation.current === invalidation && isCurrent())
+        setError(message(cause));
     } finally {
       if (isCurrent()) {
         busyRef.current = false;
@@ -198,6 +244,8 @@ function ManualEvidence() {
     setError("");
     setNotice("");
     setPending(command);
+    // Invalidate dependent local views before an outcome can become uncertain.
+    onPendingChange?.(true);
     try {
       const result = await requestRef.current<{
         localComplete?: boolean;
@@ -225,6 +273,12 @@ function ManualEvidence() {
             : "Redaction was received. Refresh to check the current evidence.",
         );
       } else setNotice("Evidence saved.");
+      onChanged?.(
+        command.method === "DELETE" && result.localComplete === true
+          ? command.path.split("/").at(-1)
+          : undefined,
+      );
+      onPendingChange?.(false);
       await reload();
     } catch (cause) {
       if (!isCurrent()) return;
@@ -235,6 +289,25 @@ function ManualEvidence() {
         cause.status < 500
       ) {
         setPending(null);
+        if (cause.fields?.receipt === "redacted") {
+          setItems([]);
+          setEditor(null);
+          setConflicted(false);
+          setError("");
+          setNotice(
+            "Evidence was redacted. The saved request is no longer available.",
+          );
+          onChanged?.(
+            command.method === "POST"
+              ? undefined
+              : command.path.split("/").at(-1),
+          );
+          onPendingChange?.(false);
+          await reload();
+          return;
+        }
+        onChanged?.();
+        onPendingChange?.(false);
         if (cause.status === 409) setConflicted(true);
       }
     } finally {
@@ -291,7 +364,10 @@ function ManualEvidence() {
         <div className="inline">
           <Button
             disabled={loading || busy || !!pending}
-            onClick={() => void reload()}
+            onClick={() => {
+              onChanged?.();
+              void reload();
+            }}
           >
             Refresh evidence
           </Button>
@@ -464,17 +540,6 @@ function ManualEvidence() {
               the current evidence before trying again.
             </p>
           )}
-          {pending &&
-            !busy &&
-            (pending.method === "DELETE" || privacyReady) && (
-              <p>
-                The outcome is uncertain. Retry the same command before starting
-                another change.{" "}
-                <Button onClick={() => void execute(pending)}>
-                  Retry exact command
-                </Button>
-              </p>
-            )}
           <Button
             disabled={busy || !!pending}
             onClick={() => {
@@ -486,6 +551,15 @@ function ManualEvidence() {
             Close evidence editor
           </Button>
         </section>
+      )}
+      {pending && !busy && (pending.method === "DELETE" || privacyReady) && (
+        <p>
+          The outcome is uncertain. Retry the same command before starting
+          another change.{" "}
+          <Button onClick={() => void execute(pending)}>
+            Retry exact command
+          </Button>
+        </p>
       )}
     </section>
   );

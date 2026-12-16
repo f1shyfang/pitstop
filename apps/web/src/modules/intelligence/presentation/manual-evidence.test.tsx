@@ -317,3 +317,62 @@ it("keeps readable evidence and denies authoring when capability reads fail", as
   expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
   expect(screen.getByRole("button", { name: "Redact evidence" })).toBeTruthy();
 });
+it("holds dependent insight views closed through uncertain writes until the exact retry resolves", async () => {
+  const changed = vi.fn();
+  const pending = vi.fn();
+  let writes = 0;
+  h.transport.mockImplementation(async (_path, init) => {
+    if (init?.method === "POST") {
+      if (++writes === 1) throw Error("Uncertain evidence save");
+      return { id: row.id };
+    }
+    return [];
+  });
+  render(
+    <ManualEvidenceClient onChanged={changed} onPendingChange={pending} />,
+  );
+  await screen.findByText("No recent manual evidence.");
+  click("Add manual evidence");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Private text" },
+  });
+  click("Save evidence");
+  await screen.findByText("Uncertain evidence save");
+  expect(pending.mock.calls).toEqual([[true]]);
+  expect(changed).not.toHaveBeenCalled();
+  click("Retry exact command");
+  await screen.findByText("Evidence saved.");
+  expect(pending.mock.calls).toEqual([[true], [true], [false]]);
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("removes the stale excerpt and editor after a scrubbed replay", async () => {
+  let writes = 0;
+  const changed = vi.fn();
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      if (++writes === 1) throw Error("Outcome unknown");
+      throw new ApiError("CONFLICT", "Receipt erased", 409, {
+        receipt: "redacted",
+      });
+    }
+    if (path.endsWith(row.id)) return row;
+    return writes === 2 ? [] : [row];
+  });
+  render(<ManualEvidenceClient onChanged={changed} />);
+  await screen.findByText("Private observation");
+  click("Add manual evidence");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Private retry" },
+  });
+  click("Save evidence");
+  await screen.findByText("Outcome unknown");
+  click("Retry exact command");
+  await screen.findByText(/redacted/i);
+  expect(screen.queryByDisplayValue("Private retry")).toBeNull();
+  expect(screen.queryByText("Private observation")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Retry exact command" }),
+  ).toBeNull();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
