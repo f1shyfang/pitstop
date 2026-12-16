@@ -620,6 +620,26 @@ export class IntelligenceRepository
     );
   }
 
+  async listManualEvidenceHistory(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    query: { limit: number; cursor: { t: string; id: string } | null },
+  ) {
+    const before = query.cursor
+      ? sql`AND (e.created_at,e.id) < (${query.cursor.t}::timestamptz,${query.cursor.id}::uuid)`
+      : sql``;
+    return rows<Record<string, unknown> & { id: string; cursorTime: string }>(
+      tx,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,
+      to_char(e.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime",
+      r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id
+      FROM intelligence_evidence e JOIN intelligence_evidence_revisions r
+      ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision
+      WHERE e.workspace_id=${workspaceId}::uuid AND e.kind='manual_customer' AND e.origin='manual' AND e.redacted_at IS NULL
+      ${before} ORDER BY e.created_at DESC,e.id DESC LIMIT ${query.limit + 1}`,
+    );
+  }
+
   async getEvidence(
     tx: AppTxExecutor,
     workspaceId: string,

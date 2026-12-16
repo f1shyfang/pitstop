@@ -259,6 +259,8 @@ it.each(["manual removal", "redacted receipt"])(
         });
       }
       if (path.endsWith("/insights")) return removed ? [] : [insight];
+      if (path.includes("/evidence?view=manual"))
+        return { items: removed ? [] : [source], nextCursor: null };
       if (path.endsWith("/evidence")) return removed ? [] : [source];
       if (path.endsWith(source.id)) return source;
       if (path.endsWith(insight.id)) return insight;
@@ -357,6 +359,8 @@ it("rechecks the accepted interpretation when a public job has delivered a newer
     }
     if (path.endsWith("/insights")) return [insight];
     if (path.endsWith(insight.id)) return insight;
+    if (path.includes("/evidence?view=manual"))
+      return { items: [], nextCursor: null };
     if (path.endsWith("/evidence")) return [];
     if (path.endsWith(id))
       return {
