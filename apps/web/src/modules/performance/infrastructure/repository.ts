@@ -2511,6 +2511,195 @@ export async function updateConsent(
   });
 }
 
+function rankLearningCandidates(
+  rows: readonly Record<string, unknown>[],
+  dimension: string,
+) {
+  type Candidate = {
+    impressions: bigint;
+    engagements: bigint;
+    ids: string[];
+    definitions: Set<string>;
+    metrics: Set<string>;
+    unknown: boolean;
+  };
+  const byCandidate = new Map<string, Candidate>();
+  for (const row of rows) {
+    const dimensions = row.dimensions as Record<string, string | null>;
+    const candidateId = dimensions[dimension];
+    if (!candidateId) continue;
+    const candidate = byCandidate.get(candidateId) ?? {
+      impressions: BigInt("0"),
+      engagements: BigInt("0"),
+      ids: [],
+      definitions: new Set(),
+      metrics: new Set(),
+      unknown: false,
+    };
+    candidate.ids.push(String(row.id));
+    candidate.metrics.add(String(row.metric));
+    candidate.definitions.add(`${row.metric}:${row.definition_version}`);
+    if (row.value === null) candidate.unknown = true;
+    else if (row.metric === "impressions")
+      candidate.impressions += performanceBigInt(row.value);
+    else candidate.engagements += performanceBigInt(row.value);
+    byCandidate.set(candidateId, candidate);
+  }
+  const candidates = [...byCandidate].map(([id, value]) => ({
+    id,
+    ...value,
+  }));
+  const comparable =
+    candidates.length > 0 &&
+    candidates.every(
+      (candidate) =>
+        candidate.definitions.size === 3 &&
+        candidate.metrics.size === 3 &&
+        candidate.definitions.size === candidates[0].definitions.size &&
+        [...candidate.definitions].sort().join("|") ===
+          [...candidates[0].definitions].sort().join("|"),
+    );
+  const sorted = candidates
+    .filter(
+      (candidate) =>
+        !candidate.unknown &&
+        candidate.metrics.has("impressions") &&
+        candidate.metrics.has("likes") &&
+        candidate.metrics.has("comments") &&
+        candidate.impressions >= BigInt("1000") &&
+        candidate.engagements >= BigInt("20"),
+    )
+    .sort((a, b) => {
+      const left = a.engagements * b.impressions,
+        right = b.engagements * a.impressions;
+      return left === right ? a.id.localeCompare(b.id) : left > right ? -1 : 1;
+    });
+
+  // Stable ID ordering is for deterministic presentation only. Equal rates
+  // never establish an editorial winner, regardless of integer magnitudes.
+  const first = sorted[0],
+    second = sorted[1];
+  const winner =
+    comparable &&
+    first &&
+    second &&
+    first.engagements * second.impressions >
+      second.engagements * first.impressions
+      ? first
+      : null;
+  return { candidates, winner };
+}
+
+function assertUniqueLearningWinner(
+  learning: Record<string, unknown>,
+  revisions: readonly Record<string, unknown>[],
+) {
+  const query = learning.canonical_query as {
+    dimension?: unknown;
+    winner?: unknown;
+    from?: unknown;
+    to?: unknown;
+  } | null;
+  const ids = learning.evidence_revision_ids as string[] | undefined;
+  if (
+    !query ||
+    !["campaignId", "formatId", "avatarId"].includes(String(query.dimension)) ||
+    typeof query.winner !== "string" ||
+    !ids?.length
+  )
+    throw new PerformanceError(
+      "CONFLICT",
+      "Learning has no unique eligible winner",
+      409,
+    );
+  const from = Date.parse(String(query.from)),
+    to = Date.parse(String(query.to));
+  if (
+    new Set(ids).size !== ids.length ||
+    revisions.length !== ids.length ||
+    !Number.isFinite(from) ||
+    !Number.isFinite(to) ||
+    to <= from ||
+    revisions.some(
+      (row) =>
+        row.observation_kind !== "interval" ||
+        performanceDate(row.interval_start).getTime() < from ||
+        performanceDate(row.interval_end).getTime() > to,
+    )
+  )
+    throw new PerformanceError(
+      "CONFLICT",
+      "Learning evidence is incomplete",
+      409,
+    );
+  const { winner } = rankLearningCandidates(revisions, String(query.dimension));
+  if (!winner || winner.id !== query.winner)
+    throw new PerformanceError(
+      "CONFLICT",
+      "Learning has no unique eligible winner",
+      409,
+    );
+}
+
+async function requireUniqueLearningWinner(
+  sql: PerformanceQuery,
+  workspace: string,
+  learning: Record<string, unknown>,
+) {
+  const ids = (learning.evidence_revision_ids as string[] | undefined) ?? [];
+  const revisions = ids.length
+    ? await sql`SELECT id,metric,definition_version,value,dimensions,observation_kind,interval_start,interval_end
+    FROM performance_metric_revisions WHERE workspace_id=${workspace} AND id=ANY(${sql.array(ids)}::uuid[])`
+    : [];
+  assertUniqueLearningWinner(learning, revisions);
+}
+
+/** One revision/readiness lookup for a bounded learning or decision page. */
+async function learningReadProjection(
+  sql: PerformanceQuery,
+  context: PerformanceActorContext,
+  learnings: readonly Record<string, unknown>[],
+) {
+  const ids = [
+    ...new Set(
+      learnings.flatMap(
+        (row) => (row.evidence_revision_ids as string[] | undefined) ?? [],
+      ),
+    ),
+  ];
+  const revisions = ids.length
+    ? await sql`SELECT id,source_id,metric,definition_version,value,dimensions,observation_kind,interval_start,interval_end
+    FROM performance_metric_revisions WHERE workspace_id=${context.workspaceId} AND id=ANY(${sql.array(ids)}::uuid[])`
+    : [];
+  const byId = new Map(revisions.map((row) => [String(row.id), row]));
+  const sources = [...new Set(revisions.map((row) => String(row.source_id)))];
+  const currentSources = new Set(await currentReadSourceIds(context, sources));
+  const now = Date.now();
+  return (learning: Record<string, unknown>) => {
+    const evidenceIds =
+      (learning.evidence_revision_ids as string[] | undefined) ?? [];
+    const evidence = evidenceIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+    if (
+      evidence.length !== evidenceIds.length ||
+      evidence.some((row) => !currentSources.has(String(row.source_id)))
+    )
+      return "stale";
+    if (learning.status !== "ready") return String(learning.status);
+    if (learningExpired(learning.computed_at, now)) return "stale";
+    try {
+      assertUniqueLearningWinner(learning, evidence);
+      return "ready";
+    } catch (error) {
+      if (error instanceof PerformanceError && error.code === "CONFLICT")
+        return "insufficient";
+      throw error;
+    }
+  };
+}
+
 export async function computeLearning(
   context: PerformanceActorContext,
   input: {
@@ -2539,15 +2728,6 @@ export async function computeLearning(
         AND r.observation_kind='interval' AND r.metric IN ('impressions','likes','comments')`
       : [];
 
-    type Candidate = {
-      impressions: bigint;
-      engagements: bigint;
-      ids: string[];
-      definitions: Set<string>;
-      metrics: Set<string>;
-      unknown: boolean;
-    };
-    const byCandidate = new Map<string, Candidate>();
     const partitions = new Map<
       string,
       {
@@ -2559,24 +2739,7 @@ export async function computeLearning(
     >();
     for (const row of rows) {
       const dimensions = row.dimensions as Record<string, string | null>;
-      const candidateId = dimensions[input.dimension];
-      if (!candidateId) continue;
-      const candidate = byCandidate.get(candidateId) ?? {
-        impressions: BigInt("0"),
-        engagements: BigInt("0"),
-        ids: [],
-        definitions: new Set(),
-        metrics: new Set(),
-        unknown: false,
-      };
-      candidate.ids.push(String(row.id));
-      candidate.metrics.add(String(row.metric));
-      candidate.definitions.add(`${row.metric}:${row.definition_version}`);
-      if (row.value === null) candidate.unknown = true;
-      else if (row.metric === "impressions")
-        candidate.impressions += performanceBigInt(row.value);
-      else candidate.engagements += performanceBigInt(row.value);
-      byCandidate.set(candidateId, candidate);
+      if (!dimensions[input.dimension]) continue;
       const dimensionsHash = hash(dimensions);
       const key = `${row.source_id}|${row.metric}|${row.definition_version}|${dimensionsHash}`;
       partitions.set(key, {
@@ -2630,39 +2793,10 @@ export async function computeLearning(
             performanceDate(row.interval_end).getTime(),
       ),
     );
-    const candidates = [...byCandidate].map(([id, value]) => ({
-      id,
-      ...value,
-    }));
-    const comparable =
-      candidates.length > 0 &&
-      candidates.every(
-        (candidate) =>
-          candidate.definitions.size === candidates[0].definitions.size &&
-          [...candidate.definitions].sort().join("|") ===
-            [...candidates[0].definitions].sort().join("|"),
-      );
-    const sorted = candidates
-      .filter(
-        (candidate) =>
-          !candidate.unknown &&
-          candidate.metrics.has("impressions") &&
-          candidate.metrics.has("likes") &&
-          candidate.metrics.has("comments") &&
-          candidate.impressions >= BigInt("1000") &&
-          candidate.engagements >= BigInt("20"),
-      )
-      .sort((a, b) => {
-        const left = a.engagements * b.impressions,
-          right = b.engagements * a.impressions;
-        return left === right
-          ? a.id.localeCompare(b.id)
-          : left > right
-            ? -1
-            : 1;
-      });
-    const ready = covered && comparable && !overlap && sorted.length >= 2;
-    const winner = ready ? sorted[0] : null;
+    const ranking = rankLearningCandidates(selectedRows, input.dimension);
+    const candidates = ranking.candidates;
+    const ready = covered && !overlap && ranking.winner !== null;
+    const winner = ready ? ranking.winner : null;
     const evidenceIds = [
       ...new Set(selectedRows.map((row) => String(row.id))),
     ].sort();
@@ -2693,6 +2827,8 @@ export async function computeLearning(
       RETURNING id,status,computed_at,evidence_hash,numerator,denominator`;
     return {
       ...learning,
+      numerator: winner?.engagements.toString() ?? null,
+      denominator: winner?.impressions.toString() ?? null,
       evidence: {
         candidateCount: candidates.length,
         winner: winner?.id ?? null,
@@ -2705,29 +2841,19 @@ export async function computeLearning(
 
 export async function listLearnings(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
-    const now = Date.now();
     const rows =
-      await sql`SELECT id,canonical_query,policy_version,evidence_hash,numerator,denominator,status,computed_at,evidence_revision_ids FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`;
-    const result = [];
-    for (const row of rows) {
+      await sql`SELECT id,canonical_query,policy_version,evidence_hash,numerator::text,denominator::text,status,computed_at,evidence_revision_ids FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`;
+    const project = await learningReadProjection(sql, context, rows);
+    return rows.map((row) => {
       const { evidence_revision_ids, ...dto } = row;
-      if (
-        (dto.status === "ready" && learningExpired(dto.computed_at, now)) ||
-        !(await currentLearningEvidence(
-          context,
-          (evidence_revision_ids as string[]) ?? [],
-        ))
-      )
-        dto.status = "stale";
-      result.push(dto);
-    }
-    return result;
+      return { ...dto, status: project(row) };
+    });
   });
 }
 export async function listDecisions(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
     const rows =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.computed_at AS learning_computed_at,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id
       FROM performance_decisions d
       LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
       LEFT JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
@@ -2737,28 +2863,33 @@ export async function listDecisions(context: PerformanceActorContext) {
       LEFT JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
       JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
       WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
-    const result = [];
-    for (const row of rows) {
-      const { evidence_revision_ids, planning_campaign_id, ...dto } = row;
-      if (
-        !(await currentLearningEvidence(
-          context,
-          (evidence_revision_ids as string[]) ?? [],
-        ))
-      ) {
-        dto.learning_status = "stale";
-        if (dto.state === "proposed" || dto.state === "accepted")
-          dto.state = "blocked";
-      }
+    const learnings = rows.map((row) => ({
+      status: row.learning_status,
+      computed_at: row.learning_computed_at,
+      canonical_query: row.learning_query,
+      evidence_revision_ids: row.evidence_revision_ids,
+    }));
+    const project = await learningReadProjection(sql, context, learnings);
+    return rows.map((row, index) => {
+      const {
+        evidence_revision_ids,
+        learning_computed_at,
+        planning_campaign_id,
+        ...dto
+      } = row;
+      dto.learning_status = project(learnings[index]);
+      // A proposed decision remains dismissible even when its evidence fails.
+      // Real handed-off drafts retain their historical destination.
+      if (dto.learning_status !== "ready" && dto.state === "accepted")
+        dto.state = "blocked";
       const destination: PerformancePlanningDestination = {
         planningCampaignId:
           typeof planning_campaign_id === "string"
             ? planning_campaign_id
             : null,
       };
-      result.push({ ...dto, ...destination });
-    }
-    return result;
+      return { ...dto, ...destination };
+    });
   });
 }
 
@@ -2766,12 +2897,23 @@ export async function proposeDecision(
   context: PerformanceActorContext,
   learningId: string,
 ) {
-  if (context.workspaceContext) {
+  {
     const [learning] = await withPerformanceTx(
       context.transaction,
       (sql) =>
-        sql`SELECT evidence_revision_ids FROM performance_learnings WHERE workspace_id=${context.workspaceId} AND id=${learningId}`,
+        sql`SELECT evidence_revision_ids,canonical_query,status,computed_at FROM performance_learnings WHERE workspace_id=${context.workspaceId} AND id=${learningId}`,
     );
+    if (learning?.status === "ready") {
+      if (learningExpired(learning.computed_at))
+        throw new PerformanceError(
+          "CONFLICT",
+          "Learning evidence is stale",
+          409,
+        );
+      await withPerformanceTx(context.transaction, (sql) =>
+        requireUniqueLearningWinner(sql, context.workspaceId, learning),
+      );
+    }
     if (
       learning &&
       !(await currentLearningEvidence(
@@ -2876,6 +3018,7 @@ export async function transitionDecision(
         "Learning evidence is incomplete",
         409,
       );
+    await requireUniqueLearningWinner(sql, context.workspaceId, decision);
     const current =
       await sql`SELECT h.revision_id,r.source_id,r.metric,r.definition_version,r.dimensions,
       r.interval_start,r.interval_end,r.observation_kind
