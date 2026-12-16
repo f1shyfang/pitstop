@@ -59,6 +59,7 @@ function CalendarContent() {
   const workspaceId = workspace.selectedWorkspace?.id ?? "";
   const actorZone = actorCalendarTimeZone(workspace.actor?.timezone);
   const preferenceVersion = workspace.preferenceVersion;
+  const generation = workspace.generation;
   const preferenceKey = [
     actorId,
     workspaceId,
@@ -223,10 +224,12 @@ function CalendarContent() {
       scopeKey: string,
       cursor: string | null,
       existing: readonly PublishingCalendarItem[],
+      supersede = false,
     ) => {
       if (
         scopeKey !== liveKey.current ||
-        busy.current ||
+        (busy.current && !supersede) ||
+        (supersede && (cursor !== null || existing.length !== 0)) ||
         !bounds ||
         !canonicalZone
       )
@@ -623,8 +626,20 @@ function CalendarContent() {
                       key={`${item.placementId}:${item.revision}:${item.state}`}
                       placementId={item.placementId}
                       onChanged={() => {
-                        if (key === liveKey.current)
-                          void loadPageLatest.current(key, null, []);
+                        const current = workspace.current();
+                        if (
+                          key === liveKey.current &&
+                          current.status === "ready" &&
+                          current.actor?.id === actorId &&
+                          current.selectedWorkspace?.id === workspaceId &&
+                          current.generation === generation &&
+                          current.preferenceVersion === preferenceVersion &&
+                          actorCalendarTimeZone(current.actor?.timezone) ===
+                            actorZone
+                        )
+                          // A confirmed mutation invalidates every prior cursor
+                          // page. Restart at page one, even while paging is held.
+                          void loadPageLatest.current(key, null, [], true);
                       }}
                     />
                     <PublicationDelivery
