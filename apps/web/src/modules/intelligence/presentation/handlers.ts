@@ -583,9 +583,10 @@ export function createIntelligenceHandlers(
                 "unavailable",
                 "intelligence_composition_incomplete",
               );
-            return jobId
-              ? repo.researchStatus(tx, ctx.workspaceId, jobId)
-              : repo.listResearchJobs(tx, ctx.workspaceId);
+            if (!jobId) return repo.listResearchJobs(tx, ctx.workspaceId);
+            if (!z.uuid().safeParse(jobId).success)
+              throw new IntelligenceError("validation", "invalid_research_job");
+            return repo.readResearchJob(tx, ctx.workspaceId, jobId);
           },
         );
       if (request.method === "POST" && jobId) {
@@ -608,6 +609,8 @@ export function createIntelligenceHandlers(
                 "unavailable",
                 "intelligence_composition_incomplete",
               );
+            if (!z.uuid().safeParse(jobId).success)
+              throw new IntelligenceError("validation", "invalid_research_job");
             const key = idempotencyKey(request);
             if (runtime.pilotSources && current) {
               if (!/^[\x21-\x7e]{16,128}$/u.test(key))

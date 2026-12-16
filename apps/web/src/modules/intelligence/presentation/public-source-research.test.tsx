@@ -1,0 +1,473 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/client/api-fetch";
+import { PublicSourceResearchClient } from "./public-source-research";
+
+type Workspace = {
+  status: string;
+  actor: { id: string };
+  selectedWorkspace: { id: string; role: string };
+  generation: number;
+  current: () => Workspace;
+};
+const h = vi.hoisted(() => ({
+  request: vi.fn(),
+  workspace: {} as Workspace,
+  customer: true,
+  trend: true,
+}));
+vi.mock("@/lib/client/api-fetch", async (original) => ({
+  ...(await original<typeof import("@/lib/client/api-fetch")>()),
+  useWorkspaceApi: () => ({ request: h.request }),
+}));
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => h.workspace,
+}));
+const job = {
+  id: "job-a",
+  type: "customer_sources",
+  state: "succeeded",
+  billing_state: "settled",
+  pilotSource: true,
+  cancelRequested: false,
+};
+const finding = {
+  evidenceId: "source-a",
+  revision: 3,
+  excerpt: "Public observation",
+  referenceUrl: "https://example.test/public",
+  capturedAt: "2026-12-16T00:00:00Z",
+  provider: "tavily",
+  providerVersion: "search",
+  sourceClass: "discovered_source",
+};
+const detail = {
+  ...job,
+  sourceResults: {
+    deliveredCount: 1,
+    unavailableCount: 0,
+    findings: [finding],
+  },
+};
+beforeEach(() => {
+  h.customer = true;
+  h.trend = true;
+  h.workspace = {
+    status: "ready",
+    actor: { id: "actor" },
+    selectedWorkspace: { id: "workspace", role: "owner" },
+    generation: 1,
+    current: () => h.workspace,
+  };
+  h.request.mockReset();
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return {
+        research: {
+          sourceDiscovery: {
+            customer_sources: {
+              available: h.customer,
+              unavailableReasons: ["customer_gate"],
+            },
+            trend_sources: {
+              available: h.trend,
+              unavailableReasons: ["trend_gate"],
+            },
+          },
+        },
+      };
+    if (init?.method) return { id: job.id, state: "queued" };
+    if (path.endsWith(`/research-jobs/${job.id}`)) return detail;
+    return [job];
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+const click = (name: string) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const open = async () => {
+  await screen.findByRole("button", { name: "Open research job-a" });
+  click("Open research job-a");
+  await screen.findByText("Public observation");
+};
+function implementation() {
+  const value = h.request.getMockImplementation();
+  if (!value) throw Error("Missing transport");
+  return value;
+}
+it("lets members reopen exact sourced findings with safe source links while withholding writes", async () => {
+  h.workspace.selectedWorkspace.role = "member";
+  render(<PublicSourceResearchClient />);
+  await open();
+  expect(
+    screen.queryByRole("button", { name: "Search public sources" }),
+  ).toBeNull();
+  expect(screen.getByText(/Revision 3/)).toBeTruthy();
+  const link = screen.getByRole("link", { name: "Open public source" });
+  expect(link.getAttribute("rel")).toContain("noreferrer");
+  expect(link.getAttribute("referrerpolicy")).toBe("no-referrer");
+});
+it("gates each source independently and posts a bounded explicit query with a UUID", async () => {
+  h.customer = false;
+  render(<PublicSourceResearchClient />);
+  await screen.findByText(/customer gate/);
+  fireEvent.change(screen.getByLabelText("Public source query"), {
+    target: { value: "  market observations  " },
+  });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Search public sources",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.change(screen.getByLabelText("Source research type"), {
+    target: { value: "trend_sources" },
+  });
+  click("Search public sources");
+  await screen.findByText("Public observation");
+  const writes = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body)).toEqual({
+    type: "trend_sources",
+    query: "market observations",
+  });
+  expect(new Headers(writes[0][1].headers).get("Idempotency-Key")).toMatch(
+    /^[0-9a-f-]{36}$/,
+  );
+});
+it("preserves exact uncertain start retry through evidence activity and capability outage", async () => {
+  let attempts = 0;
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    init?.method === "POST"
+      ? ++attempts === 1
+        ? Promise.reject(Error("Search response lost"))
+        : Promise.resolve({ id: job.id })
+      : base(path, init),
+  );
+  const view = render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  fireEvent.change(screen.getByLabelText("Public source query"), {
+    target: { value: "public search query" },
+  });
+  click("Search public sources");
+  await screen.findByText("Search response lost");
+  h.customer = false;
+  view.rerender(
+    <PublicSourceResearchClient evidenceGeneration={1} evidencePending />,
+  );
+  view.rerender(<PublicSourceResearchClient evidenceGeneration={2} />);
+  click("Retry exact request");
+  await screen.findByText("Public observation");
+  const writes = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(writes).toHaveLength(2);
+  expect(writes[1][1].body).toBe(writes[0][1].body);
+  expect(writes[1][1].headers).toEqual(writes[0][1].headers);
+});
+it("records explicit cancellation independently of new-search capability and displays pending/unknown honestly", async () => {
+  h.customer = false;
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+      ? Promise.resolve({
+          ...detail,
+          state: "running",
+          billing_state: "unknown",
+        })
+      : base(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await open();
+  expect(screen.getByText(/outcome is unknown/)).toBeTruthy();
+  click("Cancel research");
+  await waitFor(() =>
+    expect(
+      h.request.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(true),
+  );
+  const write = h.request.mock.calls.find(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(JSON.parse(write?.[1].body)).toEqual({ action: "cancel" });
+});
+it("clears findings on evidence changes and ignores old held detail reads", async () => {
+  const base = implementation();
+  let finish!: (value: unknown) => void;
+  let reads = 0;
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method && ++reads === 1
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : base(path, init),
+  );
+  const view = render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  click("Open research job-a");
+  await waitFor(() => expect(finish).toBeTruthy());
+  view.rerender(
+    <PublicSourceResearchClient evidencePending evidenceGeneration={1} />,
+  );
+  await act(async () => finish(detail));
+  expect(screen.queryByText("Public observation")).toBeNull();
+  view.rerender(<PublicSourceResearchClient evidenceGeneration={2} />);
+  await screen.findByText("Public observation");
+  h.workspace = { ...h.workspace, actor: { id: "other" } };
+  view.rerender(<PublicSourceResearchClient evidenceGeneration={2} />);
+  expect(screen.queryByText("Public observation")).toBeNull();
+});
+it.each(["unknown", "settled"])(
+  "claims zero findings only for settled success (%s)",
+  async (billing) => {
+    const base = implementation();
+    h.request.mockImplementation((path, init) =>
+      path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+        ? Promise.resolve({
+            ...detail,
+            billing_state: billing,
+            sourceResults: {
+              deliveredCount: 0,
+              unavailableCount: 0,
+              findings: [],
+            },
+          })
+        : base(path, init),
+    );
+    render(<PublicSourceResearchClient />);
+    await screen.findByRole("button", { name: "Open research job-a" });
+    click("Open research job-a");
+    await screen.findByRole("button", { name: "Refresh research status" });
+    await waitFor(() =>
+      expect(screen.queryByText("Loading research status…")).toBeNull(),
+    );
+    expect(
+      Boolean(screen.queryByText("No public sources were returned.")),
+    ).toBe(billing === "settled");
+  },
+);
+it("exposes read failure recovery without replacing it with empty findings", async () => {
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+      ? Promise.reject(new ApiError("UNAVAILABLE", "Research read failed", 503))
+      : base(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  click("Open research job-a");
+  await screen.findByText("Research read failed");
+  expect(
+    screen.getByRole("button", { name: "Refresh research status" }),
+  ).toBeTruthy();
+  expect(screen.queryByText("No public sources were returned.")).toBeNull();
+});
+it.each([
+  "javascript:alert(1)",
+  "https://user:password@example.test/private",
+  "data:text/html,test",
+])("renders finding text without unsafe external links (%s)", async (url) => {
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+      ? Promise.resolve({
+          ...detail,
+          sourceResults: {
+            ...detail.sourceResults,
+            findings: [{ ...finding, referenceUrl: url }],
+          },
+        })
+      : base(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await open();
+  expect(screen.queryByRole("link", { name: "Open public source" })).toBeNull();
+});
+it("keeps readable research when capability loading fails and denies new starts", async () => {
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith("/capabilities")
+      ? Promise.reject(Error("Readiness unavailable"))
+      : base(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await open();
+  expect(screen.getByText(/Readiness unavailable/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Public source query"), {
+    target: { value: "valid public query" },
+  });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Search public sources",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+it("retains an uncertain cancellation key and reopens its current status without capability readiness", async () => {
+  h.customer = false;
+  h.trend = false;
+  const base = implementation();
+  let writes = 0;
+  h.request.mockImplementation((path, init) =>
+    init?.method === "POST"
+      ? ++writes === 1
+        ? Promise.reject(
+            new ApiError("UNAVAILABLE", "Cancel response lost", 503),
+          )
+        : Promise.resolve({ id: job.id })
+      : path.endsWith(`/research-jobs/${job.id}`)
+        ? Promise.resolve({
+            ...detail,
+            state: "running",
+            billing_state: "unknown",
+            cancelRequested: writes > 1,
+          })
+        : base(path, init),
+  );
+  const view = render(<PublicSourceResearchClient />);
+  await open();
+  click("Cancel research");
+  await screen.findByText("Cancel response lost");
+  view.rerender(<PublicSourceResearchClient evidenceGeneration={1} />);
+  click("Retry exact request");
+  await screen.findByText("Cancellation was requested.");
+  const calls = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(calls).toHaveLength(2);
+  expect(calls[1][1].body).toBe(calls[0][1].body);
+  expect(calls[1][1].headers).toEqual(calls[0][1].headers);
+  expect(screen.queryByRole("button", { name: "Cancel research" })).toBeNull();
+});
+it.each(["workspace", "role"])(
+  "ignores a held start acknowledgment and clears query after %s changes",
+  async (scope) => {
+    const base = implementation();
+    let finish!: (value: unknown) => void;
+    h.request.mockImplementation((path, init) =>
+      init?.method === "POST"
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : base(path, init),
+    );
+    const view = render(<PublicSourceResearchClient />);
+    await screen.findByRole("button", { name: "Open research job-a" });
+    fireEvent.change(screen.getByLabelText("Public source query"), {
+      target: { value: "old actor search" },
+    });
+    click("Search public sources");
+    await waitFor(() => expect(finish).toBeTruthy());
+    h.workspace = {
+      ...h.workspace,
+      ...(scope === "workspace"
+        ? { generation: 2, selectedWorkspace: { id: "other", role: "owner" } }
+        : { selectedWorkspace: { id: "workspace", role: "member" } }),
+    };
+    view.rerender(<PublicSourceResearchClient />);
+    await act(async () => finish({ id: job.id }));
+    expect(screen.queryByText("Research request accepted.")).toBeNull();
+    expect(screen.queryByText("Public observation")).toBeNull();
+    expect(screen.queryByDisplayValue("old actor search")).toBeNull();
+  },
+);
+it("retains in-flight start completion across non-scope evidence refresh without another dispatch", async () => {
+  const base = implementation();
+  let finish!: (value: unknown) => void;
+  h.request.mockImplementation((path, init) =>
+    init?.method === "POST"
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : base(path, init),
+  );
+  const view = render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  fireEvent.change(screen.getByLabelText("Public source query"), {
+    target: { value: "public search" },
+  });
+  click("Search public sources");
+  view.rerender(
+    <PublicSourceResearchClient evidencePending evidenceGeneration={1} />,
+  );
+  await act(async () => finish({ id: job.id }));
+  expect(screen.queryByText("Public observation")).toBeNull();
+  view.rerender(<PublicSourceResearchClient evidenceGeneration={2} />);
+  await screen.findByText("Public observation");
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(1);
+});
+
+it("bounds automatic status reads and never redispatches unknown work", async () => {
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+      ? Promise.resolve({
+          ...detail,
+          state: "running",
+          billing_state: "unknown",
+        })
+      : base(path, init),
+  );
+  vi.useFakeTimers();
+  render(<PublicSourceResearchClient />);
+  await act(async () => {});
+  click("Open research job-a");
+  await act(async () => {});
+  expect(screen.getByText("Public observation")).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(31_000));
+  expect(
+    screen.getByText(
+      "Automatic status checks paused. Refresh status to continue.",
+    ),
+  ).toBeTruthy();
+  const reads = () =>
+    h.request.mock.calls.filter(
+      ([path, init]) =>
+        path.endsWith(`/research-jobs/${job.id}`) && !init?.method,
+    ).length;
+  expect(reads()).toBe(10);
+  await act(async () => vi.advanceTimersByTimeAsync(31_000));
+  expect(reads()).toBe(10);
+  expect(h.request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+    false,
+  );
+});
+it("counts unavailable delivered findings without relabeling them as zero results", async () => {
+  const base = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/research-jobs/${job.id}`) && !init?.method
+      ? Promise.resolve({
+          ...detail,
+          sourceResults: {
+            deliveredCount: 1,
+            unavailableCount: 1,
+            findings: [],
+          },
+        })
+      : base(path, init),
+  );
+  render(<PublicSourceResearchClient />);
+  await screen.findByRole("button", { name: "Open research job-a" });
+  click("Open research job-a");
+  await screen.findByText(
+    "Some captured findings are unavailable after evidence changes.",
+  );
+  expect(screen.queryByText("No public sources were returned.")).toBeNull();
+});
