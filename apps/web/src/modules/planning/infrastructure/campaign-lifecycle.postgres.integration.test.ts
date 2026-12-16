@@ -8,6 +8,7 @@ import { GET, PATCH, POST } from "@/app/api/planning/[...segments]/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   beginPilotEnrollmentInTransaction,
   PILOT_POLICY_HASH,
@@ -25,9 +26,15 @@ import {
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import { performancePlanningHandoff } from "@/modules/performance/infrastructure/planning-adapter";
+import {
+  type PlanningBillingPort,
+  runRelayBatch,
+} from "../application/relay-worker";
 import { connectManualPlanningYouTube } from "./manual-lifecycle-oauth.test-fixture";
 import { createPlanningPilotCampaignOpeningCollector } from "./pilot-campaign-opening";
 import openingSource from "./pilot-campaign-opening-source.json";
+import { PostgresRelayJobStore } from "./postgres-relay-store";
+import { createPlanningRelayRuntime } from "./relay-runtime";
 
 const bound = vi.hoisted(() => ({
   db: undefined as AppDb | undefined,
@@ -227,6 +234,1002 @@ describe.skipIf(!databaseUrl)(
       `;
       return usage;
     }
+
+    async function angleSuggestionEffects() {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      return fixture.client`
+        SELECT
+          (SELECT count(*)::int FROM planning_request_attempts WHERE workspace_id=${workspaceId}) AS attempts,
+          (SELECT count(*)::int FROM planning_suggestion_results WHERE workspace_id=${workspaceId}) AS results,
+          (SELECT count(*)::int FROM planning_suggestion_acceptances WHERE workspace_id=${workspaceId}) AS acceptances,
+          (SELECT count(*)::int FROM planning_billing_settlement_outbox WHERE workspace_id=${workspaceId}) AS settlements,
+          (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${workspaceId}) AS campaigns,
+          (SELECT count(*)::int FROM planning_angles WHERE workspace_id=${workspaceId}) AS angles,
+          (SELECT jsonb_agg(to_jsonb(u) ORDER BY meter) FROM billing_pilot_usage u WHERE workspace_id=${workspaceId}) AS usage,
+          (SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${workspaceId}) AS reservations
+      `;
+    }
+
+    it.each(["false", "true"])(
+      "persists one scoped unavailable angle suggestion without producer effects with Pilot admission %s",
+      async (enabled) => {
+        if (!fixture) throw new Error("Missing Planning fixture");
+        vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", enabled);
+        await enrollDefault();
+        const audience = await data(
+          mounted("POST", "audiences", { label: "Retained P06 audience" }),
+        );
+        const before = await angleSuggestionEffects();
+        const key = randomUUID();
+        const created = await mounted(
+          "POST",
+          "angle-suggestions",
+          { audienceId: audience.id },
+          key,
+        );
+        expect(created.status, JSON.stringify(created.body)).toBe(202);
+        const status = created.body.data;
+        expect(status).toMatchObject({
+          id: expect.any(String),
+          kind: "angle_suggestion",
+          audienceId: audience.id,
+          state: "unavailable",
+          version: 1,
+          attempt: expect.any(Number),
+          errorCode: "BILLING_UNAVAILABLE",
+          resultId: null,
+          canRetry: false,
+          canCancel: false,
+          createdAt: expect.any(String),
+        });
+        expect(Object.keys(status).sort()).toEqual(
+          [
+            "id",
+            "kind",
+            "audienceId",
+            "state",
+            "version",
+            "attempt",
+            "errorCode",
+            "resultId",
+            "canRetry",
+            "canCancel",
+            "createdAt",
+          ].sort(),
+        );
+        expect(
+          (
+            await mounted(
+              "POST",
+              "angle-suggestions",
+              { audienceId: audience.id },
+              key,
+            )
+          ).body.data,
+        ).toEqual(status);
+        const concurrent = await Promise.all([
+          mounted(
+            "POST",
+            "angle-suggestions",
+            { audienceId: audience.id },
+            key,
+          ),
+          mounted(
+            "POST",
+            "angle-suggestions",
+            { audienceId: audience.id },
+            key,
+          ),
+        ]);
+        for (const replay of concurrent) {
+          expect(replay.status).toBe(202);
+          expect(replay.body.data).toEqual(status);
+        }
+        expect(await data(mounted("GET", `requests/${status.id}`))).toEqual(
+          status,
+        );
+        bound.sessionId = "reopened-angle-suggestions";
+        expect(
+          (
+            await data(
+              mounted("GET", "angle-suggestions", undefined, randomUUID(), {
+                audienceId: audience.id,
+              }),
+            )
+          ).items,
+        ).toEqual([status]);
+        expect(await angleSuggestionEffects()).toEqual(before);
+        const rows =
+          await fixture.client`SELECT id,state,audience_id,thread_id,pilot_protocol,pilot_operation_id FROM planning_requests WHERE workspace_id=${workspaceId}`;
+        expect(rows).toEqual([
+          {
+            id: status.id,
+            state: "unavailable",
+            audience_id: audience.id,
+            thread_id: null,
+            pilot_protocol: null,
+            pilot_operation_id: null,
+          },
+        ]);
+        const audit =
+          await fixture.client`SELECT action,target_id,metadata FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.angle_suggestion.requested'`;
+        expect(audit).toEqual([
+          {
+            action: "planning.angle_suggestion.requested",
+            target_id: status.id,
+            metadata: {},
+          },
+        ]);
+        const other = await data(
+          mounted("POST", "audiences", { label: "Other P06 audience" }),
+        );
+        expect(
+          (
+            await mounted(
+              "POST",
+              "angle-suggestions",
+              { audienceId: other.id },
+              key,
+            )
+          ).status,
+        ).toBe(409);
+        expect(await angleSuggestionEffects()).toEqual(before);
+      },
+    );
+
+    it("lists only this actor's ten most recent suggestions for the exact audience and denies foreign/archived requests", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const audience = await data(
+        mounted("POST", "audiences", { label: "Actor-scoped P06 audience" }),
+      );
+      const other = await data(
+        mounted("POST", "audiences", { label: "Other scoped audience" }),
+      );
+      const ids: string[] = [];
+      for (let i = 0; i < 11; i++) {
+        const response = await mounted("POST", "angle-suggestions", {
+          audienceId: audience.id,
+        });
+        expect(response.status).toBe(202);
+        ids.push(response.body.data.id);
+      }
+      expect(
+        (await mounted("POST", "angle-suggestions", { audienceId: other.id }))
+          .status,
+      ).toBe(202);
+      const listed = await data(
+        mounted("GET", "angle-suggestions", undefined, randomUUID(), {
+          audienceId: audience.id,
+        }),
+      );
+      expect(listed.items.map((r: { id: string }) => r.id)).toEqual(
+        ids.slice(1).reverse(),
+      );
+      const owner = bound.clerkUserId;
+      const memberId = randomUUID();
+      bound.clerkUserId = `p06-member-${randomUUID()}`;
+      await fixture.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${bound.clerkUserId})`;
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${memberId})`;
+      expect(
+        (
+          await data(
+            mounted("GET", "angle-suggestions", undefined, randomUUID(), {
+              audienceId: audience.id,
+            }),
+          )
+        ).items,
+      ).toEqual([]);
+      expect((await mounted("GET", `requests/${ids[0]}`)).status).toBe(404);
+      const own = await mounted("POST", "angle-suggestions", {
+        audienceId: audience.id,
+      });
+      expect(own.status).toBe(202);
+      expect(
+        (
+          await data(
+            mounted("GET", "angle-suggestions", undefined, randomUUID(), {
+              audienceId: audience.id,
+            }),
+          )
+        ).items.map((r: { id: string }) => r.id),
+      ).toEqual([own.body.data.id]);
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${memberId}`;
+      expect([403, 404]).toContain(
+        (await mounted("GET", `requests/${own.body.data.id}`)).status,
+      );
+      bound.clerkUserId = owner;
+      expect(
+        (
+          await mounted("POST", `audiences/${audience.id}/archive`, {
+            expectedVersion: audience.version,
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await mounted("POST", "angle-suggestions", {
+            audienceId: audience.id,
+          })
+        ).status,
+      ).toBe(404);
+      expect((await mounted("GET", `requests/${ids[0]}`)).status).toBe(404);
+      expect(
+        (
+          await mounted("POST", "angle-suggestions", {
+            audienceId: randomUUID(),
+          })
+        ).status,
+      ).toBe(404);
+    });
+
+    it("allows only an unclaimed pending suggestion to cancel, preserving a private terminal status on replay", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const audience = await data(
+        mounted("POST", "audiences", { label: "Before claim" }),
+      );
+      const created = await mounted("POST", "angle-suggestions", {
+        audienceId: audience.id,
+      });
+      expect(created.status).toBe(202);
+      const id: string = created.body.data.id;
+      const path = `requests/${id}`;
+      const cancelKey = randomUUID();
+      const cancel = () => mounted("POST", `${path}/cancel`, {}, cancelKey);
+      const before = await angleSuggestionEffects();
+      expect((await mounted("POST", `${path}/retry`, {})).status).toBe(503);
+      expect((await cancel()).status).toBe(409);
+      expect(await data(mounted("GET", path))).toEqual(created.body.data);
+      // Controlled pending legacy request prior to admission by a worker.
+      await fixture.client`UPDATE planning_requests SET state='pending',error_code=NULL,version=version+1 WHERE workspace_id=${workspaceId} AND id=${id}`;
+      expect(await data(mounted("GET", path))).toMatchObject({
+        canCancel: true,
+      });
+      const replies = await Promise.all([cancel(), cancel()]);
+      expect(replies.map((item) => item.status)).toEqual([200, 200]);
+      const status = await data(mounted("GET", path));
+      expect(status).toMatchObject({
+        state: "cancelled",
+        canCancel: false,
+        canRetry: false,
+        version: 3,
+      });
+      for (const reply of replies) expect(reply.body.data).toEqual(status);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.request.cancelled' AND target_id=${id}`,
+      ).toEqual([{ total: 1 }]);
+      expect(await angleSuggestionEffects()).toEqual(before);
+    });
+
+    it("keeps in-flight and unknown suggestions reconcilable and withholds internal error details", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const audience = await data(
+        mounted("POST", "audiences", { label: "Controlled pending operation" }),
+      );
+      const created = await mounted("POST", "angle-suggestions", {
+        audienceId: audience.id,
+      });
+      expect(created.status).toBe(202);
+      const id: string = created.body.data.id;
+      const path = `requests/${id}`;
+      const cancel = () => mounted("POST", `${path}/cancel`, {});
+      const internal = "controlled-private-code";
+      await fixture.client`UPDATE planning_requests SET state='failed',error_code=${internal} WHERE workspace_id=${workspaceId} AND id=${id}`;
+      expect(JSON.stringify(await data(mounted("GET", path)))).not.toContain(
+        internal,
+      );
+      expect(
+        JSON.stringify(
+          await data(
+            mounted("GET", "angle-suggestions", undefined, randomUUID(), {
+              audienceId: audience.id,
+            }),
+          ),
+        ),
+      ).not.toContain(internal);
+      await fixture.client`UPDATE planning_requests SET state='running',error_code=NULL,lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+interval '90 seconds' WHERE workspace_id=${workspaceId} AND id=${id}`;
+      expect(await data(mounted("GET", path))).toMatchObject({
+        state: "running",
+        canCancel: false,
+      });
+      expect((await cancel()).status).toBe(409);
+      await fixture.client`UPDATE planning_requests SET state='failed',lease_token=NULL,lease_expires_at=NULL,error_code='OUTCOME_UNKNOWN',provider_operation_id='controlled-operation' WHERE workspace_id=${workspaceId} AND id=${id}`;
+      const unknown = await data(mounted("GET", path));
+      expect(unknown).toMatchObject({
+        errorCode: "OUTCOME_UNKNOWN",
+        state: "failed",
+        canCancel: false,
+        canRetry: false,
+      });
+      expect((await cancel()).status).toBe(409);
+      expect((await mounted("POST", `${path}/retry`, {})).status).toBe(503);
+      expect(await data(mounted("GET", path))).toEqual(unknown);
+      expect(
+        await fixture.client`SELECT state,cancel_requested_at,provider_operation_id FROM planning_requests WHERE workspace_id=${workspaceId} AND id=${id}`,
+      ).toEqual([
+        {
+          state: "failed",
+          cancel_requested_at: null,
+          provider_operation_id: "controlled-operation",
+        },
+      ]);
+    });
+
+    async function completedAngleSuggestions(
+      label = "Controlled completed P06 audience",
+    ) {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+      vi.stubEnv(
+        "INTERNAL_JOB_TOKEN",
+        "controlled-native-planning-token-000000000000",
+      );
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", "");
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_TOKEN", "");
+      const audience = await data(mounted("POST", "audiences", { label }));
+      const created = await mounted("POST", "angle-suggestions", {
+        audienceId: audience.id,
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(202);
+      expect(created.body.data.state).toBe("unavailable");
+      const requestId: string = created.body.data.id;
+      // Controlled legacy producer fixture ONLY. Production never queues this
+      // unavailable command. This represents an already-admitted non-Pilot
+      // legacy request; actual store/worker below create all completion proof.
+      await fixture.client`UPDATE planning_requests SET state='pending',error_code=NULL,next_attempt_at=clock_timestamp()-interval '1 second',version=version+1 WHERE workspace_id=${workspaceId} AND id=${requestId}`;
+      const suggestions = Array.from({ length: 5 }, (_, index) => ({
+        name: `${label} angle ${index + 1}`,
+        description: `Controlled original description ${index + 1}`,
+      }));
+      const operationId = `controlled-operation-${randomUUID()}`;
+      const reservationId = `controlled-reservation-${randomUUID()}`;
+      const deliveryReference = `controlled-delivery-${randomUUID()}`;
+      const runtime = createPlanningRelayRuntime(
+        serviceCapabilityForCli("planning.jobs.run"),
+      );
+      const store = new PostgresRelayJobStore(
+        runtime.database,
+        runtime.authorize,
+      );
+      const billing: PlanningBillingPort = {
+        reserve: vi.fn(async () => ({ reservationId })),
+        capture: vi.fn(async () => {}),
+        release: vi.fn(async () => {}),
+        retainForReconciliation: vi.fn(async () => {}),
+      };
+      const dispatch = vi.fn(async () => ({
+        operationId,
+        adapterId: "controlled-native-angle-adapter",
+        modelId: "controlled-native-angle-model",
+        state: "completed" as const,
+        output: { suggestions },
+        billableDelivery: { reference: deliveryReference, units: 1 },
+      }));
+      const gateway = {
+        dispatch,
+        reconcile: vi.fn(async () => {
+          throw Error("Unexpected controlled reconciliation");
+        }),
+      };
+      const outcome = await runRelayBatch({
+        store,
+        billing,
+        gateway,
+        maxJobs: 1,
+      });
+      expect(outcome).toMatchObject({
+        claimed: 1,
+        completed: 1,
+        unavailable: 0,
+        failed: 0,
+      });
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(billing.reserve).toHaveBeenCalledTimes(1);
+      const [proof] =
+        await fixture.client`SELECT r.state,r.provider_operation_id,a.ordinal,a.phase,a.remote_operation_id,a.billing_reservation_id,a.delivery_reference,a.validated_output,a.settlement_state,a.dispatch_marked_at,a.completed_at,a.ended_at FROM planning_requests r JOIN planning_request_attempts a ON a.workspace_id=r.workspace_id AND a.request_id=r.id AND a.ordinal=r.attempt WHERE r.workspace_id=${workspaceId} AND r.id=${requestId}`;
+      expect(proof).toMatchObject({
+        state: "succeeded",
+        provider_operation_id: operationId,
+        ordinal: 1,
+        phase: "completed",
+        remote_operation_id: operationId,
+        billing_reservation_id: reservationId,
+        delivery_reference: deliveryReference,
+        validated_output: { kind: "angle_suggestion", suggestions },
+      });
+      expect(proof.dispatch_marked_at).not.toBeNull();
+      expect(proof.completed_at).not.toBeNull();
+      expect(proof.ended_at).not.toBeNull();
+      expect(["capture_pending", "captured"]).toContain(proof.settlement_state);
+      const [result] =
+        await fixture.client`SELECT id FROM planning_suggestion_results WHERE workspace_id=${workspaceId} AND request_id=${requestId}`;
+      expect(result?.id).toEqual(expect.any(String));
+      return {
+        audience,
+        requestId,
+        resultId: result.id as string,
+        suggestions,
+        operationId,
+      };
+    }
+
+    it("reads real worker provenance and partially accepts exact ordered suggestions once across reload, edit and archive", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions();
+      const status = await data(
+        mounted("GET", `requests/${completed.requestId}`),
+      );
+      expect(status).toMatchObject({
+        kind: "angle_suggestion",
+        state: "succeeded",
+        audienceId: completed.audience.id,
+        resultId: completed.resultId,
+        canRetry: false,
+        canCancel: false,
+      });
+      const result = await data(
+        mounted("GET", `suggestion-results/${completed.resultId}`),
+      );
+      expect(result).toEqual({
+        id: completed.resultId,
+        requestId: completed.requestId,
+        audienceId: completed.audience.id,
+        adapterId: "controlled-native-angle-adapter",
+        modelId: "controlled-native-angle-model",
+        suggestions: completed.suggestions.map((row, index) => ({
+          index,
+          ...row,
+          acceptedAngle: null,
+        })),
+      });
+      const key = randomUUID();
+      const command = { indices: [4, 1] };
+      const accepted = await data(
+        mounted(
+          "POST",
+          `suggestion-results/${completed.resultId}/accept`,
+          command,
+          key,
+        ),
+      );
+      expect(accepted).toEqual({
+        resultId: completed.resultId,
+        audienceId: completed.audience.id,
+        angleIds: [expect.any(String), expect.any(String)],
+      });
+      expect(new Set(accepted.angleIds).size).toBe(2);
+      bound.sessionId = "reopened-accepted-suggestions";
+      expect(
+        await data(
+          mounted(
+            "POST",
+            `suggestion-results/${completed.resultId}/accept`,
+            command,
+            key,
+          ),
+        ),
+      ).toEqual(accepted);
+      expect(
+        (
+          await mounted(
+            "POST",
+            `suggestion-results/${completed.resultId}/accept`,
+            { indices: [1, 4] },
+            key,
+          )
+        ).status,
+      ).toBe(409);
+      const angles = await data(
+        mounted("GET", "angles", undefined, randomUUID(), {
+          audienceId: completed.audience.id,
+        }),
+      );
+      for (const [offset, index] of command.indices.entries())
+        expect(
+          angles.items.find(
+            (a: { id: string }) => a.id === accepted.angleIds[offset],
+          ),
+        ).toMatchObject({
+          ...completed.suggestions[index],
+          provenance: "provider",
+          version: 1,
+          active: true,
+        });
+      const readback = await data(
+        mounted("GET", `suggestion-results/${completed.resultId}`),
+      );
+      expect(
+        readback.suggestions.map(
+          (r: { acceptedAngle: { id: string } | null }) =>
+            r.acceptedAngle?.id ?? null,
+        ),
+      ).toEqual([null, accepted.angleIds[1], null, null, accepted.angleIds[0]]);
+      const edited = await data(
+        mounted("PATCH", `angles/${accepted.angleIds[0]}`, {
+          expectedVersion: 1,
+          name: "Reviewed provider angle",
+          description: "Explicit edited description",
+        }),
+      );
+      expect(edited).toMatchObject({ provenance: "provider", version: 2 });
+      expect(
+        (
+          await mounted("POST", `angles/${edited.id}/archive`, {
+            expectedVersion: 2,
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await data(
+          mounted(
+            "POST",
+            `suggestion-results/${completed.resultId}/accept`,
+            command,
+            key,
+          ),
+        ),
+      ).toEqual(accepted);
+      const mappings =
+        await fixture.client`SELECT suggestion_index,angle_id,actor_id FROM planning_suggestion_acceptances WHERE workspace_id=${workspaceId} AND result_id=${completed.resultId} ORDER BY suggestion_index`;
+      expect(mappings).toEqual([
+        {
+          suggestion_index: 1,
+          angle_id: accepted.angleIds[1],
+          actor_id: actorId,
+        },
+        {
+          suggestion_index: 4,
+          angle_id: accepted.angleIds[0],
+          actor_id: actorId,
+        },
+      ]);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM planning_angles WHERE workspace_id=${workspaceId}`,
+      ).toEqual([{ total: 2 }]);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.angle_suggestion.accepted'`,
+      ).toEqual([{ total: 1 }]);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.angle.created'`,
+      ).toEqual([{ total: 2 }]);
+    });
+
+    it("serializes overlapping acceptance commands and exact concurrent replay without duplicate angles", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions(
+        "Concurrent P06 audience",
+      );
+      const path = `suggestion-results/${completed.resultId}/accept`;
+      const results = await Promise.all([
+        mounted("POST", path, { indices: [0, 2] }),
+        mounted("POST", path, { indices: [2, 3] }),
+      ]);
+      for (const result of results)
+        expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(results[0].body.data.angleIds[1]).toBe(
+        results[1].body.data.angleIds[0],
+      );
+      const key = randomUUID();
+      const replay = await Promise.all([
+        mounted("POST", path, { indices: [4] }, key),
+        mounted("POST", path, { indices: [4] }, key),
+      ]);
+      expect(replay.map((r) => r.status)).toEqual([200, 200]);
+      expect(replay[0].body.data).toEqual(replay[1].body.data);
+      const selected = [
+        ...results[0].body.data.angleIds,
+        results[1].body.data.angleIds[1],
+        replay[0].body.data.angleIds[0],
+      ];
+      expect(new Set(selected).size).toBe(4);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM planning_angles WHERE workspace_id=${workspaceId}`,
+      ).toEqual([{ total: 4 }]);
+      expect(
+        await fixture.client`SELECT suggestion_index,angle_id FROM planning_suggestion_acceptances WHERE workspace_id=${workspaceId} AND result_id=${completed.resultId} ORDER BY suggestion_index`,
+      ).toEqual(
+        [0, 2, 3, 4].map((index, i) => ({
+          suggestion_index: index,
+          angle_id: selected[i],
+        })),
+      );
+      for (const indices of [[], [0, 0], [-1], [5], [1.5]])
+        expect((await mounted("POST", path, { indices })).status).toBe(422);
+      expect(
+        (
+          await mounted("POST", path, {
+            indices: [1],
+            suggestions: [{ name: "Injected replacement" }],
+          })
+        ).status,
+      ).toBe(422);
+    });
+
+    it("rolls back the entire acceptance, receipt and angles when the final safe audit fails, then retries the exact command", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions(
+        "Rollback P06 audience",
+      );
+      const before = await angleSuggestionEffects();
+      const key = randomUUID();
+      const path = `suggestion-results/${completed.resultId}/accept`;
+      await fixture.client`ALTER TABLE identity_audit_events ADD CONSTRAINT fixture_reject_suggestion_accept CHECK(action<>'planning.angle_suggestion.accepted')`;
+      try {
+        expect(
+          await mounted("POST", path, { indices: [0, 3] }, key),
+        ).toMatchObject({
+          status: 503,
+          body: { error: { code: "FOUNDATION_UNAVAILABLE" } },
+        });
+        expect(await angleSuggestionEffects()).toEqual(before);
+        expect(
+          await fixture.client`SELECT count(*)::int AS total FROM planning_idempotency WHERE workspace_id=${workspaceId} AND key=${key}`,
+        ).toEqual([{ total: 0 }]);
+      } finally {
+        await fixture.client`ALTER TABLE identity_audit_events DROP CONSTRAINT fixture_reject_suggestion_accept`;
+      }
+      const retried = await data(
+        mounted("POST", path, { indices: [0, 3] }, key),
+      );
+      expect(retried.angleIds).toHaveLength(2);
+      expect(
+        await data(mounted("POST", path, { indices: [0, 3] }, key)),
+      ).toEqual(retried);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.angle_suggestion.accepted'`,
+      ).toEqual([{ total: 1 }]);
+    });
+
+    it("links an identical manual angle without rewriting provenance and rejects a conflicting name atomically", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions(
+        "Collision P06 audience",
+      );
+      const identical = await data(
+        mounted("POST", "angles", {
+          audienceId: completed.audience.id,
+          ...completed.suggestions[0],
+        }),
+      );
+      const reused = await data(
+        mounted("POST", `suggestion-results/${completed.resultId}/accept`, {
+          indices: [0],
+        }),
+      );
+      expect(reused.angleIds).toEqual([identical.id]);
+      const page = await data(
+        mounted("GET", "angles", undefined, randomUUID(), {
+          audienceId: completed.audience.id,
+        }),
+      );
+      expect(page.items).toEqual([
+        expect.objectContaining({
+          id: identical.id,
+          provenance: "manual",
+          version: 1,
+          ...completed.suggestions[0],
+        }),
+      ]);
+      expect(
+        await fixture.client`SELECT request_id,provenance FROM planning_angles WHERE workspace_id=${workspaceId} AND id=${identical.id}`,
+      ).toEqual([{ request_id: null, provenance: "manual" }]);
+      await data(
+        mounted("POST", "angles", {
+          audienceId: completed.audience.id,
+          name: completed.suggestions[2].name,
+          description: "A conflicting manual description",
+        }),
+      );
+      const before = await angleSuggestionEffects();
+      expect(
+        (
+          await mounted(
+            "POST",
+            `suggestion-results/${completed.resultId}/accept`,
+            { indices: [1, 2] },
+          )
+        ).status,
+      ).toBe(409);
+      expect(await angleSuggestionEffects()).toEqual(before);
+      const readback = await data(
+        mounted("GET", `suggestion-results/${completed.resultId}`),
+      );
+      expect(readback.suggestions[0].acceptedAngle).toMatchObject({
+        id: identical.id,
+        provenance: "manual",
+      });
+      expect(readback.suggestions[1].acceptedAngle).toBeNull();
+      expect(readback.suggestions[2].acceptedAngle).toBeNull();
+    });
+
+    it("withholds status pointers, result content and acceptance when any real producer proof is missing or mismatched", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions(
+        "Proof-bound P06 audience",
+      );
+      const client = fixture.client;
+      const before = await angleSuggestionEffects();
+      const resultPath = `suggestion-results/${completed.resultId}`;
+      const other = await data(
+        mounted("POST", "audiences", { label: "Other current proof audience" }),
+      );
+      const [original] =
+        await client`SELECT input_hash FROM planning_requests WHERE workspace_id=${workspaceId} AND id=${completed.requestId}`;
+      // Each mutation is deliberately invalid historical evidence, not a new
+      // supported producer. Restore the proof and recheck valid readback after
+      // each probe, so a preceding failure cannot mask a later missing check.
+      const probes: Array<[string, string, string, string, string?, string?]> =
+        [
+          [
+            "request audience",
+            "planning_requests",
+            "audience_id=$3",
+            "audience_id=$3",
+            other.id,
+            completed.audience.id,
+          ],
+          [
+            "input audience",
+            "planning_requests",
+            "input=jsonb_build_object('audienceId',$3::text)",
+            "input=jsonb_build_object('audienceId',$3::text)",
+            other.id,
+            completed.audience.id,
+          ],
+          [
+            "input digest",
+            "planning_requests",
+            "input_hash=repeat('0',64)",
+            "input_hash=$3",
+            undefined,
+            original.input_hash,
+          ],
+          [
+            "blank adapter",
+            "planning_suggestion_results",
+            "adapter_id=E'\\t\\n'",
+            "adapter_id='controlled-native-angle-adapter'",
+          ],
+          [
+            "blank model",
+            "planning_suggestion_results",
+            "model_id=E'\\t'",
+            "model_id='controlled-native-angle-model'",
+          ],
+          [
+            "request operation",
+            "planning_requests",
+            "provider_operation_id='other-controlled-operation'",
+            "provider_operation_id=$3",
+          ],
+          [
+            "request state",
+            "planning_requests",
+            "state='failed'",
+            "state='succeeded'",
+          ],
+          [
+            "request cancellation",
+            "planning_requests",
+            "cancel_requested_at=clock_timestamp()",
+            "cancel_requested_at=NULL",
+          ],
+          ["request attempt", "planning_requests", "attempt=2", "attempt=1"],
+          [
+            "request lease",
+            "planning_requests",
+            "lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '1 minute'",
+            "lease_token=NULL,lease_expires_at=NULL",
+          ],
+          [
+            "attempt phase",
+            "planning_request_attempts",
+            "phase='unknown'",
+            "phase='completed'",
+          ],
+          [
+            "attempt operation",
+            "planning_request_attempts",
+            "remote_operation_id='other-controlled-operation'",
+            "remote_operation_id=$3",
+          ],
+          [
+            "attempt reservation",
+            "planning_request_attempts",
+            "billing_reservation_id=NULL",
+            "billing_reservation_id=(SELECT reservation_id FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
+          ],
+          [
+            "dispatch stamp",
+            "planning_request_attempts",
+            "dispatch_marked_at=NULL",
+            "dispatch_marked_at=started_at",
+          ],
+          [
+            "completion stamp",
+            "planning_request_attempts",
+            "completed_at=NULL",
+            "completed_at=ended_at",
+          ],
+          [
+            "ended stamp",
+            "planning_request_attempts",
+            "ended_at=NULL",
+            "ended_at=completed_at",
+          ],
+          [
+            "attempt delivery",
+            "planning_request_attempts",
+            "delivery_reference='different-delivery'",
+            "delivery_reference=(SELECT delivery_reference FROM planning_billing_settlement_outbox WHERE workspace_id=$1 AND request_id=$2 AND action='capture')",
+          ],
+          [
+            "capture units",
+            "planning_request_attempts",
+            "billable_units=2",
+            "billable_units=1",
+          ],
+          [
+            "validated output",
+            "planning_request_attempts",
+            'validated_output=\'{"kind":"angle_suggestion","suggestions":[]}\'::jsonb',
+            "validated_output=jsonb_build_object('kind','angle_suggestion','suggestions',(SELECT suggestions FROM planning_suggestion_results WHERE workspace_id=$1 AND request_id=$2))",
+          ],
+          [
+            "result count",
+            "planning_suggestion_results",
+            "suggestions='[]'::jsonb",
+            "suggestions=(SELECT validated_output->'suggestions' FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
+          ],
+          [
+            "adapter identity",
+            "planning_suggestion_results",
+            "adapter_id=''",
+            "adapter_id='controlled-native-angle-adapter'",
+          ],
+          [
+            "model identity",
+            "planning_suggestion_results",
+            "model_id=''",
+            "model_id='controlled-native-angle-model'",
+          ],
+          [
+            "capture binding",
+            "planning_billing_settlement_outbox",
+            "delivery_reference='different-capture-delivery'",
+            "delivery_reference=(SELECT delivery_reference FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 AND ordinal=1)",
+          ],
+          [
+            "capture action",
+            "planning_billing_settlement_outbox",
+            "action='retain'",
+            "action='capture'",
+          ],
+        ];
+      for (const [
+        name,
+        table,
+        change,
+        restore,
+        invalidValue,
+        originalValue,
+      ] of probes) {
+        const column = table === "planning_requests" ? "id" : "request_id";
+        // Only fixed names/clauses from the table above. Bind values separately.
+        const mutate = (clause: string, value = completed.operationId) =>
+          client.unsafe(
+            `UPDATE ${table} SET ${clause} WHERE workspace_id=$1 AND ${column}=$2`,
+            [
+              workspaceId,
+              completed.requestId,
+              ...(clause.includes("$3") ? [value] : []),
+            ],
+          );
+        await mutate(change, invalidValue);
+        try {
+          const status = await data(
+            mounted("GET", `requests/${completed.requestId}`),
+          );
+          expect(status.resultId, name).toBeNull();
+          expect((await mounted("GET", resultPath)).status, name).toBe(404);
+          expect(
+            (await mounted("POST", `${resultPath}/accept`, { indices: [0] }))
+              .status,
+            name,
+          ).toBe(404);
+          expect(await angleSuggestionEffects(), name).toEqual(before);
+        } finally {
+          await mutate(restore, originalValue);
+        }
+        expect(
+          (await mounted("GET", resultPath)).status,
+          `restored ${name}`,
+        ).toBe(200);
+      }
+    });
+
+    it("denies completed results to another actor, foreign workspaces, archived audiences and revoked members without accepting", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const completed = await completedAngleSuggestions(
+        "Private P06 result audience",
+      );
+      const path = `suggestion-results/${completed.resultId}`;
+      const owner = bound.clerkUserId;
+      const memberId = randomUUID();
+      bound.clerkUserId = `p06-result-member-${randomUUID()}`;
+      await fixture.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${bound.clerkUserId})`;
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${memberId})`;
+      expect((await mounted("GET", path)).status).toBe(404);
+      expect(
+        (await mounted("POST", `${path}/accept`, { indices: [0] })).status,
+      ).toBe(404);
+      bound.clerkUserId = owner;
+      const foreignWorkspace = randomUUID();
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${foreignWorkspace},'Other P06 workspace',${actorId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreignWorkspace},${actorId})`;
+      });
+      const foreignAudience = await data(
+        mounted(
+          "POST",
+          "audiences",
+          { label: "Foreign active P06 audience" },
+          randomUUID(),
+          { workspaceId: foreignWorkspace },
+        ),
+      );
+      expect(
+        (
+          await mounted("POST", "angle-suggestions", {
+            audienceId: foreignAudience.id,
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await mounted("GET", path, undefined, randomUUID(), {
+            workspaceId: foreignWorkspace,
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await mounted(
+            "POST",
+            `${path}/accept`,
+            { indices: [0] },
+            randomUUID(),
+            { workspaceId: foreignWorkspace },
+          )
+        ).status,
+      ).toBe(404);
+      // Revoke before archiving so a missing audience cannot explain denial.
+      await fixture.client`UPDATE identity_workspaces SET owner_user_id=${memberId} WHERE id=${workspaceId}`;
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${actorId}`;
+      expect([403, 404]).toContain((await mounted("GET", path)).status);
+      expect([403, 404]).toContain(
+        (await mounted("POST", `${path}/accept`, { indices: [0] })).status,
+      );
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${actorId})`;
+      await fixture.client`UPDATE identity_workspaces SET owner_user_id=${actorId} WHERE id=${workspaceId}`;
+      expect((await mounted("GET", path)).status).toBe(200);
+      expect(
+        (
+          await mounted("POST", `audiences/${completed.audience.id}/archive`, {
+            expectedVersion: completed.audience.version,
+          })
+        ).status,
+      ).toBe(200);
+      expect((await mounted("GET", path)).status).toBe(404);
+      expect(
+        (await mounted("POST", `${path}/accept`, { indices: [0] })).status,
+      ).toBe(404);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM planning_suggestion_acceptances WHERE workspace_id=${workspaceId}`,
+      ).toEqual([{ total: 0 }]);
+      expect(
+        await fixture.client`SELECT count(*)::int AS total FROM planning_angles WHERE workspace_id=${workspaceId}`,
+      ).toEqual([{ total: 0 }]);
+    });
 
     it("persists the mounted manual goal, angles and exact brief lifecycle through owner approval and revision", async () => {
       if (!fixture) throw new Error("Missing Planning fixture");
