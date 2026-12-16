@@ -1781,6 +1781,7 @@ export class IntelligenceRepository
         result: ProviderResult;
         target?: { id: string; version: number };
       }>;
+      pilotChildOrdinal?: number;
       digestSecret: string;
       beforeWrite?: () => void;
     },
@@ -1795,6 +1796,13 @@ export class IntelligenceRepository
           : null;
     if (
       !sourceClass ||
+      (input.pilotChildOrdinal !== undefined &&
+        (sourceClass !== "competitor_ad" ||
+          !Number.isInteger(input.pilotChildOrdinal) ||
+          input.pilotChildOrdinal < 0 ||
+          input.pilotChildOrdinal >= 10 ||
+          input.results.length !== 1 ||
+          !input.results[0].target)) ||
       input.results.some((entry) => entry.result.provider !== input.provider)
     ) {
       throw new IntelligenceError(
@@ -1866,7 +1874,7 @@ export class IntelligenceRepository
     input.beforeWrite?.();
     const [batch] = await rows<{ id: string }>(
       tx,
-      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
+      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,${input.pilotChildOrdinal === undefined ? sql`` : sql`child_ordinal,`}outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${input.pilotChildOrdinal === undefined ? sql`` : sql`${input.pilotChildOrdinal},`}${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
     );
     let inserted = 0;
     let observations = 0;
