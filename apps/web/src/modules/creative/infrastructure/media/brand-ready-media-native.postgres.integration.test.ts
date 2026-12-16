@@ -427,6 +427,20 @@ describe.skipIf(!nativeUrl)(
             used: "0",
             held: "0",
           };
+          const input = {
+            formatKey: "ai",
+            modeKey: "ai:image",
+            prompt: "Illustrate the reviewed product.",
+            options:
+              source === "saved Studio draft" ? {} : { aspectRatio: "1:1" },
+            media: [],
+            sets: [],
+          };
+          const draft =
+            source === "saved Studio draft"
+              ? await saveStudioDraft(owner, input)
+              : null;
+          expect(await generationCounts(workspaceId)).toEqual(empty);
           const response = await review();
           expect(
             response.status,
@@ -447,18 +461,6 @@ describe.skipIf(!nativeUrl)(
             /storageVersion|objectKey|actorId|clerk|uploadToken|storage\.test|data:image/,
           );
           expect(await generationCounts(workspaceId)).toEqual(empty);
-          const input = {
-            formatKey: "ai",
-            modeKey: "ai:image",
-            prompt: "Illustrate the reviewed product.",
-            options: { aspectRatio: "1:1" },
-            media: [],
-            sets: [],
-          };
-          const draft =
-            source === "saved Studio draft"
-              ? await saveStudioDraft(owner, input)
-              : null;
           const body = {
             operation: "image",
             ...input,
