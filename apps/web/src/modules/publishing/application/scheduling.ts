@@ -50,6 +50,7 @@ import type {
   PlacementReviewRequest,
   PlacementReviewResult,
 } from "../scheduling-contracts";
+import { matchesPlacementCancellation } from "../scheduling-contracts";
 import type {
   CreativePort,
   CreativeReadyMedia,
@@ -1437,13 +1438,21 @@ export async function cancelSchedulingPlacement(
 ): Promise<PlacementCancelResult> {
   ensurePublishingAuditActionsRegistered();
   const digest = intentDigest("cancel", context.actor.userId, input);
-  const prior = await replay<PlacementCancelResult>(
-    tx,
-    context,
-    input.requestKey,
-    digest,
-  );
-  if (prior) return prior;
+  const prior = await replay<unknown>(tx, context, input.requestKey, digest);
+  if (prior !== null) {
+    if (
+      !matchesPlacementCancellation(
+        prior,
+        input.placementId,
+        input.expectedRevision,
+      )
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The saved cancellation no longer matches this placement.",
+      );
+    return prior;
+  }
   const [placement] = await tx
     .select()
     .from(publishingPlacements)

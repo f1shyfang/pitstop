@@ -73,6 +73,7 @@ export async function isInitialUnconfirmedReview(
         eq(publishingReviewRetentions.workspaceId, placement.workspaceId),
         eq(publishingReviewRetentions.placementId, placement.id),
         eq(publishingReviewRetentions.revision, placement.currentRevision),
+        eq(publishingReviewRetentions.expiresAt, stored.reviewExpiresAt),
       ),
     )
     .for("update");
@@ -80,14 +81,14 @@ export async function isInitialUnconfirmedReview(
     !hold ||
     hold.creativeVersionId !== snapshot.creativeVersionId ||
     hold.mediaId !== snapshot.mediaId ||
-    hold.assetVersion !== snapshot.assetVersion ||
-    hold.expiresAt.getTime() !== stored.reviewExpiresAt.getTime()
+    hold.assetVersion !== snapshot.assetVersion
   )
     return false;
 
   const [history] = rows<{ unsafe: boolean }>(
     await tx.execute(sql`SELECT
-    EXISTS (SELECT 1 FROM publishing_placement_snapshots WHERE workspace_id=${placement.workspaceId}::uuid AND placement_id=${placement.id}::uuid AND revision<>${placement.currentRevision}) OR
+    EXISTS (SELECT 1 FROM publishing_placement_snapshots WHERE workspace_id=${placement.workspaceId}::uuid AND placement_id=${placement.id}::uuid
+      AND (revision<>${placement.currentRevision} OR review_expires_at IS DISTINCT FROM ${stored.reviewExpiresAt.toISOString()}::timestamptz)) OR
     EXISTS (SELECT 1 FROM publishing_review_retentions WHERE workspace_id=${placement.workspaceId}::uuid AND placement_id=${placement.id}::uuid AND revision<>${placement.currentRevision}) OR
     EXISTS (SELECT 1 FROM publishing_reviews WHERE workspace_id=${placement.workspaceId}::uuid AND placement_id=${placement.id}::uuid) OR
     EXISTS (SELECT 1 FROM publishing_jobs WHERE workspace_id=${placement.workspaceId}::uuid AND placement_id=${placement.id}::uuid) OR
@@ -118,27 +119,25 @@ export async function isInitialUnconfirmedReview(
     origin.commandDigest !== placement.requestDigest
   )
     return false;
-  const receipts = linked
-    ? rows<{ command_key: string; command_digest: string; response: unknown }>(
-        await tx.execute(sql`
-    SELECT command_key,command_digest,response FROM publishing_commands
-    WHERE workspace_id=${placement.workspaceId}::uuid
-      AND response->>'placementId'=${placement.id}
-      AND response->'revision'=to_jsonb(${placement.currentRevision}::int)
-    LIMIT 2`),
-      )
-    : [
-        {
-          command_key: origin.commandKey,
-          command_digest: origin.commandDigest,
-          response: origin.response,
-        },
-      ];
+  // There must be one review and no other scheduling command at any revision.
+  const receipts = rows<{
+    command_key: string;
+    command_digest: string;
+    response: unknown;
+  }>(
+    await tx.execute(sql`
+      SELECT command_key,command_digest,response FROM publishing_commands
+      WHERE workspace_id=${placement.workspaceId}::uuid
+        AND response->>'placementId'=${placement.id}
+      LIMIT 2`),
+  );
   if (receipts.length !== 1) return false;
   const receipt = receipts[0];
   if (
     !/^[a-f0-9]{64}$/.test(receipt.command_digest) ||
-    (linked && receipt.command_key === origin.commandKey)
+    (linked
+      ? receipt.command_key === origin.commandKey
+      : receipt.command_key !== origin.commandKey)
   )
     return false;
   const result = receipt.response;
@@ -161,7 +160,7 @@ export async function isInitialUnconfirmedReview(
     result.digest !== stored.snapshotDigest ||
     typeof result.accountLabel !== "string" ||
     typeof result.expiresAt !== "string" ||
-    Date.parse(result.expiresAt) !== stored.reviewExpiresAt.getTime() ||
+    result.expiresAt !== stored.reviewExpiresAt.toISOString() ||
     !record(result.snapshot)
   )
     return false;
@@ -174,27 +173,31 @@ export async function isInitialUnconfirmedReview(
   } catch {
     return false;
   }
-  if (!linked) return true;
   const originalDraft = origin.response;
   if (
-    !record(originalDraft) ||
-    Object.keys(originalDraft).sort().join(",") !== "id,revision,state" ||
-    originalDraft.id !== placement.id ||
-    originalDraft.state !== "draft" ||
-    originalDraft.revision !== 1
+    linked &&
+    (!record(originalDraft) ||
+      Object.keys(originalDraft).sort().join(",") !== "id,revision,state" ||
+      originalDraft.id !== placement.id ||
+      originalDraft.state !== "draft" ||
+      originalDraft.revision !== 1)
   )
     return false;
   // Every earlier CAS revision must be an unreviewed saved-draft receipt.
   const [drafts] = rows<{ complete: boolean }>(
     await tx.execute(sql`
-    SELECT count(*)=${placement.currentRevision - 1} AND count(DISTINCT response->'revision')=${placement.currentRevision - 1}
+    SELECT count(*)=${placement.currentRevision - 1}
+      AND count(DISTINCT response->'revision')=${placement.currentRevision - 1}
+      AND count(*) FILTER (WHERE
+          command_digest ~ '^[a-f0-9]{64}$'
+          AND jsonb_typeof(response->'revision')='number'
+          AND response->'revision'=to_jsonb(CASE WHEN response->>'revision' ~ '^[1-9][0-9]{0,9}$' THEN (response->>'revision')::bigint END)
+          AND response->'revision' >= '1'::jsonb AND response->'revision' < to_jsonb(${placement.currentRevision}::int)
+          AND response=jsonb_build_object('id',${placement.id}::text,'revision',response->'revision','state','draft')
+        )=${placement.currentRevision - 1}
       AS complete
     FROM publishing_commands WHERE workspace_id=${placement.workspaceId}::uuid
-      AND response->>'id'=${placement.id} AND response->>'state'='draft'
-      AND jsonb_typeof(response->'revision')='number'
-      AND response->'revision'=to_jsonb(CASE WHEN response->>'revision' ~ '^[1-9][0-9]{0,9}$' THEN (response->>'revision')::bigint END)
-      AND response->'revision' >= '1'::jsonb AND response->'revision' < to_jsonb(${placement.currentRevision}::int)
-      AND response=jsonb_build_object('id',${placement.id}::text,'revision',response->'revision','state','draft')`),
+      AND response->>'id'=${placement.id}`),
   );
   return drafts?.complete === true;
 }

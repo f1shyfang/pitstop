@@ -1543,6 +1543,22 @@ it.each([
   ],
   ["missing origin", "DELETE FROM publishing_commands"],
   [
+    "duplicate direct review",
+    "INSERT INTO publishing_commands(workspace_id,command_key,command_digest,response) SELECT workspace_id,gen_random_uuid(),command_digest,response FROM publishing_commands",
+  ],
+  [
+    "direct scheduling receipt",
+    "INSERT INTO publishing_commands(workspace_id,command_key,command_digest,response) SELECT workspace_id,gen_random_uuid(),repeat('a',64),jsonb_build_object('placementId',id,'revision',current_revision,'state','scheduled') FROM publishing_placements",
+  ],
+  [
+    "submillisecond released hold drift",
+    "UPDATE publishing_review_retentions SET released_at=now(),expires_at=expires_at+interval '1 microsecond'",
+  ],
+  [
+    "submillisecond snapshot drift",
+    "UPDATE publishing_placement_snapshots SET review_expires_at=review_expires_at+interval '1 microsecond'",
+  ],
+  [
     "changed receipt",
     "UPDATE publishing_commands SET response=jsonb_set(response,'{snapshot,caption}','\"Different caption\"')",
   ],
@@ -1628,6 +1644,7 @@ it("projects initial cancellation without enabling reschedule or depending on av
       revision: 1,
       canCancel: true,
       canReschedule: false,
+      reason: "Preview is unavailable. Cancellation remains available.",
       media: { previewPath: null },
     });
     expect(dependencyRead).toHaveBeenCalledTimes(1);
@@ -1730,52 +1747,70 @@ it("rejects a changed but self-consistent canonical snapshot that disagrees with
   });
   expect(await cancellationRows(client)).toEqual(before);
 });
-it("rejects missing saved-draft CAS history before a later first review", async () => {
-  const { db, client } = await createDatabase();
-  const media = {
-    ...readyMedia,
-    assetVersion: "7",
-    originalCaption: "Original generated caption",
-  };
-  const { service, creative } = setup({ media });
-  const source = {
-    creativeVersionId,
-    mediaId,
-    assetVersion: "7",
-    caption: media.originalCaption,
-    requestKey: "70000000-0000-4000-8000-000000000002",
-  };
-  const draft = await db.transaction((tx) =>
-    createLinkedDraft(tx as unknown as AppTx, context(), source, creative),
-  );
-  const edited = await db.transaction((tx) =>
-    editLinkedDraft(
-      tx as unknown as AppTx,
-      context(),
-      draft.id,
-      draft.revision,
-      { ...source, requestKey: "70000000-0000-4000-8000-000000000003" },
-      creative,
-    ),
-  );
-  const reviewed = await review(
-    db,
-    service,
-    reviewInput({
+it.each([
+  [
+    "missing edit",
+    "DELETE FROM publishing_commands WHERE response->>'revision'='2'",
+  ],
+  [
+    "invalid edit digest",
+    "UPDATE publishing_commands SET command_digest='not-a-digest' WHERE response->>'revision'='2'",
+  ],
+  [
+    "previous scheduling receipt",
+    "INSERT INTO publishing_commands(workspace_id,command_key,command_digest,response) SELECT workspace_id,gen_random_uuid(),repeat('a',64),jsonb_build_object('placementId',id,'revision',1,'state','scheduled') FROM publishing_placements",
+  ],
+  [
+    "unexpected extra draft command",
+    "INSERT INTO publishing_commands(workspace_id,command_key,command_digest,response) SELECT workspace_id,gen_random_uuid(),repeat('a',64),jsonb_build_object('id',id,'revision',1,'state','cancelled') FROM publishing_placements",
+  ],
+])(
+  "rejects inconsistent saved-draft history before first review: %s",
+  async (_label, mutation) => {
+    const { db, client } = await createDatabase();
+    const media = {
+      ...readyMedia,
       assetVersion: "7",
-      caption: source.caption,
-      draft: { id: draft.id, expectedRevision: edited.revision },
-    }),
-  );
-  await client.query("DELETE FROM publishing_commands WHERE command_key=$1", [
-    "70000000-0000-4000-8000-000000000003",
-  ]);
-  const before = await cancellationRows(client);
-  await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
-    code: "CONFLICT",
-  });
-  expect(await cancellationRows(client)).toEqual(before);
-});
+      originalCaption: "Original generated caption",
+    };
+    const { service, creative } = setup({ media });
+    const source = {
+      creativeVersionId,
+      mediaId,
+      assetVersion: "7",
+      caption: media.originalCaption,
+      requestKey: "70000000-0000-4000-8000-000000000002",
+    };
+    const draft = await db.transaction((tx) =>
+      createLinkedDraft(tx as unknown as AppTx, context(), source, creative),
+    );
+    const edited = await db.transaction((tx) =>
+      editLinkedDraft(
+        tx as unknown as AppTx,
+        context(),
+        draft.id,
+        draft.revision,
+        { ...source, requestKey: "70000000-0000-4000-8000-000000000003" },
+        creative,
+      ),
+    );
+    const reviewed = await review(
+      db,
+      service,
+      reviewInput({
+        assetVersion: "7",
+        caption: source.caption,
+        draft: { id: draft.id, expectedRevision: edited.revision },
+      }),
+    );
+    await client.exec(mutation);
+    const before = await cancellationRows(client);
+    await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await cancellationRows(client)).toEqual(before);
+  },
+);
 it("rolls back local initial cancellation when its atomic receipt cannot commit", async () => {
   const { db, client } = await createDatabase();
   const { service } = setup();
@@ -1811,6 +1846,20 @@ it("requires explicit draft-state intent for a new initial-review cancellation",
   await expect(
     cancel(db, service, reviewed, { expectedState: "scheduled" }),
   ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await cancellationRows(client)).toEqual(before);
+});
+it("refuses a contradictory cancellation receipt on replay", async () => {
+  const { db, client } = await createDatabase();
+  const { service } = setup();
+  const reviewed = await review(db, service);
+  await cancelInitial(db, service, reviewed);
+  await client.exec(
+    "UPDATE publishing_commands SET response=jsonb_set(response,'{state}',to_jsonb('scheduled'::text)) WHERE response->>'state'='cancelled'",
+  );
+  const before = await cancellationRows(client);
+  await expect(cancelInitial(db, service, reviewed)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
   expect(await cancellationRows(client)).toEqual(before);
 });
 it("binds explicit state into exact cancellation replay", async () => {

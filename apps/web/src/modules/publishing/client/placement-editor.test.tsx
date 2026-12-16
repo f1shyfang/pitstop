@@ -195,7 +195,7 @@ describe("saved placement controller and mounted delivery presentation", () => {
         };
       if (path.endsWith("/cancel")) {
         if (++attempts === 1) throw new Error("response_lost");
-        return { state: "cancelled" };
+        return { placementId, revision: 1, state: "cancelled" };
       }
       throw new Error("unexpected");
     });
@@ -397,7 +397,11 @@ it("offers explicit initial-review cancellation and preserves its exact key afte
   fireEvent.click(cancel);
   await screen.findByText("Response unavailable");
   fireEvent.click(
-    screen.getByRole("button", { name: "Cancel unconfirmed review" }),
+    screen.getByRole("button", { name: "Close schedule editor" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancel unconfirmed review" }),
   );
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   const calls = state.api.request.mock.calls.filter(([path]) =>
@@ -414,6 +418,62 @@ it("offers explicit initial-review cancellation and preserves its exact key afte
   expect(
     screen.queryByRole("region", { name: "Manage saved placement" }),
   ).toBeNull();
+});
+it("keeps one pending cancellation through attempted reload and close", async () => {
+  const changed = vi.fn();
+  let finish!: (value: unknown) => void;
+  state.api.request.mockImplementation(async (path: string) =>
+    path.endsWith("/editor")
+      ? { ...context(), state: "draft", canReschedule: false }
+      : new Promise((resolve) => {
+          finish = resolve;
+        }),
+  );
+  render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+  const manage = screen.getByRole("button", { name: "Manage schedule" });
+  fireEvent.click(manage);
+  const cancel = await screen.findByRole("button", {
+    name: "Cancel unconfirmed review",
+  });
+  fireEvent.click(cancel);
+  const close = screen.getByRole("button", { name: "Close schedule editor" });
+  for (const button of [manage, close, cancel]) {
+    expect(button.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button);
+  }
+  expect(state.api.request).toHaveBeenCalledTimes(2);
+  await act(async () =>
+    finish({ placementId, revision: 1, state: "cancelled" }),
+  );
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Private original caption")).toBeNull();
+  expect(manage.hasAttribute("disabled")).toBe(false);
+});
+it.each([
+  {},
+  { placementId: accountId, revision: 1, state: "cancelled" },
+  { placementId, revision: 2, state: "cancelled" },
+  { placementId, revision: 1, state: "scheduled" },
+])("rejects an inconsistent cancellation response %j", async (body) => {
+  const changed = vi.fn();
+  state.api.request
+    .mockResolvedValueOnce({
+      ...context(),
+      state: "draft",
+      canReschedule: false,
+    })
+    .mockResolvedValueOnce(body);
+  render(<PlacementEditor placementId={placementId} onChanged={changed} />);
+  fireEvent.click(screen.getByRole("button", { name: "Manage schedule" }));
+  const cancel = await screen.findByRole("button", {
+    name: "Cancel unconfirmed review",
+  });
+  await act(async () => fireEvent.click(cancel));
+  expect(changed).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Cancellation could not be verified",
+  );
+  expect(cancel.hasAttribute("disabled")).toBe(false);
 });
 it("discards an old session's cancellation completion without closing the new editor", async () => {
   const changed = vi.fn();

@@ -170,22 +170,17 @@ export async function placementEditorContext(
               },
             );
         } catch (error) {
-          if (
-            !initialReview &&
-            !(
-              error instanceof DistributionMediaUnavailableError ||
-              error instanceof PublishingError ||
-              error instanceof IdentityError ||
-              error instanceof BillingError
-            )
-          )
-            throw error;
+          const expectedFailure =
+            error instanceof DistributionMediaUnavailableError ||
+            error instanceof PublishingError ||
+            error instanceof IdentityError ||
+            error instanceof BillingError;
+          if (!initialReview && !expectedFailure) throw error;
           mediaReady = false;
           previewPath = null;
-          reason ??=
-            error instanceof Error
-              ? error.message
-              : "Preview is unavailable. Cancellation remains available.";
+          reason ??= expectedFailure
+            ? error.message
+            : "Preview is unavailable. Cancellation remains available.";
         }
       }
       let tiktokChoices = null;
