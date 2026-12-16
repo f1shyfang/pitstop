@@ -12,6 +12,11 @@ import {
 import { Button, Empty, Modal, Toggle } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { apiFetch, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { LANGUAGES } from "../domain/prefs";
+import {
+  PreferenceRecovery,
+  useIdentityPreferenceState,
+} from "./settings-preferences-state";
 
 function InfoRow({
   title,
@@ -1096,299 +1101,150 @@ const REGIONS: Record<string, string> = {
   IN: "India",
 };
 export function IdentityLanguage() {
-  const identity = useWorkspace();
-  const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
-  const { request } = useWorkspaceApi();
-  const [language, setLanguage] = useState("English");
-  const [workspaceVersion, setWorkspaceVersion] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!selectedWorkspaceId) {
-      setLoaded(false);
-      return;
-    }
-    let live = true;
-    setLoaded(false);
-    setError("");
-    request<{ workspace: { language: string; version: number } }>(
-      path("/preferences"),
-    )
-      .then((r) => {
-        if (live) {
-          setLanguage(r.workspace.language);
-          setWorkspaceVersion(r.workspace.version);
-          setLoaded(true);
-        }
-      })
-      .catch((e) => {
-        if (live) {
-          setError(messageOf(e));
-          setLoaded(false);
-        }
-      });
-    return () => {
-      live = false;
-    };
-  }, [selectedWorkspaceId, request]);
-  const save = async (value: string) => {
-    setBusy(true);
-    setError("");
-    try {
-      const r = await request<{ workspace: { version: number } }>(
-        path("/preferences"),
-        {
-          method: "PATCH",
-          body: JSON.stringify({ workspaceVersion, language: value }),
-        },
-      );
-      setWorkspaceVersion(r.workspace.version);
-      setLanguage(value);
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const state = useIdentityPreferenceState();
   return (
     <section className="surface">
       <h2 className="label">Workspace language</h2>
-      <p>Language Guido uses for new posts in this workspace.</p>
-      <p className="muted">
-        Workspace members can choose the language used for new posts.
+      <p>
+        Writing-language preference for new content in this workspace. Each
+        content tool has its own supported languages.
       </p>
-      {!selectedWorkspaceId ? (
+      <p className="muted">
+        Workspace members can choose this preference. Changing it does not
+        rewrite existing content.
+      </p>
+      {!state.hasWorkspace ? (
         <p role="status">Choose a workspace to load its language preference.</p>
-      ) : !loaded ? (
-        <p role="status">Loading workspace language…</p>
+      ) : !state.ready ? (
+        <p role="status">Sign in to load workspace language.</p>
       ) : (
-        <>
-          <label htmlFor="identity-language">Language</label>
-          <select
-            id="identity-language"
-            value={language}
-            disabled={busy}
-            onChange={(e) => void save(e.target.value)}
-          >
-            {[
-              "English",
-              "Arabic",
-              "Chinese",
-              "Dutch",
-              "French",
-              "German",
-              "Hindi",
-              "Indonesian",
-              "Italian",
-              "Japanese",
-              "Korean",
-              "Portuguese",
-              "Spanish",
-              "Thai",
-              "Turkish",
-              "Vietnamese",
-            ].map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </>
+        state.data && (
+          <>
+            <label htmlFor="identity-language">Language</label>
+            <select
+              id="identity-language"
+              value={state.data.workspace.language}
+              disabled={state.disabled}
+              onChange={(event) =>
+                void state.mutate({
+                  kind: "language",
+                  value: event.target.value,
+                  label: "Language",
+                })
+              }
+            >
+              {LANGUAGES.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </>
+        )
       )}
-      {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">Saving…</p>}
+      <PreferenceRecovery state={state} />
     </section>
   );
 }
 export function IdentityNotifications() {
-  const identity = useWorkspace();
-  const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
-  const { request } = useWorkspaceApi();
-  const owner = identity.selectedWorkspace?.role === "owner";
-  const [workspace, setWorkspace] = useState({
-    notificationEmailEnabled: true,
-    failedPosts: true,
-    disclosureReview: true,
-    version: 1,
-  });
-  const [personal, setPersonal] = useState({
-    readyToReview: true,
-    dailyDigest: true,
-    urgentDecisions: true,
-    unfinishedWork: false,
-    usageCap: false,
-    socialAccounts: true,
-    version: 1,
-  });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    if (!selectedWorkspaceId) {
-      setLoaded(false);
-      return;
-    }
-    let live = true;
-    setLoaded(false);
-    setError("");
-    request<{ workspace: typeof workspace; member: typeof personal }>(
-      path("/preferences"),
-    )
-      .then((r) => {
-        if (live) {
-          setWorkspace(r.workspace);
-          setPersonal(r.member);
-          setLoaded(true);
-        }
-      })
-      .catch((e) => {
-        if (live) {
-          setError(messageOf(e));
-          setLoaded(false);
-        }
-      });
-    return () => {
-      live = false;
-    };
-  }, [selectedWorkspaceId, request]);
-  const setWorkspacePref = async (
-    key: "notificationEmailEnabled" | "failedPosts" | "disclosureReview",
-    value: boolean,
-  ) => {
-    setBusy(true);
-    setError("");
-    try {
-      const r = await request<{ workspace: typeof workspace }>(
-        path("/preferences"),
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            workspaceVersion: workspace.version,
-            [key]: value,
-          }),
-        },
-      );
-      setWorkspace(r.workspace);
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const setPersonalPref = async (
-    key: keyof Omit<typeof personal, "version">,
-    value: boolean,
-  ) => {
-    setBusy(true);
-    setError("");
-    try {
-      const r = await request<{ member: typeof personal }>(
-        path("/preferences"),
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            memberVersion: personal.version,
-            personal: { [key]: value },
-          }),
-        },
-      );
-      setPersonal(r.member);
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const state = useIdentityPreferenceState();
+  const data = state.data;
   return (
     <>
-      {!selectedWorkspaceId ? (
+      {!state.hasWorkspace ? (
         <p role="status">
           Choose a workspace to load notification preferences.
         </p>
-      ) : !loaded ? (
-        <p role={error ? "alert" : "status"}>
-          {error || "Loading notification preferences…"}
-        </p>
+      ) : !state.ready ? (
+        <p role="status">Sign in to load notification preferences.</p>
       ) : (
-        <>
-          <section className="settings-section">
-            <h2 className="label">This workspace</h2>
-            <p>
-              Preference intent only. Email delivery is not confirmed by saving
-              these settings.
-              {!owner
-                ? " Only the workspace owner can change these settings."
-                : ""}
-            </p>
-            <div className="surface field-list">
-              {(
-                [
-                  ["All notification email", "notificationEmailEnabled"],
-                  ["Failed posts", "failedPosts"],
-                  ["Disclosure review", "disclosureReview"],
-                ] as const
-              ).map(([label, key]) => (
-                <InfoRow
-                  key={key}
-                  title={label}
-                  description={
-                    key === "notificationEmailEnabled"
-                      ? "Email preference for workspace notifications."
-                      : "Workspace notification preference."
-                  }
-                >
-                  {owner ? (
+        data && (
+          <fieldset
+            disabled={state.disabled}
+            aria-label="Notification preference controls"
+            style={{ border: 0, padding: 0 }}
+          >
+            <section className="settings-section">
+              <h2 className="label">This workspace</h2>
+              <p>
+                Preference intent only. Email delivery is not confirmed by
+                saving these settings.
+                {!state.owner
+                  ? " Only the workspace owner can change these settings."
+                  : ""}
+              </p>
+              <div className="surface field-list">
+                {(
+                  [
+                    ["All notification email", "notificationEmailEnabled"],
+                    ["Failed posts", "failedPosts"],
+                    ["Disclosure review", "disclosureReview"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <InfoRow
+                    key={key}
+                    title={label}
+                    description={
+                      key === "notificationEmailEnabled"
+                        ? "Email preference for workspace notifications."
+                        : "Workspace notification preference."
+                    }
+                  >
+                    {state.owner ? (
+                      <Toggle
+                        label={label}
+                        value={data.workspace[key]}
+                        onChange={(value) =>
+                          void state.mutate({
+                            kind: "workspace",
+                            key,
+                            value,
+                            label,
+                          })
+                        }
+                      />
+                    ) : (
+                      <span className="tag">Owner only</span>
+                    )}
+                  </InfoRow>
+                ))}
+              </div>
+            </section>
+            <section className="settings-section">
+              <h2 className="label">Your notifications</h2>
+              <p>
+                Saved for your account in this workspace. Delivery depends on
+                configured notification services.
+              </p>
+              <div className="surface field-list">
+                {(
+                  [
+                    ["Content ready to review", "readyToReview"],
+                    ["Daily digest", "dailyDigest"],
+                    ["Urgent decisions", "urgentDecisions"],
+                    ["Unfinished work", "unfinishedWork"],
+                    ["Usage cap", "usageCap"],
+                    ["Social accounts", "socialAccounts"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <InfoRow
+                    key={key}
+                    title={label}
+                    description="Notification preference for you in this workspace."
+                  >
                     <Toggle
                       label={label}
-                      value={workspace[key]}
-                      onChange={(v) => void setWorkspacePref(key, v)}
+                      value={data.member[key]}
+                      onChange={(value) =>
+                        void state.mutate({ kind: "member", key, value, label })
+                      }
                     />
-                  ) : (
-                    <span className="tag">Owner only</span>
-                  )}
-                </InfoRow>
-              ))}
-            </div>
-          </section>
-          <section className="settings-section">
-            <h2 className="label">Your notifications</h2>
-            <p>
-              Saved for your account in this workspace. Delivery depends on
-              configured notification services.
-            </p>
-            <div className="surface field-list">
-              {(
-                [
-                  ["Content ready to review", "readyToReview"],
-                  ["Daily digest", "dailyDigest"],
-                  ["Urgent decisions", "urgentDecisions"],
-                  ["Unfinished work", "unfinishedWork"],
-                  ["Usage cap", "usageCap"],
-                  ["Social accounts", "socialAccounts"],
-                ] as const
-              ).map(([label, key]) => (
-                <InfoRow
-                  key={key}
-                  title={label}
-                  description="Notification preference for you in this workspace."
-                >
-                  <Toggle
-                    label={label}
-                    value={personal[key]}
-                    onChange={(v) => void setPersonalPref(key, v)}
-                  />
-                </InfoRow>
-              ))}
-            </div>
-          </section>
-        </>
+                  </InfoRow>
+                ))}
+              </div>
+            </section>
+          </fieldset>
+        )
       )}
-      {busy && <p role="status">Saving preference…</p>}
-      {error && (
-        <p role="alert">
-          {error} Refresh to load the latest saved preference before trying
-          again.
-        </p>
-      )}
+      <PreferenceRecovery state={state} />
     </>
   );
 }
