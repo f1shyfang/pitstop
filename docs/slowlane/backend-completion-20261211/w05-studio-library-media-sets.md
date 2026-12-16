@@ -17,3 +17,7 @@ The [evidence directory](evidence/w05-studio-library-media-sets) records failing
 An initial list error no longer hides subsequently uploaded selections. Explicit retries explain and clear the selection before reloading. Uploads in the library are serialized through the refresh so a late batch cannot reset a selection in an open set picker. A differently capitalized workspace UUID now identifies the same set creation intent. The existing upload key derivation is unchanged.
 
 On `b737b934c962906503b5c3fc1efeebd0859c69bc` against `ff219c9388b018e066b24f3b39c20230d2745864` the 13 suites passed all 121 cases. All 14 PostgreSQL cases passed, including one creation, one audit and a replay across differently capitalized workspace IDs. Route generation and TypeScript passed. Scoped Biome reported the same 46 warnings and one informational diagnostic.
+
+## Integration with current main
+
+Checked source `220df140da67c92332f4a9081ccc7ff49e0bc35b` against `d344534d18f93074c51a89c2fbc643e92655e48b`. All 121 focused tests and 14 PostgreSQL cases passed. Route generation and TypeScript passed. Scoped Biome reported 46 warnings, one informational diagnostic and no errors. The integrated rerun covers the same cases as the focused results above.
