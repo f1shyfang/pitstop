@@ -218,6 +218,20 @@ function CalendarContent() {
     null,
   );
   const busy = useRef(false);
+  const commandOwners = useRef(
+    new Map<object, { key: string; item: PublishingCalendarItem }>(),
+  );
+  const [, setCommandRevision] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const requestedReload = useRef<string | null>(null);
+  const [reloadScope, setReloadScope] = useState<string | null>(null);
+  const flushReload = useRef<() => void>(() => {});
 
   const loadPage = useCallback(
     async (
@@ -332,11 +346,32 @@ function CalendarContent() {
     Boolean(workspaceId) &&
     Boolean(canonicalZone);
 
+  flushReload.current = () => {
+    const current = workspace.current();
+    if (
+      requestedReload.current !== key ||
+      key !== liveKey.current ||
+      [...commandOwners.current.values()].some((owner) => owner.key === key) ||
+      current.status !== "ready" ||
+      current.actor?.id !== actorId ||
+      current.selectedWorkspace?.id !== workspaceId ||
+      current.generation !== generation ||
+      current.preferenceVersion !== preferenceVersion ||
+      actorCalendarTimeZone(current.actor?.timezone) !== actorZone
+    )
+      return;
+    requestedReload.current = null;
+    setReloadScope(null);
+    void loadPageLatest.current(key, null, [], true);
+  };
+
   useEffect(() => {
     ordinal.current += 1;
     active.current?.controller.abort();
     active.current = null;
     busy.current = false;
+    requestedReload.current = null;
+    setReloadScope(null);
     setSelectedDay(null);
     if (scopeCanLoad.current) {
       setSnapshot({
@@ -397,6 +432,10 @@ function CalendarContent() {
         (!selectedDay.placementId ||
           item.placementId === selectedDay.placementId),
     ) ?? [];
+  const retainedItems = [...commandOwners.current.values()]
+    .filter((owner) => owner.key === key)
+    .map((owner) => owner.item);
+  const editorItems = mergeCalendarItems(dayItems, retainedItems);
   const days = new Map<string, { placements: number; plannedDrafts: number }>();
   for (const item of visible?.items ?? []) {
     const counts = days.get(item.displayDate) ?? {
@@ -519,6 +558,13 @@ function CalendarContent() {
             Calendar days and times follow {canonicalZone}. Items show the
             server supplied local time and UTC offset.
           </p>
+          {reloadScope === key && (
+            <p role="status">
+              Saved placement changes are awaiting calendar readback. Previous
+              states remain visible while other placement commands finish or are
+              resolved.
+            </p>
+          )}
           {visible?.phase === "loading" && (
             <p className="muted" role="status">
               Loading your publishing calendar…
@@ -594,22 +640,35 @@ function CalendarContent() {
               },
             )}
           </div>
-          {selectedDay?.key === key && (
+          {(selectedDay?.key === key || retainedItems.length > 0) && (
             <section className="surface section-space">
               <div className="inline">
-                <h3>{selectedDay.date}</h3>
-                <Button
-                  onClick={() => {
-                    handledDeepLink.current = deepLinkScope;
-                    setSelectedDay(null);
-                  }}
-                >
-                  Close
-                </Button>
+                <h3>
+                  {selectedDay?.key === key
+                    ? selectedDay.date
+                    : "Pending placement commands"}
+                </h3>
+                {selectedDay?.key === key && (
+                  <Button
+                    onClick={() => {
+                      handledDeepLink.current = deepLinkScope;
+                      setSelectedDay(null);
+                    }}
+                  >
+                    Close
+                  </Button>
+                )}
               </div>
-              {dayItems.length ? (
-                dayItems.map((item) => (
+              {editorItems.length ? (
+                editorItems.map((item) => (
                   <div key={item.placementId}>
+                    {!dayItems.some(
+                      (row) => row.placementId === item.placementId,
+                    ) && (
+                      <p>
+                        Pending saved placement command from {item.displayDate}.
+                      </p>
+                    )}
                     <p>
                       {item.displayTime} {item.displayOffset} ·{" "}
                       {item.state === "draft"
@@ -623,8 +682,21 @@ function CalendarContent() {
                       </p>
                     )}
                     <PlacementEditor
-                      key={`${item.placementId}:${item.revision}:${item.state}`}
+                      key={item.placementId}
                       placementId={item.placementId}
+                      onCommandStart={() => {
+                        const token = {};
+                        commandOwners.current.set(token, { key, item });
+                        if (mounted.current)
+                          setCommandRevision((value) => value + 1);
+                        return () => {
+                          if (commandOwners.current.delete(token)) {
+                            if (mounted.current)
+                              setCommandRevision((value) => value + 1);
+                            flushReload.current();
+                          }
+                        };
+                      }}
                       onChanged={() => {
                         const current = workspace.current();
                         if (
@@ -636,10 +708,13 @@ function CalendarContent() {
                           current.preferenceVersion === preferenceVersion &&
                           actorCalendarTimeZone(current.actor?.timezone) ===
                             actorZone
-                        )
-                          // A confirmed mutation invalidates every prior cursor
-                          // page. Restart at page one, even while paging is held.
-                          void loadPageLatest.current(key, null, [], true);
+                        ) {
+                          requestedReload.current = key;
+                          setReloadScope(key);
+                          // Replacing rows would abort other editors' scoped hooks.
+                          // Read once their submitted commands have settled.
+                          flushReload.current();
+                        }
                       }}
                     />
                     <PublicationDelivery

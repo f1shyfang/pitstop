@@ -34,6 +34,9 @@ const mock = vi.hoisted(() => ({
     preferenceVersion: 1,
   },
   search: "",
+  realApi: false,
+  sessionId: "calendar-session",
+  clear: vi.fn(),
   request: vi.fn(),
   queueRequest: vi.fn(),
   refresh: vi.fn(),
@@ -43,7 +46,7 @@ vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: true,
     isSignedIn: true,
-    sessionId: "calendar-session",
+    sessionId: mock.sessionId,
   }),
 }));
 vi.mock("next/navigation", () => ({
@@ -54,11 +57,19 @@ vi.mock("@/components/providers/workspace-provider", () => ({
     Object.assign(mock.workspace, {
       current: mock.current,
       refresh: mock.refresh,
+      clear: mock.clear,
     }),
 }));
-vi.mock("@/lib/client/api-fetch", () => ({
-  useWorkspaceApi: () => ({ request: mock.request }),
-}));
+vi.mock("@/lib/client/api-fetch", async (original) => {
+  const actual = await original<typeof import("@/lib/client/api-fetch")>();
+  return {
+    ...actual,
+    useWorkspaceApi: () => {
+      const api = actual.useWorkspaceApi();
+      return mock.realApi ? api : { request: mock.request };
+    },
+  };
+});
 vi.mock("@/modules/planning/client/api", () => ({
   usePlanningFetch: () => mock.queueRequest,
 }));
@@ -238,6 +249,8 @@ describe("Publishing calendar client", () => {
       preferenceVersion: 1,
     };
     mock.search = "";
+    mock.realApi = false;
+    mock.sessionId = "calendar-session";
     mock.current.mockImplementation(() => mock.workspace);
     mock.refresh.mockReset();
     mock.refresh.mockResolvedValue(undefined);
@@ -250,7 +263,37 @@ describe("Publishing calendar client", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
+
+  function installRealWorkspaceTransport() {
+    mock.realApi = true;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      try {
+        return new Response(
+          JSON.stringify({ data: await mock.request(path, init) }),
+          { status: 200 },
+        );
+      } catch (cause) {
+        const status =
+          cause && typeof cause === "object" && "status" in cause
+            ? Number(cause.status)
+            : 0;
+        if (status >= 400)
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "CONFLICT",
+                message:
+                  cause instanceof Error ? cause.message : "Request refused",
+              },
+            }),
+            { status },
+          );
+        throw cause;
+      }
+    });
+  }
 
   const placementId = "d8556d7a-cf0c-466a-a0f3-a1095d5db68b",
     accountId = "a4dc97ad-7328-4e75-8d9c-7704da134383",
@@ -622,6 +665,349 @@ describe("Publishing calendar client", () => {
       expect(
         screen.queryByRole("button", { name: "Load more placements" }),
       ).toBeNull();
+    },
+  );
+
+  it.each(["single", "concurrent", "concurrent-with-page"])(
+    "retains other cancellation ownership across first receipt %s",
+    async (mode) => {
+      installRealWorkspaceTransport();
+      const otherId = "df3af9d3-35f0-4bd1-a5ab-c01fb4037b59";
+      mock.workspace.selectedWorkspace = {
+        id: "78e172d1-d40a-462e-a817-f328960d2bc2",
+      };
+      const requests = new Map(
+        [placementId, otherId].map((id) => [id, deferred<unknown>()]),
+      );
+      const done = new Set<string>();
+      const more = deferred<unknown>();
+      const rows = () =>
+        [placementId, otherId].map((id, i) =>
+          utcItem({
+            placementId: id,
+            scheduledAt: `2026-03-08T0${7 + i}:30:00.000000Z`,
+            displayTime: `0${7 + i}:30:00`,
+            ...(done.has(id)
+              ? { state: "cancelled", reason: "cancelled_by_member" }
+              : {}),
+          }),
+        );
+      const later = Array.from({ length: 48 }, (_, i) =>
+        utcItem({
+          placementId: `c0000000-0000-4000-8000-${String(1000 + i).padStart(12, "0")}`,
+          displayDate: "2026-03-09",
+          scheduledAt: "2026-03-09T07:30:00.000000Z",
+        }),
+      );
+      let firstPages = 0;
+      const refresh = deferred<PublishingCalendarPage>();
+      const ack = (id: string) => ({
+        placementId: id,
+        revision: 1,
+        state: "cancelled",
+      });
+      const signals = new Map<string, AbortSignal>();
+      mock.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.includes("/calendar?")) {
+            if (path.includes("cursor=")) return more.promise;
+            firstPages++;
+            if (firstPages === 2) return refresh.promise;
+            return mode === "concurrent-with-page"
+              ? pageForRequest(path, [...rows(), ...later], "continue")
+              : pageForRequest(path, rows());
+          }
+          if (path.endsWith("/delivery"))
+            return { operationId: "test", version: "1", state: "scheduled" };
+          if (path.endsWith("/editor")) {
+            const row = rows().find((row) => path.includes(row.placementId));
+            if (!row) throw Error("Unknown editor target");
+            return {
+              ...context(),
+              placementId: row.placementId,
+              scheduledAt: row.scheduledAt,
+              caption: `Edit ${row.placementId}`,
+            };
+          }
+          if (path.endsWith("/cancel")) {
+            const id = JSON.parse(String(init?.body)).placementId;
+            if (!init?.signal) throw Error("Scoped signal missing");
+            signals.set(id, init.signal);
+            const command = requests.get(id);
+            if (!command) throw Error("Unknown command target");
+            return command.promise;
+          }
+          throw Error(`Unexpected request ${path}`);
+        },
+      );
+      render(<CalendarClient />);
+      await screen.findByText("2 placements");
+      fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+      const manage = await screen.findAllByRole("button", {
+        name: "Manage schedule",
+      });
+      for (const button of manage) fireEvent.click(button);
+      await screen.findByText(`Edit ${otherId}`);
+      await screen.findByText(`Edit ${placementId}`);
+      const cancel = screen.getAllByRole("button", {
+        name: "Cancel saved placement",
+      });
+      fireEvent.click(cancel[0]);
+      if (mode !== "single") fireEvent.click(cancel[1]);
+      if (mode === "concurrent-with-page")
+        fireEvent.click(
+          screen.getByRole("button", { name: "Load more placements" }),
+        );
+      const resolve = async (id: string) => {
+        done.add(id);
+        const command = requests.get(id);
+        if (!command) throw Error("Unknown completion target");
+        await act(async () => command.resolve(ack(id)));
+      };
+      await resolve(placementId);
+      if (mode !== "single") {
+        expect(firstPages).toBe(1);
+        expect(signals.get(otherId)?.aborted).toBe(false);
+        expect(screen.getByText(`Edit ${otherId}`)).toBeTruthy();
+        expect(screen.getByText(/Previous states remain visible/)).toBeTruthy();
+        await resolve(otherId);
+      }
+      const fresh = mock.request.mock.calls.filter(
+        ([p]) => p.includes("/calendar?") && !p.includes("cursor="),
+      )[1][0];
+      expect(firstPages).toBe(2);
+      await act(async () =>
+        refresh.resolve(
+          pageForRequest(
+            fresh,
+            mode === "concurrent-with-page" ? [...rows(), ...later] : rows(),
+            mode === "concurrent-with-page" ? "fresh" : null,
+          ),
+        ),
+      );
+      expect(screen.getByText(/07:30:00 .* · cancelled/)).toBeTruthy();
+      if (mode === "single") {
+        expect(screen.getByText(/08:30:00 .* · scheduled/)).toBeTruthy();
+        return;
+      }
+      const cursorCall = mock.request.mock.calls.find(([p]) =>
+        p.includes("cursor="),
+      );
+      if (cursorCall)
+        await act(async () => more.resolve(pageForRequest(cursorCall[0])));
+      const actual = {
+        firstPages,
+        secondUpdated: !!screen.queryByText(/08:30:00 .* · cancelled/),
+        secondStale: !!screen.queryByText(/08:30:00 .* · scheduled/),
+        posts: signals.size,
+      };
+      expect(actual).toEqual({
+        firstPages: 2,
+        secondUpdated: true,
+        secondStale: false,
+        posts: 2,
+      });
+    },
+  );
+  async function mountSiblingCommands() {
+    installRealWorkspaceTransport();
+    mock.workspace.selectedWorkspace = {
+      id: "78e172d1-d40a-462e-a817-f328960d2bc2",
+    };
+    const otherId = "df3af9d3-35f0-4bd1-a5ab-c01fb4037b59";
+    const commands = new Map(
+      [placementId, otherId].map((id) => [id, deferred<unknown>()]),
+    );
+    const done = new Set<string>();
+    const failReads = new Set<string>();
+    const signals = new Map<string, AbortSignal>();
+    let firstPages = 0;
+    const rows = () =>
+      [placementId, otherId].map((id, index) =>
+        utcItem({
+          placementId: id,
+          displayTime: `0${7 + index}:30:00`,
+          ...(done.has(id)
+            ? { state: "cancelled", reason: "cancelled_by_member" }
+            : {}),
+        }),
+      );
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.includes("/calendar?")) {
+          firstPages++;
+          return pageForRequest(path, rows());
+        }
+        if (path.endsWith("/delivery"))
+          return { operationId: "test", version: "1", state: "scheduled" };
+        if (path.endsWith("/editor")) {
+          const id = path.includes(otherId) ? otherId : placementId;
+          if (failReads.has(id)) throw Error("Current placement read failed");
+          return {
+            ...context(),
+            placementId: id,
+            caption: `Edit ${id}`,
+            scheduledAt: utcItem().scheduledAt,
+            ...(done.has(id)
+              ? { state: "cancelled", canCancel: false, canReschedule: false }
+              : {}),
+          };
+        }
+        if (path.endsWith("/cancel")) {
+          const id = String(JSON.parse(String(init?.body)).placementId);
+          const pending = commands.get(id);
+          if (!pending || !init?.signal) throw Error("Expected scoped command");
+          signals.set(id, init.signal);
+          return pending.promise;
+        }
+        throw Error(`Unexpected sibling request ${path}`);
+      },
+    );
+    const view = render(<CalendarClient />);
+    await screen.findByText("2 placements");
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    for (const button of await screen.findAllByRole("button", {
+      name: "Manage schedule",
+    }))
+      fireEvent.click(button);
+    await screen.findByText(`Edit ${otherId}`);
+    const cancel = screen.getAllByRole("button", {
+      name: "Cancel saved placement",
+    });
+    fireEvent.click(cancel[0]);
+    fireEvent.click(cancel[1]);
+    const complete = async (id: string) => {
+      const pending = commands.get(id);
+      if (!pending) throw Error("Expected pending completion");
+      done.add(id);
+      await act(async () =>
+        pending.resolve({ placementId: id, revision: 1, state: "cancelled" }),
+      );
+    };
+    return {
+      otherId,
+      commands,
+      done,
+      failReads,
+      signals,
+      view,
+      complete,
+      firstPages: () => firstPages,
+    };
+  }
+
+  it.each([
+    "exact retry",
+    "current readback",
+    "terminal refusal",
+    "closed day",
+    "different day",
+  ] as const)(
+    "keeps a sibling's uncertain command recoverable through %s with real scoped transport",
+    async (recovery) => {
+      const h = await mountSiblingCommands();
+      await h.complete(placementId);
+      expect(h.firstPages()).toBe(1);
+      expect(h.signals.get(h.otherId)?.aborted).toBe(false);
+      const pending = h.commands.get(h.otherId);
+      if (!pending) throw Error("Second command missing");
+      await act(async () =>
+        pending.reject(
+          recovery === "terminal refusal"
+            ? Object.assign(Error("Current cancellation was refused"), {
+                status: 409,
+              })
+            : Error("Cancellation response lost"),
+        ),
+      );
+      if (recovery === "terminal refusal") {
+        await screen.findByText(/07:30:00 .* · cancelled/);
+        expect(screen.getByText(/08:30:00 .* · scheduled/)).toBeTruthy();
+        expect(h.firstPages()).toBe(2);
+        expect(screen.queryByText(/Previous states remain visible/)).toBeNull();
+        expect(
+          mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+        ).toHaveLength(2);
+        return;
+      }
+      await screen.findByRole("button", { name: "Retry saved cancellation" });
+      expect(h.firstPages()).toBe(1);
+      if (recovery === "current readback") {
+        h.done.add(h.otherId);
+        fireEvent.click(
+          screen.getByRole("button", { name: "Reload saved placement" }),
+        );
+      } else {
+        if (recovery === "closed day")
+          fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        else if (recovery === "different day")
+          fireEvent.click(screen.getByRole("button", { name: /2026-03-09/ }));
+        else {
+          fireEvent.click(
+            screen.getByRole("button", { name: "Close schedule editor" }),
+          );
+          h.failReads.add(h.otherId);
+          fireEvent.click(
+            screen.getAllByRole("button", { name: "Manage schedule" })[1],
+          );
+          await screen.findByText("Current placement read failed");
+        }
+        expect(h.firstPages()).toBe(1);
+        if (recovery !== "exact retry")
+          expect(screen.getByText(`Edit ${h.otherId}`)).toBeTruthy();
+        const retry = screen.getByRole("button", {
+          name: "Retry saved cancellation",
+        });
+        h.commands.set(h.otherId, deferred<unknown>());
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+        await h.complete(h.otherId);
+        const writes = mock.request.mock.calls.filter(
+          ([path, init]) =>
+            path.endsWith("/cancel") &&
+            JSON.parse(String(init?.body)).placementId === h.otherId,
+        );
+        expect(writes).toHaveLength(2);
+        expect(writes[1][1].body).toBe(writes[0][1].body);
+      }
+      if (recovery === "closed day" || recovery === "different day") {
+        await screen.findByText("2 placements");
+        fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+      }
+      await screen.findByText(/08:30:00 .* · cancelled/);
+      expect(h.firstPages()).toBe(2);
+      expect(screen.queryByText(/08:30:00 .* · scheduled/)).toBeNull();
+      expect(screen.queryByText(/Previous states remain visible/)).toBeNull();
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+      ).toHaveLength(recovery === "current readback" ? 2 : 3);
+    },
+  );
+
+  it.each(["session", "workspace", "unmount"] as const)(
+    "cleans up sibling command ownership after %s replacement without accepting an obsolete completion",
+    async (change) => {
+      const h = await mountSiblingCommands();
+      await h.complete(placementId);
+      expect(h.firstPages()).toBe(1);
+      if (change === "unmount") h.view.unmount();
+      else {
+        if (change === "session") mock.sessionId = "new-calendar-session";
+        else
+          mock.workspace = {
+            ...mock.workspace,
+            generation: 2,
+            selectedWorkspace: { id: "workspace-b" },
+          };
+        h.view.rerender(<CalendarClient />);
+      }
+      const before = h.firstPages();
+      await h.complete(h.otherId);
+      expect(h.firstPages()).toBe(before);
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+      ).toHaveLength(2);
+      expect(screen.queryByText(`Edit ${h.otherId}`)).toBeNull();
     },
   );
 
