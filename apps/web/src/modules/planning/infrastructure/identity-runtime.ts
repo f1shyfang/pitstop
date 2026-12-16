@@ -1389,12 +1389,17 @@ export function createPlanningIdentityPorts(
           const last = page.at(-1);
           return {
             data: {
-              items: page,
+              items: page.map(({ id, title, version, createdAt }) => ({
+                id,
+                title,
+                version,
+                createdAt,
+              })),
               nextCursor:
                 rows.length > pageSize && last
                   ? encodeCursor(
                       workspaceId,
-                      last.createdAt,
+                      last.cursorCreatedAt,
                       last.id,
                       "threads",
                     )
@@ -2308,12 +2313,12 @@ function decodeReviewQueueCursor(
 function decodeCursor(
   value: string | null,
   workspaceId: string,
-  kind: "campaigns" | "threads",
+  kind: "campaigns",
 ): { createdAt: Date; id: string } | null;
 function decodeCursor(
   value: string | null,
   workspaceId: string,
-  kind: `angles:${string}`,
+  kind: "threads" | `angles:${string}`,
 ): { createdAt: string; id: string } | null;
 function decodeCursor(
   value: string | null,
@@ -2350,7 +2355,18 @@ function decodeCursor(
       throw new Error("CURSOR");
     const id = requireUuid(parsed.id, "cursor");
     let createdAt: Date | string;
-    if (kind.startsWith("angles:")) {
+    if (kind === "threads") {
+      // Older signed thread cursors contain three fractional digits. The
+      // repository can recover their precise timestamp from the same row.
+      if (
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z$/u.test(
+          parsed.createdAt,
+        ) ||
+        !Number.isFinite(Date.parse(parsed.createdAt))
+      )
+        throw new Error("CURSOR");
+      createdAt = parsed.createdAt;
+    } else if (kind.startsWith("angles:")) {
       // Keep PostgreSQL's exact microseconds. Date.toISOString() truncates to
       // milliseconds and can skip rows sharing a timestamp millisecond.
       if (
@@ -2390,11 +2406,12 @@ function encodeCursor(
     JSON.stringify({
       workspaceId,
       kind,
-      createdAt: kind.startsWith("angles:")
-        ? createdAt instanceof Date
-          ? createdAt.toISOString()
-          : createdAt
-        : new Date(createdAt).toISOString(),
+      createdAt:
+        kind === "threads" || kind.startsWith("angles:")
+          ? createdAt instanceof Date
+            ? createdAt.toISOString()
+            : createdAt
+          : new Date(createdAt).toISOString(),
       id,
       expiresAt: Date.now() + ttlMs,
     }),
