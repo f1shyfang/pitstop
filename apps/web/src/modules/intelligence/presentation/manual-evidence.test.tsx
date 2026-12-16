@@ -1074,3 +1074,102 @@ it("opens authoritative trend observation timestamps in the required UTC input f
   expect(Date.parse(body.observedAt)).toBe(Date.parse(current.observed_at));
   expect(body).not.toHaveProperty("kind");
 });
+it("blocks metadata-blind customer corrections while enriched observation support is unavailable", async () => {
+  const enriched = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved customer observation limits",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/evidence/${row.id}`) ? enriched : [enriched],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByRole("region", { name: "Evidence editor" });
+  expect(screen.getByLabelText("Limitations")).toHaveProperty(
+    "value",
+    enriched.limitations,
+  );
+  expect(screen.getByRole("button", { name: "Save evidence" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  click("Save evidence");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("rejects raw observation control characters and year zero while retaining a usable multiline excerpt", async () => {
+  render(<ManualEvidenceClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual evidence" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "\u000bPrivate observation" },
+  });
+  click("Save evidence");
+  await screen.findByRole("alert");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Line one\n\tLine two" },
+  });
+  fireEvent.change(
+    screen.getByLabelText("Observed at (optional, include timezone)"),
+    { target: { value: "0000-01-01T00:00:00Z" } },
+  );
+  click("Save evidence");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(
+    screen.getByLabelText("Observed at (optional, include timezone)"),
+    { target: { value: "" } },
+  );
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  expect(
+    JSON.parse(
+      h.request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]
+        .body,
+    ).excerpt,
+  ).toBe("Line one\n\tLine two");
+});
+
+it("shows enriched customer observation metadata and sends explicit null clears without changing classification", async () => {
+  h.manualTrends = true;
+  const enriched = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved customer observation limits",
+  };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method
+      ? { id: row.id }
+      : path.endsWith(`/evidence/${row.id}`)
+        ? enriched
+        : [enriched],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Limitations");
+  expect(screen.getByLabelText("Limitations")).toHaveProperty(
+    "value",
+    enriched.limitations,
+  );
+  for (const label of ["Window start (UTC)", "Window end (UTC)", "Limitations"])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
+  expect(screen.getByLabelText("Limitations")).toBeTruthy();
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  const body = JSON.parse(
+    h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1].body,
+  );
+  expect(body).toMatchObject({
+    expectedVersion: 1,
+    windowStart: null,
+    windowEnd: null,
+    limitations: null,
+  });
+  expect(body).not.toHaveProperty("kind");
+  expect(body).not.toHaveProperty("sourceClass");
+});

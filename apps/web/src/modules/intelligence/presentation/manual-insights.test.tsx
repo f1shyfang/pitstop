@@ -1415,3 +1415,124 @@ it("reads and archives supported private trends while privacy authoring is unava
     JSON.parse(h.request.mock.calls.find(([, init]) => init?.method)?.[1].body),
   ).toEqual({ action: "archive", expectedVersion: 4 });
 });
+it("shows and retains enriched customer details and sends explicit nulls for deliberately cleared fields", async () => {
+  trendTransport();
+  const enriched = { ...trendInsight, kind: "customer", title: insight.title };
+  const original = h.request.getMockImplementation();
+  if (!original) throw Error("Missing controlled request");
+  h.request.mockImplementation((path, init) =>
+    path.endsWith(`/insights/${insight.id}`)
+      ? Promise.resolve(enriched)
+      : path.endsWith("/insights") && !init?.method
+        ? Promise.resolve([enriched])
+        : original(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit insight" }));
+  await screen.findByLabelText("Limitations");
+  expect(screen.getByLabelText("Window start (UTC)")).toHaveProperty(
+    "value",
+    enriched.windowStart,
+  );
+  expect(screen.getByLabelText("Method (optional)")).toHaveProperty(
+    "value",
+    enriched.method,
+  );
+  expect(screen.getByLabelText("Sample count (optional)")).toHaveProperty(
+    "value",
+    "5",
+  );
+  for (const name of [
+    "Window start (UTC)",
+    "Window end (UTC)",
+    "Limitations",
+    "Method (optional)",
+    "Sample count (optional)",
+  ])
+    fireEvent.change(screen.getByLabelText(name), { target: { value: "" } });
+  expect(screen.getByLabelText("Limitations")).toHaveProperty("value", "");
+  h.manualTrends = false;
+  click("Refresh insights");
+  await screen.findByText(
+    /This saved customer record contains observation details/,
+  );
+  expect(screen.queryByRole("button", { name: "Save insight" })).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  h.manualTrends = true;
+  click("Refresh insights");
+  await screen.findByLabelText("Limitations");
+  expect(screen.getByLabelText("Limitations")).toHaveProperty("value", "");
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  const body = JSON.parse(
+    h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1].body,
+  );
+  expect(body).toMatchObject({
+    action: "edit",
+    expectedVersion: 4,
+    windowStart: null,
+    windowEnd: null,
+    limitations: null,
+    method: null,
+    sampleCount: null,
+  });
+});
+
+it("keeps enriched customer edits unavailable without support and requires a method for their sample", async () => {
+  const enriched = { ...trendInsight, kind: "customer", title: insight.title };
+  h.manualTrends = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return { research: { privacy: true, manualTrends: h.manualTrends } };
+    if (path.endsWith("/insights")) return [enriched];
+    if (path.endsWith(`/insights/${insight.id}`)) return enriched;
+    if (init?.method) return enriched;
+    if (path.endsWith(`/evidence/${evidence.id}`)) return evidence;
+    return [evidence];
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  await screen.findByRole("button", { name: "Edit insight" });
+  expect(screen.getByRole("button", { name: "Edit insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(screen.getByText(enriched.limitations)).toBeTruthy();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  h.manualTrends = true;
+  click("Refresh insights");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Edit insight" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  click("Edit insight");
+  fireEvent.change(await screen.findByLabelText("Method (optional)"), {
+    target: { value: "" },
+  });
+  click("Save insight");
+  await screen.findByText(/Supply a method/);
+  expect(screen.getByLabelText("Sample count (optional)")).toHaveProperty(
+    "value",
+    "5",
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(screen.getByLabelText("Method (optional)"), {
+    target: { value: "Explicitly supplied owner method" },
+  });
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  expect(
+    JSON.parse(h.request.mock.calls.find(([, init]) => init?.method)?.[1].body),
+  ).toMatchObject({
+    sampleCount: 5,
+    method: "Explicitly supplied owner method",
+    windowStart: enriched.windowStart,
+    windowEnd: enriched.windowEnd,
+    limitations: enriched.limitations,
+  });
+});

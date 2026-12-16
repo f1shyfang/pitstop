@@ -35,13 +35,34 @@ export function hasObservationDetails(value: ObservationDraft) {
     value.sampleCount,
   ].some((text) => text.trim());
 }
+/** New manual input permits ordinary multiline text, not nonprinting C0/C1. */
+export function assertManualText(value: unknown): void {
+  if (typeof value === "string") {
+    for (const character of value) {
+      const code = character.charCodeAt(0);
+      if (
+        (code < 32 && ![9, 10, 13].includes(code)) ||
+        (code >= 127 && code <= 159)
+      )
+        throw Error(
+          "Remove nonprinting control characters. Tabs and ordinary line breaks are allowed.",
+        );
+    }
+  } else if (Array.isArray(value)) value.forEach(assertManualText);
+  else if (value && typeof value === "object")
+    Object.values(value).forEach(assertManualText);
+}
+
 export function utcObservationTime(value: string): string | null {
+  assertManualText(value);
   const text = value.trim();
   if (!text) return null;
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(text))
     throw Error(
       "Use a UTC date and time ending in Z, with seconds and up to three fractional digits.",
     );
+  if (text.startsWith("0000-"))
+    throw Error("Use a UTC date with a year of 0001 or later.");
   const date = new Date(text);
   const expanded = text.includes(".")
     ? text.replace(
@@ -64,6 +85,13 @@ export function observationInput(
   required: boolean,
   insight = false,
 ) {
+  assertManualText([
+    value.windowStart,
+    value.windowEnd,
+    value.limitations,
+    value.method,
+    value.sampleCount,
+  ]);
   const windowStart = utcObservationTime(value.windowStart),
     windowEnd = utcObservationTime(value.windowEnd);
   const limitations = value.limitations.trim() || null;
@@ -93,6 +121,10 @@ export function observationInput(
       Number(sample) > 1_000_000)
   )
     throw Error("Sample count must be an integer from 1 to 1,000,000.");
+  if (insight && !required && sample && !method)
+    throw Error(
+      "Supply a method for the customer sample count, or clear that count.",
+    );
   return {
     windowStart,
     windowEnd,
@@ -101,6 +133,7 @@ export function observationInput(
   };
 }
 export function encodeManualCommand(value: unknown): string {
+  assertManualText(value);
   const body = JSON.stringify(value);
   if (new TextEncoder().encode(body).byteLength > 16_384)
     throw Error(

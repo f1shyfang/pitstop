@@ -11,6 +11,7 @@ import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import {
+  assertManualText,
   encodeManualCommand,
   hasObservationDetails,
   type ObservationDraft,
@@ -69,6 +70,7 @@ type Editor = ObservationDraft & {
   kind: "manual_customer" | "trend_source";
   sourceClass: string | null;
   explicitClass: boolean;
+  detailsEnabled: boolean;
   selection?: object;
   changedSinceSelection?: boolean;
   mode: "create" | "correct" | "redact";
@@ -405,6 +407,9 @@ function ManualEvidence({
         kind: current.kind as "manual_customer" | "trend_source",
         sourceClass: current.sourceClass,
         explicitClass: false,
+        detailsEnabled:
+          current.kind === "trend_source" ||
+          hasObservationDetails(observationDraft(current)),
         ...observationDraft(current),
         evidence: current,
         excerpt: current.excerpt,
@@ -532,8 +537,15 @@ function ManualEvidence({
       if (editor.mode === "redact")
         body = { expectedVersion: editor.evidence?.version };
       else {
+        assertManualText([
+          editor.excerpt,
+          editor.referenceUrl,
+          editor.observedAt,
+        ]);
         if (
-          (editor.kind === "trend_source" || editor.explicitClass) &&
+          (editor.kind === "trend_source" ||
+            editor.explicitClass ||
+            editor.detailsEnabled) &&
           !trendsRef.current
         )
           throw Error(
@@ -551,7 +563,9 @@ function ManualEvidence({
           }
         }
         const metadata =
-          editor.kind === "trend_source" || hasObservationDetails(editor)
+          editor.kind === "trend_source" ||
+          editor.detailsEnabled ||
+          hasObservationDetails(editor)
             ? observationInput(editor, editor.kind === "trend_source")
             : {};
         body = {
@@ -580,7 +594,9 @@ function ManualEvidence({
         body: encoded,
         key: crypto.randomUUID(),
         requiresTrendSupport:
-          editor.kind === "trend_source" || editor.explicitClass,
+          editor.kind === "trend_source" ||
+          editor.explicitClass ||
+          editor.detailsEnabled,
       });
     } catch (cause) {
       setError(message(cause));
@@ -662,6 +678,7 @@ function ManualEvidence({
                     kind: historyKind,
                     sourceClass: "manual_observation",
                     explicitClass: trendsRef.current,
+                    detailsEnabled: historyKind === "trend_source",
                     ...observationDraft(),
                     evidence: null,
                     excerpt: "",
@@ -880,6 +897,7 @@ function ManualEvidence({
                 </p>
               )}
               {(editor.kind === "trend_source" ||
+                editor.detailsEnabled ||
                 hasObservationDetails(editor)) && (
                 <ObservationFields
                   value={editor}
@@ -894,13 +912,28 @@ function ManualEvidence({
                   onChange={(fields) => setEditor({ ...editor, ...fields })}
                 />
               )}
+              {editor.detailsEnabled && !trendsSupported && (
+                <p role="status">
+                  {editor.kind === "manual_customer"
+                    ? "This saved customer record contains observation details."
+                    : "This trend draft contains observation details."}
+                  Refresh evidence to recheck support before editing or saving
+                  them.
+                </p>
+              )}
               <label>
                 Evidence excerpt
                 <textarea
                   required
                   maxLength={10000}
                   value={editor.excerpt}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, excerpt: event.target.value })
                   }
@@ -911,7 +944,13 @@ function ManualEvidence({
                 <input
                   maxLength={2048}
                   value={editor.referenceUrl}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, referenceUrl: event.target.value })
                   }
@@ -928,7 +967,13 @@ function ManualEvidence({
                       : "2026-12-13T10:00:00+11:00"
                   }
                   value={editor.observedAt}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, observedAt: event.target.value })
                   }
@@ -942,7 +987,9 @@ function ManualEvidence({
                   conflicted ||
                   !privacyReady ||
                   !editor.excerpt.trim() ||
-                  ((editor.kind === "trend_source" || editor.explicitClass) &&
+                  ((editor.kind === "trend_source" ||
+                    editor.explicitClass ||
+                    editor.detailsEnabled) &&
                     !trendsSupported)
                 }
               >

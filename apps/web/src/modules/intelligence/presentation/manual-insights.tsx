@@ -5,6 +5,7 @@ import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import {
+  assertManualText,
   encodeManualCommand,
   hasObservationDetails,
   type ObservationDraft,
@@ -39,6 +40,7 @@ type Evidence = {
 type Selection = { evidenceId: string; revision: number };
 type Editor = ObservationDraft & {
   kind: "customer" | "trend";
+  detailsEnabled: boolean;
   title: string;
   body: string;
   sources: Selection[];
@@ -472,6 +474,7 @@ function ManualInsights({
       if (!loaded && current(true) && privacyRef.current) {
         setEditor({
           kind,
+          detailsEnabled: kind === "trend",
           ...observationDraft(),
           title: "",
           body: "",
@@ -494,6 +497,9 @@ function ManualInsights({
       start && record
         ? {
             kind: record.kind as "customer" | "trend",
+            detailsEnabled:
+              record.kind === "trend" ||
+              hasObservationDetails(observationDraft(record)),
             ...observationDraft(record),
             title: record.title,
             body: record.body,
@@ -570,12 +576,18 @@ function ManualInsights({
     if (
       !pending &&
       JSON.parse(command.body).action === "accept" &&
-      detail?.kind === "trend"
+      detail &&
+      (detail.kind === "trend" ||
+        hasObservationDetails(observationDraft(detail)))
     ) {
       try {
         if (!trendsRef.current)
           throw Error("Manual trend support is unavailable. Refresh insights.");
-        observationInput(observationDraft(detail), true, true);
+        observationInput(
+          observationDraft(detail),
+          detail.kind === "trend",
+          true,
+        );
       } catch (cause) {
         setError(message(cause));
         return;
@@ -644,8 +656,11 @@ function ManualInsights({
     )
       return;
     try {
+      assertManualText([editor.title, editor.body]);
       const requiresTrendSupport =
-        editor.kind === "trend" || hasObservationDetails(editor);
+        editor.kind === "trend" ||
+        editor.detailsEnabled ||
+        hasObservationDetails(editor);
       if (requiresTrendSupport && !trendsRef.current)
         throw Error("Manual trend support is unavailable. Refresh insights.");
       const body = {
@@ -697,9 +712,14 @@ function ManualInsights({
     setKind(next);
   };
   const trendMetadataReady = (() => {
-    if (detail?.kind !== "trend") return true;
+    if (
+      !detail ||
+      (detail.kind !== "trend" &&
+        !hasObservationDetails(observationDraft(detail)))
+    )
+      return true;
     try {
-      observationInput(observationDraft(detail), true, true);
+      observationInput(observationDraft(detail), detail.kind === "trend", true);
       return trendsSupported;
     } catch {
       return false;
@@ -818,6 +838,24 @@ function ManualInsights({
               : "Provider-derived insight"}{" "}
             · {detail.status} · Version {detail.version}
           </p>
+          {detail.kind === "customer" &&
+            hasObservationDetails(observationDraft(detail)) &&
+            !trendsSupported && (
+              <p role="status">
+                Observation detail support is unavailable. Refresh insights
+                before editing or accepting this enriched customer record. It
+                remains readable and can be archived.
+              </p>
+            )}
+          {detail.kind === "customer" &&
+            trendsSupported &&
+            detail.sampleCount != null &&
+            !detail.method?.trim() && (
+              <p role="status">
+                A customer sample count requires an owner-supplied method before
+                acceptance.
+              </p>
+            )}
           {detail.windowStart && (
             <p>
               Window: {detail.windowStart} — {detail.windowEnd}
@@ -861,7 +899,12 @@ function ManualInsights({
                 detail.derivation === "manual" &&
                 detail.status !== "archived" && (
                   <Button
-                    disabled={locked}
+                    disabled={
+                      locked ||
+                      ((detail.kind === "trend" ||
+                        hasObservationDetails(observationDraft(detail))) &&
+                        !trendsSupported)
+                    }
                     onClick={() => void checkEditor(true)}
                   >
                     Edit insight
@@ -898,11 +941,20 @@ function ManualInsights({
           Recheck draft sources
         </Button>
       )}
+      {displayReady && editor?.detailsEnabled && !trendsSupported && (
+        <p role="status">
+          {editor.kind === "customer"
+            ? "This saved customer record contains observation details."
+            : "This trend draft contains observation details."}{" "}
+          Refresh insights to recheck support before editing or saving them.
+        </p>
+      )}
       {displayReady &&
         editor &&
         editorChecked &&
         privacy &&
-        (editor.kind !== "trend" || trendsSupported) && (
+        ((editor.kind !== "trend" && !editor.detailsEnabled) ||
+          trendsSupported) && (
           <form
             className="surface section-space"
             aria-label="Insight editor"
@@ -911,7 +963,9 @@ function ManualInsights({
               save();
             }}
           >
-            {(editor.kind === "trend" || hasObservationDetails(editor)) && (
+            {(editor.kind === "trend" ||
+              editor.detailsEnabled ||
+              hasObservationDetails(editor)) && (
               <ObservationFields
                 value={editor}
                 insight
@@ -1067,7 +1121,9 @@ function ManualInsights({
                 }),
                 key: crypto.randomUUID(),
                 requiresTrendSupport:
-                  confirm === "accept" && detail.kind === "trend",
+                  confirm === "accept" &&
+                  (detail.kind === "trend" ||
+                    hasObservationDetails(observationDraft(detail))),
                 sourceIds: selectedSources.map((source) => source.evidenceId),
                 notice:
                   confirm === "accept"
@@ -1137,6 +1193,7 @@ function ManualInsights({
                 ? JSON.stringify(editor) !==
                   JSON.stringify({
                     kind: "trend",
+                    detailsEnabled: true,
                     ...observationDraft(detail),
                     title: detail.title,
                     body: detail.body,

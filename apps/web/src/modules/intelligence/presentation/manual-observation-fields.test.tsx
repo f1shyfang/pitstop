@@ -90,3 +90,30 @@ it("bounds the actual complete UTF8 command including JSON framing before a writ
     /16,384/,
   );
 });
+it("rejects nonprinting C0/C1 input before trimming and year-zero UTC dates while allowing ordinary multiline text", () => {
+  for (const code of [0, 1, 8, 11, 12, 31, 127, 128, 159]) {
+    const control = String.fromCharCode(code);
+    expect(() =>
+      encodeManualCommand({ body: `Private${control}text` }),
+    ).toThrow();
+  }
+  expect(() =>
+    observationInput(
+      { ...complete, limitations: "\u000bExplicit limitations" },
+      true,
+    ),
+  ).toThrow();
+  expect(() => utcObservationTime("0000-01-01T00:00:00Z")).toThrow();
+  expect(
+    JSON.parse(encodeManualCommand({ body: "Line one\r\n\tLine two" })).body,
+  ).toBe("Line one\r\n\tLine two");
+});
+it("requires an owner method when a customer interpretation supplies a sample count", () => {
+  expect(() =>
+    observationInput(
+      { ...complete, method: "", sampleCount: "5" },
+      false,
+      true,
+    ),
+  ).toThrow(/method/i);
+});
