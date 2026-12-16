@@ -1319,7 +1319,7 @@ it.each([true, false])(
 
 it("keeps Home workspace-only and uses the existing structured Planning composer", async () => {
   fixture.userId = "clerk-a";
-  const legacy = vi.fn(
+  const legacy = vi.fn<typeof fetch>(
     async () =>
       new Response(JSON.stringify([]), {
         headers: { "content-type": "application/json" },
@@ -1373,7 +1373,9 @@ it("keeps Home workspace-only and uses the existing structured Planning composer
 it("routes the selected-workspace new-chat bookmark to Planning without legacy history reads", async () => {
   fixture.path = "/home/new";
   fixture.userId = "clerk-a";
-  const legacy = vi.fn(async () => new Response(JSON.stringify([])));
+  const legacy = vi.fn<typeof fetch>(
+    async () => new Response(JSON.stringify([])),
+  );
   vi.stubGlobal("fetch", legacy);
   render(<Pitstop />);
   expect(
@@ -1432,7 +1434,7 @@ it("makes personal Guido and its post library an explicit separate entry", async
 it("preserves the explicit legacy welcome route without synthetic sidebar history", async () => {
   fixture.path = "/home/welcome";
   fixture.userId = "clerk-a";
-  const api = vi.fn(
+  const api = vi.fn<typeof fetch>(
     async () =>
       new Response(JSON.stringify({}), {
         headers: { "content-type": "application/json" },
