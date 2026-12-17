@@ -1,0 +1,9 @@
+{
+  ".github/workflows/brand-kit-native.yml": "f66f86cbac36487cf3e58ae0f5b611e3dbd8ce117fb268ebc62609dd2d707315",
+  "apps/web/src/modules/planning/infrastructure/audit-actions.ts": "288d94debfbabe7ff4bb57e5eedce2bfd3b8b1101172fe2c66ca4cffd7e3b588",
+  "apps/web/src/modules/planning/infrastructure/campaign-proposals.postgres.integration.test.ts": "3cf9f1d55422c4571602171c3bc6117e4ddae47291fd0e02fff9943d376916a9",
+  "apps/web/src/modules/planning/infrastructure/campaign-proposals.test.ts": "85c98988287b70147d63ff307073d4477773cc3a4058d7cf90af4de506873de9",
+  "apps/web/src/modules/planning/infrastructure/campaign-proposals.ts": "bda9d103b1155ed6a5e549c1df3889071080a401c57e52b729e0dbc3fbd6c72b",
+  "apps/web/src/modules/planning/infrastructure/identity-runtime.ts": "dcc913081bf22377f6d63d7f55dc0d2ed9c94d5805123586f8283dae473129e4",
+  "apps/web/src/modules/planning/presentation/http.ts": "0e848ca07785c6a4e179a9ea5a796f4118c372b3b63addab1a1ec8af8c84c638"
+}
