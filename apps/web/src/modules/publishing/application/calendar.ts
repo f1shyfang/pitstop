@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { PublishingCalendarItem } from "../contracts";
+import {
+  type PublicationState,
+  type PublishingCalendarItem,
+  publicationStates,
+} from "../contracts";
 import { PublishingError } from "../domain/errors";
 
 const DAY_NS = BigInt(86_400_000_000_000);
@@ -16,6 +20,7 @@ const PARAMETER_NAMES = new Set([
   "limit",
   "cursor",
   "preferenceVersion",
+  "state",
 ]);
 
 export type CalendarCursor = Readonly<{
@@ -29,6 +34,7 @@ export type PublishingCalendarQuery = Readonly<{
   to: string;
   timeZone: string;
   preferenceVersion?: number;
+  state?: PublicationState;
   limit: number;
   cursor: CalendarCursor | null;
 }>;
@@ -135,12 +141,21 @@ export function parsePublishingCalendarQuery(
     preferenceVersion = Number(preferenceVersionValue);
     if (preferenceVersion > 2_147_483_647) throw validationError();
   }
+  const stateValue = values.get("state");
+  if (
+    stateValue !== undefined &&
+    !publicationStates.includes(stateValue as PublicationState)
+  )
+    throw validationError();
   const queryWithoutCursor = {
     workspaceId,
     from,
     to,
     timeZone,
     ...(preferenceVersion === undefined ? {} : { preferenceVersion }),
+    ...(stateValue === undefined
+      ? {}
+      : { state: stateValue as PublicationState }),
     limit: Number(limitValue),
   };
   const cursorValue = values.get("cursor");
@@ -155,7 +170,7 @@ export function parsePublishingCalendarQuery(
 
 type CursorScope = Pick<
   PublishingCalendarQuery,
-  "workspaceId" | "from" | "to" | "timeZone" | "preferenceVersion"
+  "workspaceId" | "from" | "to" | "timeZone" | "preferenceVersion" | "state"
 >;
 type CursorPayload = CursorScope & {
   v: 1;
@@ -176,6 +191,7 @@ export function encodePublishingCalendarCursor(
     ...(scope.preferenceVersion === undefined
       ? {}
       : { preferenceVersion: scope.preferenceVersion }),
+    ...(scope.state === undefined ? {} : { state: scope.state }),
     scheduledAt: normalizeInstant(item.scheduledAt),
     placementId: item.placementId,
   };
@@ -197,6 +213,7 @@ export function parsePublishingCalendarCursor(
       "to",
       "timeZone",
       ...(scope.preferenceVersion === undefined ? [] : ["preferenceVersion"]),
+      ...(scope.state === undefined ? [] : ["state"]),
       "scheduledAt",
       "placementId",
     ];
@@ -209,6 +226,7 @@ export function parsePublishingCalendarCursor(
       parsed.to !== scope.to ||
       parsed.timeZone !== scope.timeZone ||
       parsed.preferenceVersion !== scope.preferenceVersion ||
+      parsed.state !== scope.state ||
       typeof parsed.scheduledAt !== "string" ||
       typeof parsed.placementId !== "string" ||
       !UUID.test(parsed.placementId)
@@ -236,6 +254,7 @@ export function parsePublishingCalendarCursor(
       ...(scope.preferenceVersion === undefined
         ? {}
         : { preferenceVersion: scope.preferenceVersion }),
+      ...(scope.state === undefined ? {} : { state: scope.state }),
       ...cursor,
     };
     if (
