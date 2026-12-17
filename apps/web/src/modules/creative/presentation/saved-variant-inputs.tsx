@@ -993,7 +993,7 @@ function SavedInputs({
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: captured recovery is checked once per immutable parent or explicit read retry; current authority is checked on every result.
   useEffect(() => {
-    if (!recoveredSlides && !initialChildFence) return;
+    if (!recoveredSlides && !initialChildFence && recoveryRead === 0) return;
     const heldAtRead = slideRecovery.currentWrite();
     const busyAtRead = Boolean(heldAtRead?.busy);
     let valid = true;
@@ -1062,16 +1062,13 @@ function SavedInputs({
         )
           throw Error("recovery marker changed or unavailable");
         const expectedMarkerLost = Boolean(
-          recoveredSlides &&
+          (recoveredSlides || recoveryRead > 0) &&
             held?.kind === "child" &&
             held.markerStored !== false &&
             !session.markerStored(key),
         );
         const currentMarker = session.recoveries.get(key);
-        const receipt =
-          held?.receipt ??
-          recoveredSlides?.draft.reconstruction ??
-          currentMarker;
+        const receipt = held?.receipt ?? draft.reconstruction ?? currentMarker;
         if (
           session.invalidMarkers.has(key) ||
           !session.markerReadable(key) ||
@@ -1081,6 +1078,9 @@ function SavedInputs({
               currentMarker.requestHash !== receipt.requestHash))
         )
           throw Error("recovery marker changed or unavailable");
+        // Reconciliation may reset the submitted draft. Keep the current
+        // editor state, including changes made since the original recovery.
+        const currentDraft = session.drafts.get(identity) ?? draft;
         setRecoveryReadSucceeded(true);
         session.readCompleted(creative.id, ticket, variants);
         if (busyAtRead || held?.busy) session.markerReviews.delete(key);
@@ -1114,9 +1114,7 @@ function SavedInputs({
             });
         }
         const next = {
-          ...(recoveredSlides?.draft ??
-            session.drafts.get(identity) ??
-            localDraft),
+          ...currentDraft,
           ...(receipt
             ? {
                 reconstruction: {
@@ -1169,7 +1167,7 @@ function SavedInputs({
         <Button onClick={onSaved}>Reload saved variants</Button>
       </section>
     );
-  if ((recoveredSlides || initialChildFence) && recoveryCheck !== "ready")
+  if (recoveryCheck !== "ready")
     return (
       <section aria-label="Recovered slide draft">
         <p role="alert">
@@ -1237,14 +1235,12 @@ function SavedInputs({
             >
               Discard recovered slide edits
             </Button>
-            {recoveredSlides?.draft.slideDraft?.composition.slides.map(
-              (slide, index) => (
-                <label key={slide.media.assetId}>
-                  Recovered slide {index + 1} text
-                  <textarea readOnly value={slide.text} />
-                </label>
-              ),
-            )}
+            {draft.slideDraft?.composition.slides.map((slide, index) => (
+              <label key={slide.media.assetId}>
+                Recovered slide {index + 1} text
+                <textarea readOnly value={slide.text} />
+              </label>
+            ))}
           </>
         )}
       </section>
