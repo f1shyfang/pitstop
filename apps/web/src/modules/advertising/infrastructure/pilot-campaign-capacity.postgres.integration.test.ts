@@ -1504,6 +1504,105 @@ describe.skipIf(!databaseUrl)(
       expect(globalThis.fetch).not.toHaveBeenCalled();
     }, 60_000);
 
+    it("admits one child at a revision and rechecks queued reads and writes after the original owner leaves", async () => {
+      const campaign = (await create("Two offline authors")).result.data.id;
+      const beforeUsage = await usage();
+      const beforeCapacity = await counts();
+      const commands = ["First set", "Other set"].map((name) => ({
+        key: randomUUID(),
+        body: { expectedRevision: 1, adSet: { name } },
+      }));
+      const attempts = await Promise.all(
+        commands.map(({ body, key }) => childPost(campaign, body, key)),
+      );
+      expect(attempts.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const winner = attempts.findIndex(({ status }) => status === 200);
+      const original = commands[winner];
+      const created = await childData(attempts[winner]);
+      expect(created.replayed).toBe(false);
+      expect(created.name).toBe(original.body.adSet.name);
+      expect(await childData(await childGet(campaign, original.key))).toEqual(
+        created.creationReceipt,
+      );
+      expect((await childGet(campaign, commands[1 - winner].key)).status).toBe(
+        404,
+      );
+      const effects = await childEffects(campaign);
+      expect(effects).toMatchObject({
+        revision: "2",
+        sets: 1,
+        ads: 0,
+        births: 1,
+        audits: 1,
+        reviews: 0,
+        operations: 0,
+        steps: 0,
+      });
+
+      const successor = randomUUID();
+      const clerk = "child-successor-" + randomUUID();
+      await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${successor},${clerk})`;
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${successor})`;
+      const fresh = randomUUID();
+      const queued: Promise<Response>[] = [];
+      let blocked = 0;
+      // Control the ownership transition directly to hold its lock until all
+      // three real route transactions have reached the workspace check.
+      try {
+        await h.client.begin(async (tx) => {
+          const [lock] =
+            await tx`SELECT pg_backend_pid() AS pid FROM identity_workspaces WHERE id=${workspaceId} FOR UPDATE`;
+          await tx`UPDATE identity_workspaces SET owner_user_id=${successor},version=version+1 WHERE id=${workspaceId}`;
+          await tx`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${ownerId}`;
+          queued.push(
+            childGet(campaign, original.key),
+            childPost(campaign, original.body, original.key),
+            childPost(
+              campaign,
+              { expectedRevision: 2, ad: { name: "Must stay absent" } },
+              fresh,
+              created.id,
+            ),
+          );
+          // A later waiter can be blocked by a tuple-lock waiter. Count
+          // only the lock chain rooted in our transaction, not other suites.
+          const deadline = Date.now() + 2000;
+          do {
+            const [row] = await h.client`
+              WITH RECURSIVE held(pid) AS (
+                SELECT ${lock.pid}::integer
+                UNION
+                SELECT a.pid FROM pg_stat_activity a JOIN held h ON h.pid=ANY(pg_blocking_pids(a.pid))
+                WHERE a.datname=current_database() AND a.wait_event_type='Lock'
+                  AND a.query ILIKE '%identity_workspaces%for update%'
+              )
+              SELECT count(*)::int-1 AS blocked FROM held`;
+            blocked = row.blocked;
+            if (blocked === 3) break;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          } while (Date.now() < deadline);
+        });
+      } finally {
+        await Promise.allSettled(queued);
+      }
+      expect(blocked).toBe(3);
+      expect(queued).toHaveLength(3);
+      for (const response of await Promise.all(queued)) {
+        expect(response.status).toBe(404);
+        const denied = await response.text();
+        expect(denied).not.toContain(original.key);
+        expect(denied).not.toContain(created.id);
+        expect(denied).not.toContain(created.name);
+      }
+      bound.clerkUserId = clerk;
+      expect((await childGet(campaign, original.key)).status).toBe(404);
+      expect((await childGet(campaign, fresh, created.id)).status).toBe(404);
+      expect(await childEffects(campaign)).toEqual(effects);
+      expect(await counts()).toEqual(beforeCapacity);
+      expect(await usage()).toEqual(beforeUsage);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    }, 60_000);
+
     it("enforces child birth before insertion with a same-transaction audit, deferred real row and revision, and permanent immutable facts", async () => {
       const made = await create("SQL child birth guards");
       const campaign = made.result.data.id;
