@@ -577,6 +577,7 @@ export async function listPublishingCalendar(
       const last = items.at(-1);
       return {
         workspaceId: input.workspaceId,
+        ...(input.state === undefined ? {} : { state: input.state }),
         from: input.from,
         to: input.to,
         displayTimeZone: input.timeZone,

@@ -943,5 +943,93 @@ it("does not rank a favorable interval subset when another candidate needs cumul
   await client.query(
     "UPDATE performance_metric_revisions SET observation_kind='cumulative',counter_epoch='epoch1' WHERE logical_key LIKE 'c-%'",
   );
-  expect((await learning()).status).toBe("insufficient");
+  const saved = await learning();
+  expect(saved.status).toBe("insufficient");
+  expect(saved.query.comparison.issues).toContain("intervals");
+  expect(saved.query.candidates).toContainEqual({
+    id: "c",
+    impressions: null,
+    engagements: null,
+    exclusions: ["missing_impressions", "missing_engagements"],
+  });
+});
+
+it("keeps unknown metrics distinct from measured zero in every recorded comparison", async () => {
+  await seed([
+    { id: "complete", impressions: "2000", likes: "51", comments: "1" },
+    { id: "absent", impressions: "1000", likes: "49" },
+    { id: "null", impressions: "1000", likes: "93", comments: null },
+    { id: "zero", impressions: "999", likes: "0", comments: "0" },
+  ]);
+  const saved = await learning();
+  expect(saved.status).toBe("insufficient");
+  expect(saved.query.candidates).toHaveLength(4);
+  expect(saved.query.candidates).toEqual(
+    expect.arrayContaining([
+      {
+        id: "complete",
+        impressions: "2000",
+        engagements: "52",
+        exclusions: [],
+      },
+      {
+        id: "absent",
+        impressions: "1000",
+        engagements: null,
+        exclusions: ["missing_engagements"],
+      },
+      {
+        id: "null",
+        impressions: "1000",
+        engagements: null,
+        exclusions: ["missing_engagements"],
+      },
+      {
+        id: "zero",
+        impressions: "999",
+        engagements: "0",
+        exclusions: ["low_impressions", "low_engagements"],
+      },
+    ]),
+  );
+  const read = await readLearnings(
+    request("learnings", undefined, "GET"),
+    ctx(),
+  );
+  expect(read.status).toBe(200);
+  expect((await read.json()).data[0].canonical_query).toEqual(saved.query);
+  await noHandoff();
+});
+it("records the reason a top-rate tie has no winner", async () => {
+  await seed([
+    { id: "a", impressions: "1000", likes: "20", comments: "0" },
+    { id: "b", impressions: "2000", likes: "40", comments: "0" },
+  ]);
+  const saved = await learning();
+  expect(saved.query.comparison).toEqual({ unmappedRows: 0, issues: ["tie"] });
+  expect(saved.query.winner).toBeNull();
+  await noHandoff();
+});
+
+it("explains missing coverage and counts every row with no matching dimension", async () => {
+  await seed([
+    ...sampleCohorts,
+    { id: "c", impressions: "1100", likes: "100", comments: "4" },
+  ]);
+  await client.query(
+    "UPDATE performance_metric_revisions SET dimensions=$1 WHERE logical_key LIKE 'c-%'",
+    [JSON.stringify({ formatId: "unmapped-format" })],
+  );
+  await client.query(
+    "DELETE FROM performance_coverage_segments WHERE metric='comments'",
+  );
+  const saved = await learning();
+  expect(saved.status).toBe("insufficient");
+  expect(saved.query.comparison).toEqual({
+    unmappedRows: 3,
+    issues: ["coverage"],
+  });
+  expect(saved.query.candidates).toHaveLength(2);
+  expect(JSON.stringify(saved.query)).not.toContain("unmapped-format");
+  await noHandoff();
 });

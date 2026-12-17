@@ -11,6 +11,7 @@ import {
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  PublicationState,
   PublishingCalendarItem,
   PublishingCalendarPage,
 } from "../contracts";
@@ -133,7 +134,7 @@ function pageForRequest(
   nextCursor: string | null = null,
 ): PublishingCalendarPage {
   const query = new URL(`https://local${path}`).searchParams;
-  return page(
+  const result = page(
     items,
     nextCursor,
     query.get("timezone") ?? "UTC",
@@ -141,6 +142,10 @@ function pageForRequest(
     query.get("to") ?? "2026-04-01T00:00:00Z",
     mock.workspace.selectedWorkspace?.id ?? "workspace-a",
   );
+  const state = query.get("state");
+  return state === null
+    ? result
+    : { ...result, state: state as PublicationState };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -811,7 +816,7 @@ describe("Publishing calendar client", () => {
       });
     },
   );
-  async function mountSiblingCommands() {
+  async function mountSiblingCommands(publicationState?: PublicationState) {
     installRealWorkspaceTransport();
     mock.workspace.selectedWorkspace = {
       id: "78e172d1-d40a-462e-a817-f328960d2bc2",
@@ -839,7 +844,13 @@ describe("Publishing calendar client", () => {
       async (path: string, init?: RequestInit) => {
         if (path.includes("/calendar?")) {
           firstPages++;
-          return pageForRequest(path, rows());
+          const filter = new URL(path, "https://local").searchParams.get(
+            "state",
+          );
+          return pageForRequest(
+            path,
+            rows().filter((row) => !filter || row.state === filter),
+          );
         }
         if (path.endsWith("/delivery"))
           return { operationId: "test", version: "1", state: "scheduled" };
@@ -874,6 +885,14 @@ describe("Publishing calendar client", () => {
     );
     const view = render(<CalendarClient />);
     await screen.findByText("2 placements");
+    if (publicationState) {
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText("Publication state"), {
+          target: { value: publicationState },
+        }),
+      );
+      await screen.findByText("2 placements");
+    }
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
     for (const button of await screen.findAllByRole("button", {
       name: "Manage schedule",
@@ -2941,4 +2960,337 @@ describe("Publishing calendar client", () => {
       }
     },
   );
+  it("requests a selected publication state from the server and resets the unfiltered continuation", async () => {
+    mock.request.mockImplementation(async (path: string) => {
+      const selected = new URL(path, "https://local").searchParams.get("state");
+      return {
+        ...pageForRequest(
+          path,
+          [utcItem({ state: selected ?? "scheduled" })],
+          selected ? null : "unfiltered-next",
+        ),
+        ...(selected ? { state: selected } : {}),
+      };
+    });
+    render(<CalendarClient />);
+    await screen.findByRole("button", { name: "Load more placements" });
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    await waitFor(() =>
+      expect(
+        new URL(
+          mock.request.mock.calls.at(-1)?.[0],
+          "https://local",
+        ).searchParams.get("state"),
+      ).toBe("failed"),
+    );
+    expect(
+      new URL(
+        mock.request.mock.calls.at(-1)?.[0],
+        "https://local",
+      ).searchParams.has("cursor"),
+    ).toBe(false);
+    expect(
+      screen.getByRole("region", { name: "Undated review queue" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Load more placements" }),
+    ).toBeNull();
+    expect(mock.request.mock.calls.every(([, init]) => !init?.method)).toBe(
+      true,
+    );
+  });
+  it.each([
+    "initial success",
+    "initial failure",
+    "continuation success",
+    "continuation failure",
+  ])("fences an older %s after a publication filter read", async (scenario) => {
+    const old = deferred<PublishingCalendarPage>();
+    let initial = true;
+    mock.request.mockImplementation(async (path: string) => {
+      const query = new URL(path, "https://local").searchParams;
+      if (query.get("state") === "failed")
+        return pageForRequest(path, [utcItem({ state: "failed" })]);
+      if (scenario.startsWith("initial") || query.has("cursor"))
+        return old.promise;
+      initial = false;
+      return pageForRequest(path, [], "old-continuation");
+    });
+    render(<CalendarClient />);
+    if (scenario.startsWith("continuation")) {
+      await screen.findByRole("button", { name: "Load more placements" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load more placements" }),
+      );
+      expect(initial).toBe(false);
+    }
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    await screen.findByText(/Showing failed dated placements/);
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("button", { name: /2026-03-08/ })).getByText(
+          "1 placement",
+        ),
+      ).toBeTruthy(),
+    );
+    await act(async () =>
+      scenario.endsWith("failure")
+        ? old.reject(Error("Obsolete calendar failure"))
+        : old.resolve(
+            page(
+              [
+                utcItem({
+                  placementId: "10000000-0000-4000-8000-000000000009",
+                  displayDate: "2026-03-09",
+                  scheduledAt: "2026-03-09T07:30:00Z",
+                }),
+              ],
+              "obsolete-cursor",
+            ),
+          ),
+    );
+    expect(
+      within(screen.getByRole("button", { name: /2026-03-09/ })).queryByText(
+        /placement/,
+      ),
+    ).toBeNull();
+    expect(screen.queryByText(/Calendar could not load/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Load more placements" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Publication state")).toHaveProperty(
+      "value",
+      "failed",
+    );
+  });
+  it("resets a filtered cursor on All and leaves the undated queue untouched", async () => {
+    mock.queueRequest.mockResolvedValue({
+      items: [
+        {
+          id: "review",
+          campaignId: "campaign",
+          revision: 2,
+          title: "Unfiltered campaign review",
+        },
+      ],
+      nextCursor: null,
+    });
+    mock.request.mockImplementation(async (path: string) =>
+      pageForRequest(
+        path,
+        [],
+        new URL(path, "https://local").searchParams.has("state")
+          ? "failed-cursor"
+          : null,
+      ),
+    );
+    render(<CalendarClient />);
+    await screen.findByText("Unfiltered campaign review");
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    await screen.findByRole("button", { name: "Load more placements" });
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "all" },
+    });
+    await waitFor(() =>
+      expect(
+        new URL(
+          mock.request.mock.calls.at(-1)?.[0],
+          "https://local",
+        ).searchParams.has("state"),
+      ).toBe(false),
+    );
+    const current = new URL(
+      mock.request.mock.calls.at(-1)?.[0],
+      "https://local",
+    ).searchParams;
+    expect(current.has("cursor")).toBe(false);
+    expect(screen.getByText("Unfiltered campaign review")).toBeTruthy();
+    expect(mock.queueRequest).toHaveBeenCalledTimes(1);
+    expect(mock.queueRequest.mock.calls[0][0]).not.toContain("state=");
+  });
+  it.each(["missing echo", "wrong echo", "wrong item"])(
+    "refuses a filtered response with %s without claiming observed empty",
+    async (kind) => {
+      mock.request.mockImplementation(async (path: string) => {
+        const query = new URL(path, "https://local").searchParams;
+        if (!query.has("state")) return pageForRequest(path, []);
+        const value = pageForRequest(path, [
+          utcItem({ state: kind === "wrong item" ? "scheduled" : "failed" }),
+        ]);
+        if (kind === "missing echo") return { ...value, state: undefined };
+        if (kind === "wrong echo") return { ...value, state: "scheduled" };
+        return value;
+      });
+      render(<CalendarClient />);
+      await screen.findByText(/Nothing scheduled/);
+      fireEvent.change(screen.getByLabelText("Publication state"), {
+        target: { value: "failed" },
+      });
+      await screen.findByText(/Calendar could not load/);
+      expect(screen.queryByText(/No dated placements match/)).toBeNull();
+      expect(screen.queryByText(/saved timezone changed/)).toBeNull();
+      fireEvent.change(screen.getByLabelText("Publication state"), {
+        target: { value: "all" },
+      });
+      await screen.findByText(/Nothing scheduled/);
+      expect(mock.request.mock.calls.every(([, init]) => !init?.method)).toBe(
+        true,
+      );
+    },
+  );
+  it("clears a filter and its held page on workspace replacement", async () => {
+    const old = deferred<PublishingCalendarPage>();
+    let captured!: PublishingCalendarPage;
+    mock.request.mockImplementation(async (path: string) => {
+      if (new URL(path, "https://local").searchParams.has("state")) {
+        captured = pageForRequest(path, [utcItem({ state: "failed" })]);
+        return old.promise;
+      }
+      return pageForRequest(path, []);
+    });
+    const view = render(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled/);
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    mock.workspace = {
+      ...mock.workspace,
+      generation: 2,
+      selectedWorkspace: { id: "workspace-b" },
+    };
+    view.rerender(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled/);
+    await act(async () => old.resolve(captured));
+    expect(screen.getByLabelText("Publication state")).toHaveProperty(
+      "value",
+      "all",
+    );
+    expect(
+      new URL(
+        mock.request.mock.calls.at(-1)?.[0],
+        "https://local",
+      ).searchParams.has("state"),
+    ).toBe(false);
+    expect(
+      within(screen.getByRole("button", { name: /2026-03-08/ })).queryByText(
+        /placement/,
+      ),
+    ).toBeNull();
+  });
+  it("preserves the selected publication state across explicit zone and month reads", async () => {
+    mock.request.mockImplementation(async (path: string) =>
+      pageForRequest(path, []),
+    );
+    render(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled/);
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "published" },
+    });
+    await screen.findByText(/No dated placements match/);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "Australia/Sydney" },
+    });
+    await waitFor(() =>
+      expect(
+        new URL(
+          mock.request.mock.calls.at(-1)?.[0],
+          "https://local",
+        ).searchParams.get("timezone"),
+      ).toBe("Australia/Sydney"),
+    );
+    let query = new URL(mock.request.mock.calls.at(-1)?.[0], "https://local")
+      .searchParams;
+    expect(query.get("state")).toBe("published");
+    expect(query.has("preferenceVersion")).toBe(false);
+    fireEvent.click(screen.getByTitle("Next month"));
+    await screen.findByRole("heading", { name: "April 2026" });
+    query = new URL(mock.request.mock.calls.at(-1)?.[0], "https://local")
+      .searchParams;
+    expect(query.get("state")).toBe("published");
+    expect(query.has("cursor")).toBe(false);
+    expect(query.get("from")).toContain("2026-03-31T13:00");
+  });
+  it.each([undefined, "scheduled"] as const)(
+    "does not let a publication filter replace pending or uncertain editor ownership under %s",
+    async (selectedState) => {
+      const h = await mountSiblingCommands(selectedState);
+      expect(screen.getByLabelText("Publication state")).toHaveProperty(
+        "disabled",
+        true,
+      );
+      fireEvent.change(screen.getByLabelText("Publication state"), {
+        target: { value: "failed" },
+      });
+      expect(screen.getByLabelText("Publication state")).toHaveProperty(
+        "value",
+        selectedState ?? "all",
+      );
+      await h.complete(placementId);
+      const second = h.commands.get(h.otherId);
+      if (!second) throw Error("Expected sibling command");
+      await act(async () => second.reject(Error("Lost cancellation reply")));
+      await screen.findByRole("button", { name: "Retry saved cancellation" });
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByLabelText("Publication state")).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(h.signals.get(h.otherId)?.aborted).toBe(false);
+      expect(
+        screen.getByRole("button", { name: "Retry saved cancellation" }),
+      ).toBeTruthy();
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+      ).toHaveLength(2);
+    },
+  );
+  it("coalesces duplicate filter choices and keeps linked-placement recovery explicit", async () => {
+    mock.search =
+      "?month=2026-03&placementId=10000000-0000-4000-8000-000000000001";
+    const held = deferred<PublishingCalendarPage>();
+    let captured!: PublishingCalendarPage;
+    mock.request.mockImplementation(async (path: string) => {
+      if (new URL(path, "https://local").searchParams.has("state")) {
+        captured = pageForRequest(path, []);
+        return held.promise;
+      }
+      return pageForRequest(path, []);
+    });
+    render(<CalendarClient />);
+    await screen.findByText(/Nothing scheduled/);
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "failed" },
+    });
+    expect(
+      mock.request.mock.calls.filter(
+        ([path]) =>
+          new URL(path, "https://local").searchParams.get("state") === "failed",
+      ),
+    ).toHaveLength(1);
+    await act(async () => held.resolve(captured));
+    await screen.findByText(/No dated placements match/);
+    expect(screen.getByText(/look for a linked placement/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Publication state"), {
+      target: { value: "all" },
+    });
+    await screen.findByText(/Nothing scheduled/);
+    expect(
+      new URL(
+        mock.request.mock.calls.at(-1)?.[0],
+        "https://local",
+      ).searchParams.has("cursor"),
+    ).toBe(false);
+    expect(mock.request.mock.calls.every(([, init]) => !init?.method)).toBe(
+      true,
+    );
+  });
 });

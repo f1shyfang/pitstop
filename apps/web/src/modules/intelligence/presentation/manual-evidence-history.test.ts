@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
+import { IntelligenceError } from "../domain/errors";
 import {
   createIntelligenceHandlers,
   type IntelligenceRuntime,
@@ -84,6 +85,18 @@ it("opts into member-readable history without research readiness and preserves d
   );
   expect((await detail.json()).data).toEqual({ id: "detail" });
 });
+it("does not label ordinary history outages as a lost signing key", async () => {
+  const f = fixture();
+  f.repo.listManualEvidenceHistory.mockRejectedValueOnce(
+    new IntelligenceError("unavailable", "temporary_outage"),
+  );
+  const response = await f.handler.evidence(
+    new Request("https://local.test/evidence?view=manual"),
+    workspaceId,
+  );
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.fields).toBeUndefined();
+});
 it("fails closed for invalid parameters and missing ordinary signing key without changing default reads", async () => {
   const f = fixture();
   const bad = await f.handler.evidence(
@@ -93,14 +106,15 @@ it("fails closed for invalid parameters and missing ordinary signing key without
   expect(bad.status).toBe(422);
   expect(f.repo.listManualEvidenceHistory).not.toHaveBeenCalled();
   const unavailable = fixture("");
-  expect(
-    (
-      await unavailable.handler.evidence(
-        new Request("https://local.test/evidence?view=manual"),
-        workspaceId,
-      )
-    ).status,
-  ).toBe(503);
+  const history = await unavailable.handler.evidence(
+    new Request("https://local.test/evidence?view=manual"),
+    workspaceId,
+  );
+  expect(history.status).toBe(503);
+  expect((await history.json()).error.fields).toEqual({
+    history: "key_unavailable",
+  });
+  expect(unavailable.repo.listManualEvidenceHistory).not.toHaveBeenCalled();
   expect(
     (
       await unavailable.handler.evidence(

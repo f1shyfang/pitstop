@@ -22,6 +22,13 @@ const fixture = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "extras-session",
+  }),
+}));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({ ...fixture.workspace, current: currentWorkspace }),
 }));
@@ -175,6 +182,9 @@ describe("Radar research audience entrypoint", () => {
     const view = render(<Extras path="/radar" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     view.rerender(<Extras path="/analytics" notify={vi.fn()} />);
+    expect(
+      screen.getByRole("region", { name: "Analytics sources" }),
+    ).toBeTruthy();
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     expect(
       screen.queryByRole("region", { name: "Manual evidence" }),
@@ -258,6 +268,8 @@ it.each(["manual removal", "redacted receipt"])(
           receipt: "redacted",
         });
       }
+      if (path.includes("/insights?view=customer&limit=25"))
+        return { items: removed ? [] : [insight], nextCursor: null };
       if (path.endsWith("/insights")) return removed ? [] : [insight];
       if (path.includes("/evidence?view=manual"))
         return { items: removed ? [] : [source], nextCursor: null };
@@ -357,6 +369,8 @@ it("rechecks the accepted interpretation when a public job has delivered a newer
         },
       };
     }
+    if (path.includes("/insights?view=customer&limit=25"))
+      return { items: [insight], nextCursor: null };
     if (path.endsWith("/insights")) return [insight];
     if (path.endsWith(insight.id)) return insight;
     if (path.includes("/evidence?view=manual"))

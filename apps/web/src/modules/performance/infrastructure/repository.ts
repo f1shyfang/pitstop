@@ -20,6 +20,12 @@ import {
   type PlanningHandoffPort,
 } from "../domain/contracts";
 import { cumulativeBoundaryDelta } from "../domain/cumulative";
+import {
+  type CandidateExclusion,
+  type ComparisonIssue,
+  minimumEngagements,
+  minimumImpressions,
+} from "../domain/learning-comparison";
 import { assertImportTime, parseBigintString } from "../domain/validation";
 import {
   consentJobQueryBudget,
@@ -2596,31 +2602,57 @@ function rankLearningCandidates(
   dimension: string,
   window: LearningWindow,
 ) {
-  type Candidate = { impressions: bigint; engagements: bigint };
+  type Candidate = {
+    impressions: bigint;
+    engagements: bigint;
+    missingImpressions: boolean;
+    missingEngagements: boolean;
+  };
   type Interval = { start: number; end: number };
   const byCandidate = new Map<string, Candidate>();
   const definitions = new Map<string, string>();
-  const partitions = new Map<string, Map<string, Interval[]>>();
+  const partitions = new Map<
+    string,
+    { candidate: Candidate; metrics: Map<string, Interval[]> }
+  >();
   const supports = new Map<string, Set<string>>();
-  let comparable = true;
+  const issues = new Set<ComparisonIssue>();
+  function incomplete(candidate: Candidate, metric: string) {
+    if (metric === "impressions") candidate.missingImpressions = true;
+    else candidate.missingEngagements = true;
+  }
   for (const row of rows) {
     const dimensions = row.dimensions as Record<string, string | null>;
     const id = dimensions[dimension],
       metric = String(row.metric),
       definition = String(row.definition_version);
-    if (
-      !id ||
-      row.observation_kind !== "interval" ||
-      !["impressions", "likes", "comments"].includes(metric)
-    ) {
-      comparable = false;
+    if (!id || !["impressions", "likes", "comments"].includes(metric)) {
+      issues.add("partitions");
+      continue;
+    }
+    const candidate = byCandidate.get(id) ?? {
+      impressions: BigInt(0),
+      engagements: BigInt(0),
+      missingImpressions: false,
+      missingEngagements: false,
+    };
+    byCandidate.set(id, candidate);
+    const key = JSON.stringify([row.source_id, hash(dimensions)]);
+    const partition = partitions.get(key) ?? {
+      candidate,
+      metrics: new Map<string, Interval[]>(),
+    };
+    partitions.set(key, partition);
+    // A cumulative-only candidate still belongs in the explanation, but
+    // cannot contribute an interval value or disappear from the comparison.
+    if (row.observation_kind !== "interval") {
+      issues.add("intervals");
+      incomplete(candidate, metric);
       continue;
     }
     if (definitions.has(metric) && definitions.get(metric) !== definition)
-      comparable = false;
+      issues.add("definitions");
     definitions.set(metric, definition);
-    // Each source and full dimension tuple must support the comparison on its
-    // own. A component cannot fill a gap in a different source or cohort.
     const support = supports.get(id) ?? new Set<string>();
     const otherDimensions = Object.keys(dimensions)
       .filter((key) => key !== dimension)
@@ -2628,24 +2660,16 @@ function rankLearningCandidates(
       .map((key) => [key, dimensions[key]]);
     support.add(JSON.stringify([row.source_id, otherDimensions]));
     supports.set(id, support);
-    const key = JSON.stringify([row.source_id, hash(dimensions)]);
-    const partition = partitions.get(key) ?? new Map<string, Interval[]>();
-    const intervals = partition.get(metric) ?? [];
+    const intervals = partition.metrics.get(metric) ?? [];
     intervals.push({
       start: performanceDate(row.interval_start).getTime(),
       end: performanceDate(row.interval_end).getTime(),
     });
-    partition.set(metric, intervals);
-    partitions.set(key, partition);
-    const candidate = byCandidate.get(id) ?? {
-      impressions: BigInt(0),
-      engagements: BigInt(0),
-    };
-    if (row.value === null) comparable = false;
+    partition.metrics.set(metric, intervals);
+    if (row.value === null) incomplete(candidate, metric);
     else if (metric === "impressions")
       candidate.impressions += performanceBigInt(row.value);
     else candidate.engagements += performanceBigInt(row.value);
-    byCandidate.set(id, candidate);
   }
   // A complete series for one candidate cannot stand in for another cohort.
   const [reference, ...rest] = supports.values();
@@ -2654,30 +2678,44 @@ function rankLearningCandidates(
       support.size !== reference.size ||
       [...support].some((key) => !reference.has(key))
     )
-      comparable = false;
+      issues.add("partitions");
   }
-  for (const partition of partitions.values()) {
-    if (partition.size !== 3) comparable = false;
-    for (const intervals of partition.values()) {
+  for (const { candidate, metrics } of partitions.values()) {
+    for (const metric of ["impressions", "likes", "comments"]) {
+      const intervals = metrics.get(metric);
+      if (!intervals) {
+        incomplete(candidate, metric);
+        continue;
+      }
       let cursor = window.from.getTime();
       for (const { start, end } of intervals.sort(
         (a, b) => a.start - b.start,
       )) {
-        if (start !== cursor || end <= start) comparable = false;
+        if (start !== cursor || end <= start) {
+          issues.add("intervals");
+          incomplete(candidate, metric);
+        }
         cursor = end;
       }
-      if (cursor !== window.to.getTime()) comparable = false;
+      if (cursor !== window.to.getTime()) {
+        issues.add("intervals");
+        incomplete(candidate, metric);
+      }
     }
   }
-  const candidates = [...byCandidate].map(([id, value]) => ({ id, ...value }));
-  if (
-    !comparable ||
-    candidates.length < 2 ||
-    candidates.some(
-      (c) => c.impressions < BigInt(1000) || c.engagements < BigInt(20),
-    )
-  )
-    return { candidates, winner: null };
+  const candidates = [...byCandidate].map(([id, value]) => {
+    const exclusions: CandidateExclusion[] = [];
+    if (value.missingImpressions) exclusions.push("missing_impressions");
+    else if (value.impressions < BigInt(minimumImpressions))
+      exclusions.push("low_impressions");
+    if (value.missingEngagements) exclusions.push("missing_engagements");
+    else if (value.engagements < BigInt(minimumEngagements))
+      exclusions.push("low_engagements");
+    return { id, ...value, exclusions };
+  });
+  if (candidates.length < 2) issues.add("too_few");
+  if (issues.size || candidates.some((c) => c.exclusions.length))
+    return { candidates, issues, winner: null };
   // Compare fractions exactly. A tie below a unique leader is harmless.
   const [first, second] = [...candidates].sort((a, b) => {
     const left = a.engagements * b.impressions,
@@ -2689,7 +2727,8 @@ function rankLearningCandidates(
     second.engagements * first.impressions
       ? first
       : null;
-  return { candidates, winner };
+  if (!winner) issues.add("tie");
+  return { candidates, issues, winner };
 }
 
 async function learningSources(
@@ -2868,16 +2907,17 @@ export async function computeLearning(
       sourceIds,
       [input],
     );
-    const { candidates, winner: leader } = rankLearningCandidates(
-      selectedRows,
-      input.dimension,
-      input,
-    );
+    const {
+      candidates,
+      issues,
+      winner: leader,
+    } = rankLearningCandidates(selectedRows, input.dimension, input);
     const winner =
       leader &&
       coveredLearning(selectedRows, input, coverage, new Date(Date.now()))
         ? leader
         : null;
+    if (leader && !winner) issues.add("coverage");
     const ready = winner !== null;
     const evidenceIds = [
       ...new Set(selectedRows.map((row) => String(row.id))),
@@ -2895,11 +2935,25 @@ export async function computeLearning(
       platform: input.platform,
       dimension: input.dimension,
       dimensionColumn: input.dimension,
-      candidates: candidates.map(({ id, impressions, engagements }) => ({
-        id,
-        impressions: impressions.toString(),
-        engagements: engagements.toString(),
-      })),
+      comparison: {
+        unmappedRows: rows.length - selectedRows.length,
+        issues: [...issues],
+      },
+      candidates: candidates.map(
+        ({
+          id,
+          impressions,
+          engagements,
+          missingImpressions,
+          missingEngagements,
+          exclusions,
+        }) => ({
+          id,
+          impressions: missingImpressions ? null : impressions.toString(),
+          engagements: missingEngagements ? null : engagements.toString(),
+          exclusions,
+        }),
+      ),
       winner: winner?.id ?? null,
       label: "heuristic; not causal or statistical proof",
     };

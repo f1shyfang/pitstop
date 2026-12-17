@@ -1,0 +1,66 @@
+{
+  "w08-cohort-controls.log": {
+    "raw": "7502584f6d4c3a827ca98b41cd48b2fbb8821b5b470f4ba21a4ccbd59f906c1d",
+    "gzip": "be0a0453848d0b72a9760e4c593b3387e1a3646c9d3af78cf8d4fe998f3b81ae"
+  },
+  "w08-cohort-first-format.log": {
+    "raw": "f29db43bc7bcf816c08332e40bda08ad4d3470fef8e0f8fe9829f774a63ec00f",
+    "gzip": "63d076ae9cd4de67168da91b217238621a802fdf57242f1ea4414cc80e39349f"
+  },
+  "w08-cohort-more-format.log": {
+    "raw": "07b4c9c1a5481e5ae81818abf934033965a0e8862bcbf84990c891950414f45d",
+    "gzip": "dfd8ff34e13588026393fc3e52f6a160eaa8a53dbd110dc985c076b36a6ba2fa"
+  },
+  "w08-cohort-one-biome.log": {
+    "raw": "f016f15f55d7fc148eae998c754bf105ed3144388211bb6b4921ccbfe4c12742",
+    "gzip": "45483c705f3a2981fc6741c281ce8e13940f5ffdf37e6b32eab274b4bdd1b27a"
+  },
+  "w08-cohort-one-native.log": {
+    "raw": "947c6df57ddbe21c0c51f7906d304d11df844ae950f346e0585ab830aa9e6a4e",
+    "gzip": "74c8885b852e3f8d40f64d087beef7c5291aaeac77073dc6e4a9bb1458e83e06"
+  },
+  "w08-cohort-one-portable.log": {
+    "raw": "3ef9ad8538071d70c5065738567503679b9e849008d51f5c4cdb2bbe8a12f432",
+    "gzip": "dc5a1da460b02669b2341d22545b7513737cc61bf0cd0a8007632423b68c7478"
+  },
+  "w08-cohort-one-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w08-cohort-one-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w08-cohort-red-format.log": {
+    "raw": "669ffa672c556d0d81a0c30f531cbfde1c9e7c0456d10efa86f0c7ec784cdb08",
+    "gzip": "18ba506964c4ad575d638ec7a34897319987ed8dfc52b70d7bbeef491fc5790d"
+  },
+  "w08-cohort-red.log": {
+    "raw": "ddec4aeea0ebb4faedeac045813c32e2d3ec1c9eddee45b26f49cbd82cd5d836",
+    "gzip": "54471565c99b8229ebb432eef22d4c6de7a8c405690674117f89647ef2955576"
+  },
+  "w08-cohort-sql-first.log": {
+    "raw": "b5aa32cfe3fae7cfbd7a47453876cb51a03f9a7e7db187a53c5d51514daa7a64",
+    "gzip": "3de5f4356d181f3d4c3818b6376bf674eabbb337ac53ef179bf03918605614a6"
+  },
+  "w08-cohort-ui-first.log": {
+    "raw": "48fba8898a9419b5449eb01aa6026f964fa9592a3a3e1eb1ffb40a27966cc9c3",
+    "gzip": "14110132dbef3b76495092414f6f95e0a9f4ddf253dd3f608efb8cae2405375e"
+  },
+  "w08-b048-independent-archive-path.log": {
+    "raw": "d722c55a78b2a7ba69a997726401adc80fe8cc70e629e3132b55f4b0b6ff0d77",
+    "gzip": "c41410bb9b7beb553ccb159db44926291454cd813c93c55c3a71648d2c96bd3e"
+  },
+  "w08-b048-independent-committed.log": {
+    "raw": "ef06918a781ba67caa4a6331cda36ecd462d357c7f556733cd8da08a1607491a",
+    "gzip": "29fb809bd8141d0b62e08275da0238a44181825a0d20a7d95beb2a667e4e3f0d"
+  },
+  "w08-b048-independent-novel.log": {
+    "raw": "49492f89bf628e906e4b0ac9ebb4a3539733c251f2f6d74d15c13cc90287b049",
+    "gzip": "e5aea0219bf33afa946e598c4f1345e14fb16a07f94aa2f763498ad146251786"
+  },
+  "w08-b048-independent-objects.log": {
+    "raw": "075171859fa1ec7c4c1caea083ac7008d665eec3f39975c54fca4d713a5f0cbf",
+    "gzip": "27eabb73b1cd71053eb53b823fe44460fd7c19bcbc566aa53d4d77eff4927bd7"
+  }
+}

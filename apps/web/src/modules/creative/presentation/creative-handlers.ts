@@ -9,6 +9,11 @@ import {
   createVariantSchema,
 } from "../domain/contracts";
 import {
+  decodeCreativeListCursor,
+  encodeCreativeListCursor,
+  InvalidCreativeListCursor,
+} from "./creative-list-cursor";
+import {
   errorResponse,
   MEDIA_SELECTION_MAX_BYTES,
   readBoundedJson,
@@ -45,36 +50,6 @@ function jsonError(message: string, status: number) {
   return errorResponse(code, message, status);
 }
 
-function decodeCursor(
-  value: string | undefined,
-): { createdAt: string; id: string } | undefined {
-  if (!value) return undefined;
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
-    ) as { createdAt?: unknown; id?: unknown };
-    if (
-      typeof parsed.createdAt !== "string" ||
-      !Number.isFinite(Date.parse(parsed.createdAt)) ||
-      typeof parsed.id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(parsed.id)
-    )
-      return undefined;
-    return {
-      createdAt: new Date(parsed.createdAt).toISOString(),
-      id: parsed.id,
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function encodeCursor(cursor: { createdAt: string; id: string } | null) {
-  return cursor
-    ? Buffer.from(JSON.stringify(cursor)).toString("base64url")
-    : null;
-}
-
 export function createCreativeCollectionHandlers(dependencies: {
   identity: CreativeIdentityPort;
   service: ReturnType<
@@ -90,27 +65,42 @@ export function createCreativeCollectionHandlers(dependencies: {
           Object.fromEntries(url.searchParams),
         );
         if (!parsed.success) return jsonError("Invalid list query.", 400);
-        const cursor = parsed.data.cursor
-          ? decodeCursor(parsed.data.cursor)
-          : undefined;
-        if (parsed.data.cursor && !cursor)
-          return jsonError("Invalid list cursor.", 400);
         const result = await dependencies.identity.withWorkspaceRead(
           request,
-          (principal, tx) =>
-            dependencies.service.listCreatives(tx, principal, {
-              limit: parsed.data.limit,
-              search: parsed.data.search,
-              kind: parsed.data.kind,
-              formatKey: parsed.data.formatKey,
-              cursor,
-            }),
+          async (principal, tx) => {
+            const cursor = decodeCreativeListCursor(
+              parsed.data.cursor,
+              principal.workspaceId,
+              parsed.data,
+            );
+            const page = await dependencies.service.listCreatives(
+              tx,
+              principal,
+              {
+                limit: parsed.data.limit,
+                search: parsed.data.search,
+                kind: parsed.data.kind,
+                formatKey: parsed.data.formatKey,
+                cursor,
+              },
+            );
+            return {
+              creatives: page.creatives,
+              nextCursor: encodeCreativeListCursor(
+                page.nextCursor,
+                principal.workspaceId,
+                parsed.data,
+              ),
+            };
+          },
         );
-        return successResponse({
-          creatives: result.creatives,
-          nextCursor: encodeCursor(result.nextCursor),
-        });
+        return successResponse(result);
       } catch (error) {
+        if (error instanceof InvalidCreativeListCursor)
+          return jsonError(
+            "Invalid list cursor. Refresh drafts and try again.",
+            400,
+          );
         return mapError(error, dependencies.logError);
       }
     },

@@ -1,9 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  ManualCitationHistory,
+  manualTrendCitationReady,
+} from "./manual-citation-history";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -24,20 +35,78 @@ type Insight = {
   status: string;
   version: number;
   sources?: Source[];
+  expired?: boolean;
   windowStart?: string | null;
   windowEnd?: string | null;
   limitations?: string | null;
   method?: string | null;
   sampleCount?: number | null;
 };
+type InsightPage = { items: Insight[]; nextCursor: string | null };
+function historyKeyUnavailable(cause: unknown) {
+  return (
+    cause instanceof ApiError &&
+    cause.status === 503 &&
+    cause.code === "PROVIDER_UNAVAILABLE" &&
+    cause.fields?.history === "key_unavailable"
+  );
+}
+function insightPage(
+  value: InsightPage,
+  kind: "customer" | "trend",
+): InsightPage {
+  if (
+    !value ||
+    !Array.isArray(value.items) ||
+    value.items.length > 100 ||
+    (value.nextCursor !== null &&
+      (typeof value.nextCursor !== "string" ||
+        !value.nextCursor ||
+        value.nextCursor.length > 1024)) ||
+    value.items.some(
+      (item) =>
+        !item ||
+        item.kind !== kind ||
+        typeof item.id !== "string" ||
+        !item.id ||
+        !Number.isSafeInteger(item.version) ||
+        item.version < 1,
+    ) ||
+    new Set(value.items.map((item) => item.id)).size !== value.items.length
+  )
+    throw Error("Insight history could not be verified. Refresh insights.");
+  return value;
+}
 type Evidence = {
   id: string;
   kind: string;
   origin: string;
   excerpt: string;
+  expired?: boolean;
   current_revision: number;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
 };
 type Selection = { evidenceId: string; revision: number };
+function selectRevision(sources: Selection[], row: Evidence): Selection[] {
+  const selection = { evidenceId: row.id, revision: row.current_revision };
+  if (sources.some((ref) => ref.evidenceId === row.id)) {
+    return sources.map((ref) => (ref.evidenceId === row.id ? selection : ref));
+  }
+  return sources.length >= 100 ? sources : [...sources, selection];
+}
+
+// A later reply can come from an older read. All three views of a citation
+// (recent list, history page and exact detail) share this lower bound.
+function rememberRevision(revisions: Map<string, number>, row: Evidence) {
+  if (
+    Number.isSafeInteger(row.current_revision) &&
+    row.current_revision > (revisions.get(row.id) ?? 0)
+  ) {
+    revisions.set(row.id, row.current_revision);
+  }
+}
 type Editor = ObservationDraft & {
   kind: "customer" | "trend";
   detailsEnabled: boolean;
@@ -131,6 +200,8 @@ function ManualInsights({
   const alive = useRef(true);
   const sequence = useRef(0);
   const busyRef = useRef(false);
+  const citationFlight = useRef<object | null>(null);
+  const [citationReading, setCitationReading] = useState(false);
   const privacyRef = useRef(false);
   const trendsRef = useRef(false);
   const [trendsSupported, setTrendsSupported] = useState(false);
@@ -138,6 +209,8 @@ function ManualInsights({
   const kindRef = useRef(kind);
   kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
+  const knownCitationRevisions = useRef(new Map<string, number>());
+  const expiry = useManualExpiry();
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
     generation: evidenceGeneration,
@@ -152,6 +225,17 @@ function ManualInsights({
     evidenceScope.current.redactedId === redactedEvidenceId;
   const [privacy, setPrivacy] = useState(false);
   const [items, setItems] = useState<Insight[]>([]);
+  const [recentView, setRecentView] = useState(false);
+  const recentViewRef = useRef(recentView);
+  recentViewRef.current = recentView;
+  const [historyKeyMissing, setHistoryKeyMissing] = useState(false);
+  const readOnly = recentView || historyKeyMissing;
+  const [detailUnverified, setDetailUnverified] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const historyFlight = useRef<object | null>(null);
+  const historyStale = useRef(false);
   const [recoveryId, setRecoveryId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Insight | null>(null);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
@@ -182,27 +266,58 @@ function ManualInsights({
     },
     [actorId, workspaceId, generation, role],
   );
+  // Lists carry no citation IDs. A newly known expiry invalidates every
+  // unverified summary, even a page returning during command readback.
+  const summaryEpoch = useRef(0);
+  const [summariesWithheld, setSummariesWithheld] = useState(false);
+  const invalidateSummaries = useCallback(() => {
+    summaryEpoch.current++;
+    historyStale.current = true;
+    historyFlight.current = null;
+    setNextCursor(null);
+    setLoadingOlder(false);
+    setOlderError("");
+    setSummariesWithheld(true);
+    setItems((rows) => rows.filter((item) => item.expired));
+  }, []);
   const choices = useCallback(
     async (refs: Selection[], recent: boolean, attempt: number) => {
       const byId = new Map<string, Evidence>();
       let failed = false;
       let removed = false;
+
       let listError = "";
       const removals: string[] = [];
+      const due = new Set<string>();
+      const required = new Set(refs.map((ref) => ref.evidenceId));
+      const hasExpired = () =>
+        refs.some(
+          (ref) => due.has(ref.evidenceId) || expiry?.has(ref.evidenceId),
+        );
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
+          if (!current() || attempt !== sequence.current) return null;
           for (const row of rows.filter(
             (row) =>
               customerEvidence(row) ||
               (trendsRef.current && row.kind === "trend_source"),
           ))
-            if (!removedIds.current.has(row.id)) byId.set(row.id, row);
+            if (row.expired) due.add(row.id);
+            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id)) {
+              rememberRevision(knownCitationRevisions.current, row);
+              byId.set(row.id, row);
+            }
+          if ([...due].some((id) => !expiry?.has(id))) {
+            invalidateSummaries();
+            expiry?.report("insights", due);
+          }
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
         }
       }
-      for (const id of new Set(refs.map((ref) => ref.evidenceId))) {
+      for (const id of required) {
+        if (hasExpired()) break;
         if (!current() || attempt !== sequence.current) return null;
         byId.delete(id);
         if (removedIds.current.has(id)) {
@@ -214,12 +329,21 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (
+          if (!current() || attempt !== sequence.current) return null;
+          if (row.id === id && row.expired === true) {
+            due.add(id);
+            if (!expiry?.has(id)) {
+              invalidateSummaries();
+              expiry?.report("insights", [id]);
+            }
+            break;
+          } else if (
             row.id === id &&
             (customerEvidence(row) || row.kind === "trend_source")
           ) {
             // Capability loss is not evidence removal. Keep exact heads for a
             // suspended draft, while denying new use until support returns.
+            rememberRevision(knownCitationRevisions.current, row);
             byId.set(id, row);
             if (row.kind === "trend_source" && !trendsRef.current)
               failed = true;
@@ -240,23 +364,42 @@ function ManualInsights({
         }
       }
       if (!current() || attempt !== sequence.current) return null;
+      // A sibling can learn of expiry while one of these detail reads is
+      // outstanding. A late error or old successful reply cannot undo it.
+      const expired = hasExpired();
+      if (expired) failed = true;
       for (const id of removals) removedIds.current.add(id);
+      if (expired) historyStale.current = true;
       return {
-        rows: [...byId.values()],
+        rows: [...byId.values()].filter(
+          (row) =>
+            !expiry?.has(row.id) &&
+            !due.has(row.id) &&
+            row.current_revision >=
+              (knownCitationRevisions.current.get(row.id) ?? 0),
+        ),
         failed,
         removed,
+        expired,
         error:
+          (expired
+            ? "Citation retention expired. Reload the insight for content-free management."
+            : "") ||
           listError ||
           (failed
             ? "Some citations could not be loaded. Reload insight to retry."
             : ""),
       };
     },
-    [current],
+    [current, expiry, invalidateSummaries],
   );
-  const purge = useCallback((removed = false) => {
+  const purge = useCallback((removed = false, keepExpired = false) => {
+    historyFlight.current = null;
+    setNextCursor(null);
+    setLoadingOlder(false);
+    setOlderError("");
     setCloseReview(false);
-    setItems([]);
+    setItems((rows) => (keepExpired ? rows.filter((row) => row.expired) : []));
     setDetail(null);
     setEditor(null);
     setEvidence([]);
@@ -278,6 +421,13 @@ function ManualInsights({
   const reload = useCallback(
     async (reset = false) => {
       const attempt = ++sequence.current;
+      const started = summaryEpoch.current;
+      historyFlight.current = null;
+      historyStale.current = false;
+      setNextCursor(null);
+      setLoadingOlder(false);
+      setOlderError("");
+
       const retained = reset
         ? { detail: null, editor: null, recoveryId: null }
         : view.current;
@@ -295,12 +445,42 @@ function ManualInsights({
       privacyRef.current = false;
       setPrivacy(false);
       const [rows, caps] = await Promise.allSettled([
-        requestRef.current<Insight[]>(insights),
+        recentView
+          ? requestRef.current<Insight[]>(insights).then((value) => {
+              if (
+                !Array.isArray(value) ||
+                value.length > 100 ||
+                value.some(
+                  (item) => !item || !["customer", "trend"].includes(item.kind),
+                )
+              )
+                throw Error("Recent insights could not be verified.");
+              return insightPage(
+                {
+                  items: value.filter((item) => item?.kind === kind),
+                  nextCursor: null,
+                },
+                kind,
+              );
+            })
+          : requestRef
+              .current<InsightPage>(`${insights}?view=${kind}&limit=25`)
+              .then((value) => insightPage(value, kind)),
         requestRef.current<{
           research?: { privacy?: boolean; manualTrends?: boolean };
         }>(`${base}/capabilities`),
       ]);
       if (!current() || sequence.current !== attempt) return;
+      // A bounded fallback cannot prove that the command key is available.
+      // Keep the original command suspended until a signed read succeeds.
+      if (!recentView && rows.status === "fulfilled")
+        setHistoryKeyMissing(false);
+      if (
+        !recentView &&
+        rows.status === "rejected" &&
+        historyKeyUnavailable(rows.reason)
+      )
+        setHistoryKeyMissing(true);
       const ready =
         caps.status === "fulfilled" && caps.value.research?.privacy === true;
       privacyRef.current = ready;
@@ -319,6 +499,47 @@ function ManualInsights({
             )
           : null;
       if (!current() || sequence.current !== attempt) return;
+      const previous = retained.detail;
+      const canReadKind = kind !== "trend" || supported;
+      let latest =
+        previous && rows.status === "fulfilled" && canReadKind
+          ? rows.value.items.find((item) => item.id === previous.id)
+          : undefined;
+      let unavailable = false;
+      let unverified = false;
+      // Page one may no longer contain a record selected on a later page.
+      // Its retention deadline and revision are independent of its citations.
+      if (
+        previous &&
+        retained.editor &&
+        !latest &&
+        canReadKind &&
+        !recentView &&
+        !checked?.removed &&
+        !checked?.expired
+      ) {
+        try {
+          const saved = await requestRef.current<Insight>(
+            `${insights}/${encodeURIComponent(previous.id)}`,
+          );
+          if (
+            saved?.id !== previous.id ||
+            saved.kind !== kind ||
+            !Number.isSafeInteger(saved.version) ||
+            saved.version < 1 ||
+            typeof saved.status !== "string"
+          )
+            throw Error("Invalid insight detail.");
+          latest = saved;
+        } catch (cause) {
+          unavailable =
+            cause instanceof ApiError &&
+            [401, 403, 404, 410].includes(cause.status);
+          unverified = !unavailable;
+        }
+        if (!current() || sequence.current !== attempt) return;
+      }
+      setDetailUnverified(unverified);
       if (checked?.removed) {
         purge(true);
         setError(
@@ -328,15 +549,54 @@ function ManualInsights({
       } else {
         const currentItems =
           rows.status === "fulfilled"
-            ? rows.value.filter(
-                (item) => item.kind === kind && (kind !== "trend" || supported),
+            ? rows.value.items.filter(
+                (item) =>
+                  item.kind === kind &&
+                  (kind !== "trend" || supported) &&
+                  (started === summaryEpoch.current || item.expired),
               )
             : [];
         setItems(currentItems);
+        if (
+          canReadKind &&
+          rows.status === "fulfilled" &&
+          started === summaryEpoch.current
+        ) {
+          setSummariesWithheld(false);
+          setNextCursor(rows.value.nextCursor);
+        }
         if (rows.status === "rejected") setError(message(rows.reason));
-        const previous = retained.detail;
-        if (previous) {
-          const latest = currentItems.find((item) => item.id === previous.id);
+        if (unavailable) {
+          purge();
+          setItems(currentItems);
+          setError(
+            "This saved insight is no longer available. Refresh insights to check access.",
+          );
+        } else if (unverified) {
+          setError(
+            "Your draft is retained. Refresh insights to verify its saved version before editing.",
+          );
+        } else if (checked?.expired) {
+          purge();
+          // This list snapshot predates the later exact citation check. Its
+          // rows have no source IDs, so retain only content-free due summaries.
+          setItems(currentItems.filter((item) => item.expired));
+          setNotice(
+            "Content retention expired. Reload insights for current summaries.",
+          );
+        } else if (previous && latest?.expired) {
+          purge();
+          setItems(currentItems);
+          if (
+            canReadKind &&
+            rows.status === "fulfilled" &&
+            started === summaryEpoch.current
+          )
+            setNextCursor(rows.value.nextCursor);
+          setNotice(
+            "Content retention expired. Reload the insight for content-free management.",
+          );
+        } else if (previous) {
           if (
             !latest ||
             latest.version !== previous.version ||
@@ -357,7 +617,13 @@ function ManualInsights({
             }
           }
         }
-        if (checked) {
+        if (
+          checked &&
+          !checked.expired &&
+          !unverified &&
+          !unavailable &&
+          !latest?.expired
+        ) {
           setEvidence(checked.rows);
           setEditorChecked(ready && !checked.failed);
           if (checked.error) setError(checked.error);
@@ -366,7 +632,135 @@ function ManualInsights({
       setDisplayGeneration(evidenceScope.current.generation);
       setLoading(false);
     },
-    [current, choices, purge, kind],
+    [current, choices, purge, kind, recentView],
+  );
+  async function loadOlder() {
+    if (
+      !current() ||
+      recentViewRef.current ||
+      historyKeyMissing ||
+      (kind === "trend" && !trendsRef.current) ||
+      !displayReady ||
+      loading ||
+      busyRef.current ||
+      citationFlight.current ||
+      pending ||
+      editor ||
+      confirm ||
+      historyFlight.current ||
+      historyStale.current ||
+      !nextCursor
+    )
+      return;
+    const attempt = sequence.current,
+      started = summaryEpoch.current,
+      cursor = nextCursor,
+      flight = {};
+    historyFlight.current = flight;
+    setLoadingOlder(true);
+    setOlderError("");
+    try {
+      const page = insightPage(
+        await requestRef.current<InsightPage>(
+          `${insights}?view=${kind}&limit=25&cursor=${encodeURIComponent(cursor)}`,
+        ),
+        kind,
+      );
+      if (
+        !current() ||
+        sequence.current !== attempt ||
+        historyFlight.current !== flight ||
+        (kind === "trend" && !trendsRef.current) ||
+        started !== summaryEpoch.current ||
+        historyStale.current
+      )
+        return;
+      if (page.nextCursor === cursor)
+        throw Error(
+          "Insight history changed. Refresh insights before loading more.",
+        );
+      if (
+        page.items.some(
+          (item) => item.expired && item.id === view.current.detail?.id,
+        )
+      ) {
+        setDetail(null);
+        setEditor(null);
+        setEvidence([]);
+        setConfirm(null);
+        setEditorChecked(false);
+        view.current = {
+          detail: null,
+          editor: null,
+          recoveryId: view.current.recoveryId,
+        };
+        setNotice(
+          "Content retention expired. Reload the insight for content-free management.",
+        );
+      }
+      setItems((previous) => {
+        const known = new Set(previous.map((item) => item.id));
+        const due = new Map(
+          page.items
+            .filter((item) => item.expired)
+            .map((item) => [item.id, item]),
+        );
+        return [
+          ...previous.map((item) => due.get(item.id) ?? item),
+          ...page.items.filter((item) => !known.has(item.id)),
+        ];
+      });
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      if (
+        current() &&
+        sequence.current === attempt &&
+        historyFlight.current === flight
+      ) {
+        if (historyKeyUnavailable(cause)) {
+          setHistoryKeyMissing(true);
+          setNextCursor(null);
+          return;
+        }
+        setOlderError(
+          cause instanceof ApiError &&
+            [400, 409, 410, 422].includes(cause.status)
+            ? "History continuation changed. Refresh insights to start again."
+            : message(cause),
+        );
+      }
+    } finally {
+      if (historyFlight.current === flight) {
+        historyFlight.current = null;
+        if (current() && sequence.current === attempt) setLoadingOlder(false);
+      }
+    }
+  }
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("insights", (ids, reason) => {
+        if (!current()) return;
+        invalidateSummaries();
+        if (reason === "removed")
+          for (const id of ids) removedIds.current.add(id);
+        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
+        if (
+          refsFor(view.current.detail, view.current.editor).some((ref) =>
+            ids.has(ref.evidenceId),
+          )
+        ) {
+          // Expiry is not a scrub. Keep the original uncertain command for
+          // reconciliation while clearing any previously visible citation.
+          purge(reason === "removed", reason !== "removed");
+          setNotice(
+            reason === "removed"
+              ? "A cited source was removed. Reload insights."
+              : "Citation retention expired. Reload the insight for content-free management.",
+          );
+        }
+        if (!busyRef.current && !evidenceScope.current.pending) void reload();
+      }),
+    [expiry, current, purge, reload, invalidateSummaries],
   );
   useEffect(() => {
     alive.current = true;
@@ -428,8 +822,11 @@ function ManualInsights({
   async function open(item?: Pick<Insight, "id">) {
     if (
       !current() ||
+      (!item && (recentViewRef.current || historyKeyMissing)) ||
       kind !== kindRef.current ||
       busyRef.current ||
+      citationFlight.current ||
+      historyFlight.current ||
       pending ||
       evidencePending ||
       editor ||
@@ -446,6 +843,7 @@ function ManualInsights({
     setEvidence([]);
     setConfirm(null);
     setConflicted(false);
+    setDetailUnverified(false);
     const attempt = ++sequence.current;
     setRecoveryId(item?.id ?? null);
     try {
@@ -462,7 +860,10 @@ function ManualInsights({
       setEvidence(checked.rows);
       if (checked.error) setError(checked.error);
       if (checked.removed) purge(true);
-      else {
+      else if (checked.expired) {
+        purge();
+        setError(checked.error);
+      } else {
         setDetail(loaded);
         if (loaded)
           setItems((rows) =>
@@ -512,6 +913,10 @@ function ManualInsights({
         : view.current.editor;
     if (
       !draft ||
+      detailUnverified ||
+      historyKeyMissing ||
+      recentViewRef.current ||
+      record?.expired ||
       loading ||
       !displayReady ||
       !current(true) ||
@@ -521,6 +926,7 @@ function ManualInsights({
         citesTrend(draft.sources.map((ref) => ref.evidenceId))) &&
         !trendsRef.current) ||
       busyRef.current ||
+      citationFlight.current ||
       pending ||
       evidencePending
     )
@@ -540,6 +946,9 @@ function ManualInsights({
           checked.error ||
             "A cited source was removed. Local insight content was cleared.",
         );
+      } else if (checked.expired) {
+        purge();
+        setError(checked.error);
       } else {
         setEvidence(checked.rows);
         setEditor(draft);
@@ -560,8 +969,12 @@ function ManualInsights({
     sources.every((ref) =>
       evidence.some(
         (row) =>
+          !row.expired &&
+          manualTrendCitationReady(row) &&
           row.id === ref.evidenceId &&
           row.current_revision === ref.revision &&
+          ref.revision >=
+            (knownCitationRevisions.current.get(ref.evidenceId) ?? 0) &&
           (row.kind !== "trend_source" || trendsSupported),
       ),
     );
@@ -573,7 +986,12 @@ function ManualInsights({
     const archive = JSON.parse(command.body).action === "archive";
     if (
       !current(true) ||
+      recentViewRef.current ||
+      historyKeyMissing ||
+      (!pending && !archive && detail?.expired) ||
       busyRef.current ||
+      citationFlight.current ||
+      historyFlight.current ||
       evidenceScope.current.pending ||
       !displayReady ||
       loading ||
@@ -616,17 +1034,41 @@ function ManualInsights({
     setError("");
     setPending(command);
     try {
-      await requestRef.current(command.path, {
-        method: command.method,
-        body: command.body,
-        headers: { "Idempotency-Key": command.key },
-      });
+      const result = await requestRef.current<{ expired?: boolean }>(
+        command.path,
+        {
+          method: command.method,
+          body: command.body,
+          headers: { "Idempotency-Key": command.key },
+        },
+      );
       if (!current(true) || commandEpoch.current !== epoch) return;
       setPending(null);
-      setNotice(command.notice);
+      setNotice(
+        result?.expired === true
+          ? "Earlier insight command recorded. Content retention has expired."
+          : command.notice,
+      );
       await reload(true);
     } catch (cause) {
       if (!current() || commandEpoch.current !== epoch) return;
+      if (
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        cause.code === "CONFLICT" &&
+        cause.fields?.content === "expired"
+      ) {
+        sequence.current++;
+        setLoading(false);
+        setPending(null);
+        purge();
+        setConflicted(false);
+        setError("");
+        setNotice(
+          "Content retention expired. Refresh insights for content-free management.",
+        );
+        return;
+      }
       if (cause instanceof ApiError && cause.fields?.receipt === "redacted") {
         // A scrubbed receipt does not identify which of its sources was erased.
         // Clear the whole view, then require a fresh read before reuse.
@@ -663,9 +1105,13 @@ function ManualInsights({
   function save() {
     if (
       !editor ||
+      detailUnverified ||
+      historyKeyMissing ||
+      recentViewRef.current ||
       !current(true) ||
       !privacyRef.current ||
       busyRef.current ||
+      citationFlight.current ||
       pending ||
       conflicted ||
       !editorChecked ||
@@ -745,7 +1191,13 @@ function ManualInsights({
       return false;
     }
   })();
-  const locked = loading || busy || !!pending || conflicted;
+  const locked =
+    loading ||
+    loadingOlder ||
+    busy ||
+    citationReading ||
+    !!pending ||
+    conflicted;
   return (
     <section
       className="surface section-space"
@@ -755,7 +1207,7 @@ function ManualInsights({
         <h2>{kind === "trend" ? "Trend insights" : "Customer insights"}</h2>
         <div className="inline">
           <Button
-            disabled={busy || loading || !displayReady}
+            disabled={busy || citationReading || loading || !displayReady}
             onClick={() => void reload()}
           >
             Refresh insights
@@ -783,22 +1235,74 @@ function ManualInsights({
               </Button>
             </>
           )}
-          {owner && privacy && (kind !== "trend" || trendsSupported) && (
-            <Button
-              disabled={
-                busy || !!pending || loading || !displayReady || !!editor
-              }
-              onClick={() => void open()}
-            >
-              {kind === "trend" ? "Add trend insight" : "Add customer insight"}
-            </Button>
-          )}
+          {owner &&
+            privacy &&
+            !readOnly &&
+            (kind !== "trend" || trendsSupported) && (
+              <Button
+                disabled={
+                  busy ||
+                  loadingOlder ||
+                  !!pending ||
+                  loading ||
+                  !displayReady ||
+                  !!editor
+                }
+                onClick={() => void open()}
+              >
+                {kind === "trend"
+                  ? "Add trend insight"
+                  : "Add customer insight"}
+              </Button>
+            )}
         </div>
       </div>
+      {(historyKeyMissing || recentView) && (
+        <section aria-label="Insight read recovery">
+          {recentView ? (
+            <>
+              <p>
+                Recent read-only view covers the latest 100 insights across both
+                kinds. Older records may be absent.
+              </p>
+              {editor && (
+                <p>Your draft is retained. Return to history to review it.</p>
+              )}
+            </>
+          ) : (
+            <p>
+              Signed history is unavailable. You can deliberately read the
+              bounded recent view.
+            </p>
+          )}
+          {!recentView && editor && (
+            <p>Your draft is retained. Restore signed history to review it.</p>
+          )}
+          <Button
+            disabled={busy || loading}
+            onClick={() => {
+              if (!current() || busyRef.current || loading) return;
+              sequence.current++;
+              historyFlight.current = null;
+              setLoadingOlder(false);
+              setNextCursor(null);
+              setItems([]);
+              setConfirm(null);
+              setEditorChecked(false);
+              recentViewRef.current = !recentView;
+              setRecentView(!recentView);
+            }}
+          >
+            {recentView ? "Return to insight history" : "Read recent insights"}
+          </Button>
+        </section>
+      )}
       <p className="muted">
-        Up to 100 recent{" "}
-        {kind === "trend" ? "trend hypotheses" : "customer insights"}. Manual
-        interpretations are owner-authored and unverified. Sharing is disabled.
+        {kind === "trend"
+          ? "Trend hypothesis history"
+          : "Customer insight history"}
+        . Manual interpretations are owner-authored and unverified. Sharing is
+        disabled.
       </p>
       {evidencePending && (
         <p role="status">
@@ -812,17 +1316,53 @@ function ManualInsights({
         </p>
       )}
       {loading && <p role="status">Loading insights…</p>}
-      {!loading && !error && items.length === 0 && (
-        <p>
-          {kind === "trend"
-            ? "No recent trend insights."
-            : "No recent customer insights."}
+      {displayReady && !loading && kind === "trend" && !trendsSupported && (
+        <p role="status">
+          Trend history is unavailable. Refresh insights to recheck support.
         </p>
       )}
+      {displayReady && !loading && summariesWithheld && (
+        <p role="status">
+          Some insights are hidden because evidence expired. Refresh insights to
+          check the current list.
+        </p>
+      )}
+      {displayReady && olderError && <p role="alert">{olderError}</p>}
+      {displayReady && nextCursor && (
+        <Button
+          disabled={
+            loading ||
+            busy ||
+            loadingOlder ||
+            !!pending ||
+            !!editor ||
+            !!confirm
+          }
+          onClick={() => void loadOlder()}
+        >
+          {loadingOlder
+            ? "Loading older insights…"
+            : olderError
+              ? "Retry older insights"
+              : "Load older insights"}
+        </Button>
+      )}
+      {displayReady &&
+        !loading &&
+        !error &&
+        !summariesWithheld &&
+        (kind !== "trend" || trendsSupported) &&
+        items.length === 0 && (
+          <p>
+            {kind === "trend"
+              ? "No recent trend insights."
+              : "No recent customer insights."}
+          </p>
+        )}
       {displayReady &&
         items.map((item) => (
           <article key={item.id} className="surface section-space">
-            <h3>{item.title}</h3>
+            <h3>{item.expired ? "Expired insight" : item.title}</h3>
             <p>
               {item.derivation === "manual"
                 ? "Manual interpretation"
@@ -830,7 +1370,7 @@ function ManualInsights({
               · {item.status} · Version {item.version}
             </p>
             <Button
-              disabled={busy || !!pending || !!editor}
+              disabled={busy || loadingOlder || !!pending || !!editor}
               onClick={() => void open(item)}
             >
               Open insight
@@ -850,8 +1390,15 @@ function ManualInsights({
       {busy && <p role="status">Checking or saving insight…</p>}
       {displayReady && !loading && detail && !editor && (
         <section className="surface section-space" aria-label="Insight detail">
-          <h3>{detail.title}</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
+          <h3>{detail.expired ? "Expired insight" : detail.title}</h3>
+          {detail.expired ? (
+            <p>
+              Insight retention expired. Content is unavailable. Archiving
+              remains available.
+            </p>
+          ) : (
+            <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
+          )}
           <p>
             {detail.derivation === "manual"
               ? "Manual interpretation"
@@ -892,12 +1439,15 @@ function ManualInsights({
               is disabled.
             </p>
           )}
-          {detail.kind === "trend" && !trendMetadataReady && (
-            <p role="status">
-              This hypothesis requires complete valid observation bounds and
-              limitations before acceptance. Edit and save the current version.
-            </p>
-          )}
+          {!detail.expired &&
+            detail.kind === "trend" &&
+            !trendMetadataReady && (
+              <p role="status">
+                This hypothesis requires complete valid observation bounds and
+                limitations before acceptance. Edit and save the current
+                version.
+              </p>
+            )}
           {(detail.sources ?? []).map((ref) => {
             const row = evidence.find(
               (item) =>
@@ -913,9 +1463,10 @@ function ManualInsights({
               </p>
             );
           })}
-          {owner && (
+          {owner && !readOnly && (
             <div className="inline">
               {privacy &&
+                !detail.expired &&
                 detail.derivation === "manual" &&
                 detail.status !== "archived" && (
                   <Button
@@ -934,6 +1485,7 @@ function ManualInsights({
                   </Button>
                 )}
               {privacy &&
+                !detail.expired &&
                 detail.derivation === "manual" &&
                 ["draft", "stale"].includes(detail.status) && (
                   <Button
@@ -956,23 +1508,32 @@ function ManualInsights({
           )}
         </section>
       )}
-      {displayReady && editor && (!editorChecked || !privacy) && (
-        <Button
-          disabled={loading || busy || !!pending || !privacy}
-          onClick={() => void checkEditor(false)}
-        >
-          Recheck draft sources
-        </Button>
-      )}
-      {displayReady && editor?.detailsEnabled && !trendsSupported && (
-        <p role="status">
-          {editor.kind === "customer"
-            ? "This saved customer record contains observation details."
-            : "This trend draft contains observation details."}{" "}
-          Refresh insights to recheck support before editing or saving them.
-        </p>
-      )}
       {displayReady &&
+        !readOnly &&
+        !detailUnverified &&
+        editor &&
+        (!editorChecked || !privacy) && (
+          <Button
+            disabled={loading || busy || !!pending || !privacy}
+            onClick={() => void checkEditor(false)}
+          >
+            Recheck draft sources
+          </Button>
+        )}
+      {displayReady &&
+        !readOnly &&
+        editor?.detailsEnabled &&
+        !trendsSupported && (
+          <p role="status">
+            {editor.kind === "customer"
+              ? "This saved customer record contains observation details."
+              : "This trend draft contains observation details."}{" "}
+            Refresh insights to recheck support before editing or saving them.
+          </p>
+        )}
+      {displayReady &&
+        !readOnly &&
+        !detailUnverified &&
         editor &&
         editorChecked &&
         privacy &&
@@ -1028,6 +1589,118 @@ function ManualInsights({
             >
               Reload evidence choices
             </Button>
+            <ManualCitationHistory
+              key={evidenceGeneration}
+              trends={trendsSupported}
+              disabled={locked || !privacy}
+              invalidation={summaryEpoch.current}
+              canSelect={(id) =>
+                !!view.current.editor &&
+                (view.current.editor.sources.length < 100 ||
+                  view.current.editor.sources.some(
+                    (ref) => ref.evidenceId === id,
+                  ))
+              }
+              minimumRevision={(id) =>
+                knownCitationRevisions.current.get(id) ?? 0
+              }
+              onHeads={(heads) => {
+                if (!current()) return;
+                for (const row of heads)
+                  rememberRevision(knownCitationRevisions.current, row);
+                setEvidence((rows) =>
+                  rows.filter(
+                    (row) =>
+                      row.current_revision >=
+                      (knownCitationRevisions.current.get(row.id) ?? 0),
+                  ),
+                );
+                if (
+                  view.current.editor?.sources.some(
+                    (ref) =>
+                      ref.revision <
+                      (knownCitationRevisions.current.get(ref.evidenceId) ?? 0),
+                  )
+                )
+                  setNotice(
+                    "A selected source changed. Review its current revision before saving.",
+                  );
+              }}
+              onKeyUnavailable={() => {
+                if (!current()) return;
+                setHistoryKeyMissing(true);
+                setNextCursor(null);
+                setConfirm(null);
+              }}
+              isUnavailable={(id) =>
+                removedIds.current.has(id) || !!expiry?.has(id)
+              }
+              current={() =>
+                current(true) && displayReady && privacyRef.current
+              }
+              onReading={(token, reading, id) => {
+                if (reading) {
+                  citationFlight.current = token;
+                  setCitationReading(true);
+                  setEvidence((rows) => rows.filter((row) => row.id !== id));
+                } else if (citationFlight.current === token) {
+                  citationFlight.current = null;
+                  setCitationReading(false);
+                }
+              }}
+              onUnavailable={(id, reason) => {
+                if (!current()) return;
+                setEvidence((rows) => rows.filter((row) => row.id !== id));
+                if (reason === "expired") {
+                  expiry?.report("insights", [id]);
+                  invalidateSummaries();
+                } else if (reason === "removed") {
+                  removedIds.current.add(id);
+                  invalidateSummaries();
+                  expiry?.reportRemoved("insights", [id]);
+                }
+                if (
+                  refsFor(view.current.detail, view.current.editor).some(
+                    (ref) => ref.evidenceId === id,
+                  )
+                ) {
+                  purge(reason === "removed", reason === "expired");
+                  setNotice(
+                    reason === "expired"
+                      ? "A cited source expired. Its content is unavailable."
+                      : "A cited source is unavailable. Reload insights.",
+                  );
+                }
+              }}
+              onSelect={(row) => {
+                if (
+                  !current(true) ||
+                  !view.current.editor ||
+                  (view.current.editor.sources.length >= 100 &&
+                    !view.current.editor.sources.some(
+                      (ref) => ref.evidenceId === row.id,
+                    )) ||
+                  !displayReady ||
+                  !privacyRef.current ||
+                  busyRef.current ||
+                  pending ||
+                  removedIds.current.has(row.id) ||
+                  row.current_revision <
+                    (knownCitationRevisions.current.get(row.id) ?? 0) ||
+                  expiry?.has(row.id)
+                )
+                  return;
+                setEvidence((rows) => [
+                  ...rows.filter((item) => item.id !== row.id),
+                  row,
+                ]);
+                setEditor((draft) =>
+                  draft
+                    ? { ...draft, sources: selectRevision(draft.sources, row) }
+                    : draft,
+                );
+              }}
+            />
             <p>{editor.sources.length} of 100 citations selected.</p>
             <fieldset disabled={locked || !privacy}>
               <legend>
@@ -1075,38 +1748,38 @@ function ManualInsights({
                       type="checkbox"
                       checked={checked}
                       disabled={
-                        !checked &&
-                        editor.sources.length >= 100 &&
-                        !editor.sources.some((ref) => ref.evidenceId === row.id)
+                        (!checked && !manualTrendCitationReady(row)) ||
+                        (!checked &&
+                          editor.sources.length >= 100 &&
+                          !editor.sources.some(
+                            (ref) => ref.evidenceId === row.id,
+                          ))
                       }
-                      onChange={() =>
+                      onChange={() => {
+                        if (!checked && !manualTrendCitationReady(row)) return;
                         setEditor({
                           ...editor,
                           sources: checked
                             ? editor.sources.filter(
                                 (ref) => ref.evidenceId !== row.id,
                               )
-                            : editor.sources.length >= 100 &&
-                                !editor.sources.some(
-                                  (ref) => ref.evidenceId === row.id,
-                                )
-                              ? editor.sources
-                              : [
-                                  ...editor.sources.filter(
-                                    (ref) => ref.evidenceId !== row.id,
-                                  ),
-                                  {
-                                    evidenceId: row.id,
-                                    revision: row.current_revision,
-                                  },
-                                ],
-                        })
-                      }
+                            : selectRevision(editor.sources, row),
+                        });
+                      }}
                     />
                     {row.excerpt} · Revision {row.current_revision} ·{" "}
                     {row.origin === "manual"
                       ? "Unverified manual evidence"
                       : "Unverified provider source"}
+                    {row.kind === "trend_source" && row.origin === "manual" && (
+                      <small>
+                        Observation window {row.windowStart ?? "unknown"} –{" "}
+                        {row.windowEnd ?? "unknown"}. Limitations{" "}
+                        {row.limitations ?? "not recorded"}.
+                        {!manualTrendCitationReady(row) &&
+                          " Correct these details in Evidence before citing this manual trend."}
+                      </small>
+                    )}
                   </label>
                 );
               })}
@@ -1125,7 +1798,7 @@ function ManualInsights({
             </Button>
           </form>
         )}
-      {displayReady && confirm && detail && !editor && (
+      {displayReady && !readOnly && confirm && detail && !editor && (
         <section aria-label={`Confirm ${confirm}`}>
           <p>
             {confirm === "accept"
@@ -1170,11 +1843,13 @@ function ManualInsights({
       )}
       {pending && !busy && (
         <p>
-          The outcome is uncertain. Retry the exact command before another
-          change.{" "}
+          {readOnly
+            ? "The outcome is uncertain. Restore signed history before retrying the exact command."
+            : "The outcome is uncertain. Retry the exact command before another change."}{" "}
           <Button
             disabled={
               !displayReady ||
+              readOnly ||
               loading ||
               ((!privacy ||
                 ((pending.requiresTrendSupport ||
