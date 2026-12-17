@@ -1,0 +1,6 @@
+{
+  "apps/web/src/modules/publishing/client/calendar-client.test.tsx": "f3831d5908e0342b0ec6505ebb1300a11e8633a4665c83f6ce91e41c98700b00",
+  "apps/web/src/modules/publishing/client/calendar-client.tsx": "789024230df7cb5aa8b857b101218180965c8db8f8f2d6c70693670155065a05",
+  "apps/web/src/modules/publishing/client/placement-editor.test.tsx": "fa07acc868f62fcfcc3e68bea31c62e517fedab05b17759224f3028c2feb2f2b",
+  "apps/web/src/modules/publishing/client/placement-editor.tsx": "33505870c377a0fa0cefcfd8ebdf346c9aebba2eb83060e8253fbf02612469bc"
+}

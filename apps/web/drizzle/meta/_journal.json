@@ -316,6 +316,13 @@
       "when": 1797434822080,
       "tag": "0058_competitor_research_delivery_bounds",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797449554472,
+      "tag": "0059_private_research_observations",
+      "breakpoints": true
     }
   ]
 }

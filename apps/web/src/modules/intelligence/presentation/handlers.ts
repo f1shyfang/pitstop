@@ -234,16 +234,48 @@ const opportunityPatch = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-const evidenceInput = z
-  .object({
-    excerpt: z.string().trim().min(1).max(10_000),
-    referenceUrl: z.string().max(2048).nullable().optional(),
-    observedAt: z.string().datetime().nullable().optional(),
-  })
-  .strict();
-const evidencePatch = evidenceInput
-  .extend({ expectedVersion: z.number().int().positive() })
-  .strict();
+const observedBoundary = z.iso
+  .datetime()
+  .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)
+  .refine((value) => !value.startsWith("0000-"))
+  .nullish();
+// Validate before trimming. Preserve normal line breaks and tabs, but reject
+// other controls and unpaired surrogates that cannot round-trip through storage.
+const manualText = z
+  .string()
+  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\t\r\n]/gu, "")));
+const observationText = manualText.trim().min(1).max(2000).nullish();
+const period = {
+  windowStart: observedBoundary,
+  windowEnd: observedBoundary,
+  limitations: observationText,
+};
+const evidenceContent = z.strictObject({
+  excerpt: manualText.trim().min(1).max(10_000),
+  referenceUrl: z
+    .string()
+    .max(2048)
+    .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value))
+    .nullish(),
+  observedAt: z
+    .string()
+    .datetime()
+    .refine((value) => !value.startsWith("0000-"))
+    .nullish(),
+  ...period,
+});
+const evidenceInput = evidenceContent.extend({
+  kind: z.enum(["manual_customer", "trend_source"]).optional(),
+  sourceClass: z.enum(["manual_review", "manual_observation"]).optional(),
+});
+const evidencePatch = evidenceContent.extend({
+  expectedVersion: z.number().int().positive(),
+});
+const hypothesisDetails = {
+  ...period,
+  method: observationText,
+  sampleCount: z.number().int().min(1).max(1_000_000).nullish(),
+};
 const insightSource = z
   .object({
     evidenceId: z.string().uuid(),
@@ -253,9 +285,10 @@ const insightSource = z
 const insightInput = z
   .object({
     kind: z.enum(["customer", "trend"]),
-    title: z.string().trim().min(1).max(200),
-    body: z.string().trim().min(1).max(10_000),
+    title: manualText.trim().min(1).max(200),
+    body: manualText.trim().min(1).max(10_000),
     sources: z.array(insightSource).min(1).max(100),
+    ...hypothesisDetails,
   })
   .strict();
 const insightPatch = z.discriminatedUnion("action", [
@@ -275,9 +308,10 @@ const insightPatch = z.discriminatedUnion("action", [
     .object({
       action: z.literal("edit"),
       expectedVersion: z.number().int().positive(),
-      title: z.string().trim().min(1).max(200),
-      body: z.string().trim().min(1).max(10_000),
+      title: manualText.trim().min(1).max(200),
+      body: manualText.trim().min(1).max(10_000),
       sources: z.array(insightSource).min(1).max(100),
+      ...hypothesisDetails,
     })
     .strict(),
 ]);
@@ -562,6 +596,7 @@ export function createIntelligenceHandlers(
               unavailableReasons: ["pilot_research_unavailable"],
             },
             privateClaimSharing: false,
+            manualTrends: true,
             meta: runtime?.config.metaReady ?? false,
             tavily: runtime?.config.tavilyReady ?? false,
             analysis: runtime?.config.analysisReady ?? false,
@@ -1442,6 +1477,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1507,6 +1543,7 @@ export function createIntelligenceHandlers(
               body: { evidenceId, ...input },
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.correctManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1663,6 +1700,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualInsight(
                   innerTx,
                   ctx.workspaceId,
@@ -1717,10 +1755,11 @@ export function createIntelligenceHandlers(
               "intelligence_composition_incomplete",
             );
           const key = idempotencyKey(request);
-          const { action, expectedVersion, ...fields } = input;
+          const command = input;
+          const { action, expectedVersion } = command;
           const sources =
-            "sources" in fields
-              ? fields.sources.map((source) => source.evidenceId)
+            action === "edit"
+              ? command.sources.map((source) => source.evidenceId)
               : [];
           return executeIdempotently({
             store: createReceiptStore(repo, tx),
@@ -1733,6 +1772,7 @@ export function createIntelligenceHandlers(
             body: { insightId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
+              if (action !== "archive") requireManualAuthoringReady(runtime);
               const saved =
                 action === "accept"
                   ? await repo.acceptInsight(
@@ -1753,14 +1793,7 @@ export function createIntelligenceHandlers(
                         ctx.workspaceId,
                         insightId,
                         expectedVersion,
-                        fields as {
-                          title: string;
-                          body: string;
-                          sources: Array<{
-                            evidenceId: string;
-                            revision: number;
-                          }>;
-                        },
+                        command,
                       );
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
@@ -1796,6 +1829,16 @@ export function createIntelligenceHandlers(
       );
     },
   };
+}
+
+/** Only fresh manual content/acceptance needs readiness. Ordinary receipt
+ * replay, scoped reads and content removal remain independent. */
+function requireManualAuthoringReady(runtime: IntelligenceRuntime) {
+  if (runtime.config?.privacyReady !== true)
+    throw new IntelligenceError(
+      "unavailable",
+      "manual_authoring_privacy_unavailable",
+    );
 }
 
 function repoTransaction(repo: IntelligenceRepository, tx: AppTxExecutor) {

@@ -307,10 +307,11 @@ describe("Brand media library", () => {
       assetVersion: String(verifiedAsset.version),
     };
     let savedLinks: BrandMediaView[] = [];
+    let revision = 7;
     harness.upload.mockResolvedValue(verifiedAsset);
     harness.request.mockImplementation(
       async (path: string, init?: RequestInit) => {
-        if (path.endsWith("/profile")) return { revision: 7 };
+        if (path.endsWith("/profile")) return { revision };
         if (
           path.includes("/creative/media?") &&
           (!init || init.method === "GET")
@@ -320,6 +321,7 @@ describe("Brand media library", () => {
           return { items: savedLinks, nextCursor: null };
         if (path.endsWith("/media") && init?.method === "POST") {
           savedLinks = [recoveredLink];
+          revision = 8;
           return { revision: 8, result: [recoveredLink], replayed: false };
         }
         throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
@@ -729,69 +731,127 @@ describe("Brand media library", () => {
     expect(harness.upload).not.toHaveBeenCalled();
   });
 
-  it("reuses the exact attach command key after refresh changes the visible revision", async () => {
-    harness.upload.mockResolvedValue(readyCreativeImage());
-    let profileRevision = 7;
-    let postCount = 0;
-    harness.request.mockImplementation(
-      async (path: string, init?: RequestInit) => {
-        if (path.endsWith("/profile")) return { revision: profileRevision };
-        if (path.includes("/media?") && (!init || init.method === "GET"))
-          return { items: [], nextCursor: null };
-        if (path.endsWith("/media") && init?.method === "POST") {
-          postCount += 1;
-          if (postCount === 1) throw new Error("Response connection was lost");
-          return { revision: 8, result: [], replayed: true };
+  it.each(["saved", "removed", "unreadable"])(
+    "reuses the exact attach command after a newer revision and verifies the current result: %s",
+    async (mode) => {
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      let profileRevision = 7;
+      let postCount = 0;
+      let outage = mode === "unreadable";
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision: profileRevision };
+          if (path.includes("/media?") && (!init || init.method === "GET")) {
+            if (postCount === 2 && outage)
+              throw Error("Unable to verify the current library.");
+            return {
+              items:
+                postCount === 2 && mode === "saved"
+                  ? [savedReplacementImage]
+                  : [],
+              nextCursor: null,
+            };
+          }
+          if (path.endsWith("/media") && init?.method === "POST") {
+            postCount += 1;
+            if (postCount === 1)
+              throw new Error("Response connection was lost");
+            return {
+              revision: 8,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          throw new Error(
+            `Unexpected request ${init?.method ?? "GET"} ${path}`,
+          );
+        },
+      );
+      renderLibrary();
+      await waitForLibraryLoad();
+      fireEvent.change(fileInput(), {
+        target: {
+          files: [
+            new File(["photo"], "retry-command.jpg", { type: "image/jpeg" }),
+          ],
+        },
+      });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Upload and verify selected files",
+        }),
+      );
+      await screen.findByText("Ready in Creative · not attached");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save 1 Brand association" }),
+      );
+      await screen.findByText("Response connection was lost");
+      const firstPost = harness.request.mock.calls.find(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(firstPost).toBeDefined();
+
+      profileRevision = 8;
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      expect(screen.getByText("Ready in Creative · not attached")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save 1 Brand association" }),
+      );
+      if (mode === "saved")
+        await screen.findByText("Ready media associations saved to Brand.");
+      else {
+        await screen.findByText(
+          mode === "removed"
+            ? /no longer includes every reviewed file/
+            : /Unable to verify the current library/,
+        );
+        expect(
+          screen.queryByText("Ready media associations saved to Brand."),
+        ).toBeNull();
+        expect(screen.getByText("retry-command.jpg")).toBeTruthy();
+        expect(
+          screen.getByRole("button", { name: "Save 1 Brand association" }),
+        ).toHaveProperty("disabled", mode === "unreadable");
+        if (outage) {
+          expect(
+            screen.getByText(
+              /Refresh the library to check which files are still saved/,
+            ),
+          ).toBeTruthy();
+          outage = false;
+          profileRevision = 10;
+          fireEvent.click(
+            screen.getByRole("button", { name: "Refresh library" }),
+          );
+          await screen.findByText("Ready in Creative · not attached");
+          expect(
+            screen.queryByText(
+              /Refresh the library to check which files are still saved/,
+            ),
+          ).toBeNull();
+          expect(
+            screen.getByRole("button", { name: "Save 1 Brand association" }),
+          ).toHaveProperty("disabled", false);
         }
-        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
-      },
-    );
-    renderLibrary();
-    await waitForLibraryLoad();
-    fireEvent.change(fileInput(), {
-      target: {
-        files: [
-          new File(["photo"], "retry-command.jpg", { type: "image/jpeg" }),
-        ],
-      },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Upload and verify selected files" }),
-    );
-    await screen.findByText("Ready in Creative · not attached");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save 1 Brand association" }),
-    );
-    await screen.findByText("Response connection was lost");
-    const firstPost = harness.request.mock.calls.find(
-      ([path, init]) => path.endsWith("/media") && init?.method === "POST",
-    );
-    expect(firstPost).toBeDefined();
+      }
 
-    profileRevision = 8;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
-    await waitFor(() =>
-      expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
-    );
-    expect(screen.getByText("Ready in Creative · not attached")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save 1 Brand association" }),
-    );
-    await screen.findByText("Ready media associations saved to Brand.");
-
-    const posts = harness.request.mock.calls.filter(
-      ([path, init]) => path.endsWith("/media") && init?.method === "POST",
-    );
-    expect(posts).toHaveLength(2);
-    expect(posts[1]?.[1]?.body).toBe(posts[0]?.[1]?.body);
-    expect(new Headers(posts[1]?.[1]?.headers).get("Idempotency-Key")).toBe(
-      new Headers(posts[0]?.[1]?.headers).get("Idempotency-Key"),
-    );
-    expect(JSON.parse(posts[1]?.[1]?.body as string)).toHaveProperty(
-      "expectedRevision",
-      7,
-    );
-  });
+      const posts = harness.request.mock.calls.filter(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(posts).toHaveLength(2);
+      expect(posts[1]?.[1]?.body).toBe(posts[0]?.[1]?.body);
+      expect(new Headers(posts[1]?.[1]?.headers).get("Idempotency-Key")).toBe(
+        new Headers(posts[0]?.[1]?.headers).get("Idempotency-Key"),
+      );
+      expect(JSON.parse(posts[1]?.[1]?.body as string)).toHaveProperty(
+        "expectedRevision",
+        7,
+      );
+    },
+  );
 
   it("uses Creative's demo-video context and attaches a versioned demo association", async () => {
     harness.upload.mockResolvedValue(readyCreativeVideo());
@@ -1495,4 +1555,1194 @@ describe("Brand media library", () => {
       new Headers(posts[0]?.[1]?.headers).get("Idempotency-Key"),
     );
   });
+});
+
+describe("Brand library read and mutation ownership", () => {
+  it.each(["success", "failure"])(
+    "retires a late %s refresh after detach without restoring its preview or revision",
+    async (outcome) => {
+      let finishRead!: (value: unknown) => void;
+      let failRead!: (error: Error) => void;
+      let pages = 0;
+      const other = {
+        ...savedReadyImage,
+        id: "link-other",
+        assetId: "asset-other",
+      };
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision: 7 };
+          if (path.includes("/media?")) {
+            pages += 1;
+            if (pages === 2)
+              return new Promise((resolve, reject) => {
+                finishRead = resolve;
+                failRead = reject;
+              });
+            return { items: [savedReadyImage, other], nextCursor: null };
+          }
+          if (init?.method === "DELETE")
+            return { revision: 8, result: null, replayed: false };
+          throw new Error("Unexpected request");
+        },
+      );
+      renderLibrary();
+      await waitForLibraryLoad();
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() => expect(finishRead).toBeDefined());
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Detach from Brand" })[0],
+      );
+      await screen.findByText(
+        "Brand association removed. The file remains in Creative.",
+      );
+      await act(async () => {
+        if (outcome === "success")
+          finishRead({ items: [savedReadyImage, other], nextCursor: null });
+        else failRead(new Error("Obsolete read failed"));
+      });
+      expect(
+        screen.getAllByRole("link", { name: "Open private preview" }),
+      ).toHaveLength(1);
+      expect(screen.queryByText("Obsolete read failed")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Detach from Brand" }),
+      );
+      await waitFor(() => {
+        const commands = harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        );
+        expect(commands).toHaveLength(2);
+        expect(JSON.parse(commands[1][1].body).expectedRevision).toBe(8);
+      });
+    },
+  );
+
+  it("does not start a library refresh while a detach owns the write", async () => {
+    let finish!: (value: unknown) => void;
+    setupRequest([savedReadyImage]);
+    const original = harness.request.getMockImplementation();
+    if (!original) throw new Error("Expected the controlled library fixture.");
+    harness.request.mockImplementation((path: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : original(path, init),
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(screen.getByRole("button", { name: "Detach from Brand" }));
+    const reads = harness.request.mock.calls.length;
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Refresh library",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    expect(harness.request).toHaveBeenCalledTimes(reads);
+    await act(async () =>
+      finish({ revision: 8, result: null, replayed: false }),
+    );
+  });
+
+  it("refuses a fresh list below an acknowledged revision and permits explicit recovery", async () => {
+    let currentItems = [savedReadyImage];
+    let currentRevision = 7;
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: currentRevision };
+        if (path.includes("/media?"))
+          return { items: currentItems, nextCursor: null };
+        if (init?.method === "DELETE")
+          return { revision: 8, result: null, replayed: false };
+        throw new Error("Unexpected request");
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(screen.getByRole("button", { name: "Detach from Brand" }));
+    await screen.findByText(
+      "Brand association removed. The file remains in Creative.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("link", { name: "Open private preview" }),
+    ).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/older|changed/iu);
+    currentRevision = 8;
+    currentItems = [];
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByText(
+      "No media associations saved in this Brand library yet.",
+    );
+  });
+
+  it.each(["success", "failure"])(
+    "ignores old-generation mutation %s follow-ups while a new write is pending",
+    async (outcome) => {
+      let finishOld!: (value: unknown) => void;
+      let failOld!: (error: Error) => void;
+      let finishNew!: (value: unknown) => void;
+      let writes = 0;
+      const notify = vi.fn();
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision: 7 };
+          if (path.includes("/media?"))
+            return { items: [savedReadyImage], nextCursor: null };
+          if (init?.method === "DELETE") {
+            writes += 1;
+            return new Promise((resolve, reject) => {
+              if (writes === 1) {
+                finishOld = resolve;
+                failOld = reject;
+              } else finishNew = resolve;
+            });
+          }
+          throw new Error("Unexpected request");
+        },
+      );
+      const view = renderLibrary("photos", notify);
+      await waitForLibraryLoad();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Detach from Brand" }),
+      );
+      harness.workspace = { ...harness.workspace, generation: 2 };
+      view.rerender(<BrandMediaLibrary kind="photos" notify={notify} />);
+      await waitForLibraryLoad();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Detach from Brand" }),
+      );
+      await waitFor(() => expect(finishNew).toBeDefined());
+      await act(async () => {
+        if (outcome === "success")
+          finishOld({ revision: 8, result: null, replayed: false });
+        else failOld(new Error("Old scope failed"));
+      });
+      expect(notify).not.toHaveBeenCalled();
+      expect(screen.queryByText("Old scope failed")).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Open private preview" }),
+      ).toBeTruthy();
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Detach from Brand",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+      await act(async () =>
+        finishNew({ revision: 8, result: null, replayed: false }),
+      );
+      expect(notify).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps the newer post-write read loading when an older refresh settles", async () => {
+    let finishOld!: (value: unknown) => void;
+    let finishNew!: (value: unknown) => void;
+    let pages = 0;
+    let revision = 7;
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (path.includes("/media?")) {
+          pages += 1;
+          if (pages === 2)
+            return new Promise((resolve) => {
+              finishOld = resolve;
+            });
+          if (pages === 3)
+            return new Promise((resolve) => {
+              finishNew = resolve;
+            });
+          return { items: [savedReadyImage], nextCursor: null };
+        }
+        if (init?.method === "PATCH") {
+          revision = 8;
+          return { revision, result: null, replayed: false };
+        }
+        if (init?.method === "DELETE")
+          return { revision: 9, result: null, replayed: false };
+        throw new Error("Unexpected request");
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await waitFor(() => expect(finishOld).toBeDefined());
+    fireEvent.change(screen.getByLabelText("Media purpose"), {
+      target: { value: "logo" },
+    });
+    await waitFor(() => expect(finishNew).toBeDefined());
+    await act(async () =>
+      finishOld({ items: [savedReadyImage], nextCursor: null }),
+    );
+    expect(screen.getByText("Loading saved Brand media…")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Detach from Brand",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    await act(async () =>
+      finishNew({
+        items: [{ ...savedReadyImage, usage: "logo" }],
+        nextCursor: null,
+      }),
+    );
+    expect(
+      (screen.getByLabelText("Media purpose") as HTMLSelectElement).value,
+    ).toBe("logo");
+    expect(screen.queryByText("Loading saved Brand media…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detach from Brand" }));
+    await waitFor(() => {
+      const command = harness.request.mock.calls.find(
+        ([, init]) => init?.method === "DELETE",
+      );
+      expect(JSON.parse(command?.[1].body).expectedRevision).toBe(8);
+    });
+  });
+
+  it("retains a staged replacement and exact detach retry after a late old library page", async () => {
+    let finishOld!: (value: unknown) => void;
+    let pages = 0;
+    let revision = 7;
+    let deletes = 0;
+    harness.upload.mockResolvedValue(readyCreativeImage());
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (path.includes("/media?")) {
+          pages += 1;
+          if (pages === 2)
+            return new Promise((resolve) => {
+              finishOld = resolve;
+            });
+          return {
+            items: revision === 9 ? [savedReplacementImage] : [savedReadyImage],
+            nextCursor: null,
+          };
+        }
+        if (init?.method === "POST") {
+          revision = 8;
+          return { revision, result: [savedReplacementImage], replayed: false };
+        }
+        if (init?.method === "DELETE") {
+          deletes += 1;
+          if (deletes === 1) throw new Error("Detach response lost");
+          revision = 9;
+          return { revision, result: null, replayed: true };
+        }
+        throw new Error("Unexpected request");
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await waitFor(() => expect(finishOld).toBeDefined());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace association" }),
+    );
+    fireEvent.change(fileInput(), {
+      target: {
+        files: [new File(["new"], "staged.jpg", { type: "image/jpeg" })],
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Upload and verify selected files" }),
+    );
+    await screen.findByText("Ready in Creative · not attached");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace selected association" }),
+    );
+    await screen.findByText("Detach response lost");
+    await act(async () =>
+      finishOld({ items: [savedReadyImage], nextCursor: null }),
+    );
+    expect(
+      screen.getByText("Replacement attached · old association retained"),
+    ).toBeTruthy();
+    expect(screen.getByText("Detach response lost")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish replacing association" }),
+    );
+    await screen.findByText(
+      "Media association replaced. The previous file remains in Creative.",
+    );
+    const commands = harness.request.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(commands).toHaveLength(2);
+    expect(commands[1][1].body).toBe(commands[0][1].body);
+    expect(new Headers(commands[1][1].headers).get("Idempotency-Key")).toBe(
+      new Headers(commands[0][1].headers).get("Idempotency-Key"),
+    );
+    expect(
+      harness.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    expect(harness.upload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("reviewed Brand replacement recovery", () => {
+  async function stageReplacement(notify = vi.fn()) {
+    const view = renderLibrary("photos", notify);
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace association" }),
+    );
+    fireEvent.change(fileInput(), {
+      target: {
+        files: [
+          new File(["new"], "reviewed-replacement.jpg", { type: "image/jpeg" }),
+        ],
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Upload and verify selected files" }),
+    );
+    await screen.findByText("Ready in Creative · not attached");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace selected association" }),
+    );
+    return view;
+  }
+
+  it.each([
+    "ordinary",
+    "old-purpose",
+    "new-purpose",
+    "unavailable",
+    "failed",
+    "new-version",
+    "old-asset",
+    "missing",
+  ])(
+    "rechecks the exact staged replacement after conflict: %s",
+    async (mode) => {
+      let revision = 7;
+      let items = [savedReadyImage];
+      let deletes = 0;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision };
+          if (path.includes("/media?")) return { items, nextCursor: null };
+          if (init?.method === "POST") {
+            revision = 8;
+            items = [savedReadyImage, savedReplacementImage];
+            return {
+              revision,
+              result: [savedReplacementImage],
+              replayed: false,
+            };
+          }
+          if (init?.method === "DELETE") {
+            deletes += 1;
+            if (deletes === 1) {
+              revision = 9;
+              if (mode === "old-purpose")
+                items = [
+                  { ...savedReadyImage, usage: "logo" },
+                  savedReplacementImage,
+                ];
+              if (mode === "new-purpose")
+                items = [
+                  savedReadyImage,
+                  { ...savedReplacementImage, usage: "logo" },
+                ];
+              if (mode === "unavailable")
+                items = [
+                  savedReadyImage,
+                  { ...savedUnavailable, id: savedReplacementImage.id },
+                ];
+              if (mode === "failed")
+                items = [
+                  savedReadyImage,
+                  {
+                    ...savedReplacementImage,
+                    availability: "failed",
+                    previewUrl: null,
+                  },
+                ];
+              if (mode === "new-version")
+                items = [
+                  savedReadyImage,
+                  { ...savedReplacementImage, assetVersion: "4" },
+                ];
+              if (mode === "old-asset")
+                items = [
+                  { ...savedReadyImage, assetId: "different-old-asset" },
+                  savedReplacementImage,
+                ];
+              if (mode === "missing") items = [savedReadyImage];
+              throw Object.assign(new Error("Brand revision changed."), {
+                status: 409,
+                code: "CONFLICT",
+              });
+            }
+            items = [savedReplacementImage];
+            return { revision: ++revision, result: null, replayed: false };
+          }
+          throw Error("Unexpected request");
+        },
+      );
+      await stageReplacement();
+      await screen.findByText("Brand revision changed.");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload current library" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      const finish = screen.queryByRole("button", {
+        name: "Finish replacing association",
+      });
+      if (mode === "ordinary") {
+        expect(finish).toHaveProperty("disabled", false);
+        if (finish) fireEvent.click(finish);
+        await screen.findByText(
+          "Media association replaced. The previous file remains in Creative.",
+        );
+        expect(deletes).toBe(2);
+      } else {
+        expect(!finish || (finish as HTMLButtonElement).disabled).toBe(true);
+        if (finish) fireEvent.click(finish);
+        expect(deletes).toBe(1);
+        expect(items.some((item) => item.id === savedReadyImage.id)).toBe(true);
+        if (mode !== "missing") {
+          // A later explicit read of the original reviewed identities/readiness
+          // permits continuation; the failed validation never deletes either link.
+          revision = 10;
+          items = [savedReadyImage, savedReplacementImage];
+          fireEvent.click(
+            screen.getByRole("button", { name: "Refresh library" }),
+          );
+          await waitFor(() =>
+            expect(
+              screen.getByRole("button", {
+                name: "Finish replacing association",
+              }),
+            ).toHaveProperty("disabled", false),
+          );
+          fireEvent.click(
+            screen.getByRole("button", {
+              name: "Finish replacing association",
+            }),
+          );
+          await screen.findByText(
+            "Media association replaced. The previous file remains in Creative.",
+          );
+          expect(deletes).toBe(2);
+          const commands = harness.request.mock.calls.filter(
+            ([, init]) => init?.method === "DELETE",
+          );
+          expect(JSON.parse(commands[1][1].body).expectedRevision).toBe(10);
+        }
+      }
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "POST",
+        ),
+      ).toHaveLength(1);
+      expect(harness.upload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["retry-first", "refresh-committed", "refresh-not-committed"])(
+    "retains exact uncertain replacement attachment after %s",
+    async (mode) => {
+      let revision = 7;
+      let items = [savedReadyImage];
+      let posts = 0;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision };
+          if (path.includes("/media?")) return { items, nextCursor: null };
+          if (init?.method === "POST") {
+            posts += 1;
+            if (posts === 1) {
+              if (mode !== "refresh-not-committed") {
+                revision = 8;
+                items = [savedReadyImage, savedReplacementImage];
+              }
+              throw Error("Attachment response lost");
+            }
+            revision = 8;
+            items = [savedReadyImage, savedReplacementImage];
+            return {
+              revision,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          if (init?.method === "DELETE") {
+            revision = 9;
+            items = [savedReplacementImage];
+            return { revision, result: null, replayed: false };
+          }
+          throw Error("Unexpected request");
+        },
+      );
+      await stageReplacement();
+      await screen.findByText("Attachment response lost");
+      if (mode !== "retry-first") {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Refresh library" }),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+        );
+      }
+      expect(screen.getByText("reviewed-replacement.jpg")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Replace selected association" }),
+      ).toHaveProperty("disabled", false);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace selected association" }),
+      );
+      await screen.findByText(
+        "Media association replaced. The previous file remains in Creative.",
+      );
+      const commands = harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(commands).toHaveLength(2);
+      expect(commands[1][1].body).toBe(commands[0][1].body);
+      expect(new Headers(commands[1][1].headers).get("Idempotency-Key")).toBe(
+        new Headers(commands[0][1].headers).get("Idempotency-Key"),
+      );
+      const deletion = harness.request.mock.calls.find(
+        ([, init]) => init?.method === "DELETE",
+      );
+      expect(JSON.parse(deletion?.[1].body).expectedRevision).toBe(8);
+      expect(harness.upload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["old-asset", "new-failed", "read-failed"])(
+    "keeps the original replacement review authoritative after uncertain attachment: %s",
+    async (mode) => {
+      let revision = 7;
+      let items = [savedReadyImage];
+      let posts = 0;
+      let failReads = false;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) {
+            if (failReads) throw Error("Current replacement read failed");
+            return { revision };
+          }
+          if (path.includes("/media?")) return { items, nextCursor: null };
+          if (init?.method === "POST") {
+            posts += 1;
+            if (posts === 1) {
+              revision = 8;
+              items = [savedReadyImage, savedReplacementImage];
+              throw Error("Unknown attachment outcome");
+            }
+            return {
+              revision: 8,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          if (init?.method === "DELETE") {
+            items = [savedReplacementImage];
+            return { revision: ++revision, result: null, replayed: false };
+          }
+          throw Error("Unexpected request");
+        },
+      );
+      await stageReplacement();
+      await screen.findByText("Unknown attachment outcome");
+      if (mode === "old-asset") {
+        revision = 9;
+        items = [
+          { ...savedReadyImage, assetId: "changed-old-asset" },
+          savedReplacementImage,
+        ];
+      }
+      if (mode === "new-failed")
+        items = [
+          savedReadyImage,
+          {
+            ...savedReplacementImage,
+            availability: "failed",
+            previewUrl: null,
+          },
+        ];
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      if (mode === "read-failed") failReads = true;
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace selected association" }),
+      );
+      await waitFor(() =>
+        expect(
+          harness.request.mock.calls.filter(
+            ([, init]) => init?.method === "POST",
+          ),
+        ).toHaveLength(2),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Saving associations…" }),
+        ).toBeNull(),
+      );
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+      expect(
+        screen.getByRole("button", { name: "Finish replacing association" }),
+      ).toHaveProperty("disabled", true);
+      const commands = harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(commands[1][1].body).toBe(commands[0][1].body);
+      expect(new Headers(commands[1][1].headers).get("Idempotency-Key")).toBe(
+        new Headers(commands[0][1].headers).get("Idempotency-Key"),
+      );
+      expect(harness.upload).toHaveBeenCalledTimes(1);
+      failReads = false;
+      revision = 11;
+      items = [savedReadyImage, savedReplacementImage];
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Finish replacing association" }),
+        ).toHaveProperty("disabled", false),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Finish replacing association" }),
+      );
+      await screen.findByText(
+        "Media association replaced. The previous file remains in Creative.",
+      );
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "POST",
+        ),
+      ).toHaveLength(2);
+      const deletion = harness.request.mock.calls.find(
+        ([, init]) => init?.method === "DELETE",
+      );
+      expect(JSON.parse(deletion?.[1].body).expectedRevision).toBe(11);
+    },
+  );
+
+  it.each(["success", "failure"])(
+    "ignores old-scope replacement replay readback %s",
+    async (outcome) => {
+      let posts = 0;
+      let finish!: (value: unknown) => void;
+      let fail!: (error: Error) => void;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) {
+            if (harness.workspace.generation === 1 && posts === 2)
+              return new Promise((resolve, reject) => {
+                finish = resolve;
+                fail = reject;
+              });
+            return { revision: 7 };
+          }
+          if (path.includes("/media?"))
+            return {
+              items:
+                harness.workspace.generation === 1 ? [savedReadyImage] : [],
+              nextCursor: null,
+            };
+          if (init?.method === "POST") {
+            if (++posts === 1) throw Error("Unknown attachment outcome");
+            return {
+              revision: 8,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          throw Error("Unexpected request");
+        },
+      );
+      const notify = vi.fn();
+      const view = await stageReplacement(notify);
+      await screen.findByText("Unknown attachment outcome");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace selected association" }),
+      );
+      await waitFor(() => expect(finish).toBeDefined());
+      harness.workspace = {
+        ...harness.workspace,
+        actorId: "actor-b",
+        generation: 2,
+      };
+      view.rerender(<BrandMediaLibrary kind="photos" notify={notify} />);
+      await screen.findByText(
+        "No media associations saved in this Brand library yet.",
+      );
+      await act(async () => {
+        if (outcome === "success") finish({ revision: 8 });
+        else fail(Error("Old replacement read failed"));
+      });
+      expect(screen.queryByText("reviewed-replacement.jpg")).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Open private preview" }),
+      ).toBeNull();
+      expect(screen.queryByText("Old replacement read failed")).toBeNull();
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+      expect(notify).not.toHaveBeenCalled();
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Refresh library",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
+    },
+  );
+
+  it("keeps the original association while the user explicitly removes an unusable replacement", async () => {
+    let revision = 7;
+    let items = [savedReadyImage];
+    let deletes = 0;
+    harness.upload.mockResolvedValue(readyCreativeImage());
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (path.includes("/media?")) return { items, nextCursor: null };
+        if (init?.method === "POST") {
+          revision = 8;
+          items = [savedReadyImage, savedReplacementImage];
+          return { revision, result: [savedReplacementImage], replayed: false };
+        }
+        if (init?.method === "DELETE") {
+          deletes += 1;
+          if (deletes === 1) {
+            revision = 9;
+            items = [
+              savedReadyImage,
+              { ...savedUnavailable, id: savedReplacementImage.id },
+            ];
+            throw Object.assign(Error("Brand revision changed."), {
+              code: "CONFLICT",
+              status: 409,
+            });
+          }
+          expect(path).toMatch(/link-new$/);
+          items = [savedReadyImage];
+          return { revision: ++revision, result: null, replayed: false };
+        }
+        throw Error("Unexpected request");
+      },
+    );
+    await stageReplacement();
+    await screen.findByText("Brand revision changed.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current library" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Finish replacing association" }),
+      ).toHaveProperty("disabled", true),
+    );
+    await screen.findByText("unavailable · missing in Creative");
+    const detach = screen
+      .getAllByRole("button", { name: "Detach from Brand" })
+      .find((button) => !(button as HTMLButtonElement).disabled);
+    expect(detach).toBeDefined();
+    if (detach) fireEvent.click(detach);
+    await screen.findByText(
+      "Brand association removed. The file remains in Creative.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByText(/The replacement association is no longer saved/);
+    fireEvent.click(screen.getByRole("button", { name: "Remove selection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel replacement" }));
+    expect(
+      screen.getByRole("button", { name: "Replace association" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Open private preview" }),
+    ).toBeTruthy();
+    expect(items).toEqual([savedReadyImage]);
+    expect(deletes).toBe(2);
+    expect(
+      harness.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    expect(harness.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an old replacement receipt separate from current state when readback fails", async () => {
+    let revision = 7;
+    let items = [savedReadyImage];
+    let posts = 0;
+    let outage = false;
+    const notify = vi.fn();
+    harness.upload.mockResolvedValue(readyCreativeImage());
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (path.includes("/media?")) {
+          if (outage) throw Error("Unable to reload current links");
+          return { items, nextCursor: null };
+        }
+        if (init?.method === "POST") {
+          if (++posts === 1) {
+            revision = 10;
+            items = [];
+            throw Error("Lost original attachment");
+          }
+          outage = true;
+          return {
+            revision: 8,
+            result: [savedReplacementImage],
+            replayed: true,
+          };
+        }
+        throw Error("Unexpected request");
+      },
+    );
+    await stageReplacement(notify);
+    await screen.findByText("Lost original attachment");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByRole("button", { name: "Stop replacement review" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace selected association" }),
+    );
+    await screen.findByText("Unable to reload current links");
+    expect(
+      screen.getByText(
+        "Replacement receipt recovered · current associations unverified",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        /old association retained|previous Brand association is retained/i,
+      ),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Finish replacing association" }),
+    ).toHaveProperty("disabled", true);
+    outage = false;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByText(/ready to attach again/);
+    expect(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    ).toHaveProperty("disabled", false);
+    expect(posts).toBe(2);
+    expect(
+      harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "DELETE",
+      ),
+    ).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it.each(["remaining", "all-removed", "never-committed"])(
+    "recovers exact attachment or safely exits when the original disappears: %s",
+    async (mode) => {
+      let revision = 7;
+      let items = [savedReadyImage];
+      let posts = 0;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision };
+          if (path.includes("/media?")) return { items, nextCursor: null };
+          if (init?.method === "POST") {
+            posts += 1;
+            if (posts === 1) {
+              revision = mode === "all-removed" ? 10 : 9;
+              items = mode === "remaining" ? [savedReplacementImage] : [];
+              throw Error("Unknown orphaned attachment");
+            }
+            if (mode === "never-committed")
+              throw Object.assign(Error("Brand revision changed."), {
+                code: "CONFLICT",
+                status: 409,
+              });
+            return {
+              revision: 8,
+              result: [savedReplacementImage],
+              replayed: true,
+            };
+          }
+          throw Error(
+            "No DELETE or other effect is authorized by this fixture",
+          );
+        },
+      );
+      await stageReplacement();
+      await screen.findByText("Unknown orphaned attachment");
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      expect(screen.queryByText("Ready in Creative · not attached")).toBeNull();
+      expect(
+        screen.getByText("Ready in Creative · attachment outcome unconfirmed"),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Stop replacement review" }),
+      ).toHaveProperty("disabled", false);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace selected association" }),
+      );
+      await waitFor(() =>
+        expect(
+          harness.request.mock.calls.filter(
+            ([, init]) => init?.method === "POST",
+          ),
+        ).toHaveLength(2),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Saving associations…" }),
+        ).toBeNull(),
+      );
+      const commands = harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(commands[1][1].body).toBe(commands[0][1].body);
+      expect(new Headers(commands[1][1].headers).get("Idempotency-Key")).toBe(
+        new Headers(commands[0][1].headers).get("Idempotency-Key"),
+      );
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+      expect(
+        screen.queryByText(
+          "Replacement media must keep the saved association's purpose.",
+        ),
+      ).toBeNull();
+      if (mode === "never-committed") {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Remove selection" }),
+        );
+        expect(
+          screen.queryByRole("button", {
+            name: "Replace selected association",
+          }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Stop replacement review" }),
+        ).toBeNull();
+      }
+      expect(
+        screen.queryByRole("button", { name: "Replace selected association" }),
+      ).toBeNull();
+      expect(harness.upload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["stop", "asset-later"],
+    ["remove", "asset-later"],
+    ["stop", "asset-new"],
+    ["remove", "asset-new"],
+  ])(
+    "restores ordinary attachment without remount after explicit local orphan recovery: %s with %s",
+    async (action, assetId) => {
+      let revision = 7;
+      let items = [savedReadyImage];
+      let posts = 0;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile")) return { revision };
+          if (path.includes("/media?")) return { items, nextCursor: null };
+          if (init?.method === "POST") {
+            if (++posts === 1) {
+              revision = 9;
+              items = [];
+              throw Error("Unknown orphaned attachment");
+            }
+            items = [
+              {
+                ...savedReplacementImage,
+                id: "link-later",
+                assetId,
+              },
+            ];
+            return { revision: ++revision, result: items, replayed: false };
+          }
+          throw Error("Unexpected request");
+        },
+      );
+      await stageReplacement();
+      await screen.findByText("Unknown orphaned attachment");
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() =>
+        expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+      );
+      fireEvent.click(
+        screen.getByRole("button", {
+          name:
+            action === "stop" ? "Stop replacement review" : "Remove selection",
+        }),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Replace selected association" }),
+      ).toBeNull();
+      expect(screen.queryByText("reviewed-replacement.jpg")).toBeNull();
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "POST",
+        ),
+      ).toHaveLength(1);
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+      harness.upload.mockResolvedValue({
+        ...readyCreativeImage(),
+        id: assetId,
+      });
+      fireEvent.change(fileInput(), {
+        target: {
+          files: [new File(["later"], "later.jpg", { type: "image/jpeg" })],
+        },
+      });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Upload and verify selected files",
+        }),
+      );
+      await screen.findByText("Ready in Creative · not attached");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save 1 Brand association" }),
+      );
+      await screen.findByText("Ready media associations saved to Brand.");
+      expect(posts).toBe(2);
+      const commands = harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(JSON.parse(commands[1][1].body).expectedRevision).toBe(9);
+      expect(
+        new Headers(commands[1][1].headers).get("Idempotency-Key"),
+      ).not.toBe(new Headers(commands[0][1].headers).get("Idempotency-Key"));
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+    },
+  );
+
+  it("does not infer a missing replacement target from a failed library read", async () => {
+    let failRead = false;
+    harness.upload.mockResolvedValue(readyCreativeImage());
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (path.includes("/media?")) {
+          if (failRead) throw Error("Library read unavailable");
+          return { items: [savedReadyImage], nextCursor: null };
+        }
+        if (init?.method === "POST") throw Error("Attachment outcome unknown");
+        throw Error("Unexpected request");
+      },
+    );
+    await stageReplacement();
+    await screen.findByText("Attachment outcome unknown");
+    failRead = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await screen.findByText("Library read unavailable");
+    expect(
+      screen.queryByRole("button", { name: "Stop replacement review" }),
+    ).toBeNull();
+    expect(screen.getByText("reviewed-replacement.jpg")).toBeTruthy();
+    expect(
+      screen.getByText("Ready in Creative · attachment outcome unconfirmed"),
+    ).toBeTruthy();
+    expect(
+      harness.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    expect(
+      harness.request.mock.calls.filter(
+        ([, init]) => init?.method === "DELETE",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it.each(["success", "failure"])(
+    "ignores stale orphan read %s across actor and generation change",
+    async (outcome) => {
+      let pages = 0;
+      let finish!: (value: unknown) => void;
+      let fail!: (error: Error) => void;
+      harness.upload.mockResolvedValue(readyCreativeImage());
+      harness.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/profile"))
+            return { revision: harness.workspace.generation === 1 ? 7 : 1 };
+          if (path.includes("/media?")) {
+            if (harness.workspace.generation === 2)
+              return { items: [], nextCursor: null };
+            if (++pages === 2)
+              return new Promise((resolve, reject) => {
+                finish = resolve;
+                fail = reject;
+              });
+            return { items: [savedReadyImage], nextCursor: null };
+          }
+          if (init?.method === "POST")
+            throw Error("Attachment outcome unknown");
+          throw Error("Unexpected request");
+        },
+      );
+      const view = await stageReplacement();
+      await screen.findByText("Attachment outcome unknown");
+      fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+      await waitFor(() => expect(finish).toBeDefined());
+      harness.workspace = {
+        ...harness.workspace,
+        actorId: "actor-b",
+        generation: 2,
+      };
+      view.rerender(<BrandMediaLibrary kind="photos" notify={vi.fn()} />);
+      await screen.findByText(
+        "No media associations saved in this Brand library yet.",
+      );
+      await act(async () => {
+        if (outcome === "success") finish({ items: [], nextCursor: null });
+        else fail(Error("Old orphan read failed"));
+      });
+      expect(
+        screen.queryByRole("button", { name: "Stop replacement review" }),
+      ).toBeNull();
+      expect(screen.queryByText("reviewed-replacement.jpg")).toBeNull();
+      expect(screen.queryByText("Old orphan read failed")).toBeNull();
+      expect(
+        screen.queryByText(/The original association is no longer saved/),
+      ).toBeNull();
+      expect(
+        harness.request.mock.calls.filter(
+          ([, init]) => init?.method === "DELETE",
+        ),
+      ).toHaveLength(0);
+    },
+  );
 });
