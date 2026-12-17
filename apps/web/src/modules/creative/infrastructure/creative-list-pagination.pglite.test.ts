@@ -168,11 +168,12 @@ it("retains search, kind, format and workspace behavior through exact list conti
   expect(Buffer.from(token, "base64url").toString()).not.toContain(
     privateSearch,
   );
-  for (const changed of [
+  const changedFilters: Record<string, string>[] = [
     { kind: "video", search: privateSearch },
     { kind: "image", search: "different" },
     { kind: "image", search: privateSearch, formatKey: "custom" },
-  ])
+  ];
+  for (const changed of changedFilters)
     expect(
       (await page(new URLSearchParams({ ...changed, cursor: token }))).response
         .status,
