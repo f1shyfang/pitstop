@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -102,6 +103,23 @@ const correctable = (item: Evidence) =>
       )) &&
   item.provider === null &&
   item.provider_version === null;
+function withoutEvidenceContent(row: Evidence): Evidence {
+  return {
+    id: row.id,
+    version: row.version,
+    current_revision: row.current_revision,
+    captured_at: row.captured_at,
+    kind: row.kind,
+    origin: row.origin,
+    sourceClass: row.sourceClass,
+    expired: true,
+    excerpt: "",
+    reference_url: null,
+    observed_at: null,
+    provider: null,
+    provider_version: null,
+  };
+}
 function referenceLink(value: string | null): string | null {
   if (!value) return null;
   try {
@@ -211,6 +229,56 @@ function ManualEvidence({
   };
   const currentRef = useRef(isCurrent);
   currentRef.current = isCurrent;
+  // Expiry cannot be reversed by editing. Keep only the content-free
+  // management row so an overlapping read cannot restore earlier text.
+  const expiry = useManualExpiry();
+  const expiredIds = useRef(new Set<string>());
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("evidence", (ids) => {
+        if (!currentRef.current()) return;
+        setItems((rows) =>
+          rows.map((item) =>
+            ids.has(item.id) ? withoutEvidenceContent(item) : item,
+          ),
+        );
+        setEditor((value) =>
+          value?.evidence &&
+          !value.evidence.expired &&
+          ids.has(value.evidence.id)
+            ? null
+            : value,
+        );
+      }),
+    [expiry],
+  );
+  const acceptEvidence = useCallback(
+    (row: Evidence) => {
+      if (row.expired) {
+        expiredIds.current.add(row.id);
+        expiry?.report("evidence", [row.id]);
+      }
+      return expiredIds.current.has(row.id) || expiry?.has(row.id)
+        ? withoutEvidenceContent(row)
+        : row;
+    },
+    [expiry],
+  );
+  const acceptPage = useCallback(
+    (rows: Evidence[]) => {
+      const currentRows = rows.map(acceptEvidence);
+      setEditor((current) =>
+        current?.evidence &&
+        currentRows.some(
+          (item) => item.id === current.evidence?.id && item.expired,
+        )
+          ? null
+          : current,
+      );
+      return currentRows;
+    },
+    [acceptEvidence],
+  );
   const reload = useCallback(async () => {
     const attempt = ++sequence.current;
     const flight = {};
@@ -254,15 +322,7 @@ function ManualEvidence({
       if (evidence.status === "fulfilled") {
         try {
           const page = historyPage(evidence.value, historyKind);
-          setItems(page.items);
-          setEditor((current) =>
-            current?.evidence &&
-            page.items.some(
-              (item) => item.id === current.evidence?.id && item.expired,
-            )
-              ? null
-              : current,
-          );
+          setItems(acceptPage(page.items));
           setNextCursor(page.nextCursor);
         } catch (cause) {
           setReadError(message(cause));
@@ -276,7 +336,7 @@ function ManualEvidence({
       if (currentRef.current() && sequence.current === attempt)
         setLoading(false);
     }
-  }, [historyKind]);
+  }, [historyKind, acceptPage]);
   async function loadOlder() {
     if (
       !isCurrent() ||
@@ -309,11 +369,17 @@ function ManualEvidence({
         throw Error(
           "Manual history changed. Refresh evidence before loading more.",
         );
+      const currentRows = acceptPage(page.items);
       setItems((previous) => {
         const known = new Set(previous.map((item) => item.id));
+        const due = new Map(
+          currentRows
+            .filter((item) => item.expired)
+            .map((item) => [item.id, item]),
+        );
         return [
-          ...previous,
-          ...page.items.filter((item) => !known.has(item.id)),
+          ...previous.map((item) => due.get(item.id) ?? item),
+          ...currentRows.filter((item) => !known.has(item.id)),
         ];
       });
       setNextCursor(page.nextCursor);
@@ -378,7 +444,7 @@ function ManualEvidence({
     setError("");
     setNotice("");
     try {
-      const current = await requestRef.current<Evidence>(
+      const loaded = await requestRef.current<Evidence>(
         `${path}/${encodeURIComponent(item.id)}`,
       );
       if (
@@ -388,10 +454,21 @@ function ManualEvidence({
         (mode === "correct" && !privacyRef.current)
       )
         return;
+      if (loaded.id !== item.id || !manual(loaded) || loaded.kind !== item.kind)
+        throw new Error(
+          "This evidence could not be verified. Refresh the list.",
+        );
+      const current = acceptEvidence(loaded);
+      if (current.expired) {
+        setItems((rows) =>
+          rows.map((row) => (row.id === current.id ? current : row)),
+        );
+        if (mode === "correct") {
+          setError("This source is no longer available for correction.");
+          return;
+        }
+      }
       if (
-        current.id !== item.id ||
-        !manual(current) ||
-        current.kind !== item.kind ||
         current.sourceClass !== item.sourceClass ||
         typeof current.excerpt !== "string" ||
         !Number.isSafeInteger(current.version) ||
@@ -516,6 +593,14 @@ function ManualEvidence({
           cause.code === "CONFLICT" &&
           cause.fields?.content === "expired"
         ) {
+          const expiredId =
+            command.method === "PATCH"
+              ? command.path.split("/").at(-1)
+              : undefined;
+          if (expiredId) {
+            expiredIds.current.add(expiredId);
+            expiry?.report("evidence", [expiredId]);
+          }
           // A current refusal is authoritative even when an earlier list GET
           // remains in flight. Preserve no visible source text from that read.
           sequence.current++;

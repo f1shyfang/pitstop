@@ -2022,3 +2022,45 @@ it("keeps ambiguous 503 recovery even if an unusable error includes an expiry-lo
     screen.queryByText(/Content retention expired. Refresh insights/),
   ).toBeNull();
 });
+
+it.each(["expired-citation", "expired-list", "normal"])(
+  "does not republish stale title when a newer citation check is decisive %s",
+  async (state) => {
+    const normal = h.request.getMockImplementation();
+    if (!normal) throw Error("Expected a current transport");
+    let refresh = false;
+    h.request.mockImplementation(async (path, init) => {
+      if (refresh && path.endsWith("/insights") && state === "expired-list")
+        return [
+          {
+            ...insight,
+            title: "Expired insight",
+            body: "",
+            sources: [],
+            expired: true,
+          },
+        ];
+      if (
+        refresh &&
+        path.endsWith("/evidence/" + evidence.id) &&
+        state !== "normal"
+      )
+        return { ...evidence, expired: true, excerpt: "" };
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    await act(async () => {
+      click("Open insight");
+    });
+    await screen.findByText(insight.body);
+    refresh = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    if (state !== "normal") {
+      expect(screen.queryByText(insight.body)).toBeNull();
+      expect(screen.queryByText(insight.title)).toBeNull();
+    } else expect(screen.queryByText(insight.body)).toBeTruthy();
+  },
+);

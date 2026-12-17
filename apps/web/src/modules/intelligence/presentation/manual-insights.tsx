@@ -1,9 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -140,6 +147,7 @@ function ManualInsights({
   const kindRef = useRef(kind);
   kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
+  const expiry = useManualExpiry();
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
     generation: evidenceGeneration,
@@ -192,6 +200,7 @@ function ManualInsights({
       let expired = false;
       let listError = "";
       const removals: string[] = [];
+      const due = new Set<string>();
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
@@ -200,7 +209,8 @@ function ManualInsights({
               customerEvidence(row) ||
               (trendsRef.current && row.kind === "trend_source"),
           ))
-            if (!row.expired && !removedIds.current.has(row.id))
+            if (row.expired) due.add(row.id);
+            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id))
               byId.set(row.id, row);
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
@@ -218,7 +228,11 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (row.id === id && row.expired === true) {
+          if (
+            row.id === id &&
+            (row.expired === true || expiry?.has(id) || due.has(id))
+          ) {
+            due.add(id);
             expired = true;
             failed = true;
           } else if (
@@ -247,9 +261,19 @@ function ManualInsights({
         }
       }
       if (!current() || attempt !== sequence.current) return null;
+      // A sibling can learn of expiry while one of these detail reads is
+      // outstanding. A late error or old successful reply cannot undo it.
+      for (const ref of refs) {
+        if (!expiry?.has(ref.evidenceId) && !due.has(ref.evidenceId)) continue;
+        failed = true;
+        expired = true;
+      }
+      expiry?.report("insights", due);
       for (const id of removals) removedIds.current.add(id);
       return {
-        rows: [...byId.values()],
+        rows: [...byId.values()].filter(
+          (row) => !expiry?.has(row.id) && !due.has(row.id),
+        ),
         failed,
         removed,
         expired,
@@ -263,7 +287,7 @@ function ManualInsights({
             : ""),
       };
     },
-    [current],
+    [current, expiry],
   );
   const purge = useCallback((removed = false) => {
     setCloseReview(false);
@@ -286,6 +310,26 @@ function ManualInsights({
       onRedactedRef.current?.();
     }
   }, []);
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("insights", (ids) => {
+        if (!current()) return;
+        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
+        if (
+          refsFor(view.current.detail, view.current.editor).some((ref) =>
+            ids.has(ref.evidenceId),
+          )
+        ) {
+          // Expiry is not a scrub. Keep the original uncertain command for
+          // reconciliation while clearing any previously visible citation.
+          purge();
+          setNotice(
+            "Citation retention expired. Reload the insight for content-free management.",
+          );
+        }
+      }),
+    [expiry, current, purge],
+  );
   const reload = useCallback(
     async (reset = false) => {
       const attempt = ++sequence.current;
@@ -354,7 +398,14 @@ function ManualInsights({
             ))
         ) {
           purge();
-          setItems(currentItems);
+          // An exact citation check can cross the retention boundary after
+          // the list was read. Summaries have no citation IDs, so only keep
+          // content-free rows until the next deliberate refresh.
+          setItems(
+            checked?.expired
+              ? currentItems.filter((item) => item.expired)
+              : currentItems,
+          );
           setNotice(
             "Content retention expired. Reload the insight for content-free management.",
           );
