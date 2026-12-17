@@ -22,13 +22,14 @@ selector can also prevent its hydrated failure capture.
 
 ### Optional complete text-field controls
 
-Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to add all15 text-field
-save/cancel/oversize-rejection checks and an actual concurrent-tab stale/rebase
-journey after CORE/second-session setup. The flag does not configure any provider
-or worker. The verifier waits for the real reload GET/new revision and rendered
-concurrent field before retrying its preserved draft; a visible old draft alone
-does not prove reload finished. Require readonly persisted proof and retain
-failed runs. Logo/Assets text does not establish media upload.
+Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to exercise all 15 text fields in
+the verified second session. Each field must save, cancel and reject oversized
+text. The concurrent-tab check holds a draft across a conflict, reloads the newer
+revision and checks the saved value. Save must stay disabled until the reviewer
+chooses **Apply my draft to the reviewed version**. That choice alone must leave
+the saved profile unchanged. Verify a single revision advance on Save and read
+both edits after reload. Retain failed runs. The flag enables no provider or
+worker. The Logo/Assets text check covers only text.
 
 ### Distinct-member access and revocation
 

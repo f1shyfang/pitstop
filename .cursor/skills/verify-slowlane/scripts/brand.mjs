@@ -1065,16 +1065,24 @@ try {
 
   if (process.env.VERIFY_BRAND_FIELDS === "1") {
     await test("brand-field-controls", async () => {
-      if (!primaryId || !profilePath)
-        throw Error("Brand primary setup is missing");
-      await page.goto(`${state.url}/brand`);
+      if (
+        !primaryId ||
+        !profilePath ||
+        !secondSessionPage ||
+        !results.some(
+          (r) => r.id === "brand-second-session" && r.status === "passed",
+        )
+      )
+        throw Error("A verified second Brand session is required");
+      const active = secondSessionPage;
+      await active.bringToFront();
       const { verifyBrandFields } = await import("./brand-fields.mjs");
       await verifyBrandFields({
-        page,
+        page: active,
         expect,
-        api,
-        action,
-        capture,
+        api: (url) => api(url, active),
+        action: (label, fn, target = active) => action(label, fn, target),
+        capture: (name) => capture(name, active),
         profilePath,
         runId,
         out,

@@ -864,22 +864,38 @@ describe.skipIf(!nativeUrl)(
         const preview = await import(
           "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/preview/route"
         );
+        const access = await import(
+          "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/access/route"
+        );
         const deny = async () => {
-          const denied = await preview.GET(
-            new Request(new URL(voice.previewUrl, origin), {
-              headers: { origin },
-            }),
-            { params: Promise.resolve({ mediaId: voice.assetId }) },
-          );
-          expect([403, 404]).toContain(denied.status);
-          expect(denied.headers.has("location")).toBe(false);
+          for (const link of [...ordered, voice, currentVoice[0]]) {
+            const ctx = { params: Promise.resolve({ mediaId: link.assetId }) };
+            const denied = await preview.GET(
+              new Request(new URL(link.previewUrl, origin), {
+                headers: { origin },
+              }),
+              ctx,
+            );
+            expect([403, 404]).toContain(denied.status);
+            expect(denied.headers.has("location")).toBe(false);
+            const unavailable = await access.GET(
+              owner.request(
+                `media/${link.assetId}/access?version=${link.assetVersion}`,
+              ),
+              ctx,
+            );
+            expect([403, 404]).toContain(unavailable.status);
+            expect((await unavailable.text()).includes("X-Amz-")).toBe(false);
+          }
           expect([403, 404]).toContain((await list(photos)).status);
           expect([403, 404]).toContain((await detach(5)).status);
         };
         await deny();
         await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${member.actorId})`;
         await readBytes(owner, voice, bytes, "wav");
+        await readBytes(owner, currentVoice[0], bytes, "higher");
         await readBytes(owner, ordered[0], bytes, "black");
+        await readBytes(owner, ordered[1], bytes, "png");
         expect(ids(await items(photos))).toEqual([first.assetId]);
         await client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${member.actorId}`;
         await deny();
