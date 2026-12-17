@@ -1,6 +1,14 @@
 import { formats } from "@/components/fastlane/data";
 import type { BrandImageInputRequirement } from "./generation-input-requirements";
 import { slideshowDraftCapability } from "./slideshow-draft";
+import { staticTextDraftCapability } from "./static-text-draft";
+
+export function studioDraftCapability(formatKey: string, modeKey: string) {
+  return (
+    slideshowDraftCapability(formatKey, modeKey) ??
+    staticTextDraftCapability(formatKey, modeKey)
+  );
+}
 
 // Each entry represents one generation mode. Custom's upload-only draft
 // choices are separate from its unavailable generation entry.
@@ -53,7 +61,7 @@ export function studioGenerationCapabilities(
       (model) => formatKey === "ai" && modeKey === `ai:${model.operation}`,
     );
     const available = terminalConfigured && supported.length > 0;
-    const draftInput = slideshowDraftCapability(formatKey, modeKey);
+    const draftInput = studioDraftCapability(formatKey, modeKey);
     return {
       formatKey,
       modeKey,

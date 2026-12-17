@@ -1,20 +1,9 @@
 import { z } from "zod";
+import { isPlainDraftText } from "./plain-draft-text";
 
 export const SLIDE_DRAFT_MAX_SLIDES = 50;
 export const SLIDE_DRAFT_MAX_TEXT_LENGTH = 5000;
 
-function isPlainSlideText(text: string): boolean {
-  for (const character of text) {
-    const point = character.codePointAt(0) ?? 0;
-    if (
-      (point < 32 && point !== 9 && point !== 10 && point !== 13) ||
-      (point >= 127 && point <= 159) ||
-      (point >= 0xd800 && point <= 0xdfff)
-    )
-      return false;
-  }
-  return true;
-}
 /** Authoring only. This schema does not describe rendered output or admission. */
 export const slideCompositionSchema = z.strictObject({
   version: z.literal(1),
@@ -29,7 +18,7 @@ export const slideCompositionSchema = z.strictObject({
         text: z
           .string()
           .max(SLIDE_DRAFT_MAX_TEXT_LENGTH)
-          .refine(isPlainSlideText),
+          .refine(isPlainDraftText),
       }),
     )
     .max(SLIDE_DRAFT_MAX_SLIDES),

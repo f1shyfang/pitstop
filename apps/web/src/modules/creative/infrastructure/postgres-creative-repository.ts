@@ -509,6 +509,20 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         throw new CreativeConflictError(
           "Slide compositions require an exact slideshow draft and source selection.",
         );
+      // The service adds a server-only hash after validating the wire body.
+      // Persist and check the exact draft envelope without that metadata.
+      const draftInput = { ...input.input };
+      delete draftInput.snapshotHash;
+      if (
+        Object.hasOwn(draftInput, "staticTextComposition") &&
+        (parent.format_key !== "wall-of-text" ||
+          parent.mode_key !== "image" ||
+          !createVariantSchema.safeParse({ ...input, input: draftInput })
+            .success)
+      )
+        throw new CreativeConflictError(
+          "Static text requires a Wall of Text image draft without other inputs.",
+        );
       if (creationId && parent.format_key === "custom")
         throw new CreativeConflictError(
           "Custom drafts use their existing source workflow.",
@@ -530,8 +544,6 @@ export function createPostgresCreativeRepository(): CreativeRepository {
       );
       const language = writingLanguage?.language ?? input.language ?? "en";
       await checkDraftMedia(tx, principal.workspaceId, parent, input.input);
-      const draftInput = { ...input.input };
-      delete draftInput.snapshotHash;
       const variantId = creationId ?? randomUUID();
       const storedInput = {
         ...draftInput,

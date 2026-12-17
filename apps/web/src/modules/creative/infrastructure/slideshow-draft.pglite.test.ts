@@ -23,7 +23,7 @@ const workspaceId = "cd000000-0000-4000-8000-000000000001",
   actorId = "cd000000-0000-4000-8000-000000000002",
   creativeId = "cd000000-0000-4000-8000-000000000003",
   key = "cd000000-0000-4000-8000-000000000004";
-async function fixture(count = 3) {
+async function fixture(count = 3, format = "slideshow", mode = "slideshow") {
   const db = await pool.acquire();
   await db.exec(
     await readFile(
@@ -62,8 +62,8 @@ async function fixture(count = 3) {
       }),
     );
   await db.query(
-    "INSERT INTO creative_creatives(id,workspace_id,created_by,updated_by,title,format_key,mode_key) VALUES($1,$2,$3,$3,'Slides','slideshow','slideshow')",
-    [creativeId, workspaceId, actorId],
+    "INSERT INTO creative_creatives(id,workspace_id,created_by,updated_by,title,format_key,mode_key) VALUES($1,$2,$3,$3,'Draft',$4,$5)",
+    [creativeId, workspaceId, actorId, format, mode],
   );
   // Controlled ready metadata fixture only; no object-storage/decoder proof is implied.
   const images = (
@@ -468,5 +468,123 @@ it("does not disclose or admit actual foreign image and set rows even when slide
   expect((await foreignResponse.json()).error.code).toBe(
     (await missingResponse.json()).error.code,
   );
+  expect(await f.state()).toEqual(before);
+});
+
+const wallInput = {
+  formatKey: "wall-of-text",
+  modeKey: "image",
+  media: [],
+  sets: [],
+  staticTextComposition: {
+    version: 1,
+    text: "\tFirst\r\n Second  ",
+    textStyle: "bold_impact",
+  },
+};
+it("refuses a static text composition smuggled onto a slideshow parent before any change", async () => {
+  const f = await fixture();
+  const before = await f.state();
+  const result = await f.post({ ...f.command, input: wallInput });
+  expect(result.status).toBe(409);
+  expect(await f.state()).toEqual(before);
+});
+it("keeps static revisions exact through mounted save, reload, child replay and refusal", async () => {
+  const f = await fixture(3, "wall-of-text", "image");
+  const blank = {
+    input: {
+      formatKey: "wall-of-text",
+      modeKey: "image",
+      staticTextComposition: { version: 1, text: "" },
+    },
+    languagePreference: { language: "en", version: 1 },
+  };
+  const response = await f.post(blank);
+  expect(response.status).toBe(201);
+  const parent = (await response.json()).data.variant;
+  expect(parent.input).toEqual(blank.input);
+  expect(parent.writingLanguage).toMatchObject({
+    language: "en",
+    version: 1,
+    source: "workspace",
+  });
+  const command = {
+    creationId: key,
+    parentVariantId: parent.id,
+    input: wallInput,
+    language: "fr",
+  };
+  const first = await f.post(command);
+  expect(first.status).toBe(201);
+  const child = (await first.json()).data.variant;
+  expect(child).toMatchObject({
+    id: key,
+    input: wallInput,
+    writingLanguage: { language: "fr", source: "override" },
+  });
+  expect(child.inputHash).not.toEqual(parent.inputHash);
+  const before = await f.state();
+  const replay = await f.post(command);
+  expect(replay.status).toBe(200);
+  expect((await replay.json()).data.variant).toMatchObject({
+    id: key,
+    input: wallInput,
+    inputHash: child.inputHash,
+    replayed: true,
+    creationReceipt: child.creationReceipt,
+  });
+  for (const patch of [
+    { textStyle: "tiktok_classic" },
+    { text: "First\n Second" },
+  ]) {
+    expect(
+      (
+        await f.post({
+          ...command,
+          input: {
+            ...wallInput,
+            staticTextComposition: {
+              ...wallInput.staticTextComposition,
+              ...patch,
+            },
+          },
+        })
+      ).status,
+    ).toBe(409);
+  }
+  expect((await f.post(command, "revoked")).status).toBe(403);
+  const list = await f.handlers.GET(new Request("http://local/api/variants"), {
+    params: Promise.resolve({ creativeId }),
+  });
+  expect(list.status).toBe(200);
+  const items = (await list.json()).data.variants;
+  expect(
+    items.find((row: { id: string }) => row.id === parent.id).input,
+  ).toEqual(blank.input);
+  expect(items.find((row: { id: string }) => row.id === key).input).toEqual(
+    wallInput,
+  );
+  expect(await f.state()).toEqual(before);
+  expect(before.creative_jobs).toEqual([]);
+  expect(before.creative_scripts).toEqual([]);
+  expect(before.creative_quotes).toEqual([]);
+});
+it("refuses mixed static commands including request-only prompt or script fields, without a write", async () => {
+  const f = await fixture(3, "wall-of-text", "image");
+  const before = await f.state();
+  for (const value of [
+    { input: wallInput, script: "" },
+    { input: { ...wallInput, media: [f.images[0]] } },
+    { input: { ...wallInput, prompt: "do not render" } },
+    { input: { ...wallInput, options: { aspectRatio: "1:1" } } },
+    {
+      input: {
+        ...wallInput,
+        staticTextComposition: { version: 1, text: "bad\u0000text" },
+      },
+    },
+  ]) {
+    expect((await f.post({ ...value, language: "en" })).status).toBe(400);
+  }
   expect(await f.state()).toEqual(before);
 });

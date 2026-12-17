@@ -5,6 +5,10 @@ import {
   hasExactSlideSelection,
   slideCompositionSchema,
 } from "./slideshow-draft";
+import {
+  staticTextCompositionSchema,
+  staticTextInputSchema,
+} from "./static-text-draft";
 import type { VariantCreationReceipt } from "./variant-creation";
 import {
   type DraftWritingLanguage,
@@ -50,6 +54,7 @@ const draftInput = z
     media: z.array(draftAsset).max(10).optional(),
     sets: z.array(draftSet).max(10).optional(),
     slideComposition: slideCompositionSchema.optional(),
+    staticTextComposition: staticTextCompositionSchema.optional(),
   })
   .refine(({ media = [], sets = [] }) => {
     const assets = [...media, ...sets.flatMap((set) => set.members)];
@@ -86,7 +91,20 @@ export const createVariantSchema = z
   })
   .strict()
   .refine(
-    ({ language, languagePreference, input, creationId, parentVariantId }) => {
+    ({
+      language,
+      languagePreference,
+      input,
+      creationId,
+      parentVariantId,
+      script,
+    }) => {
+      if (
+        Object.hasOwn(input, "staticTextComposition") &&
+        (script !== undefined ||
+          !staticTextInputSchema.safeParse(input).success)
+      )
+        return false;
       if (creationId && !parentVariantId) return false;
       if (language && languagePreference) return false;
       // Only the server can attach provenance. Older clients may have sent

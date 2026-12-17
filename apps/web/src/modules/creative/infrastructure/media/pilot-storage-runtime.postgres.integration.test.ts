@@ -381,6 +381,130 @@ describe.skipIf(!nativeUrl)(
       expect(media.id).toBe(session.uploadId);
       return { mediaId: String(media.id), mediaVersion: Number(media.version) };
     }
+    it("persists static Wall of Text intent and one immutable child without execution or capacity changes", async () => {
+      const scope = await workspace();
+      const usage = () =>
+        client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} ORDER BY meter`;
+      const prior = await usage();
+      const create = await createCreative(
+        scope.request("creatives", {
+          title: "Static text",
+          formatKey: "wall-of-text",
+          modeKey: "image",
+        }),
+      );
+      expect(create.status).toBe(201);
+      const { creative } = (await create.json()).data;
+      const path = `creatives/${creative.id}/variants`;
+      const context = { params: Promise.resolve({ creativeId: creative.id }) };
+      const post = (value: unknown) =>
+        saveVariant(
+          scope.request(path, value, {
+            "content-length": String(Buffer.byteLength(JSON.stringify(value))),
+          }),
+          context,
+        );
+      const read = () => readSavedVariants(scope.request(path), context);
+      const original = {
+        formatKey: "wall-of-text",
+        modeKey: "image",
+        media: [],
+        sets: [],
+        staticTextComposition: { version: 1, text: "" },
+      };
+      const initial = await post({ input: original, language: "en" });
+      expect(initial.status).toBe(201);
+      const parent = (await initial.json()).data.variant;
+      const text = "  一\r\n\t" + "字".repeat(9992) + "  ";
+      expect(text.length).toBe(10000);
+      const composition = { version: 1, text, textStyle: "white_box" };
+      const input = { ...original, staticTextComposition: composition };
+      const child = {
+        creationId: randomUUID(),
+        parentVariantId: parent.id,
+        language: "fr",
+        input,
+      };
+      expect(Buffer.byteLength(JSON.stringify(child))).toBeGreaterThan(16384);
+      const responses = await Promise.all([post(child), post(child)]);
+      expect(responses.map((result) => result.status).sort()).toEqual([
+        200, 201,
+      ]);
+      for (const result of responses) {
+        const item = (await result.json()).data.variant;
+        expect(item).toMatchObject({
+          id: child.creationId,
+          input,
+          writingLanguage: { language: "fr", source: "override" },
+        });
+        expect(item.inputHash).not.toBe(parent.inputHash);
+      }
+      for (const patch of [{ text: "changed" }, { textStyle: "yellow_pop" }]) {
+        expect(
+          (
+            await post({
+              ...child,
+              input: {
+                ...input,
+                staticTextComposition: { ...composition, ...patch },
+              },
+            })
+          ).status,
+        ).toBe(409);
+      }
+      for (const invalid of [
+        { input, script: "" },
+        { input: { ...input, prompt: "unexpected" } },
+        {
+          input: {
+            ...input,
+            staticTextComposition: { ...composition, text: text + "!" },
+          },
+        },
+        {
+          input: {
+            ...input,
+            staticTextComposition: { ...composition, textStyle: "automatic" },
+          },
+        },
+      ]) {
+        expect((await post(invalid)).status).toBe(400);
+      }
+      const page = await read();
+      expect(page.status).toBe(200);
+      const { variants } = (await page.json()).data;
+      expect(variants).toHaveLength(2);
+      expect(
+        variants.find((item: { id: string }) => item.id === parent.id).input,
+      ).toEqual(original);
+      expect(
+        variants.find((item: { id: string }) => item.id === child.creationId)
+          .input,
+      ).toEqual(input);
+      expect(await usage()).toEqual(prior);
+      const [counts] = await client`SELECT
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.variant.created') AS audits,
+        (SELECT count(*)::int FROM creative_annotation_revisions WHERE workspace_id=${scope.id}) AS annotations,
+        (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${scope.id}) AS scripts,
+        (SELECT count(*)::int FROM creative_media WHERE workspace_id=${scope.id}) AS media,
+        (SELECT count(*)::int FROM creative_quotes WHERE workspace_id=${scope.id}) AS quotes,
+        (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${scope.id}) AS jobs`;
+      expect(counts).toEqual({
+        audits: 2,
+        annotations: 2,
+        scripts: 0,
+        media: 0,
+        quotes: 0,
+        jobs: 0,
+      });
+      const outsider = await workspace(false);
+      expect((await read()).status).toBe(404);
+      expect((await post(child)).status).toBe(404);
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${outsider.actorId})`;
+      expect((await post(child)).status).toBe(409);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${outsider.actorId}`;
+      expect((await read()).status).toBe(404);
+    }, 30000);
     it("binds ordered slide text to the original uploaded images through save, change and replay", async () => {
       const scope = await workspace();
       const a = await uploadImage(scope),

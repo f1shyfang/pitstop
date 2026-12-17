@@ -477,7 +477,16 @@ it.each(["missing", "empty", "discovered"])(
             service: {
               ...service,
               listCapabilities: async () =>
-                kind === "empty" ? [] : [discovered],
+                kind === "empty"
+                  ? []
+                  : [
+                      discovered,
+                      {
+                        ...discovered,
+                        formatKey: "wall-of-text",
+                        modeKey: "image",
+                      },
+                    ],
             } as never,
           });
     const response = await selected.GETCapabilities(
@@ -499,6 +508,30 @@ it.each(["missing", "empty", "discovered"])(
       },
     });
     if (kind === "discovered") expect(rows[0]).toMatchObject(discovered);
+    expect(
+      rows.find(
+        (row: { formatKey: string }) => row.formatKey === "wall-of-text",
+      ),
+    ).toMatchObject({
+      available: false,
+      models: [],
+      options: [],
+      draftInput: {
+        staticTextComposition: {
+          version: 1,
+          maxTextLength: 10000,
+          textStyles: [
+            "tiktok_classic",
+            "bold_impact",
+            "snapchat",
+            "white_box",
+            "yellow_pop",
+            "clean_karaoke",
+            "script_playful",
+          ],
+        },
+      },
+    });
     expect(service.prepareQuote).not.toHaveBeenCalled();
     expect(service.issueQuote).not.toHaveBeenCalled();
     expect(service.persistQuote).not.toHaveBeenCalled();

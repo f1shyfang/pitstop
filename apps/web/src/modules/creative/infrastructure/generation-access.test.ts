@@ -387,3 +387,29 @@ it("preserves already-submitted snapshot revalidation without reinterpreting opa
     await f.db.close();
   }
 });
+
+it("does not admit a static text variant to a generic AI producer by dropping its composition", async () => {
+  const f = await fixture();
+  try {
+    await f.db.query(
+      `UPDATE creative_variants SET draft_input=$2::jsonb WHERE id=$1`,
+      [
+        f.variantId,
+        JSON.stringify({
+          staticTextComposition: { version: 1, text: "private title" },
+        }),
+      ],
+    );
+    const access = createPostgresGenerationAccess(f.sql);
+    await expect(
+      access.resolveAndAuthorize({
+        tx: f.sql,
+        workspaceId,
+        actorId,
+        request: request({ creativeId: f.creativeId, variantId: f.variantId }),
+      }),
+    ).rejects.toThrow(/static.*draft|composition.*draft/i);
+  } finally {
+    await f.db.close();
+  }
+});

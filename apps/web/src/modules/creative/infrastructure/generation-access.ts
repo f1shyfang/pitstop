@@ -186,6 +186,13 @@ async function resolveSources(
       throw new GenerationValidationError(
         "Slide compositions are draft-only; rendering is unavailable.",
       );
+    if (
+      !submittedSnapshot &&
+      Object.hasOwn(variant.draft_input ?? {}, "staticTextComposition")
+    )
+      throw new GenerationValidationError(
+        "Static text compositions are draft-only. Rendering is unavailable.",
+      );
     if (submittedSnapshot) {
       if (
         !["queued", "running"].includes(variant.lifecycle) ||

@@ -11,8 +11,10 @@ import type {
   CreativePrincipal,
   CreativeTransaction,
 } from "../domain/contracts";
-import { generationCatalog } from "../domain/generation-catalog";
-import { slideshowDraftCapability } from "../domain/slideshow-draft";
+import {
+  generationCatalog,
+  studioDraftCapability,
+} from "../domain/generation-catalog";
 import {
   errorResponse,
   MEDIA_SELECTION_MAX_BYTES,
@@ -49,7 +51,7 @@ export function createGenerationHandlers(dependencies: {
                   options: [],
                 }));
             return rows.map((row) => {
-              const draftInput = slideshowDraftCapability(
+              const draftInput = studioDraftCapability(
                 row.formatKey,
                 row.modeKey,
               );

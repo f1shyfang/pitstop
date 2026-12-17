@@ -154,7 +154,7 @@ it("preserves an explicit model source requirement without guessing it from a na
   expect(items).toHaveLength(46);
 });
 
-it("advertises strict slideshow draft authoring independently of generation or provider readiness", () => {
+it("advertises only the two strict draft formats independently of generation or provider readiness", () => {
   for (const configured of [false, true]) {
     const rows = studioGenerationCapabilities([], configured);
     const row = rows.find((value) => value.formatKey === "slideshow");
@@ -168,8 +168,22 @@ it("advertises strict slideshow draft authoring independently of generation or p
       },
     });
     expect(
-      rows.filter((value) => Object.hasOwn(value, "draftInput")),
-    ).toHaveLength(1);
+      rows
+        .filter((value) => Object.hasOwn(value, "draftInput"))
+        .map((value) => value.formatKey)
+        .sort(),
+    ).toEqual(["slideshow", "wall-of-text"]);
+    expect(
+      rows.find((value) => value.formatKey === "wall-of-text"),
+    ).toMatchObject({
+      modeKey: "image",
+      available: false,
+      models: [],
+      options: [],
+      draftInput: {
+        staticTextComposition: { version: 1, maxTextLength: 10000 },
+      },
+    });
     expect(rows).toHaveLength(46);
   }
   expect(transport).not.toHaveBeenCalled();
