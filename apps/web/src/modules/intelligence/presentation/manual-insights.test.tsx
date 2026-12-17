@@ -3081,10 +3081,15 @@ it.each([
       });
       expect(readRecent()).toBeNull();
       expect(archive()?.disabled).toBe(false);
+      expect(screen.getByText(/owners can archive them/)).toBeTruthy();
     } else if (
       scenario === "absent signing key" ||
       scenario === "typed refusal on first page"
     ) {
+      expect(screen.queryByText(/owners can archive them/)).toBeNull();
+      expect(
+        screen.getByText(/Archiving requires signed history/),
+      ).toBeTruthy();
       expect({
         fallback: !!readRecent(),
         write: !!archive() && !archive()?.disabled,
@@ -3095,6 +3100,75 @@ it.each([
     expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
   },
 );
+
+it("keeps the enriched insight notice consistent when both capability and signed history reads fail", async () => {
+  h.rawHistory = true;
+  const enriched = { ...insight, limitations: "Limited observation" };
+  const normal = implementation();
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("Unexpected write");
+    if (path.endsWith("/capabilities"))
+      throw new ApiError("PROVIDER_UNAVAILABLE", "Unavailable", 503);
+    if (path.includes("/insights?"))
+      throw new ApiError(
+        "PROVIDER_UNAVAILABLE",
+        "History signing unavailable",
+        503,
+        { history: "key_unavailable" },
+      );
+    if (path.endsWith("/insights")) return [enriched];
+    if (path.endsWith(`/insights/${insight.id}`)) return enriched;
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Read recent insights" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Open insight" }));
+  await screen.findByText(/Observation detail support is unavailable/);
+  expect(screen.getByText(/Archiving requires signed history/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Archive insight" })).toBeNull();
+  expect(screen.queryByText(/can be archived/)).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("describes an expired insight accurately in the recent read-only view", async () => {
+  h.privacy = false;
+  h.rawHistory = true;
+  const due = {
+    ...insight,
+    expired: true,
+    title: "Expired insight",
+    body: "",
+    sources: [],
+  };
+  const normal = implementation();
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("Unexpected write");
+    if (path.includes("/insights?"))
+      throw new ApiError(
+        "PROVIDER_UNAVAILABLE",
+        "History signing unavailable",
+        503,
+        { history: "key_unavailable" },
+      );
+    if (path.endsWith("/insights")) return [due];
+    if (path.endsWith(`/insights/${insight.id}`)) return due;
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Read recent insights" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Open insight" }));
+  const notice = await screen.findByText(/Insight retention expired/);
+  expect(notice.textContent).toBe(
+    "Insight retention expired. Content is unavailable.",
+  );
+  expect(screen.queryByRole("button", { name: "Archive insight" })).toBeNull();
+  expect(screen.queryByText(/owners can archive them/)).toBeNull();
+  expect(screen.getByText(/Archiving requires signed history/)).toBeTruthy();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
 
 it.each(["typed missing key", "ordinary outage", "unmatched marker"] as const)(
   "keeps a healthy local editor through manual citation history %s",
