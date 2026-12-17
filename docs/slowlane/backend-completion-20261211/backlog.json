@@ -1,11 +1,11 @@
 {
   "schema": "mvp-backend-current-overlay/20261211",
-  "source_pin": "ba038fd962fbe9eb03dbee817e31a69192beb9ad",
+  "source_pin": "3124a3769e9ceca8f9f8174af64c0fc3e508c3cc",
   "backlog_source_pin": "d6633fbc (artifact inventory implementation evidence itself pins40bf2b62)",
   "manifest_source_pin": "d6633fbc:docs/slowlane/recovery/mvp-journey-manifest-20261029.json",
   "scope_authority": "Original approved finite112-obligation MVP inventory with later agreed deferrals. Current work follows the retained ordered MVP workflows; merged bounded increments do not establish new obligations or whole-obligation acceptance.",
-  "source_delta": "Main ba038fd9 includes the exact Performance Planning destination, Brand demo recovery, Planning Calendar delegation and private Custom original source attachment.",
-  "method": "Current merge and evidence overlay against main ba038fd9. Original obligations, criteria and deferrals are preserved.",
+  "source_delta": "First-parent history after #134 contains 59 reviewed increments with archived hosted results and 3 separate integrations. The current evidence is limited to the tested cases. See retained_merge_evidence for the reviewed revisions and job IDs.",
+  "method": "Current evidence through 3124a376. Reviewed application changes and previously merged work are recorded separately. The original 112 obligations, 134 criteria, catalog mapping and deferrals remain unchanged.",
   "counts": {
     "original_included_groups": 90,
     "supplemental_leaves": 13,
@@ -11120,7 +11120,7 @@
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
       "current_order": 1,
-      "current_next": "Main92f9 includes Research lineage, default invalidation delivery/retry, terminal query cleanup and keyed erasure. Content and ordinary receipt retention merged as PR132 after review and all current-head CI checks passed. PR134 verifies objective persistence, manual angle revisions, controlled OAuth account selection, immutable briefs, owner approval, stale denial and archive through mounted native routes. Earlier licensing, deployed key and backup restore proof and other retained clauses remain open.",
+      "current_next": "#140, #141 and #155 cover manual evidence, competitor edits and duplicate citations. #158 and #160 provide cited customer insights and public-source readback. Verify stale references, corrections, evidence erasure, campaign use, invalidation and exact approval with authorized sources. Preserve existing sharing and provider gates. #167 allows owners to detach stale research and reload current approved references in Planning. #168 adds competitor research delivery and per-target recovery with a 45-entry history check and controlled upstream responses. Existing rights and policy gates still apply. #171 adds an owner-scoped manual evidence history with signed continuations and confirmation against the current revision. Mixed-record limits no longer hide older correction and redaction controls. Manual authoring, erasure configuration and sharing gates remain in force. #175 New manual authoring requires the current workspace privacy capability. Historical reads, removal and safe original retries remain available during loss of readiness. The production capability stays off. #176 Two previously failing optional Radar database scenarios now run under native CI on the full registered history. They exercise current membership, owner recovery and expiry of ordinary evidence receipts without changing production behavior. #178 Owners can stage, reorder, and retry an audience list after a lost reply. A conflicting revision needs a deliberate reload. Closing the browser can discard the unsaved list. #179 The competitor editor now waits for the current workspace, keeps pending changes across a dismissed dialog, and refreshes Radar after acknowledged changes. The retry can be lost on a full document reload. #180 Strategy can inspect saved angle requests, cancel eligible unclaimed work and recover deliberate index selections. New generation remains unavailable without a funded producer. Same-page recovery was exercised through focus, network and temporary storage failure. #181 Private trend observations, edits, history and evidence-bound insights use additive 0059 with 46 migrations. Apply 0059 before app rollout. No production migration, sharing or live collection is implied. #191 An owner can enable a place preference only after a current compatible account is rechecked in the transaction. No automation, new publication permission or scheduling follows. #192 Expired observations and insights are withheld before cleanup, with content-free removal and authorized retry available. Deployed cleanup, keys and recovery from backups remain separate checks. #193 Recent and older private insight pages share the same editing and expiry controls. Without signed history, the member gets a read-only recent view. Analysis and sharing remain separately gated.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11149,7 +11149,7 @@
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
       "current_order": 2,
-      "current_next": "PR124 captured-output deletion and PR138 Brand demo partial-read recovery are merged with current-head CI and independent verification. Preserve private link, retry, preview and detach boundaries. Remaining Creative and Brand acceptance stays open.",
+      "current_next": "#138 recovered partial Brand demo reads. #148 addresses a stale cleanup lease and #162 restores failed pronunciation attachment recovery. Continue private upload, read, replace, archive, pronunciation, approved-context and deletion verification, including recovery after storage failures. #170 adds Brand context, website suggestion readback and edit recovery. Text-only pronunciation can reflect prior confirmation when no newer revision is known. Audio requires matching context. Extraction was controlled. #182 Brand Library readback checks the current link and verified target after detach or replacement. The controlled UI evidence is local to a mounted editor.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11170,7 +11170,7 @@
       "dependencies": "W01 membership + one shared five-connection quota + encrypted vault.",
       "next": "Complete existing-account connect/reconnect/select/revoke/readiness through Publishing; no supplier order, fake payment or second allowance.",
       "current_order": 3,
-      "current_next": "PR129 capacity routing and PR130 account history pagination merged with current-commit CI and independent verification. An isolated current-chain browser verified five-slot empty capacity, missing-provider denial, and workspace isolation. Live OAuth and remaining retained acceptance stay open. Preserve the five-slot shared allowance and original deferrals.",
+      "current_next": "Account pagination and capacity remain in #129 and #130. #153 preserves readiness with retained vault keys. Continue connection selection, consent, revocation, reconnect, callback recovery and integrated browser coverage. Keep the existing shared account limit. #169 restores failed account selection, startup and cancellation attempts under the current workspace. Its controlled callbacks do not establish live provider behavior. #183 Disconnect receipts are reconciled separately from the most recent account state. Recovery of a lost reply on full reload and live provider verification remain outside these tests.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11194,7 +11194,7 @@
       "dependencies": "W04 verified account scopes + W05 exact ready revision + durable effect marker and retention.",
       "next": "Verify source-linked draft admission, bind actual production runner, terminal/revoked reconciliation, unknown lookup-only recovery, then automation policy bridge.",
       "current_order": 4,
-      "current_next": "PR131 linked generated drafts, PR133 generated YouTube revisions, PR135 the undated review queue, PR137 owner policy and PR139 authoritative Calendar delegation are merged with exact source verification. Full provider rollout, automated placement, recovery and remaining criteria stay open.",
+      "current_next": "#135, #137, #139 and #143 cover review queue, owner policy, Calendar delegation and dated draft projection. #146 covers TikTok Direct distribution revisions and #156 attaches generated media to a caption draft. Verify recovery through admission, review expiry, cancellation, actual dispatch, processing, reconciliation and final result. Preserve TikTok Inbox and existing automation restrictions. #172 A creator can cancel an initial unconfirmed review from a proven draft. Confirmation and cancellation serialize and reject a stale state even at the same revision. The controlled tests cover both lock orders and safe replay. Scheduled changes, incomplete histories and provider actions keep separate rules. #173 Posting a caption draft records a creation receipt and audit atomically. The creator can recover the original response after source attachment and cancel the initial unconfirmed review, without inventing proof for old drafts. Controlled API and PostgreSQL tests only. #174 The creator can review two to twenty scheduled destinations against one source. A rejected destination leaves the group uncommitted. Separate worker outcomes and revocation were tested with controlled providers. #177 Calendar keeps an uncertain submitted confirmation available after creator options expire. When a reschedule already saved a draft, a fresh read reconciles the new revision before further actions. This recovery is scoped to the mounted Calendar. #184 Calendar can reopen a single current initial YouTube review, recheck schedule validity after a delay and require fresh approval after a cancellation conflict. Group recovery, general automation and live publishing are separate. #185 A current member can save an unsupported platform request, retry the same command and read five private summaries. No external message is sent. The unsent body and exact key are retained for a limited time on the page only.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11216,7 +11216,7 @@
       "dependencies": "W04/W07 authorized source identity + scoped config + privacy authority; W03 durable Planning intake.",
       "next": "Complete owner source setup/CAS/revoke + actual sync ports, privacy disable despite grant/entitlement loss, purge/re-enable, durable accepted\u2192worker\u2192ack handoff.",
       "current_order": 5,
-      "current_next": "PR136 merged exact same-workspace receipt-to-Planning-draft navigation and reload proof. Current acceptance writes the draft, receipt and acknowledgment atomically. Queued outbox recovery and consent/privacy lifecycle, sync, coverage and retention acceptance remain open.",
+      "current_next": "#136 verifies navigation to the accepted draft, #144 waits for consent erasure, and #157 projects stale learnings. Continue queued handoff recovery, retention, consent, metrics freshness and authorized sync, preserving existing synchronous acceptance and receipt handling. #164 requires a unique supported winner across current evidence before proposing a learning. #188 A matching pending recommendation handoff can be resumed by its original proposer while they are a current owner with access to the evidence. The native tests arrange the interrupted outbox directly. #189 Recover interrupted source configuration, verification and disable commands against the current account. Provider calls remain controlled. #190 Reconcile a manually queued sync with its exact source, range and run. Readback does not imply complete measurements. Transport and consent gates are unchanged.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11246,7 +11246,7 @@
       "dependencies": "W01 quotas, W02 private input/output storage, W03 approved snapshots when used.",
       "next": "Audit default runtime/output capacity and each46 slug semantic composition. Complete genuine persona base AND training; no generic video stand-in.",
       "current_order": 6,
-      "current_next": "PR142 merged private Custom original attachment with existing upload rights, immutable source and frozen variant. Native image and bounded video evidence remain distinct. Continue the 46-slug catalog proof without alias-based acceptance, and keep existing output, training and dispatch boundaries.",
+      "current_next": "#142 and #154 cover direct Custom attachment with controlled storage and video checks. #150, #152, #159 and #161 cover specific Studio capabilities, Wall of Text, exact set selections and persona bases. #151 corrects a local preview fixture. Verify all 46 original slugs independently, including source identity, persistence, generation, cancellation, output and retention. Keep training, pricing and provider gates.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11267,7 +11267,7 @@
       "dependencies": "W04 Meta vault, W05 ready media + no-spend paused creation + explicit activation.",
       "next": "Implement absent stop/cancel/quiescence safety before enabling activation; bind real credentials/producer readiness without commercial purchase requirement.",
       "current_order": 7,
-      "current_next": "Preserve actual local10-campaign capacity and remote-stop/original terminal source. Complete retained existing/local/paused authority/media/recovery leaves. New activation remains unavailable under PR119 exclusion pending separate accepted integration; no spending to satisfy historical criterion.",
+      "current_next": "#145 isolates unsaved Advertising edits by account and campaign. Continue exact creative readiness, versioned media selection, review and paused-operation recovery. Retain remote stop and reconciliation obligations. Activation remains gated and no spend is authorized. #186 The image picker checks later Creative pages and excludes unusable media under current workspace authority. No campaign activation or spend. #187 Existing ad sets and ads can be edited offline. Exact source version, stale writes, parent changes and repeated unknown responses have dedicated coverage. Approval, activation and live effects remain separate.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11289,7 +11289,7 @@
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
       "next": "Audit current pilot runtime first; extract PR83 essential proxy401 + explicit failed-signout recovery without taking deferred invitation delivery.",
       "current_order": 8,
-      "current_next": "Complete residual exact-source Clerk/auth/workspace/signout/member/recovery matrix and allPilot enrollment/remaining/exhaustion/revocation lifecycles. Reuse real persisted grants and producer bindings; invitations/advanced Identity/commercial Billing remain deferred.",
+      "current_next": "Existing member and owner access, sign-in, workspace recovery and Pilot enrollment still require integrated evidence. Account for the separately merged identity context and self-departure changes in #113 and #147. Preserve basic membership and leave invitations and advanced administration deferred. #165 fences sign-out against stale sessions, with controlled component verification.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11316,7 +11316,7 @@
       "dependencies": "W01 scoped sessions/grant, W02 attachment source, actual Relay runtime.",
       "next": "Verify merged Relay/current-source behavior; real language downstream use, preferences/CAS/reload, rename, theme/tour/support drafts/links and setup boundaries remain included.",
       "current_order": 9,
-      "current_next": "Reconcile separatePR122 conditional Guido successor with final main/0044 metadata; preserve PR113 recovery ownership. Complete retained chat/intent/proposal/attachment/downstream-language/settings/support/shell leaves with exact-source evidence. Do not overlay stale branches.",
+      "current_next": "#149 covers stale Planning preference recovery. #113 and #122 separately integrated Planning settlement context and opt-in chat. Check the actual command, status, cancellation, retry and downstream use of language, attachments and proposals. Verify the remaining settings, shell and support workflows under the retained scope. #166 restores language and notification preference saves and readback after failures in controlled sessions. #194 Reconcile replies and cancellations through the original Planning conversation and key. A current session and membership are required. The key remains in page memory and provider execution remains gated.",
       "status": "incomplete",
       "accepted": false,
       "dependency_qualification": "Original dependency text/clauses preserved. Reuse existing implementation; queue order does not waive prerequisite readiness or require duplicate implementation."
@@ -11380,13 +11380,12 @@
     "All included supplementalJourneys and creativeFormatFamilyCoverage leaves pass, with every catalogSlug evidenced under its family; original group counts cannot hide missing retained actions."
   ],
   "needed_detailed_audits": [
-    "Exact-source leaf evidence across112; no whole acceptance closure.",
-    "Research\u2192Planning genuine production readiness/resolver/default delivery and mounted journey beyond source merge.",
-    "Captured deletion/retention/default-worker storage-only settlement.",
-    "All46 Creative slug semantics and source/output workflows.",
-    "Source-linked Publishing draft\u2192existing actual worker\u2192terminal/unknown result.",
-    "Performance general retention and queued recovery, preserving workingMetrics/consent/synchronous intake.",
-    "Residual auth/Pilot/settings/support/actor/retry/current-source browser matrices."
+    "Map each retained action and exception to integrated source and runtime evidence. Keep grouped obligations open until every included leaf is proved.",
+    "Exercise Research and Planning through current citations, corrected or unavailable sources, invalidation delivery, campaign revision and exact approval.",
+    "Verify private media, storage retention and cleanup with real lifecycle boundaries. Check all 46 catalog slugs and each original format family without treating a shared draft shell as full output.",
+    "Verify existing-account readiness, publishing review and cancellation, worker dispatch, partial and unknown delivery, and paused Advertising operations within the activation limits.",
+    "Verify Metrics coverage, consent erasure, retention and queued handoff recovery alongside synchronous recommendation acceptance.",
+    "Recheck integrated sign-in, membership, Pilot reservations, Settings, chat, Support and shell behavior across reload and session changes. Preserve the agreed later deferrals."
   ],
   "historical_reconciliation": {
     "path": "docs/slowlane/backend-completion-20261104/backlog.json",
@@ -11702,13 +11701,13 @@
     ]
   },
   "merge_gate": {
-    "priority": "PRs 123 through 133 merged with bounded evidence. Continue the remaining retained workflow criteria.",
+    "priority": "Continue with retained workflows and their actual callers. Preserve provider and activation restrictions, and require current review and hosted results after any source change.",
     "required": [
       "Independent exact-source review",
       "Relevant passing portable/native/schema/types/build checks with bounded execution evidence",
       "Fresh CI on actual PR head and review pass"
     ],
-    "current_ci_limit": "PR133 passed all three workflows and both native jobs on its reviewed head. Its merge commit has the same tree. The manual Planning candidate awaits current-head checks.",
+    "current_ci_limit": "Through 3124a376, the retained evidence covers 59 reviewed heads with 234 successful applicable jobs since #134. Controlled fixtures, conditional tests and separate integrations do not establish full acceptance.",
     "no_waiver": "Old green head/zero-step run/native skip/mock/source review cannot substitute for required exact-head execution."
   },
   "open_pr_overlays": [
@@ -12045,5 +12044,1718 @@
     ],
     "evidence": "docs/slowlane/backend-completion-20261211/w05-direct-custom-attachment.md",
     "whole_workflow_accepted": false
+  },
+  "retained_merge_evidence": {
+    "after": "66b9258d29ccb59cf8b82362f9e077a53ba07285",
+    "through": "3124a3769e9ceca8f9f8174af64c0fc3e508c3cc",
+    "scope_sha256": "3ce786f7a1d0408a8b83074a7bd9325cde7dc5a455e47a61d51269253a00ab5c",
+    "scope_hash_fields": [
+      "obligations",
+      "full_plan_criterion_scope",
+      "scope_authority",
+      "deferral_layers",
+      "deferred",
+      "counts",
+      "acceptance_rule",
+      "retained_crosscuts",
+      "manifest_source_pin",
+      "backlog_source_pin"
+    ],
+    "hash_format": "UTF-8 bytes of the selected fields as JSON with sorted keys, ASCII escapes and compact separators",
+    "verification": "Each reviewed head descends from the prior main commit. Its complete tree equals the merged tree. Each listed job finished successfully on that head. The image build applies only to paths selected by the Dataset worker workflow. Earlier failed attempts are retained separately.",
+    "qualification": "Historical overlays describe their audit date. Superseded open references to #113 and #122 are preserved as historical context. Other integrations are listed for compatibility and excluded from this review count. A job result alone does not establish provider, browser, or full journey acceptance.",
+    "reviewed_prs": [
+      {
+        "pr": 135,
+        "title": "Show undated Planning reviews and saved timezone in Calendar",
+        "merge_commit": "2d5dd2a250990dc16583d2b7c46c49333c115e78",
+        "reviewed_head": "660045fba6681fa70adc0501de14e7ef7ab2a9de",
+        "tree": "bf7c0d2ca2fcc333853373e4f9629c2573040e7e",
+        "merged_at": "2026-12-13T03:33:47Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 48799518418,
+            "job": 150033474082
+          },
+          "native-postgres": {
+            "run": 48799518435,
+            "job": 150033473899
+          },
+          "linked-draft-postgres": {
+            "run": 48799518435,
+            "job": 150033474623
+          },
+          "build": {
+            "run": 48799518452,
+            "job": 150033473702
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-strategy-calendar-queue.md"
+        ]
+      },
+      {
+        "pr": 137,
+        "title": "Require the current owner for Relay policy changes",
+        "merge_commit": "ef72005952cd678a3409c5b5584ca5480f3c0c6a",
+        "reviewed_head": "75e50a4a9f4425a567b72ae9288091043ae770ec",
+        "tree": "6d7a65010d40b4d06f2578f3f6d621aedb18f78c",
+        "merged_at": "2026-12-13T03:50:15Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49062236389,
+            "job": 150916295937
+          },
+          "native-postgres": {
+            "run": 49062236403,
+            "job": 150916296804
+          },
+          "linked-draft-postgres": {
+            "run": 49062236403,
+            "job": 150916297043
+          },
+          "build": {
+            "run": 49062236409,
+            "job": 150916295728
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-owner-relay-policy.md"
+        ]
+      },
+      {
+        "pr": 138,
+        "title": "Recover a partial or failed product demo read",
+        "merge_commit": "582a3f83b3bbf3e7a834294d635f253e8e61a576",
+        "reviewed_head": "16de97b4eaf87ce1bd11c09f485e61e1a5fead2a",
+        "tree": "2814d645c66ab06490fd779ed7a311aa3c08687f",
+        "merged_at": "2026-12-13T04:05:36Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49063577036,
+            "job": 150920593663
+          },
+          "native-postgres": {
+            "run": 49063577039,
+            "job": 150920593993
+          },
+          "linked-draft-postgres": {
+            "run": 49063577039,
+            "job": 150920594365
+          },
+          "quality": {
+            "run": 49063577081,
+            "job": 150920594141
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w02-brand-demo-read-recovery.md"
+        ]
+      },
+      {
+        "pr": 136,
+        "title": "Open the exact Planning draft from accepted recommendations",
+        "merge_commit": "5c5ec7add0df62744b92197227d3bb107c0d357e",
+        "reviewed_head": "925b3d27bbd74a6a2c07b99caab738ad44b58848",
+        "tree": "6636c7865085ded4cca793490580453c9734dff0",
+        "merged_at": "2026-12-13T04:23:06Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49064871404,
+            "job": 150924704553
+          },
+          "linked-draft-postgres": {
+            "run": 49064871437,
+            "job": 150924704847
+          },
+          "native-postgres": {
+            "run": 49064871437,
+            "job": 150924705018
+          },
+          "quality": {
+            "run": 49064871467,
+            "job": 150924704833
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-accepted-draft-destination.md"
+        ]
+      },
+      {
+        "pr": 139,
+        "title": "Delegate the Planning calendar to Publishing",
+        "merge_commit": "cae786e93ad253d4cafdc9afeba7a3ac4bfd80f8",
+        "reviewed_head": "e407340f9d2752bfcc1dd21be00561b2052b3fc0",
+        "tree": "0f9e4ba415eb839ca342f57e46a33843d34a93fa",
+        "merged_at": "2026-12-13T04:42:05Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49066395662,
+            "job": 150929618540
+          },
+          "build": {
+            "run": 49066395664,
+            "job": 150929618557
+          },
+          "native-postgres": {
+            "run": 49066395774,
+            "job": 150929619218
+          },
+          "linked-draft-postgres": {
+            "run": 49066395774,
+            "job": 150929619404
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-planning-calendar-projection.md"
+        ]
+      },
+      {
+        "pr": 142,
+        "title": "Attach verified direct media to Custom drafts without generation",
+        "merge_commit": "ba038fd962fbe9eb03dbee817e31a69192beb9ad",
+        "reviewed_head": "652d5f1758d14c3acd9a0387fbda29aace8110d2",
+        "tree": "2f7cf8c18153014b316fe1d508910ba0d3e7ed37",
+        "merged_at": "2026-12-13T04:57:26Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49067950234,
+            "job": 150934586695
+          },
+          "native-postgres": {
+            "run": 49067950261,
+            "job": 150934586950
+          },
+          "linked-draft-postgres": {
+            "run": 49067950261,
+            "job": 150934587111
+          },
+          "quality": {
+            "run": 49067950262,
+            "job": 150934586503
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w05-direct-custom-attachment.md"
+        ]
+      },
+      {
+        "pr": 146,
+        "title": "Publish generated caption revisions through TikTok Direct",
+        "merge_commit": "468e98ff49ba459400d7d7f3bb77c002e6f2b0e7",
+        "reviewed_head": "9c40a2e5215868a941420600746d4ac56f1212f9",
+        "tree": "16af18ac0d0f66d12349fad58bbddd800477c829",
+        "merged_at": "2026-12-13T05:13:43Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49069240450,
+            "job": 150938703947
+          },
+          "quality": {
+            "run": 49069240452,
+            "job": 150938776506
+          },
+          "native-postgres": {
+            "run": 49069240495,
+            "job": 150938770108
+          },
+          "linked-draft-postgres": {
+            "run": 49069240495,
+            "job": 150938770287
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-generated-tiktok-caption-revision.md"
+        ]
+      },
+      {
+        "pr": 143,
+        "title": "Show dated planned drafts in Strategy Calendar",
+        "merge_commit": "05ad58865c560170af8ab9cda0972a0918b9fa16",
+        "reviewed_head": "4b0cb56ab9965382e57ff4ed2941b3868ceccdaf",
+        "tree": "d8e4c86f1239a2483a71362581b47266fc000a65",
+        "merged_at": "2026-12-13T05:32:29Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49070597761,
+            "job": 150943020769
+          },
+          "quality": {
+            "run": 49070597806,
+            "job": 150943089234
+          },
+          "native-postgres": {
+            "run": 49070597824,
+            "job": 150943020601
+          },
+          "linked-draft-postgres": {
+            "run": 49070597824,
+            "job": 150943020827
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-calendar-dated-planned-drafts.md"
+        ]
+      },
+      {
+        "pr": 140,
+        "title": "Show saved manual evidence and redaction in Radar",
+        "merge_commit": "8e0170b8569caed1423e82c4217eb8a1d313687b",
+        "reviewed_head": "747d9371b999509cb4cb9b6a2f2f72be00af4dc6",
+        "tree": "79fd558e42ddcae1f970f78ecce06bdfff527602",
+        "merged_at": "2026-12-13T06:28:53Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49072177386,
+            "job": 150948043944
+          },
+          "quality": {
+            "run": 49072177438,
+            "job": 150948043985
+          },
+          "native-postgres": {
+            "run": 49072177521,
+            "job": 150948044512
+          },
+          "linked-draft-postgres": {
+            "run": 49072177521,
+            "job": 150948044754
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-radar-manual-evidence.md"
+        ]
+      },
+      {
+        "pr": 148,
+        "title": "Recover expired Creative cleanup claims without aborting the batch",
+        "merge_commit": "7ed5a16b2c5cd682a5b95c60e6577210c6693f00",
+        "reviewed_head": "18a756ece9ba598f8192ecfcd984b5b7998cfef7",
+        "tree": "fe44e1ead99eb34767795c05c8d8bb7fa39b75a5",
+        "merged_at": "2026-12-13T06:44:53Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49076881008,
+            "job": 150962836267
+          },
+          "build": {
+            "run": 49076881020,
+            "job": 150962836286
+          },
+          "linked-draft-postgres": {
+            "run": 49076881076,
+            "job": 150962836541
+          },
+          "native-postgres": {
+            "run": 49076881076,
+            "job": 150962836815
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w02-creative-stale-cleanup-lease.md"
+        ]
+      },
+      {
+        "pr": 144,
+        "title": "Wait for attribution erasure before re-enabling consent",
+        "merge_commit": "8f5fcfea51abc4240c2bf50bae892badb0b35d08",
+        "reviewed_head": "4970c83b9b522b71360084080f48d31936470d51",
+        "tree": "794478e4b0d86e4d79b15c105517ed447d0bfc05",
+        "merged_at": "2026-12-13T07:01:54Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49078247151,
+            "job": 150967132204
+          },
+          "build": {
+            "run": 49078247185,
+            "job": 150967132453
+          },
+          "linked-draft-postgres": {
+            "run": 49078247231,
+            "job": 150967132588
+          },
+          "native-postgres": {
+            "run": 49078247231,
+            "job": 150967132784
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-consent-purge-fence.md"
+        ]
+      },
+      {
+        "pr": 141,
+        "title": "Edit and confirm removal of competitors in Brand and Radar",
+        "merge_commit": "75990d4a0868ae7214f5ba5d18f530fa7273ad57",
+        "reviewed_head": "92891b81a2fb384edcd37f215c83153da2899ce6",
+        "tree": "9b517e6481c7e5f731439a38e7ea47e841b72f37",
+        "merged_at": "2026-12-13T07:19:56Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49079705011,
+            "job": 150971693752
+          },
+          "build": {
+            "run": 49079705054,
+            "job": 150971693836
+          },
+          "linked-draft-postgres": {
+            "run": 49079705065,
+            "job": 150971693997
+          },
+          "native-postgres": {
+            "run": 49079705065,
+            "job": 150971694262
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-competitor-description-and-archive.md"
+        ]
+      },
+      {
+        "pr": 153,
+        "title": "Keep publishing accounts ready with retained vault keys",
+        "merge_commit": "fb14153c60d55422bd133cdc4e6ddfe18d7f974d",
+        "reviewed_head": "095b4dce33c1626edf689903d6a0b1fa93d9785f",
+        "tree": "22b3ddf6a917a80a2ef4193617607db0c275b3f2",
+        "merged_at": "2026-12-13T07:36:28Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49081287255,
+            "job": 150976663657
+          },
+          "quality": {
+            "run": 49081287260,
+            "job": 150976663974
+          },
+          "native-postgres": {
+            "run": 49081287339,
+            "job": 150976664214
+          },
+          "linked-draft-postgres": {
+            "run": 49081287339,
+            "job": 150976664444
+          }
+        }
+      },
+      {
+        "pr": 150,
+        "title": "Show exact AI image and video availability in Studio",
+        "merge_commit": "5fecbad929cb82d6e59188a86926cb256740d212",
+        "reviewed_head": "10d9997686a539154fcfa760e32bb87ff0758763",
+        "tree": "55e34c909303cfd944e44bc362ac1643f62b0484",
+        "merged_at": "2026-12-13T07:51:16Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49082710174,
+            "job": 150981114148
+          },
+          "linked-draft-postgres": {
+            "run": 49082710176,
+            "job": 150981114239
+          },
+          "native-postgres": {
+            "run": 49082710176,
+            "job": 150981114649
+          },
+          "quality": {
+            "run": 49082710239,
+            "job": 150981114166
+          }
+        }
+      },
+      {
+        "pr": 152,
+        "title": "Save and find Wall of Text drafts as images",
+        "merge_commit": "3eb87ebbcec9ca2bd426684f7922db532743540f",
+        "reviewed_head": "06d80a73ae75615cd2baf538157f0631b1938be7",
+        "tree": "31dad6ecc06939f8151c21dcab689497afa84bcf",
+        "merged_at": "2026-12-13T08:04:58Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49083989053,
+            "job": 150985099770
+          },
+          "quality": {
+            "run": 49083989054,
+            "job": 150985099881
+          },
+          "linked-draft-postgres": {
+            "run": 49083989059,
+            "job": 150985099747
+          },
+          "native-postgres": {
+            "run": 49083989059,
+            "job": 150985100039
+          }
+        }
+      },
+      {
+        "pr": 155,
+        "title": "Reject duplicate citations when editing manual insights",
+        "merge_commit": "16b17fdeb42722a1e650e3fcd0743fab17747d72",
+        "reviewed_head": "68e78dc0266cd8293dfc37a1ad722163b3be9a63",
+        "tree": "1323f2870dd1488d8ade9a9957d384ee5ef0d8a8",
+        "merged_at": "2026-12-13T08:22:16Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49085202657,
+            "job": 150988930091
+          },
+          "native-postgres": {
+            "run": 49085202665,
+            "job": 150988929987
+          },
+          "linked-draft-postgres": {
+            "run": 49085202665,
+            "job": 150988930188
+          },
+          "build": {
+            "run": 49085202673,
+            "job": 150988929761
+          }
+        }
+      },
+      {
+        "pr": 156,
+        "title": "Attach a ready source to the same caption-only publishing draft",
+        "merge_commit": "b98e28842e75d95043963bcbde0936d06aca727c",
+        "reviewed_head": "47c9cc221636f878c700c04997f7e7391c52efcd",
+        "tree": "6f7c9ef0861cbf592a35ddd193fe933b600cf0d7",
+        "merged_at": "2026-12-13T08:42:41Z",
+        "passed_jobs": {
+          "linked-draft-postgres": {
+            "run": 49086750550,
+            "job": 150993843317
+          },
+          "native-postgres": {
+            "run": 49086750550,
+            "job": 150993843698
+          },
+          "build": {
+            "run": 49086750595,
+            "job": 150993843357
+          },
+          "quality": {
+            "run": 49086750702,
+            "job": 150993843466
+          }
+        }
+      },
+      {
+        "pr": 151,
+        "title": "Resolve the owned preview fixture parent on macOS",
+        "merge_commit": "0d65e64fadd88eca7f989be57a4c60c32b966861",
+        "reviewed_head": "816f5efe567e0878d672fe71d9e96b301f462294",
+        "tree": "6ea6bb75958b8ce41f104e713f0278a57a5c19a9",
+        "merged_at": "2026-12-13T08:57:28Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49088587104,
+            "job": 150999687173
+          },
+          "linked-draft-postgres": {
+            "run": 49088587158,
+            "job": 150999687186
+          },
+          "native-postgres": {
+            "run": 49088587158,
+            "job": 150999687384
+          }
+        }
+      },
+      {
+        "pr": 154,
+        "title": "Verify mounted Pilot Custom video attachment",
+        "merge_commit": "8e149538212c251a520e4fefe99113eee86d4d37",
+        "reviewed_head": "83a86ef1afd2d4b6566fd7dc6c8f5bcdca16d71c",
+        "tree": "9f383443ee3c62d0f1efae6180f805820a31e390",
+        "merged_at": "2026-12-16T12:28:19Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49089931290,
+            "job": 151003913195
+          },
+          "build": {
+            "run": 49089931297,
+            "job": 151003914045
+          },
+          "native-postgres": {
+            "run": 49089931309,
+            "job": 151003986129
+          },
+          "linked-draft-postgres": {
+            "run": 49089931309,
+            "job": 151003986363
+          }
+        }
+      },
+      {
+        "pr": 157,
+        "title": "Show expired Performance learnings as stale",
+        "merge_commit": "8124c63d49f0f02652a7879455a2fe62838e1c2b",
+        "reviewed_head": "53d291b9fcca700a3080c342ee5728c6ac328a28",
+        "tree": "7b224d23e8fd70ddc387e83df4629fe5650d3eb6",
+        "merged_at": "2026-12-16T12:43:01Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49796695447,
+            "job": 153417915630
+          },
+          "build": {
+            "run": 49796695642,
+            "job": 153417916067
+          },
+          "linked-draft-postgres": {
+            "run": 49796695660,
+            "job": 153417928189
+          },
+          "native-postgres": {
+            "run": 49796695660,
+            "job": 153417928290
+          }
+        }
+      },
+      {
+        "pr": 145,
+        "title": "Isolate unsaved Advertising drafts by workspace and campaign",
+        "merge_commit": "9ceb75311f20b1fc45a6ede975ba2b82ebfb9955",
+        "reviewed_head": "d65bc68616656a88fd7e8f215cfa45786d9ce25c",
+        "tree": "2bb80ffbe40294f091594e91ea08c971b4e53bf3",
+        "merged_at": "2026-12-16T13:10:11Z",
+        "passed_jobs": {
+          "native-postgres": {
+            "run": 49801586339,
+            "job": 153435031102
+          },
+          "linked-draft-postgres": {
+            "run": 49801586339,
+            "job": 153435031607
+          },
+          "build": {
+            "run": 49801586348,
+            "job": 153434843338
+          },
+          "quality": {
+            "run": 49801586402,
+            "job": 153435012667
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w07-offline-advertising-draft-scope.md"
+        ]
+      },
+      {
+        "pr": 149,
+        "title": "Recover stale Planning preferences in Settings",
+        "merge_commit": "ff219c9388b018e066b24f3b39c20230d2745864",
+        "reviewed_head": "931568fa14dfd21fc3e5b944b3d9cfad1cf1d3ff",
+        "tree": "db6f1baa5285a1f5e59f6caca68f80443395d3d9",
+        "merged_at": "2026-12-16T13:30:42Z",
+        "passed_jobs": {
+          "native-postgres": {
+            "run": 49804508383,
+            "job": 153444944432
+          },
+          "linked-draft-postgres": {
+            "run": 49804508383,
+            "job": 153444945130
+          },
+          "build": {
+            "run": 49804508385,
+            "job": 153444943912
+          },
+          "quality": {
+            "run": 49804508503,
+            "job": 153444944269
+          }
+        }
+      },
+      {
+        "pr": 158,
+        "title": "Review customer insights against exact Radar evidence revisions",
+        "merge_commit": "d344534d18f93074c51a89c2fbc643e92655e48b",
+        "reviewed_head": "719858740ea84cfc7b7edebd3f1f4277b7e27d51",
+        "tree": "29c6ac02bc9a2af89a942e349f6d97ffad3e3cf7",
+        "merged_at": "2026-12-16T13:51:49Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49809191747,
+            "job": 153461383215
+          },
+          "native-postgres": {
+            "run": 49809191753,
+            "job": 153461565943
+          },
+          "linked-draft-postgres": {
+            "run": 49809191753,
+            "job": 153461566411
+          },
+          "quality": {
+            "run": 49809192068,
+            "job": 153461594614
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-cited-customer-insights.md"
+        ]
+      },
+      {
+        "pr": 159,
+        "title": "Manage Studio media sets and save exact library selections in drafts",
+        "merge_commit": "385127361c587aaa63978bf06d43b196ce519dbb",
+        "reviewed_head": "56fe6d2eef5dcf477989ec81f364b111bc585f02",
+        "tree": "c2fc6b1f39e76eb22f39e9b1c039dde840fe7b45",
+        "merged_at": "2026-12-16T14:10:06Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49813020665,
+            "job": 153474812807
+          },
+          "build": {
+            "run": 49813020675,
+            "job": 153474813121
+          },
+          "native-postgres": {
+            "run": 49813020815,
+            "job": 153475030246
+          },
+          "linked-draft-postgres": {
+            "run": 49813020815,
+            "job": 153475030941
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w05-studio-library-media-sets.md"
+        ]
+      },
+      {
+        "pr": 160,
+        "title": "Reopen public source research and exact findings in Radar",
+        "merge_commit": "71592de2d7c6ceec4def10f5547982b375e50a30",
+        "reviewed_head": "931be63c2e65cf5ba5305203ed5eb367b5cf7c91",
+        "tree": "9b60fdf8257a188e2137aa4df19269295ff1c206",
+        "merged_at": "2026-12-16T14:48:45Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49820085609,
+            "job": 153499846046
+          },
+          "native-postgres": {
+            "run": 49820085662,
+            "job": 153499793578
+          },
+          "linked-draft-postgres": {
+            "run": 49820085662,
+            "job": 153499794066
+          },
+          "build": {
+            "run": 49820085786,
+            "job": 153499794395
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-public-source-findings.md"
+        ]
+      },
+      {
+        "pr": 161,
+        "title": "Save and review exact persona base images in Studio",
+        "merge_commit": "46de2349f6c88bb51ac43d58154ea48e2863c180",
+        "reviewed_head": "42f64342e335213ea579ad829f0cca2f526b6504",
+        "tree": "4811829f1c70f09a046a85db3f9b5f4e4ed86b73",
+        "merged_at": "2026-12-16T15:42:02Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49832301526,
+            "job": 153543510411
+          },
+          "build": {
+            "run": 49832301678,
+            "job": 153543274444
+          },
+          "linked-draft-postgres": {
+            "run": 49832301679,
+            "job": 153543487457
+          },
+          "native-postgres": {
+            "run": 49832301679,
+            "job": 153543488250
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w05-persona-draft-review.md"
+        ]
+      },
+      {
+        "pr": 162,
+        "title": "Recover failed Brand pronunciation attachments",
+        "merge_commit": "76fcc2bc8d165896ad97eba084d3b97d7bc59b96",
+        "reviewed_head": "a5584528ee53f60926b0744b552d17e74961c1de",
+        "tree": "21734f9507e6e3e6b19cdac6d4d6883e037bcd20",
+        "merged_at": "2026-12-16T16:23:54Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49836240416,
+            "job": 153557315022
+          },
+          "native-postgres": {
+            "run": 49836240460,
+            "job": 153573907161
+          },
+          "linked-draft-postgres": {
+            "run": 49836240460,
+            "job": 153573911305
+          },
+          "build": {
+            "run": 49836240572,
+            "job": 153557317066
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w02-brand-recording-recovery.md"
+        ]
+      },
+      {
+        "pr": 163,
+        "title": "Allow canonical verification to finish and surface failed fixture discovery",
+        "merge_commit": "78f3e936fa71e1fa8aa6afe825e2da451bd5be05",
+        "reviewed_head": "d9482624ca5ccf6f5bef02860ef92c6e329d5dba",
+        "tree": "7f3cba1cc6ad4a776ec1978983d5cfbd3943a1b7",
+        "merged_at": "2026-12-16T16:41:08Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49845497218,
+            "job": 153590237853
+          },
+          "native-postgres": {
+            "run": 49845497235,
+            "job": 153590237204
+          },
+          "linked-draft-postgres": {
+            "run": 49845497235,
+            "job": 153590237481
+          }
+        }
+      },
+      {
+        "pr": 164,
+        "title": "Require a unique current winner before proposing Performance learnings",
+        "merge_commit": "da9bb35ca0a0e92f978c1e01281ac2c12e595f54",
+        "reviewed_head": "3b0271a5e83290f6c091167b4bd0e54790934df1",
+        "tree": "705cf262c0fc5ecc724b2f096412a36de73a52ea",
+        "merged_at": "2026-12-16T16:59:20Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49849352498,
+            "job": 153604024192
+          },
+          "native-postgres": {
+            "run": 49849352547,
+            "job": 153604024881
+          },
+          "linked-draft-postgres": {
+            "run": 49849352547,
+            "job": 153604025564
+          },
+          "build": {
+            "run": 49849352686,
+            "job": 153604025531
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-unique-learning-winner.md"
+        ]
+      },
+      {
+        "pr": 165,
+        "title": "Keep sign-out recovery scoped to the current workspace session",
+        "merge_commit": "b1c3a05e4f9557f74cb8f54a96f7e926b0df9253",
+        "reviewed_head": "44549d4329dcd702480d13051998ce6388d31894",
+        "tree": "1df46a92e1477eaacf116da18c359b5b88a83fc9",
+        "merged_at": "2026-12-16T17:19:50Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49853226882,
+            "job": 153618000830
+          },
+          "native-postgres": {
+            "run": 49853226909,
+            "job": 153618000762
+          },
+          "linked-draft-postgres": {
+            "run": 49853226909,
+            "job": 153618001403
+          },
+          "build": {
+            "run": 49853227046,
+            "job": 153618001014
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w01-essential-session-recovery.md"
+        ]
+      },
+      {
+        "pr": 166,
+        "title": "Recover language and notification preferences after uncertain saves",
+        "merge_commit": "88a694bc93e53f80f4f0066b4706395eddc62d42",
+        "reviewed_head": "28c702d8f78c555df63e7023b92de76700e6dba8",
+        "tree": "694f80badaa918530984d98140c0be9c4118d0bd",
+        "merged_at": "2026-12-16T17:41:39Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49857734302,
+            "job": 153633899526
+          },
+          "linked-draft-postgres": {
+            "run": 49857734386,
+            "job": 153633901924
+          },
+          "native-postgres": {
+            "run": 49857734386,
+            "job": 153633902557
+          },
+          "build": {
+            "run": 49857734556,
+            "job": 153633902074
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w09-language-notifications-recovery.md"
+        ]
+      },
+      {
+        "pr": 167,
+        "title": "Show campaign research status and recover stale links before review",
+        "merge_commit": "e81ff455a77f4315de920819592ca12af7aa4415",
+        "reviewed_head": "428972ed0cb2c360b9fca00d9a09973be9d5ec21",
+        "tree": "0e5bcbacc02352de7c085ba9aa8f14d45f409d91",
+        "merged_at": "2026-12-16T18:01:54Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49862397784,
+            "job": 153650439587
+          },
+          "quality": {
+            "run": 49862397828,
+            "job": 153650435716
+          },
+          "native-postgres": {
+            "run": 49862397912,
+            "job": 153650436288
+          },
+          "linked-draft-postgres": {
+            "run": 49862397912,
+            "job": 153650437242
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-planning-research-recovery.md"
+        ]
+      },
+      {
+        "pr": 168,
+        "title": "Bind Radar competitor refreshes to reviewed targets and reconcile each delivery",
+        "merge_commit": "d2f9471f55e2e9674690877071138485cdd72b4c",
+        "reviewed_head": "426b7df2cc3310dfe455d08190bc2af2023b0949",
+        "tree": "a0c79602d7913985c411f7216ff8291f2785d5bf",
+        "merged_at": "2026-12-16T18:23:51Z",
+        "passed_jobs": {
+          "native-postgres": {
+            "run": 49866638090,
+            "job": 153665469290
+          },
+          "linked-draft-postgres": {
+            "run": 49866638090,
+            "job": 153665469861
+          },
+          "build": {
+            "run": 49866638127,
+            "job": 153665470344
+          },
+          "quality": {
+            "run": 49866638184,
+            "job": 153665469464
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-radar-competitor-pilot.md"
+        ]
+      },
+      {
+        "pr": 169,
+        "title": "Recover unfinished account selection and cancellation after an uncertain response",
+        "merge_commit": "f87f338b0b1a02446d60036028de850e8a7c93ba",
+        "reviewed_head": "36889c77d60bb771cfad7376ea73896e15e5ce7e",
+        "tree": "b1931c381cdf169876ccf0f0982b835982a6f8c7",
+        "merged_at": "2026-12-16T18:42:54Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49871375176,
+            "job": 153682177887
+          },
+          "build": {
+            "run": 49871375306,
+            "job": 153682179694
+          },
+          "native-postgres": {
+            "run": 49871375380,
+            "job": 153682178763
+          },
+          "linked-draft-postgres": {
+            "run": 49871375380,
+            "job": 153682179145
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w04-recover-connection-selection.md"
+        ]
+      },
+      {
+        "pr": 170,
+        "title": "Recover Brand context, website refreshes and interrupted edits",
+        "merge_commit": "7640a332f191b9ebe10b09b7fae7a2264e7af0f5",
+        "reviewed_head": "0769c981c96ad79806173725bf3799275af8a2e7",
+        "tree": "7f1628f518aada1f651e88edc71a51aa11a02f89",
+        "merged_at": "2026-12-16T19:06:04Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49875504659,
+            "job": 153696907625
+          },
+          "native-postgres": {
+            "run": 49875504661,
+            "job": 153696920058
+          },
+          "linked-draft-postgres": {
+            "run": 49875504661,
+            "job": 153696920508
+          },
+          "quality": {
+            "run": 49875504766,
+            "job": 153696907993
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w02-brand-context-and-website-readback.md"
+        ]
+      },
+      {
+        "pr": 171,
+        "title": "Find older manual Radar evidence and confirm the current version before redaction",
+        "merge_commit": "a13dfbb43d1b1ee2e4fe7e5b29c2f4611e412b57",
+        "reviewed_head": "6a97d8a7b05a21d766d2b5d3eff7fe3e3a2def7d",
+        "tree": "44a50e9fa16b07b6d3b1b8547a34894ed9c9e7ca",
+        "merged_at": "2026-12-16T19:24:27Z",
+        "passed_jobs": {
+          "linked-draft-postgres": {
+            "run": 49880197499,
+            "job": 153713409173
+          },
+          "native-postgres": {
+            "run": 49880197499,
+            "job": 153713409710
+          },
+          "build": {
+            "run": 49880197547,
+            "job": 153713409947
+          },
+          "quality": {
+            "run": 49880197790,
+            "job": 153713413043
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-manual-evidence-history-and-redaction.md"
+        ]
+      },
+      {
+        "pr": 172,
+        "title": "Cancel an unconfirmed publishing review from Calendar without affecting scheduled work",
+        "merge_commit": "cda039122d08fc6033cd6d603c875c8bafd2436b",
+        "reviewed_head": "d7ff7a2a760470003d2c0a9ee9479092c39b68ab",
+        "tree": "e2e7707169139f646e8a1d0f3c343edd533dcdcc",
+        "merged_at": "2026-12-16T19:46:28Z",
+        "passed_jobs": {
+          "linked-draft-postgres": {
+            "run": 49884075598,
+            "job": 153727165211
+          },
+          "native-postgres": {
+            "run": 49884075598,
+            "job": 153727165992
+          },
+          "build": {
+            "run": 49884075660,
+            "job": 153727167691
+          },
+          "quality": {
+            "run": 49884075685,
+            "job": 153727166815
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-initial-review-cancellation.md"
+        ]
+      },
+      {
+        "pr": 173,
+        "title": "Keep the original caption draft receipt when attaching a source for review",
+        "merge_commit": "dc4325a6d3f8dc8c3616cc8c9c38fe22c8ecf594",
+        "reviewed_head": "7fcea94268b288d502c7e867c85d7fe2f44f94e4",
+        "tree": "e3d9c85c45625c92ebcfaf2e613cb2351bf6232d",
+        "merged_at": "2026-12-16T20:05:57Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49888700881,
+            "job": 153743511543
+          },
+          "build": {
+            "run": 49888700979,
+            "job": 153743511417
+          },
+          "linked-draft-postgres": {
+            "run": 49888701295,
+            "job": 153743512618
+          },
+          "native-postgres": {
+            "run": 49888701295,
+            "job": 153743513189
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-caption-creation-receipt.md"
+        ]
+      },
+      {
+        "pr": 174,
+        "title": "Confirm reviewed destinations together and track each scheduled post independently",
+        "merge_commit": "5f1a880b6bbb0ab486fcae52e0ef20bf190c08d0",
+        "reviewed_head": "8fc844b89d932f92a270d076e7f295e7f0fa5fbf",
+        "tree": "1a3aca479e41f99c4e370aa138293f16a91b3e69",
+        "merged_at": "2026-12-16T20:26:24Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49892721773,
+            "job": 153757715826
+          },
+          "linked-draft-postgres": {
+            "run": 49892721814,
+            "job": 153757715908
+          },
+          "native-postgres": {
+            "run": 49892721814,
+            "job": 153757716915
+          },
+          "build": {
+            "run": 49892721829,
+            "job": 153757715311
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-reviewed-destinations.md"
+        ]
+      },
+      {
+        "pr": 175,
+        "title": "Require privacy readiness for new manual Radar content and keep recovery available",
+        "merge_commit": "c8a6c0db99dfe97fafa35a977e0373ec567e622c",
+        "reviewed_head": "69981b47078e57c37b82efc95419d8ed796e8a03",
+        "tree": "a16bd72bc5a2b7b99831358fa0436a227cd2f385",
+        "merged_at": "2026-12-16T22:09:23Z",
+        "passed_jobs": {
+          "linked-draft-postgres": {
+            "run": 49896937116,
+            "job": 153816868086
+          },
+          "native-postgres": {
+            "run": 49896937116,
+            "job": 153816868909
+          },
+          "build": {
+            "run": 49896937132,
+            "job": 153816922622
+          },
+          "quality": {
+            "run": 49896937172,
+            "job": 153816892402
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-manual-authoring-readiness.md"
+        ]
+      },
+      {
+        "pr": 176,
+        "title": "Run Radar membership, recovery and receipt expiry scenarios against the registered PostgreSQL history",
+        "merge_commit": "0ed703b46b150e78913677976c26998900f703a2",
+        "reviewed_head": "a8abbd16262a9fce2e7185b0bb08246d79ca26cd",
+        "tree": "3c2727a91734bb921c341b818c13d75472cb7734",
+        "merged_at": "2026-12-16T22:28:36Z",
+        "passed_jobs": {
+          "linked-draft-postgres": {
+            "run": 49917397588,
+            "job": 153846675226
+          },
+          "native-postgres": {
+            "run": 49917397588,
+            "job": 153846675859
+          },
+          "build": {
+            "run": 49917397597,
+            "job": 153846676295
+          },
+          "quality": {
+            "run": 49917397690,
+            "job": 153846676868
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-current-radar-database-coverage.md"
+        ]
+      },
+      {
+        "pr": 177,
+        "title": "Keep Calendar confirmations, cancellations and rescheduled drafts current through lost replies",
+        "merge_commit": "30630788168cd2adf8440f2ffceecd1827bbd4f7",
+        "reviewed_head": "85606ba8692cb08c164a90afa7c2d7ad3d13f196",
+        "tree": "b7de2eae5073eb138d0972d25a6f65aa102969f9",
+        "merged_at": "2026-12-16T22:46:55Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49921139701,
+            "job": 153859811998
+          },
+          "build": {
+            "run": 49921139702,
+            "job": 153859812535
+          },
+          "linked-draft-postgres": {
+            "run": 49921140100,
+            "job": 153859814152
+          },
+          "native-postgres": {
+            "run": 49921140100,
+            "job": 153859814512
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-expiry-command-recovery.md",
+          "docs/slowlane/backend-completion-20261211/w06-reschedule-draft-readback.md"
+        ]
+      },
+      {
+        "pr": 178,
+        "title": "Keep staged Radar audience edits when saving fails or another owner changes the list",
+        "merge_commit": "3aaad629b68915c47251024fe742bdea99f883b5",
+        "reviewed_head": "052a353b2afc557ecb61f223fdda1ad89053d907",
+        "tree": "5180355bbd7484954b22abcae6d6dba3b2143d24",
+        "merged_at": "2026-12-16T23:05:27Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49924536651,
+            "job": 153871727247
+          },
+          "native-postgres": {
+            "run": 49924536664,
+            "job": 153871727282
+          },
+          "linked-draft-postgres": {
+            "run": 49924536664,
+            "job": 153871727989
+          },
+          "build": {
+            "run": 49924536680,
+            "job": 153871726758
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-radar-audience-edit-recovery.md"
+        ]
+      },
+      {
+        "pr": 179,
+        "title": "Keep competitor edits and Radar refreshes tied to the current workspace",
+        "merge_commit": "041e7de9ae2aa7a0617d15bde2bfa94bf55b86aa",
+        "reviewed_head": "765344768184a9ac2bedca56885d1d22fafbd385",
+        "tree": "4ca8cf4c2ed460460882bc46ca1b5b417fd75472",
+        "merged_at": "2026-12-16T23:23:01Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49927851814,
+            "job": 153883265492
+          },
+          "linked-draft-postgres": {
+            "run": 49927851871,
+            "job": 153883266371
+          },
+          "native-postgres": {
+            "run": 49927851871,
+            "job": 153883266882
+          },
+          "build": {
+            "run": 49927851930,
+            "job": 153883266621
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-radar-competitor-workspace.md"
+        ]
+      },
+      {
+        "pr": 180,
+        "title": "Review existing Planning angle suggestions and recover partial selections",
+        "merge_commit": "6af1c41395901618a5b32b912f8a39725c38b400",
+        "reviewed_head": "3f0c27de09531dd922b54b53c0c0ca79836187eb",
+        "tree": "461f9881d7b11eb7861db2b009190189687350d3",
+        "merged_at": "2026-12-16T23:45:34Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49931466370,
+            "job": 153895829992
+          },
+          "build": {
+            "run": 49931466412,
+            "job": 153895830337
+          },
+          "native-postgres": {
+            "run": 49931466678,
+            "job": 153895831311
+          },
+          "linked-draft-postgres": {
+            "run": 49931466678,
+            "job": 153895832042
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-planning-angle-suggestion-review.md"
+        ]
+      },
+      {
+        "pr": 181,
+        "title": "Record private Radar trend observations, review source revisions and erase retained details",
+        "merge_commit": "c5f7948874ac96d65b52b9d8ffd260152d0255ba",
+        "reviewed_head": "d5c62b97e44f4374992ed2d82603cc6ba8326976",
+        "tree": "1af94f8abf08763c5436d45d33aedeb454a666bc",
+        "merged_at": "2026-12-17T00:08:41Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49934806396,
+            "job": 153907403874
+          },
+          "native-postgres": {
+            "run": 49934806403,
+            "job": 153907405727
+          },
+          "linked-draft-postgres": {
+            "run": 49934806403,
+            "job": 153907406226
+          },
+          "build": {
+            "run": 49934806474,
+            "job": 153907403763
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-private-research-observations.md"
+        ]
+      },
+      {
+        "pr": 182,
+        "title": "Reconcile Brand media replacements and lost association receipts against the current library",
+        "merge_commit": "b2db17e2ad33bafe7737a7b65eb13d7a4fd089bb",
+        "reviewed_head": "688459fcea3d0fded163d72a8f1681f6f8e1ae9e",
+        "tree": "015b336855a0a19a5c020821600b5ab651e9321f",
+        "merged_at": "2026-12-17T00:28:07Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49938494763,
+            "job": 153920078838
+          },
+          "linked-draft-postgres": {
+            "run": 49938494775,
+            "job": 153920078878
+          },
+          "native-postgres": {
+            "run": 49938494775,
+            "job": 153920079259
+          },
+          "quality": {
+            "run": 49938494803,
+            "job": 153920078716
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w02-brand-library-replacement-recovery.md"
+        ]
+      },
+      {
+        "pr": 183,
+        "title": "Recover disconnect results without confusing an earlier receipt with current account access",
+        "merge_commit": "b1111baa8118b2fda004d750873a04f809a5fc34",
+        "reviewed_head": "eaf275d98ad5bef684b043c49ca14b8b16882b1d",
+        "tree": "a9482d2e24e2f995e26ac9ae4f62bdcbc92bceef",
+        "merged_at": "2026-12-17T00:50:39Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49941619076,
+            "job": 153930854539
+          },
+          "native-postgres": {
+            "run": 49941619140,
+            "job": 153930857535
+          },
+          "linked-draft-postgres": {
+            "run": 49941619140,
+            "job": 153930857949
+          },
+          "build": {
+            "run": 49941619183,
+            "job": 153930853047
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w04-disconnect-current-accounts.md"
+        ]
+      },
+      {
+        "pr": 184,
+        "title": "Reopen an eligible YouTube review in Calendar and recheck deadlines before confirming",
+        "merge_commit": "16342fa8776223e296acfe8f9b35f6c26eb3a294",
+        "reviewed_head": "93a3cf9999a970834b91627e323d977d7205281f",
+        "tree": "91753b61022e3432b4a520c30af223b506d82019",
+        "merged_at": "2026-12-17T01:06:37Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49945180684,
+            "job": 153942993088
+          },
+          "build": {
+            "run": 49945180694,
+            "job": 153942992137
+          },
+          "native-postgres": {
+            "run": 49945180701,
+            "job": 153942993254
+          },
+          "linked-draft-postgres": {
+            "run": 49945180701,
+            "job": 153942993776
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-calendar-initial-review-recovery.md"
+        ]
+      },
+      {
+        "pr": 185,
+        "title": "Save unsupported platform requests and recover a member\u2019s own receipts",
+        "merge_commit": "dd1f324a1371c7e82ce229ce85a5aef886bb34ab",
+        "reviewed_head": "12dbd84f9c3f18b6b0e9d3342258a253596b95c7",
+        "tree": "331117cfb09b297dd7cf489d733a3096c7eecf61",
+        "merged_at": "2026-12-17T01:26:06Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49947681605,
+            "job": 153951391086
+          },
+          "build": {
+            "run": 49947681631,
+            "job": 153951390655
+          },
+          "linked-draft-postgres": {
+            "run": 49947681763,
+            "job": 153951390829
+          },
+          "native-postgres": {
+            "run": 49947681763,
+            "job": 153951391338
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w06-platform-request-receipts.md"
+        ]
+      },
+      {
+        "pr": 186,
+        "title": "Page eligible Advertising images past newer assets that cannot be used",
+        "merge_commit": "a5d8452906b5805828ef19dc27b2feeb33ff6c3f",
+        "reviewed_head": "f907f1e8fe130de07b66c3747bf1ffa743f6243b",
+        "tree": "858ce1e03322beeaf1bc4ca2370f84a146578aa1",
+        "merged_at": "2026-12-17T01:45:50Z",
+        "passed_jobs": {
+          "native-postgres": {
+            "run": 49950613836,
+            "job": 153961290275
+          },
+          "linked-draft-postgres": {
+            "run": 49950613836,
+            "job": 153961290739
+          },
+          "quality": {
+            "run": 49950613853,
+            "job": 153961290391
+          },
+          "build": {
+            "run": 49950613922,
+            "job": 153961291043
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w07-ready-image-pages.md"
+        ]
+      },
+      {
+        "pr": 187,
+        "title": "Edit existing offline ad sets and ads and preserve changes made during saves",
+        "merge_commit": "b2510d9d42129f0eef812b94bd8841f9fd22afd6",
+        "reviewed_head": "8197adc518a6c0aee01a8ea158925f9f13c73cc4",
+        "tree": "132aa1e3bbce340a791113d6f24ab65f4f3abe7d",
+        "merged_at": "2026-12-17T02:20:46Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49955737123,
+            "job": 153978321683
+          },
+          "linked-draft-postgres": {
+            "run": 49955737147,
+            "job": 153978321218
+          },
+          "native-postgres": {
+            "run": 49955737147,
+            "job": 153978321737
+          },
+          "quality": {
+            "run": 49955737184,
+            "job": 153978451274
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w07-edit-saved-advertising-drafts.md"
+        ]
+      },
+      {
+        "pr": 188,
+        "title": "Resume a reviewed pending Planning handoff for the original owner",
+        "merge_commit": "ea9ab65838b6cf4b7fcee89a90c70601b2610b69",
+        "reviewed_head": "f5de03e57ed59665e977b70d677dbde88293658b",
+        "tree": "f97bdd12abf1cebfef49b3e9632e733619a499f3",
+        "merged_at": "2026-12-17T02:37:34Z",
+        "passed_jobs": {
+          "native-postgres": {
+            "run": 49958561669,
+            "job": 153987798225
+          },
+          "linked-draft-postgres": {
+            "run": 49958561669,
+            "job": 153987798650
+          },
+          "build": {
+            "run": 49958561709,
+            "job": 153987798636
+          },
+          "quality": {
+            "run": 49958561728,
+            "job": 153987798909
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-reviewed-pending-planning-handoff.md"
+        ]
+      },
+      {
+        "pr": 189,
+        "title": "Recover Analytics source changes and verify the selected Meta account",
+        "merge_commit": "b65b2cec208bd7a8f8549d430fcdc720da63de0d",
+        "reviewed_head": "e54b414f413b8583fb170d7cb453f5857f055ce4",
+        "tree": "dac7168998d745950b5e79ba889e583e3a9e2378",
+        "merged_at": "2026-12-17T03:00:42Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49960904636,
+            "job": 153995642060
+          },
+          "build": {
+            "run": 49960904684,
+            "job": 153995641873
+          },
+          "linked-draft-postgres": {
+            "run": 49960904688,
+            "job": 153995642185
+          },
+          "native-postgres": {
+            "run": 49960904688,
+            "job": 153995642440
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-metric-source-configuration.md"
+        ]
+      },
+      {
+        "pr": 190,
+        "title": "Recover a queued Analytics sync and read its exact source and measurement range",
+        "merge_commit": "360a17b919019173e603b5782a2133f03fc9dd90",
+        "reviewed_head": "4494ccf19c45c149809f2e3602b2f3b4b054ce4c",
+        "tree": "0e83466bdc2e1ff08542a725253af69851623efc",
+        "merged_at": "2026-12-17T03:20:14Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49964065952,
+            "job": 154006054396
+          },
+          "native-postgres": {
+            "run": 49964066007,
+            "job": 154006054262
+          },
+          "linked-draft-postgres": {
+            "run": 49964066007,
+            "job": 154006054772
+          },
+          "quality": {
+            "run": 49964066013,
+            "job": 154006054338
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w08-selected-sync-recovery.md"
+        ]
+      },
+      {
+        "pr": 191,
+        "title": "Verify an owner\u2019s selected account before saving an approval preference",
+        "merge_commit": "5a159c0451dd40323c4e8e15e54e71ced8d95df7",
+        "reviewed_head": "1d193a07c3368a8f4320f80fa9dcc33da6f350f2",
+        "tree": "632e5daad7c1ed948f907afcb58cf0d5c7a8328d",
+        "merged_at": "2026-12-17T03:43:41Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49966840499,
+            "job": 154015226417
+          },
+          "build": {
+            "run": 49966840531,
+            "job": 154015226757
+          },
+          "linked-draft-postgres": {
+            "run": 49966840582,
+            "job": 154015226725
+          },
+          "native-postgres": {
+            "run": 49966840582,
+            "job": 154015227195
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-owner-approval-account-review.md"
+        ]
+      },
+      {
+        "pr": 192,
+        "title": "Withhold expired Radar evidence and insights while cleanup is pending",
+        "merge_commit": "0d854fd0630f43b4e082ffeba365a6872dfa9ee8",
+        "reviewed_head": "6ff8671e0222697a12c075f05675360682fd88e8",
+        "tree": "485600b17aa55e8b3e586bb34395b8e0edca65e5",
+        "merged_at": "2026-12-17T04:30:28Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49973487620,
+            "job": 154037185366
+          },
+          "build": {
+            "run": 49973487621,
+            "job": 154037185449
+          },
+          "linked-draft-postgres": {
+            "run": 49973487691,
+            "job": 154037185599
+          },
+          "native-postgres": {
+            "run": 49973487691,
+            "job": 154037186214
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-expired-citation-visibility.md"
+        ]
+      },
+      {
+        "pr": 193,
+        "title": "Let members browse earlier Radar insights and resume exact edits",
+        "merge_commit": "f71823ac7ccece529ecab9a63f873a161a571bfc",
+        "reviewed_head": "bfdad5323290ceadd916f4fc38e9dff44e8f6c4d",
+        "tree": "abeceb61d8f82de3c48b5798f67fc88001fa1c6e",
+        "merged_at": "2026-12-17T05:09:26Z",
+        "passed_jobs": {
+          "quality": {
+            "run": 49978327886,
+            "job": 154053200631
+          },
+          "build": {
+            "run": 49978327895,
+            "job": 154053080368
+          },
+          "native-postgres": {
+            "run": 49978327921,
+            "job": 154053205110
+          },
+          "linked-draft-postgres": {
+            "run": 49978327921,
+            "job": 154053205512
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w03-private-insight-history.md"
+        ]
+      },
+      {
+        "pr": 194,
+        "title": "Reconcile saved Planning replies, cancellations and current workspace access",
+        "merge_commit": "3124a3769e9ceca8f9f8174af64c0fc3e508c3cc",
+        "reviewed_head": "92a4c948f9dbab8b84866fd449ee841d39c6847d",
+        "tree": "161f89c29d0c9eca97457ae32e834e5aa607fd0f",
+        "merged_at": "2026-12-17T11:01:50Z",
+        "passed_jobs": {
+          "build": {
+            "run": 49982266082,
+            "job": 154065889847
+          },
+          "quality": {
+            "run": 49982266108,
+            "job": 154066012608
+          },
+          "linked-draft-postgres": {
+            "run": 49982266185,
+            "job": 154066022083
+          },
+          "native-postgres": {
+            "run": 49982266185,
+            "job": 154066022353
+          }
+        },
+        "record": [
+          "docs/slowlane/backend-completion-20261211/w09-relay-request-recovery.md"
+        ]
+      }
+    ],
+    "separate_integrations": [
+      {
+        "pr": 147,
+        "merge_commit": "9bcec4f612ba5e0e758491f7081c725e6bd301cb",
+        "title": "Confirm departure from the current named workspace"
+      },
+      {
+        "pr": 113,
+        "merge_commit": "45877f44850536c7ffd919e5de580a5397e12a41",
+        "title": "Add Identity settlement contexts and a Planning Billing adapter"
+      },
+      {
+        "pr": 122,
+        "merge_commit": "6a41cb4eca31c4c9bb1d18ccb8d2fe7749746571",
+        "title": "Add opt-in Guido Pilot chat and settlement"
+      }
+    ]
   }
 }
