@@ -792,5 +792,69 @@ describe.skipIf(!databaseUrl)(
       });
       expect(globalThis.fetch).not.toHaveBeenCalled();
     }, 60_000);
+    it("recovers the originally assigned ad set after its committed create reply is lost without a second effect", async () => {
+      const created = await create("Lost child reply");
+      expect(created.response.status).toBe(200);
+      const campaign = created.result.data.id;
+      const capacityBefore = await counts();
+      const usageBefore = await usage();
+      const key = randomUUID();
+      const body = {
+        expectedRevision: 1,
+        adSet: {
+          name: "Original offline audience",
+          targeting: { countries: ["AU", "NZ"] },
+          placements: { feeds: ["primary"] },
+        },
+      };
+      const send = () =>
+        postAdSet(request("POST", body, campaign, key, "/ad-sets"));
+
+      // The first transaction commits, but its child DTO is unavailable to the
+      // caller. Read the assigned ID only as the independent database oracle.
+      const lost = await send();
+      expect(lost.status).toBe(200);
+      const [original] = await h.client`
+        SELECT id FROM advertising_ad_sets
+        WHERE workspace_id=${workspaceId} AND campaign_id=${campaign}`;
+      if (!original) throw new Error("original_child_commit_required");
+      const retried = await send();
+      const replay = await retried.json();
+
+      expect(
+        await h.client`SELECT id FROM advertising_ad_sets
+          WHERE workspace_id=${workspaceId} AND campaign_id=${campaign}`,
+      ).toEqual([{ id: original.id }]);
+      expect((await detail(campaign)).revision).toBe(2);
+      expect(
+        await h.client`SELECT action,target_id,metadata FROM identity_audit_events
+          WHERE workspace_id=${workspaceId} AND action='advertising.adset.created'`,
+      ).toEqual([
+        {
+          action: "advertising.adset.created",
+          target_id: original.id,
+          metadata: {},
+        },
+      ]);
+      expect(await counts()).toEqual(capacityBefore);
+      expect(await usage()).toEqual(usageBefore);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      // RED on the original server: stale revision returns409 instead of the
+      // exact immutable birth receipt and original server-assigned child ID.
+      expect(retried.status).toBe(200);
+      expect(replay.data).toMatchObject({
+        id: original.id,
+        replayed: true,
+        creationReceipt: {
+          protocol: "advertising.child-create.v1",
+          operation: "adset.create",
+          requestKey: key,
+          childId: original.id,
+          campaignId: campaign,
+          adSetId: original.id,
+          campaignRevisionAfterCreate: 2,
+        },
+      });
+    }, 60_000);
   },
 );
