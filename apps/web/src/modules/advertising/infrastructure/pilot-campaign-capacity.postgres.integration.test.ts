@@ -1297,7 +1297,7 @@ describe.skipIf(!databaseUrl)(
       ).toBe(200);
       const cancelled = await detail(campaign);
       expect(cancelled).toMatchObject({
-        cancellationState: "cancelled",
+        cancellationState: "local_cancelled",
         activationState: "not_requested",
         acceptedOperationId: null,
         acceptedActivationOperationId: null,
