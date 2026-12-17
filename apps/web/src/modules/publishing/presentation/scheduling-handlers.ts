@@ -10,6 +10,7 @@ import { PublishingError } from "../domain/errors";
 import {
   cancelPlacement,
   confirmPlacement,
+  confirmPlacementBatch,
   placementSchedulingOptions,
   reviewPlacement,
   reviewPlacementReschedule,
@@ -93,21 +94,39 @@ export async function placementReviewHandler(request: Request) {
     ? publicInstagramReviewResponse(result)
     : result;
 }
+const destination = z
+  .object({
+    placementId: z.string().uuid(),
+    expectedRevision: z.number().int().positive(),
+    reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+const confirmation = z.union([
+  destination.extend({ requestKey: z.string().uuid() }),
+  z
+    .object({
+      requestKey: z.string().uuid(),
+      consent: z.literal(true),
+      destinations: z
+        .array(destination)
+        .min(2)
+        .max(20)
+        .refine(
+          (rows) =>
+            new Set(rows.map((row) => row.placementId.toLowerCase())).size ===
+            rows.length,
+          "Each placement can only be confirmed once.",
+        ),
+    })
+    .strict(),
+]);
+
 export async function placementConfirmHandler(request: Request) {
-  return confirmPlacement(
-    workspaceId(request),
-    await readJson(
-      request,
-      z
-        .object({
-          requestKey: z.string().uuid(),
-          placementId: z.string().uuid(),
-          expectedRevision: z.number().int().positive(),
-          reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
-        })
-        .strict(),
-    ),
-  );
+  const workspace = workspaceId(request);
+  const input = await readJson(request, confirmation);
+  return "destinations" in input
+    ? confirmPlacementBatch(workspace, input)
+    : confirmPlacement(workspace, input);
 }
 export async function placementRescheduleReviewHandler(request: Request) {
   const input = await readJson(
@@ -145,6 +164,7 @@ export async function placementCancelHandler(request: Request) {
           requestKey: z.string().uuid(),
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
+          expectedState: z.enum(["draft", "scheduled"]).optional(),
         })
         .strict(),
     ),

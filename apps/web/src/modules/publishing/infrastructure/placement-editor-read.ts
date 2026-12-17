@@ -1,4 +1,5 @@
 import "server-only";
+import { Temporal } from "@js-temporal/polyfill";
 import { and, eq, sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth/actor";
@@ -6,12 +7,23 @@ import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { DistributionMediaUnavailableError } from "@/modules/creative/infrastructure/distribution-media";
 import { loadTikTokDistributionDurationInTransaction } from "@/modules/creative/infrastructure/tiktok-distribution-media";
-import { placementEditorContextSchema } from "../application/placement-editor-contract";
+import { isInitialUnconfirmedReview } from "../application/initial-review";
+import { assertLinkedDraftSource } from "../application/linked-drafts";
+import {
+  type PlacementEditorContext,
+  placementEditorContextSchema,
+} from "../application/placement-editor-contract";
 import { inspectPlacementJobs, toSnapshot } from "../application/scheduling";
 import { snapshotDigest } from "../domain/approval";
 import { PublishingError } from "../domain/errors";
+import { assertScheduleWindow } from "../domain/time";
 import { readPlacementEditorDependencies } from "../scheduling-composition";
 import { inspectUnusedTikTokPostJob } from "./pilot-publication-cancellation";
+import {
+  assertDuplicateRiskStillApproved,
+  duplicateRiskWarningFromSnapshot,
+} from "./pilot-publication-duplicate-risk";
+import { assertYouTubeSnapshot } from "./providers/youtube-publication";
 import {
   publishingAccounts,
   publishingPlacementSnapshots,
@@ -76,6 +88,7 @@ export async function placementEditorContext(
             eq(publishingAccounts.id, stored.accountId),
           ),
         );
+      let initialReview = false;
       let canCancel = false,
         reason: string | null = null;
       let snapshot: ReturnType<typeof toSnapshot> | null = null;
@@ -86,6 +99,12 @@ export async function placementEditorContext(
             "CONFLICT",
             "The reviewed placement changed.",
           );
+        initialReview = await isInitialUnconfirmedReview(
+          tx,
+          placement,
+          stored,
+          snapshot,
+        );
         const scheduled =
           placement.state === "scheduled" &&
           placement.approvedDigest === stored.snapshotDigest;
@@ -96,18 +115,20 @@ export async function placementEditorContext(
           placement.approvedDigest === null &&
           placement.reason === "reschedule_requires_approval" &&
           stored.reviewAuthorUserId !== null;
-        if (!scheduled && !draft)
+        if (!scheduled && !draft && !initialReview)
           throw new PublishingError(
             "CONFLICT",
             "Content may have started or this placement is no longer editable.",
           );
-        const history = await inspectPlacementJobs(
-          tx,
-          placement,
-          stored,
-          inspectUnusedTikTokPostJob,
-        );
-        if (draft && history.historical.length === 0)
+        const history = initialReview
+          ? { historical: [] }
+          : await inspectPlacementJobs(
+              tx,
+              placement,
+              stored,
+              inspectUnusedTikTokPostJob,
+            );
+        if (!initialReview && draft && history.historical.length === 0)
           throw new PublishingError(
             "CONFLICT",
             "The pending review has no proven reschedule history.",
@@ -147,6 +168,13 @@ export async function placementEditorContext(
             current,
             snapshot,
           );
+          if (
+            initialReview &&
+            placement.currentRevision > 1 &&
+            snapshot.mode === "youtube_shorts"
+          ) {
+            assertLinkedDraftSource(current, snapshot, ready);
+          }
           mediaReady = true;
           previewPath = `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(snapshot.mediaId)}/preview?version=${encodeURIComponent(snapshot.assetVersion)}`;
           if (snapshot.mode === "tiktok_direct")
@@ -160,18 +188,17 @@ export async function placementEditorContext(
               },
             );
         } catch (error) {
-          if (
-            !(
-              error instanceof DistributionMediaUnavailableError ||
-              error instanceof PublishingError ||
-              error instanceof IdentityError ||
-              error instanceof BillingError
-            )
-          )
-            throw error;
+          const expectedFailure =
+            error instanceof DistributionMediaUnavailableError ||
+            error instanceof PublishingError ||
+            error instanceof IdentityError ||
+            error instanceof BillingError;
+          if (!initialReview && !expectedFailure) throw error;
           mediaReady = false;
           previewPath = null;
-          reason ??= error.message;
+          reason ??= expectedFailure
+            ? error.message
+            : "Preview is unavailable. Cancellation remains available.";
         }
       }
       let tiktokChoices = null;
@@ -204,6 +231,7 @@ export async function placementEditorContext(
       }
       const enabled = process.env.PUBLISHING_RESCHEDULE_ENABLED === "true";
       const canReschedule =
+        !initialReview &&
         snapshot?.mode !== "tiktok_inbox" &&
         canCancel &&
         (snapshot?.mode !== "instagram_reels" || Boolean(instagramReview)) &&
@@ -216,7 +244,74 @@ export async function placementEditorContext(
       if (snapshot?.mode === "tiktok_inbox")
         reason =
           "TikTok Inbox is unavailable while its accounting rule is pending.";
-      if (canCancel && !canReschedule)
+      let initialApproval: PlacementEditorContext["initialApproval"];
+      if (
+        initialReview &&
+        canCancel &&
+        mediaReady &&
+        previewPath &&
+        stored.reviewAuthorUserId === current.actor.userId &&
+        stored.reviewExpiresAt &&
+        snapshot?.mode === "youtube_shorts" &&
+        account?.status === "connected" &&
+        typeof snapshot.providerOptions.madeForKids === "boolean" &&
+        typeof snapshot.providerOptions.notifySubscribers === "boolean"
+      ) {
+        try {
+          try {
+            assertYouTubeSnapshot(snapshot);
+          } catch {
+            throw new PublishingError(
+              "CONFLICT",
+              "The original YouTube review is unavailable.",
+            );
+          }
+          await assertDuplicateRiskStillApproved(
+            tx,
+            current,
+            snapshot,
+            placement.id,
+          );
+          const warning = duplicateRiskWarningFromSnapshot(snapshot);
+          // The initial-review classifier holds this exact retention row, including
+          // for expired reviews that are still eligible for local cancellation.
+          const [active] = await tx.execute(sql`
+            SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms
+            FROM publishing_review_retentions r
+            WHERE r.workspace_id=${workspaceId}::uuid AND r.placement_id=${placement.id}::uuid
+              AND r.revision=${placement.currentRevision} AND r.released_at IS NULL`);
+          const nowMs = Number(active?.now_ms);
+          if (
+            Number.isSafeInteger(nowMs) &&
+            stored.reviewExpiresAt.getTime() > nowMs
+          ) {
+            assertScheduleWindow(
+              snapshot.scheduledAt,
+              Temporal.Instant.fromEpochMilliseconds(nowMs),
+            );
+            initialApproval = {
+              digest: stored.snapshotDigest,
+              expiresAt: stored.reviewExpiresAt.toISOString(),
+              creativeVersionId: snapshot.creativeVersionId,
+              mediaBytes: snapshot.mediaBytes,
+              mediaContentType: snapshot.mediaContentType,
+              madeForKids: snapshot.providerOptions.madeForKids,
+              notifySubscribers: snapshot.providerOptions.notifySubscribers,
+              duplicateRiskCount: warning?.count ?? 0,
+              campaignId: snapshot.campaignId ?? null,
+              campaignVersion: snapshot.campaignVersion ?? null,
+            };
+          }
+        } catch (error) {
+          if (!(error instanceof PublishingError)) throw error;
+          reason ??=
+            "This approval needs a fresh review. Cancellation remains available.";
+        }
+      }
+      if (initialReview && !initialApproval)
+        reason ??=
+          "This draft cannot be approved here. You can cancel this review and start a new one.";
+      if (canCancel && !canReschedule && !initialReview)
         reason ??= !enabled
           ? "Rescheduling is not enabled."
           : !mediaReady
@@ -247,6 +342,7 @@ export async function placementEditorContext(
         },
         canCancel,
         canReschedule,
+        ...(initialApproval ? { initialApproval } : {}),
         reason,
         tiktokChoices,
         ...(instagramReview ? { instagramReview } : {}),

@@ -9,11 +9,18 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Extras } from "@/components/fastlane/extras";
 import {
   useWorkspace,
   WorkspaceProvider,
 } from "@/components/providers/workspace-provider";
 import { AudienceClient, CompetitorClient, RadarClient } from "./client";
+
+vi.mock("./manual-evidence", () => ({ ManualEvidenceClient: () => null }));
+vi.mock("./manual-insights", () => ({ ManualInsightsClient: () => null }));
+vi.mock("./public-source-research", () => ({
+  PublicSourceResearchClient: () => null,
+}));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
@@ -53,6 +60,9 @@ let holdNextCompetitorRead: "success" | "error" | null = null;
 let releaseHeldCompetitorRead: (() => void) | null = null;
 let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
+const radarCompetitorId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1";
+const radarJobId = "bbbbbbbb-cccc-4ddd-8eee-fffffffffff1";
+let radarHadResult = false;
 let radarReads = 0;
 let radarProgress = "idle";
 let radarExcerpt: string | null = null;
@@ -88,6 +98,7 @@ beforeEach(() => {
   releaseHeldCompetitorRead = null;
   holdWorkspaceA = false;
   releaseWorkspaceA = null;
+  radarHadResult = false;
   radarReads = 0;
   radarProgress = "idle";
   radarExcerpt = null;
@@ -260,20 +271,93 @@ beforeEach(() => {
         audiences.set(workspaceId, saved);
         return response({ setVersion: 2, items: saved });
       }
+      if (path.endsWith("/research-jobs") && method === "POST") {
+        radarProgress = "queued";
+        return response(
+          {
+            id: radarJobId,
+            type: "competitor_ads",
+            state: "queued",
+            deduplicated: false,
+          },
+          202,
+        );
+      }
       if (path.endsWith("/radar")) {
         radarReads++;
-        const running = radarProgress === "running" && radarReads === 1;
+        const running =
+          (radarProgress === "running" && radarReads === 1) ||
+          radarProgress === "queued";
+        if (radarExcerpt) radarHadResult = true;
+        const hasResult =
+          radarHadResult || (radarProgress === "running" && radarReads > 1);
+        const count = competitors.get(workspaceId)?.length ?? 0;
         const radarSnapshot = {
           generation: radarReads,
-          status: running ? "queued" : "observations",
-          activeCompetitorCount: competitors.get(workspaceId)?.length ?? 0,
-          newestRefresh: running ? { id: "job-1", state: "running" } : null,
+          status: running
+            ? "queued"
+            : radarExcerpt
+              ? "observations"
+              : radarHadResult
+                ? "results_unavailable"
+                : hasResult
+                  ? "zero_results"
+                  : count
+                    ? "never_researched"
+                    : "no_competitors",
+          activeCompetitorCount: count,
+          newestRefresh: running
+            ? {
+                id: radarJobId,
+                state: "running",
+                reason: null,
+                finishedAt: null,
+                cancelRequested: false,
+                unresolved: true,
+                unknownCount: 0,
+              }
+            : hasResult
+              ? {
+                  id: radarJobId,
+                  state: "succeeded",
+                  reason: null,
+                  finishedAt: "2026-12-16T10:00:00.000Z",
+                  cancelRequested: false,
+                  unresolved: false,
+                  unknownCount: 0,
+                }
+              : null,
+          lastSuccessfulAt: hasResult ? "2026-12-16T10:00:00.000Z" : null,
+          resultJobId: hasResult ? radarJobId : null,
+          resultState: hasResult ? "succeeded" : null,
+          deliveredCount: radarHadResult ? 1 : 0,
+          unavailableCount: radarHadResult && !radarExcerpt ? 1 : 0,
+          page: 1,
+          pageCount: 1,
+          openRefreshes: running
+            ? [
+                {
+                  id: radarJobId,
+                  state: "running",
+                  cancelRequested: false,
+                  unknownCount: 0,
+                  plannedCount: 1,
+                  completedCount: 0,
+                },
+              ]
+            : [],
           observations: radarExcerpt
             ? [
                 {
-                  id: "observation-1",
+                  id: "cccccccc-dddd-4eee-8fff-aaaaaaaaaaa1",
+                  competitor_id: radarCompetitorId,
+                  target_version: 1,
+                  current_target_version: 1,
+                  captured_revision: 1,
                   excerpt: radarExcerpt,
                   reference_url: "https://example.test/source",
+                  captured_at: "2026-12-16T10:00:00.000Z",
+                  observed_at: null,
                   stale: false,
                 },
               ]
@@ -290,10 +374,11 @@ beforeEach(() => {
       if (path.endsWith("/capabilities"))
         return response({
           research: {
+            competitorAds: { available: true, unavailableReasons: [] },
             meta: true,
-            billing: true,
+            billing: false,
             durableWorker: true,
-            privacy: true,
+            privacy: false,
             unavailableReasons: [],
           },
         });
@@ -333,6 +418,398 @@ function renderClient(client: React.ReactNode) {
 }
 
 describe("workspace-backed Intelligence clients", () => {
+  it("waits for workspace bootstrap before reporting an empty competitor list or a sign-in error", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = vi.mocked(fetch).getMockImplementation();
+    if (!original) throw Error("Expected controlled workspace requests");
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+      await held;
+      return original(...args);
+    });
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    try {
+      await act(async () => {});
+      expect(screen.getByTestId("workspace-status").textContent).toBe(
+        "loading",
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText("No competitors yet")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText("Loading competitors…")).toBeTruthy();
+      expect(calls).toHaveLength(0);
+    } finally {
+      await act(async () => release());
+    }
+    await screen.findByText("No competitors yet");
+    expect(calls.filter((c) => c.path.endsWith("/competitors"))).toHaveLength(
+      1,
+    );
+  });
+
+  it("recovers a failed initial read without claiming a workspace has no competitors", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: "competitor-1",
+        name: "Still here",
+        version: 1,
+        website: null,
+        description: "",
+        metaPageId: null,
+      },
+    ]);
+    holdNextCompetitorRead = "error";
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+    await act(async () => releaseHeldCompetitorRead?.());
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("No competitors yet")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry loading competitors" }),
+    );
+    await screen.findByRole("button", { name: /Still here/ });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.filter((c) => c.method !== "GET").map((c) => c.path)).toEqual([
+      "/api/identity/bootstrap",
+    ]);
+    expect(
+      calls.filter((c) => c.path.endsWith("/competitors")).map((c) => c.method),
+    ).toEqual(["GET", "GET"]);
+  });
+
+  it.each([false, true])(
+    "keeps the competitor editor on a preference change (retry %s)",
+    async (retry) => {
+      renderClient(
+        <>
+          <CaptureWorkspace />
+          <CompetitorClient notify={vi.fn()} />
+        </>,
+      );
+      await screen.findByText("No competitors yet");
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Current competitor" },
+      });
+      if (retry) {
+        failNextCompetitorCreate = true;
+        fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+        await screen.findAllByText("Temporary save error");
+      }
+      await act(async () => capturedWorkspace()?.updatePreferenceVersion(4));
+      expect(capturedWorkspace()?.preferenceVersion).toBe(4);
+      expect(screen.getByDisplayValue("Current competitor")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: retry ? "Retry save" : "Add competitor",
+        }),
+      );
+      await screen.findByRole("button", { name: /Current competitor/ });
+      const sent = calls.filter(
+        (c) => c.method === "POST" && c.path.endsWith("/competitors"),
+      );
+      expect(sent).toHaveLength(retry ? 2 : 1);
+      expect(sent.at(-1)).toEqual(sent[0]);
+    },
+  );
+
+  it.each(["save", "archive"])(
+    "keeps a retired competitor %s readback out of a second workspace",
+    async (mode) => {
+      const notify = vi.fn();
+      if (mode === "archive")
+        competitors.set("workspace-a", [
+          {
+            id: "competitor-1",
+            name: "Historical row",
+            version: 1,
+            website: null,
+            description: "",
+            metaPageId: null,
+          },
+        ]);
+      renderClient(<CompetitorClient notify={notify} />);
+      if (mode === "save") {
+        await screen.findByText("No competitors yet");
+        fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+        fireEvent.change(screen.getByLabelText("Name"), {
+          target: { value: "Current competitor" },
+        });
+      } else {
+        fireEvent.click(
+          await screen.findByRole("button", { name: /Historical row/ }),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      }
+      holdNextCompetitorRead = "success";
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: mode === "save" ? "Add competitor" : "Confirm remove",
+        }),
+      );
+      try {
+        await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+        fireEvent.click(
+          screen.getByRole("button", { name: /Switch workspace/ }),
+        );
+        await waitFor(() =>
+          expect(
+            calls.some((call) => call.path.includes("workspace-b/competitors")),
+          ).toBe(true),
+        );
+        await screen.findByText("No competitors yet");
+      } finally {
+        await act(async () => releaseHeldCompetitorRead?.());
+      }
+      expect(notify).not.toHaveBeenCalled();
+      expect(
+        calls.filter((c) => c.path.includes("workspace-b/competitors")),
+      ).toHaveLength(1);
+      expect(screen.queryByText("Historical row")).toBeNull();
+      expect(screen.queryByText("Current competitor")).toBeNull();
+    },
+  );
+
+  it("keeps a confirmed removal out of Radar even if the editor is dismissed before readback", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: radarCompetitorId,
+        name: "Archive me",
+        version: 2,
+        website: null,
+        description: "",
+        metaPageId: "1234",
+      },
+    ]);
+    renderClient(<Extras path="/radar" notify={vi.fn()} />);
+    await screen.findByText("1 active competitors · never researched");
+    fireEvent.click(await screen.findByLabelText("Select Archive me"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
+    fireEvent.click(screen.getByRole("button", { name: "Your competitors" }));
+    const drawer = await screen.findByRole("dialog", {
+      name: "Your competitors",
+    });
+    fireEvent.click(
+      await within(drawer).findByRole("button", { name: /Archive me/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    holdNextCompetitorRead = "success";
+    fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
+    try {
+      await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.keyDown(document, { key: "Escape" });
+      await screen.findByText("0 active competitors · no competitors");
+      expect(screen.queryByLabelText("Select Archive me")).toBeNull();
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Refresh ads",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+    } finally {
+      await act(async () => releaseHeldCompetitorRead?.());
+    }
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+    expect(screen.queryByLabelText("Select Archive me")).toBeNull();
+  });
+
+  it.each(["Escape", "Close", "backdrop", "drawer", "outer backdrop"])(
+    "keeps the exact competitor create request through %s and a lost response",
+    async (dismissal) => {
+      const adapter = vi.mocked(fetch).getMockImplementation();
+      if (!adapter) throw new Error("Missing test API");
+      let loseReply: (() => void) | undefined;
+      let commits = 0;
+      vi.mocked(fetch).mockImplementation(async (path, init) => {
+        if (init?.method !== "POST" || !String(path).endsWith("/competitors"))
+          return adapter(path, init);
+        if (loseReply) {
+          calls.push({
+            path: String(path),
+            method: "POST",
+            body: String(init.body),
+            key: new Headers(init.headers).get("Idempotency-Key"),
+          });
+          return response(competitors.get("workspace-a")?.[0], 201);
+        }
+        await adapter(path, init);
+        commits++;
+        await new Promise<void>((resolve) => {
+          loseReply = resolve;
+        });
+        throw new Error("Lost reply");
+      });
+      renderClient(<Extras path="/radar" notify={vi.fn()} />);
+      await screen.findByText("0 active competitors · no competitors");
+      fireEvent.click(screen.getByRole("button", { name: "Your competitors" }));
+      const drawer = await screen.findByRole("dialog", {
+        name: "Your competitors",
+      });
+      await within(drawer).findByText("No competitors yet");
+      fireEvent.click(within(drawer).getByRole("button", { name: /^Add$/ }));
+      const editor = await screen.findByRole("dialog", {
+        name: "Add a competitor",
+      });
+      fireEvent.change(within(editor).getByLabelText("Name"), {
+        target: { value: "Already saved" },
+      });
+      fireEvent.click(
+        within(editor).getByRole("button", { name: "Add competitor" }),
+      );
+      await waitFor(() => expect(loseReply).toBeTruthy());
+      if (dismissal === "Escape")
+        fireEvent.keyDown(document, { key: "Escape" });
+      else if (dismissal === "backdrop" || dismissal === "outer backdrop")
+        fireEvent.click(
+          screen.getAllByRole("button", { name: "Close dialog" })[
+            dismissal === "backdrop" ? 1 : 0
+          ],
+        );
+      else if (dismissal === "drawer")
+        fireEvent.click(
+          within(drawer).getAllByRole("button", { name: "Close" })[0],
+        );
+      else
+        fireEvent.click(within(editor).getByRole("button", { name: "Close" }));
+      await act(async () => loseReply?.());
+      expect(screen.getByDisplayValue("Already saved")).toBeTruthy();
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+      await within(drawer).findByRole("button", { name: /Already saved/ });
+      const attempts = calls.filter(
+        (c) => c.method === "POST" && c.path.endsWith("/competitors"),
+      );
+      expect(attempts).toHaveLength(2);
+      expect(attempts[0].key).toBeTruthy();
+      expect(attempts[1]).toEqual(attempts[0]);
+      expect(commits).toBe(1);
+    },
+  );
+
+  it.each(["save", "archive"])(
+    "refreshes after an explicit stop without repeating the uncertain %s",
+    async (mode) => {
+      if (mode === "archive") {
+        competitors.set("workspace-a", [
+          {
+            id: "archive-competitor",
+            name: "Retired row",
+            version: 3,
+            website: null,
+            description: "",
+            metaPageId: null,
+          },
+        ]);
+        failNextCompetitorArchive = true;
+        commitFailedCompetitorArchive = true;
+      } else failNextCompetitorCreate = true;
+      renderClient(<CompetitorClient notify={vi.fn()} />);
+      if (mode === "save") {
+        await screen.findByText("No competitors yet");
+        fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+        fireEvent.change(screen.getByLabelText("Name"), {
+          target: { value: "Local edit" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+      } else {
+        fireEvent.click(
+          await screen.findByRole("button", { name: /Retired row/ }),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
+        await screen.findByRole("button", { name: "Retry remove" });
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      }
+      await screen.findByText(/Stopping retries does not undo/);
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      holdNextCompetitorRead = "success";
+      fireEvent.click(screen.getByRole("button", { name: "Stop retrying" }));
+      try {
+        await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(
+          (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(true);
+      } finally {
+        await act(async () => releaseHeldCompetitorRead?.());
+      }
+      await screen.findByText("No competitors yet");
+      expect(
+        (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+      expect(
+        calls.filter(
+          (c) => c.path.includes("/competitors") && c.method !== "GET",
+        ),
+      ).toHaveLength(1);
+    },
+  );
+  it("offers an explicit retry when the current competitor read aborts", async () => {
+    const adapter = vi.mocked(fetch).getMockImplementation();
+    if (!adapter) throw new Error("Missing test API");
+    let abort = true;
+    vi.mocked(fetch).mockImplementation(async (path, init) => {
+      if (abort && String(path).endsWith("/competitors")) {
+        abort = false;
+        throw Object.assign(new Error("Load interrupted"), {
+          name: "AbortError",
+        });
+      }
+      return adapter(path, init);
+    });
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading competitors",
+    });
+    expect(screen.queryByText("No competitors yet")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(retry);
+    await screen.findByText("No competitors yet");
+  });
+
+  it("lets a newer read supersede a held confirmation read without an old notice", async () => {
+    const notify = vi.fn();
+    renderClient(<CompetitorClient notify={notify} />);
+    await screen.findByText("No competitors yet");
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Acknowledged row" },
+    });
+    holdNextCompetitorRead = "success";
+    fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+    try {
+      await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+      act(() => {
+        window.dispatchEvent(new Event("intelligence:competitors-changed"));
+      });
+      const row = await screen.findByRole("button", {
+        name: /Acknowledged row/,
+      });
+      expect((row as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(row);
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "My later edit" },
+      });
+    } finally {
+      await act(async () => releaseHeldCompetitorRead?.());
+    }
+    expect(notify).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("My later edit")).toBeTruthy();
+  });
+
   it("retains failed create input, reuses its idempotency key, edits, cancels, and removes", async () => {
     const notify = vi.fn();
     failNextCompetitorCreate = true;
@@ -840,8 +1317,6 @@ describe("workspace-backed Intelligence clients", () => {
     async (latency) => {
       bootstrapDelay = latency;
       renderClient(<CompetitorClient notify={vi.fn()} />);
-      // A pre-bootstrap rejected read also renders the empty list. Wait for the
-      // authenticated initial read, otherwise its reload can close this form.
       await waitFor(() => {
         expect(screen.getByTestId("workspace-status").textContent).toBe(
           "ready",
@@ -891,17 +1366,19 @@ describe("workspace-backed Intelligence clients", () => {
   it("shows persisted Radar count/status and queues refresh only when capabilities allow it", async () => {
     competitors.set("workspace-a", [
       {
-        id: "c-1",
+        id: radarCompetitorId,
         name: "Existing",
         website: null,
         description: "",
-        metaPageId: null,
+        metaPageId: "123456",
         version: 1,
       },
     ]);
     const notify = vi.fn();
     renderClient(<RadarClient notify={notify} />);
-    await screen.findByText("1 active competitors · observations");
+    await screen.findByText("1 active competitors · never researched");
+    fireEvent.click(await screen.findByLabelText("Select Existing"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
     fireEvent.click(screen.getByRole("button", { name: "Refresh ads" }));
     await waitFor(() =>
       expect(
@@ -911,7 +1388,7 @@ describe("workspace-backed Intelligence clients", () => {
         ),
       ).toBe(true),
     );
-    expect(notify).toHaveBeenCalledWith("Competitor research queued");
+    expect(notify).toHaveBeenCalledWith("Research request accepted.");
   });
 
   it("refreshes Radar after a competitor drawer mutation in the active workspace", async () => {
@@ -922,19 +1399,19 @@ describe("workspace-backed Intelligence clients", () => {
         <RadarClient notify={notify} />
       </>,
     );
-    await screen.findByText("0 active competitors · observations");
+    await screen.findByText("0 active competitors · no competitors");
     fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Instant Radar" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
-    await screen.findByText("1 active competitors · observations");
+    await screen.findByText("1 active competitors · never researched");
   });
 
   it("clears displayed Radar evidence and disables refresh when access is revoked", async () => {
     competitors.set("workspace-a", [
       {
-        id: "competitor-a",
+        id: radarCompetitorId,
         name: "A",
         website: null,
         description: "",
@@ -945,6 +1422,8 @@ describe("workspace-backed Intelligence clients", () => {
     radarExcerpt = "Previously visible excerpt";
     renderClient(<RadarClient notify={vi.fn()} />);
     await screen.findByText("Previously visible excerpt");
+    fireEvent.click(await screen.findByLabelText("Select A"));
+    fireEvent.click(screen.getByLabelText("Use 1 Pilot research unit"));
     expect(
       (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
         .disabled,
@@ -964,6 +1443,16 @@ describe("workspace-backed Intelligence clients", () => {
   });
 
   it("does not restore an older same-workspace response after a newer redaction snapshot", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: radarCompetitorId,
+        name: "Existing",
+        website: null,
+        description: "",
+        metaPageId: "123456",
+        version: 1,
+      },
+    ]);
     radarExcerpt = "Pre-redaction excerpt";
     renderClient(<RadarClient notify={vi.fn()} />);
     await screen.findByText("Pre-redaction excerpt");
@@ -1066,14 +1555,24 @@ describe("workspace-backed Intelligence clients", () => {
 
   it("polls an active job every three seconds and clears polling at terminal state", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    competitors.set("workspace-a", [
+      {
+        id: radarCompetitorId,
+        name: "Existing",
+        website: null,
+        description: "",
+        metaPageId: "123456",
+        version: 1,
+      },
+    ]);
     radarProgress = "running";
     renderClient(<RadarClient notify={vi.fn()} />);
-    await screen.findByText("0 active competitors · queued");
+    await screen.findByText("1 active competitors · queued");
     expect(radarReads).toBe(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
     });
-    await screen.findByText("0 active competitors · observations");
+    await screen.findByText("1 active competitors · zero results");
     expect(radarReads).toBe(2);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(27_000);

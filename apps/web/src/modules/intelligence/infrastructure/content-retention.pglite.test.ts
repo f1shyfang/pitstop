@@ -28,7 +28,7 @@ beforeAll(async () => {
     CREATE TABLE intelligence_workspace_state(workspace_id uuid PRIMARY KEY,generation integer DEFAULT 1,updated_at timestamptz DEFAULT now());
     CREATE TABLE intelligence_evidence(workspace_id uuid,id uuid,version integer,redacted_at timestamptz);
     CREATE TABLE intelligence_evidence_revisions(workspace_id uuid,evidence_id uuid,revision integer,captured_at timestamptz);
-    CREATE TABLE intelligence_insights(workspace_id uuid,id uuid PRIMARY KEY,created_at timestamptz,updated_at timestamptz,title text,body text,provider_metadata jsonb,status text,version integer);
+    CREATE TABLE intelligence_insights(workspace_id uuid,id uuid PRIMARY KEY,created_at timestamptz,updated_at timestamptz,title text,body text,provider_metadata jsonb,status text,version integer,window_start timestamptz,window_end timestamptz,limitations text,method text,sample_count integer);
     CREATE TABLE intelligence_insight_sources(workspace_id uuid,insight_id uuid,evidence_id uuid,revision integer);
     CREATE TABLE intelligence_audience_opportunities(workspace_id uuid,id uuid PRIMARY KEY,insight_id uuid,status text,version integer,updated_at timestamptz);
     CREATE TABLE intelligence_invalidation_outbox(workspace_id uuid,generation integer,event_protocol text,event_type text,insight_id uuid,destination text);
@@ -53,7 +53,7 @@ async function insight(
 ) {
   const id = randomUUID();
   await tx.execute(
-    sql`INSERT INTO intelligence_insights VALUES(${workspace}::uuid,${id}::uuid,CURRENT_TIMESTAMP-${age}::interval,CURRENT_TIMESTAMP,'Private title','Private body','{"opaque":"private"}'::jsonb,${status},3)`,
+    sql`INSERT INTO intelligence_insights VALUES(${workspace}::uuid,${id}::uuid,CURRENT_TIMESTAMP-${age}::interval,CURRENT_TIMESTAMP,'Private title','Private body','{"opaque":"private"}'::jsonb,${status},3,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP,'Privacy limitation','Owner method',7)`,
   );
   return id;
 }
@@ -92,10 +92,15 @@ it("uses created_at exact365 cutoff despite fresh status time and preserves heal
     ).toEqual([{ state: "scrubbed", input_digest: null, result: null }]);
     const result = (
       await raw.execute(
-        sql`SELECT id,status,title,body,provider_metadata FROM intelligence_insights ORDER BY id`,
+        sql`SELECT id,status,title,body,provider_metadata,window_start,window_end,limitations,method,sample_count FROM intelligence_insights ORDER BY id`,
       )
     ).rows;
     expect(result.find((r) => r.id === due)).toMatchObject({
+      window_start: null,
+      window_end: null,
+      limitations: null,
+      method: null,
+      sample_count: null,
       status: "redacted",
       title: "Redacted",
       body: "",

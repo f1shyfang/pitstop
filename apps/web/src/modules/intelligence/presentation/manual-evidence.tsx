@@ -10,6 +10,16 @@ import {
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  assertManualText,
+  encodeManualCommand,
+  hasObservationDetails,
+  type ObservationDraft,
+  ObservationFields,
+  observationDraft,
+  observationInput,
+  utcObservationTime,
+} from "./manual-observation-fields";
 
 type Evidence = {
   id: string;
@@ -24,21 +34,70 @@ type Evidence = {
   version: number;
   provider: string | null;
   provider_version: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
 };
-type Editor = {
+type HistoryPage = { items: Evidence[]; nextCursor: string | null };
+function historyPage(
+  value: HistoryPage,
+  kind: "manual_customer" | "trend_source",
+): HistoryPage {
+  if (
+    !value ||
+    !Array.isArray(value.items) ||
+    value.items.length > 100 ||
+    (value.nextCursor !== null &&
+      (typeof value.nextCursor !== "string" ||
+        !value.nextCursor ||
+        value.nextCursor.length > 1024)) ||
+    value.items.some(
+      (item) =>
+        !item ||
+        !manual(item) ||
+        item.kind !== kind ||
+        typeof item.id !== "string" ||
+        !item.id ||
+        !Number.isSafeInteger(item.version) ||
+        item.version < 1,
+    ) ||
+    new Set(value.items.map((item) => item.id)).size !== value.items.length
+  )
+    throw Error("Manual history could not be verified. Refresh evidence.");
+  return value;
+}
+type Editor = ObservationDraft & {
+  kind: "manual_customer" | "trend_source";
+  sourceClass: string | null;
+  explicitClass: boolean;
+  detailsEnabled: boolean;
+  selection?: object;
+  changedSinceSelection?: boolean;
   mode: "create" | "correct" | "redact";
   evidence: Evidence | null;
   excerpt: string;
   referenceUrl: string;
   observedAt: string;
+  originalObservedAt?: string;
 };
-type Command = { path: string; method: string; body: string; key: string };
+type Command = {
+  path: string;
+  method: string;
+  body: string;
+  key: string;
+  requiresTrendSupport?: boolean;
+};
 const path = "/api/intelligence/workspaces/:workspaceId/evidence";
 const manual = (item: Evidence) =>
-  item.kind === "manual_customer" && item.origin === "manual";
+  ["manual_customer", "trend_source"].includes(item.kind) &&
+  item.origin === "manual";
 const correctable = (item: Evidence) =>
   manual(item) &&
-  ["manual_observation", "manual_review"].includes(item.sourceClass ?? "") &&
+  (item.kind === "trend_source"
+    ? item.sourceClass === "manual_observation"
+    : ["manual_observation", "manual_review"].includes(
+        item.sourceClass ?? "",
+      )) &&
   item.provider === null &&
   item.provider_version === null;
 function referenceLink(value: string | null): string | null {
@@ -113,9 +172,21 @@ function ManualEvidence({
   const alive = useRef(true);
   const sequence = useRef(0);
   const busyRef = useRef(false);
+  const selection = useRef<object | null>(null);
   const privacyRef = useRef(false);
+  const trendsRef = useRef(false);
+  const [trendsSupported, setTrendsSupported] = useState(false);
+  const [historyKind, setHistoryKind] = useState<
+    "manual_customer" | "trend_source"
+  >("manual_customer");
+  const historyKindRef = useRef(historyKind);
+  historyKindRef.current = historyKind;
   const [privacyReady, setPrivacyReady] = useState(false);
   const [items, setItems] = useState<Evidence[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const historyFlight = useRef<object | null>(null);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState("");
   const [error, setError] = useState("");
@@ -124,6 +195,7 @@ function ManualEvidence({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [conflicted, setConflicted] = useState(false);
+  const [closeReview, setCloseReview] = useState(false);
   const isCurrent = (owner = false) => {
     const current = workspace.current();
     return (
@@ -135,8 +207,16 @@ function ManualEvidence({
       (!owner || current.selectedWorkspace?.role === "owner")
     );
   };
+  const currentRef = useRef(isCurrent);
+  currentRef.current = isCurrent;
   const reload = useCallback(async () => {
     const attempt = ++sequence.current;
+    const flight = {};
+    historyFlight.current = flight;
+    setNextCursor(null);
+    setLoadingOlder(false);
+    setOlderError("");
+    setItems([]);
     setLoading(true);
     setReadError("");
     privacyRef.current = false;
@@ -145,27 +225,107 @@ function ManualEvidence({
       // Capability absence or failure never activates private authoring. Reads
       // and removal remain independent of readiness for new customer content.
       const [evidence, capabilities] = await Promise.allSettled([
-        requestRef.current<Evidence[]>(path),
-        requestRef.current<{ research?: { privacy?: boolean } }>(
-          "/api/intelligence/workspaces/:workspaceId/capabilities",
+        requestRef.current<HistoryPage>(
+          `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25`,
         ),
+        requestRef.current<{
+          research?: { privacy?: boolean; manualTrends?: boolean };
+        }>("/api/intelligence/workspaces/:workspaceId/capabilities"),
       ]);
-      if (!alive.current || sequence.current !== attempt) return;
+      if (!currentRef.current() || sequence.current !== attempt) return;
       const ready =
         capabilities.status === "fulfilled" &&
         capabilities.value.research?.privacy === true;
       privacyRef.current = ready;
       setPrivacyReady(ready);
-      if (evidence.status === "fulfilled")
-        setItems(evidence.value.filter(manual));
-      else {
+      const supported =
+        capabilities.status === "fulfilled" &&
+        capabilities.value.research?.manualTrends === true;
+      trendsRef.current = supported;
+      setTrendsSupported(supported);
+      if (historyKind === "trend_source" && !supported) {
+        setReadError(
+          "Manual trends are unavailable on this server. Refresh to recheck support.",
+        );
+        return;
+      }
+      if (evidence.status === "fulfilled") {
+        try {
+          const page = historyPage(evidence.value, historyKind);
+          setItems(page.items);
+          setNextCursor(page.nextCursor);
+        } catch (cause) {
+          setReadError(message(cause));
+        }
+      } else {
         setItems([]);
         setReadError(message(evidence.reason));
       }
     } finally {
-      if (alive.current && sequence.current === attempt) setLoading(false);
+      if (historyFlight.current === flight) historyFlight.current = null;
+      if (currentRef.current() && sequence.current === attempt)
+        setLoading(false);
     }
-  }, []);
+  }, [historyKind]);
+  async function loadOlder() {
+    if (
+      !isCurrent() ||
+      historyFlight.current ||
+      loading ||
+      busyRef.current ||
+      !nextCursor
+    )
+      return;
+    const attempt = sequence.current;
+    const cursor = nextCursor;
+    const flight = {};
+    historyFlight.current = flight;
+    setLoadingOlder(true);
+    setOlderError("");
+    try {
+      const page = historyPage(
+        await requestRef.current<HistoryPage>(
+          `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25&cursor=${encodeURIComponent(cursor)}`,
+        ),
+        historyKind,
+      );
+      if (
+        !isCurrent() ||
+        attempt !== sequence.current ||
+        historyFlight.current !== flight
+      )
+        return;
+      if (page.nextCursor === cursor)
+        throw Error(
+          "Manual history changed. Refresh evidence before loading more.",
+        );
+      setItems((previous) => {
+        const known = new Set(previous.map((item) => item.id));
+        return [
+          ...previous,
+          ...page.items.filter((item) => !known.has(item.id)),
+        ];
+      });
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      if (
+        isCurrent() &&
+        attempt === sequence.current &&
+        historyFlight.current === flight
+      )
+        setOlderError(
+          cause instanceof ApiError &&
+            [400, 409, 410, 422].includes(cause.status)
+            ? "History continuation changed. Refresh evidence to start again."
+            : message(cause),
+        );
+    } finally {
+      if (historyFlight.current === flight) {
+        historyFlight.current = null;
+        if (isCurrent() && attempt === sequence.current) setLoadingOlder(false);
+      }
+    }
+  }
   useEffect(() => {
     alive.current = true;
     void reload();
@@ -179,6 +339,7 @@ function ManualEvidence({
   useLayoutEffect(() => {
     if (lastInvalidation.current === invalidation) return;
     lastInvalidation.current = invalidation;
+    selection.current = null;
     setItems([]);
     setEditor((value) => (value?.mode === "create" ? value : null));
     setConflicted(false);
@@ -190,14 +351,20 @@ function ManualEvidence({
   async function open(item: Evidence, mode: "correct" | "redact") {
     if (
       !isCurrent(true) ||
+      item.kind !== historyKindRef.current ||
       busyRef.current ||
       pending ||
-      (mode === "correct" && !privacyRef.current)
+      (mode === "correct" &&
+        (!privacyRef.current ||
+          (item.kind === "trend_source" && !trendsRef.current)))
     )
       return;
+    const selected = {};
+    selection.current = selected;
     busyRef.current = true;
     setBusy(true);
     setEditor(null);
+    setCloseReview(false);
     setError("");
     setNotice("");
     try {
@@ -206,24 +373,60 @@ function ManualEvidence({
       );
       if (
         lastInvalidation.current !== invalidation ||
+        selection.current !== selected ||
         !isCurrent(true) ||
         (mode === "correct" && !privacyRef.current)
       )
         return;
-      if (!manual(current) || (mode === "correct" && !correctable(current)))
+      if (
+        current.id !== item.id ||
+        !manual(current) ||
+        current.kind !== item.kind ||
+        current.sourceClass !== item.sourceClass ||
+        typeof current.excerpt !== "string" ||
+        !Number.isSafeInteger(current.version) ||
+        current.version < 1 ||
+        !Number.isSafeInteger(current.current_revision) ||
+        current.current_revision < 1 ||
+        (mode === "correct" && !correctable(current))
+      )
         throw new Error(
-          "This evidence cannot be corrected here. Refresh the list.",
+          "This evidence could not be verified. Refresh the list.",
         );
       setConflicted(false);
       setEditor({
+        selection: selected,
+        changedSinceSelection:
+          current.version !== item.version ||
+          current.current_revision !== item.current_revision ||
+          current.excerpt !== item.excerpt ||
+          current.reference_url !== item.reference_url ||
+          current.captured_at !== item.captured_at ||
+          current.observed_at !== item.observed_at,
         mode,
+        kind: current.kind as "manual_customer" | "trend_source",
+        sourceClass: current.sourceClass,
+        explicitClass: false,
+        detailsEnabled:
+          current.kind === "trend_source" ||
+          hasObservationDetails(observationDraft(current)),
+        ...observationDraft(current),
         evidence: current,
         excerpt: current.excerpt,
         referenceUrl: current.reference_url ?? "",
-        observedAt: current.observed_at ?? "",
+        observedAt: current.observed_at
+          ? new Date(current.observed_at).toISOString()
+          : "",
+        originalObservedAt: current.observed_at
+          ? new Date(current.observed_at).toISOString()
+          : "",
       });
     } catch (cause) {
-      if (lastInvalidation.current === invalidation && isCurrent())
+      if (
+        selection.current === selected &&
+        lastInvalidation.current === invalidation &&
+        isCurrent()
+      )
         setError(message(cause));
     } finally {
       if (isCurrent()) {
@@ -236,7 +439,9 @@ function ManualEvidence({
     if (
       !isCurrent(true) ||
       busyRef.current ||
-      (command.method !== "DELETE" && !privacyRef.current)
+      (command.method !== "DELETE" &&
+        (!privacyRef.current ||
+          (command.requiresTrendSupport && !trendsRef.current)))
     )
       return;
     busyRef.current = true;
@@ -258,6 +463,7 @@ function ManualEvidence({
       if (!isCurrent(true)) return;
       setPending(null);
       setEditor(null);
+      setCloseReview(false);
       if (command.method === "DELETE") {
         if (result.localComplete === true) {
           const deletedId = command.path.split("/").at(-1);
@@ -320,82 +526,187 @@ function ManualEvidence({
   function save() {
     if (!editor || !isCurrent(true) || busyRef.current || conflicted || pending)
       return;
+    if (
+      editor.mode === "redact" &&
+      (!editor.selection || selection.current !== editor.selection)
+    )
+      return;
     if (editor.mode !== "redact" && !privacyRef.current) return;
-    let body: unknown;
-    if (editor.mode === "redact")
-      body = { expectedVersion: editor.evidence?.version };
-    else {
-      let observedAt: string | null = null;
-      if (editor.observedAt.trim()) {
-        const date = new Date(editor.observedAt);
-        if (!Number.isFinite(date.getTime())) {
-          setError("Enter a valid observation date and time.");
-          return;
+    try {
+      let body: unknown;
+      if (editor.mode === "redact")
+        body = { expectedVersion: editor.evidence?.version };
+      else {
+        assertManualText([
+          editor.excerpt,
+          editor.referenceUrl,
+          editor.observedAt,
+        ]);
+        if (
+          (editor.kind === "trend_source" ||
+            editor.explicitClass ||
+            editor.detailsEnabled) &&
+          !trendsRef.current
+        )
+          throw Error(
+            "Manual trend and review support must be rechecked before saving.",
+          );
+        let observedAt: string | null = null;
+        if (editor.observedAt.trim()) {
+          if (editor.kind === "trend_source")
+            observedAt = utcObservationTime(editor.observedAt);
+          else {
+            const date = new Date(editor.observedAt);
+            if (!Number.isFinite(date.getTime()))
+              throw Error("Enter a valid observation date and time.");
+            observedAt = utcObservationTime(date.toISOString());
+          }
         }
-        observedAt = date.toISOString();
+        const metadata =
+          editor.kind === "trend_source" ||
+          editor.detailsEnabled ||
+          hasObservationDetails(editor)
+            ? observationInput(editor, editor.kind === "trend_source")
+            : {};
+        body = {
+          excerpt: editor.excerpt.trim(),
+          referenceUrl: editor.referenceUrl.trim() || null,
+          observedAt,
+          ...metadata,
+          ...(editor.evidence
+            ? { expectedVersion: editor.evidence.version }
+            : editor.explicitClass
+              ? { kind: editor.kind, sourceClass: editor.sourceClass }
+              : {}),
+        };
       }
-      body = {
-        excerpt: editor.excerpt.trim(),
-        referenceUrl: editor.referenceUrl.trim() || null,
-        observedAt,
-        ...(editor.evidence
-          ? { expectedVersion: editor.evidence.version }
-          : {}),
-      };
+      const encoded = encodeManualCommand(body);
+      void execute({
+        path: editor.evidence
+          ? `${path}/${encodeURIComponent(editor.evidence.id)}`
+          : path,
+        method:
+          editor.mode === "create"
+            ? "POST"
+            : editor.mode === "correct"
+              ? "PATCH"
+              : "DELETE",
+        body: encoded,
+        key: crypto.randomUUID(),
+        requiresTrendSupport:
+          editor.mode !== "redact" &&
+          (editor.kind === "trend_source" ||
+            editor.explicitClass ||
+            editor.detailsEnabled),
+      });
+    } catch (cause) {
+      setError(message(cause));
     }
-    void execute({
-      path: editor.evidence
-        ? `${path}/${encodeURIComponent(editor.evidence.id)}`
-        : path,
-      method:
-        editor.mode === "create"
-          ? "POST"
-          : editor.mode === "correct"
-            ? "PATCH"
-            : "DELETE",
-      body: JSON.stringify(body),
-      key: crypto.randomUUID(),
-    });
   }
+  const switchHistory = (kind: "manual_customer" | "trend_source") => {
+    if (kind === historyKindRef.current) return;
+    if (
+      editor ||
+      pending ||
+      busyRef.current ||
+      loading ||
+      !isCurrent() ||
+      (kind === "trend_source" && !trendsRef.current)
+    )
+      return;
+    sequence.current++;
+    historyKindRef.current = kind;
+    privacyRef.current = false;
+    setPrivacyReady(false);
+    selection.current = null;
+    historyFlight.current = null;
+    setItems([]);
+    setNextCursor(null);
+    setError("");
+    setNotice("");
+    setHistoryKind(kind);
+  };
   return (
     <section className="surface section-space" aria-label="Manual evidence">
       <div className="split-heading">
-        <h2>Manual evidence</h2>
+        <h2>
+          {historyKind === "trend_source" ? "Manual trends" : "Manual evidence"}
+        </h2>
         <div className="inline">
           <Button
             disabled={loading || busy}
             onClick={() => {
+              // Retire an unsubmitted selection; pending commands keep their
+              // original path, body and key independently of visible detail.
+              selection.current = null;
+              setEditor((current) =>
+                current?.mode === "redact" ? null : current,
+              );
               if (!pending) onChanged?.();
               void reload();
             }}
           >
             Refresh evidence
           </Button>
-          {canManage && privacyReady && (
-            <Button
-              disabled={busy || !!pending}
-              onClick={() => {
-                if (!isCurrent(true) || !privacyRef.current) return;
-                setError("");
-                setNotice("");
-                setConflicted(false);
-                setEditor({
-                  mode: "create",
-                  evidence: null,
-                  excerpt: "",
-                  referenceUrl: "",
-                  observedAt: "",
-                });
-              }}
-            >
-              Add manual evidence
-            </Button>
+          {(trendsSupported || historyKind === "trend_source") && (
+            <>
+              <Button
+                disabled={!!editor || !!pending || busy || loading}
+                onClick={() => switchHistory("manual_customer")}
+              >
+                Customer evidence
+              </Button>
+              <Button
+                disabled={!!editor || !!pending || busy || loading}
+                onClick={() => switchHistory("trend_source")}
+              >
+                Manual trends
+              </Button>
+            </>
           )}
+          {canManage &&
+            privacyReady &&
+            (historyKind !== "trend_source" || trendsSupported) && (
+              <Button
+                disabled={busy || !!pending || !!editor || loading}
+                onClick={() => {
+                  if (
+                    editor ||
+                    pending ||
+                    busyRef.current ||
+                    loading ||
+                    !isCurrent(true) ||
+                    !privacyRef.current
+                  )
+                    return;
+                  selection.current = null;
+                  setError("");
+                  setNotice("");
+                  setConflicted(false);
+                  setEditor({
+                    mode: "create",
+                    kind: historyKind,
+                    sourceClass: "manual_observation",
+                    explicitClass: trendsRef.current,
+                    detailsEnabled: historyKind === "trend_source",
+                    ...observationDraft(),
+                    evidence: null,
+                    excerpt: "",
+                    referenceUrl: "",
+                    observedAt: "",
+                  });
+                }}
+              >
+                {historyKind === "trend_source"
+                  ? "Add manual trend"
+                  : "Add manual evidence"}
+              </Button>
+            )}
         </div>
       </div>
       <p className="muted">
-        Manual entries from the most recent 100 evidence records in this
-        workspace. Entries are unverified and are not shared publicly.
+        Manual evidence history in this workspace. Entries are unverified and
+        are not shared publicly.
       </p>
       {!privacyReady && (
         <p className="muted">
@@ -405,6 +716,19 @@ function ManualEvidence({
       )}
       {loading && <p role="status">Loading evidence…</p>}
       {readError && <p role="alert">{readError}</p>}
+      {olderError && <p role="alert">{olderError}</p>}
+      {nextCursor && (
+        <Button
+          disabled={loading || loadingOlder || busy}
+          onClick={() => void loadOlder()}
+        >
+          {loadingOlder
+            ? "Loading older evidence…"
+            : olderError
+              ? "Retry older evidence"
+              : "Load older evidence"}
+        </Button>
+      )}
       {!loading && !readError && items.length === 0 && (
         <p>No recent manual evidence.</p>
       )}
@@ -414,8 +738,19 @@ function ManualEvidence({
           <article className="surface section-space" key={item.id}>
             <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
             <p className="muted">
-              Unverified manual evidence · Revision {item.current_revision}
+              {item.kind === "trend_source"
+                ? "Unverified manual trend observation"
+                : item.sourceClass === "manual_review"
+                  ? "Unverified manual review"
+                  : "Unverified manual evidence"}{" "}
+              · Revision {item.current_revision}
             </p>
+            {item.windowStart && (
+              <p>
+                Window: {item.windowStart} — {item.windowEnd}
+              </p>
+            )}
+            {item.limitations && <p>{item.limitations}</p>}
             {item.observed_at && (
               <p>
                 Observed: <time>{item.observed_at}</time>
@@ -433,14 +768,14 @@ function ManualEvidence({
               <div className="inline">
                 {privacyReady && correctable(item) && (
                   <Button
-                    disabled={busy || !!pending}
+                    disabled={busy || !!pending || !!editor}
                     onClick={() => void open(item, "correct")}
                   >
                     Correct evidence
                   </Button>
                 )}
                 <Button
-                  disabled={busy || !!pending}
+                  disabled={busy || !!pending || !!editor}
                   onClick={() => void open(item, "redact")}
                 >
                   Redact evidence
@@ -465,6 +800,58 @@ function ManualEvidence({
           {editor.mode === "redact" ? (
             <>
               <h3>Redact this evidence?</h3>
+              {editor.changedSinceSelection && (
+                <p role="status">
+                  Evidence changed since this list was loaded. Review the
+                  current version below before confirming.
+                </p>
+              )}
+              <article aria-label="Evidence selected for redaction">
+                <p style={{ whiteSpace: "pre-wrap" }}>
+                  {editor.evidence?.excerpt}
+                </p>
+                <p>Evidence {editor.evidence?.id}</p>
+                <p>
+                  Revision {editor.evidence?.current_revision} · Version{" "}
+                  {editor.evidence?.version}
+                </p>
+                <p>
+                  Unverified manual evidence · {editor.evidence?.kind} ·{" "}
+                  {editor.evidence?.sourceClass ?? "unknown classification"}
+                </p>
+                {editor.evidence?.windowStart && (
+                  <p>
+                    Window: {editor.evidence.windowStart} —{" "}
+                    {editor.evidence.windowEnd}
+                  </p>
+                )}
+                {editor.evidence?.limitations && (
+                  <p>{editor.evidence.limitations}</p>
+                )}
+                <p>
+                  Captured <time>{editor.evidence?.captured_at}</time>
+                </p>
+                <p>
+                  Observed{" "}
+                  {editor.evidence?.observed_at ? (
+                    <time>{editor.evidence.observed_at}</time>
+                  ) : (
+                    "time unknown"
+                  )}
+                </p>
+                {referenceLink(editor.evidence?.reference_url ?? null) && (
+                  <a
+                    href={
+                      referenceLink(editor.evidence?.reference_url ?? null) ??
+                      undefined
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Selected source reference
+                  </a>
+                )}
+              </article>
               <p>
                 This removes its local text and references, including earlier
                 revisions and dependent insights. Downstream updates may remain
@@ -486,13 +873,77 @@ function ManualEvidence({
                   ? "Add manual evidence"
                   : "Correct manual evidence"}
               </h3>
+              {editor.mode === "create" &&
+                editor.kind === "manual_customer" &&
+                trendsSupported && (
+                  <label>
+                    Evidence classification
+                    <select
+                      aria-label="Evidence classification"
+                      value={editor.sourceClass ?? "manual_observation"}
+                      disabled={
+                        busy || !!pending || conflicted || !privacyReady
+                      }
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          sourceClass: event.target.value,
+                          explicitClass: true,
+                        })
+                      }
+                    >
+                      <option value="manual_observation">
+                        Customer observation
+                      </option>
+                      <option value="manual_review">Customer review</option>
+                    </select>
+                  </label>
+                )}
+              {editor.mode === "correct" && (
+                <p>
+                  Classification: {editor.kind} ·{" "}
+                  {editor.sourceClass ?? "unknown"}. Correction preserves this
+                  classification.
+                </p>
+              )}
+              {(editor.kind === "trend_source" ||
+                editor.detailsEnabled ||
+                hasObservationDetails(editor)) && (
+                <ObservationFields
+                  value={editor}
+                  required={editor.kind === "trend_source"}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    !trendsSupported
+                  }
+                  onChange={(fields) => setEditor({ ...editor, ...fields })}
+                />
+              )}
+              {editor.detailsEnabled && !trendsSupported && (
+                <p role="status">
+                  {editor.kind === "manual_customer"
+                    ? "This saved customer record contains observation details."
+                    : "This trend draft contains observation details."}
+                  Refresh evidence to recheck support before editing or saving
+                  them.
+                </p>
+              )}
               <label>
                 Evidence excerpt
                 <textarea
                   required
                   maxLength={10000}
                   value={editor.excerpt}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, excerpt: event.target.value })
                   }
@@ -503,18 +954,36 @@ function ManualEvidence({
                 <input
                   maxLength={2048}
                   value={editor.referenceUrl}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, referenceUrl: event.target.value })
                   }
                 />
               </label>
               <label>
-                Observed at (optional, include timezone)
+                {editor.kind === "trend_source"
+                  ? "Observed at (optional, UTC)"
+                  : "Observed at (optional, include timezone)"}
                 <input
-                  placeholder="2026-12-13T10:00:00+11:00"
+                  placeholder={
+                    editor.kind === "trend_source"
+                      ? "2026-01-03T12:00:00Z"
+                      : "2026-12-13T10:00:00+11:00"
+                  }
                   value={editor.observedAt}
-                  disabled={busy || !!pending || conflicted || !privacyReady}
+                  disabled={
+                    busy ||
+                    !!pending ||
+                    conflicted ||
+                    !privacyReady ||
+                    (editor.detailsEnabled && !trendsSupported)
+                  }
                   onChange={(event) =>
                     setEditor({ ...editor, observedAt: event.target.value })
                   }
@@ -527,7 +996,11 @@ function ManualEvidence({
                   !!pending ||
                   conflicted ||
                   !privacyReady ||
-                  !editor.excerpt.trim()
+                  !editor.excerpt.trim() ||
+                  ((editor.kind === "trend_source" ||
+                    editor.explicitClass ||
+                    editor.detailsEnabled) &&
+                    !trendsSupported)
                 }
               >
                 Save evidence
@@ -540,9 +1013,63 @@ function ManualEvidence({
               the current evidence before trying again.
             </p>
           )}
+          {closeReview && (
+            <section
+              aria-label={
+                editor.kind === "trend_source"
+                  ? "Review trend dismissal"
+                  : "Review customer evidence dismissal"
+              }
+            >
+              <p>Closing discards unsaved evidence edits.</p>
+              <Button
+                disabled={busy || !!pending}
+                onClick={() => {
+                  selection.current = null;
+                  setEditor(null);
+                  setCloseReview(false);
+                  setError("");
+                  setConflicted(false);
+                }}
+              >
+                {editor.kind === "trend_source"
+                  ? "Discard trend edits"
+                  : "Discard customer evidence edits"}
+              </Button>
+              <Button onClick={() => setCloseReview(false)}>
+                {editor.kind === "trend_source"
+                  ? "Keep editing trend"
+                  : "Keep editing customer evidence"}
+              </Button>
+            </section>
+          )}
           <Button
             disabled={busy || !!pending}
             onClick={() => {
+              if (
+                (editor.kind === "trend_source" || editor.detailsEnabled) &&
+                editor.mode !== "redact" &&
+                (editor.mode === "create"
+                  ? !!(
+                      editor.excerpt ||
+                      editor.referenceUrl ||
+                      editor.observedAt ||
+                      hasObservationDetails(editor)
+                    )
+                  : editor.excerpt !== editor.evidence?.excerpt ||
+                    editor.referenceUrl !==
+                      (editor.evidence?.reference_url ?? "") ||
+                    editor.observedAt !==
+                      (editor.evidence?.observed_at ?? "") ||
+                    editor.windowStart !==
+                      (editor.evidence?.windowStart ?? "") ||
+                    editor.windowEnd !== (editor.evidence?.windowEnd ?? "") ||
+                    editor.limitations !== (editor.evidence?.limitations ?? ""))
+              ) {
+                setCloseReview(true);
+                return;
+              }
+              selection.current = null;
               setEditor(null);
               setConflicted(false);
               setError("");
@@ -569,7 +1096,14 @@ function ManualEvidence({
           <p>
             The outcome is uncertain. Retry the same command before starting
             another change.{" "}
-            <Button onClick={() => void execute(pending)}>
+            <Button
+              disabled={
+                pending.method !== "DELETE" &&
+                pending.requiresTrendSupport &&
+                !trendsSupported
+              }
+              onClick={() => void execute(pending)}
+            >
               Retry exact command
             </Button>
           </p>

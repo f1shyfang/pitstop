@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type {
-  PilotFirstOwnerCapacityPorts,
   PilotPreparedOwnerCapacity,
   PilotPreparedOwnerCapacityView,
   PilotSealedOwnerCapacityProof,
@@ -49,9 +48,15 @@ function request(method: "POST" | "DELETE", body: unknown) {
 }
 
 function fixture(
-  options: { bind?: boolean; operation?: "create" | "archive" } = {},
+  options: {
+    bind?: boolean;
+    operation?: "create" | "archive";
+    cancellations?: string[];
+    cancellationRequests?: string[];
+  } = {},
 ) {
   const order: string[] = [];
+  const audits: unknown[] = [];
   const current: WorkspaceContext = {
     workspaceId: workspaceId as WorkspaceContext["workspaceId"],
     actor: {
@@ -64,6 +69,19 @@ function fixture(
   const repo = {
     async lockWorkspace() {
       order.push("workspace-lock");
+    },
+    async lockReceiptScope() {},
+    async findReceipt() {
+      return null;
+    },
+    async patchCompetitor() {
+      return {
+        id: resourceId,
+        version: 2,
+        name: "Changed",
+        cancelledResearchJobIds: options.cancellations ?? [],
+        cancellationRequestedJobIds: options.cancellationRequests ?? [],
+      };
     },
     async listCompetitors() {
       return [];
@@ -87,7 +105,12 @@ function fixture(
     },
     async archiveCompetitor() {
       order.push("resource-archive");
-      return { id: resourceId, version: 2, cancelledResearchJobIds: [] };
+      return {
+        id: resourceId,
+        version: 2,
+        cancelledResearchJobIds: options.cancellations ?? [],
+        cancellationRequestedJobIds: options.cancellationRequests ?? [],
+      };
     },
   } as unknown as IntelligenceRepository;
   const prepared = Object.freeze({}) as PilotPreparedOwnerCapacity;
@@ -161,7 +184,8 @@ function fixture(
     async queueJob() {
       throw new Error("not_used");
     },
-    async appendAudit() {
+    async appendAudit(_tx, event) {
+      audits.push(event);
       order.push("audit");
     },
     async appendAuditReturningId() {
@@ -169,7 +193,7 @@ function fixture(
       return auditId;
     },
   };
-  return { handlers: createIntelligenceHandlers(runtime), order };
+  return { handlers: createIntelligenceHandlers(runtime), order, audits };
 }
 
 describe("Intelligence FirstOwner binding orchestration", () => {
@@ -230,4 +254,56 @@ describe("Intelligence FirstOwner binding orchestration", () => {
       archived: true,
     });
   });
+  it.each(["patch", "archive"] as const)(
+    "audits %s Pilot cancellation requests separately from legacy cancellations and keeps IDs private",
+    async (operation) => {
+      const legacy = "20000000-0000-4000-8000-000000000001",
+        pilot = "20000000-0000-4000-8000-000000000002";
+      const f = fixture({
+        operation: "archive",
+        cancellations: [legacy],
+        cancellationRequests: [pilot],
+      });
+      const response =
+        operation === "archive"
+          ? await f.handlers.archiveCompetitor(
+              request("DELETE", { expectedVersion: 1 }),
+              workspaceId,
+              resourceId,
+            )
+          : await f.handlers.updateCompetitor(
+              new Request(
+                `https://local.test/api/intelligence/workspaces/${workspaceId}/competitors/${resourceId}`,
+                {
+                  method: "PATCH",
+                  headers: {
+                    "content-type": "application/json",
+                    "idempotency-key": "pilot-patch-test-key-0001",
+                  },
+                  body: JSON.stringify({ expectedVersion: 1, name: "Changed" }),
+                },
+              ),
+              workspaceId,
+              resourceId,
+            );
+      expect(response.status).toBe(200);
+      expect(f.audits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: "research.cancelled",
+            targetId: legacy,
+            outcome: "cancelled",
+          }),
+          expect.objectContaining({
+            action: "research.cancel_requested",
+            targetId: pilot,
+            outcome: "requested",
+          }),
+        ]),
+      );
+      const { data } = await response.json();
+      expect(data).not.toHaveProperty("cancelledResearchJobIds");
+      expect(data).not.toHaveProperty("cancellationRequestedJobIds");
+    },
+  );
 });

@@ -82,6 +82,11 @@ export function ensurePlanningAuditActionsRegistered(): void {
     "audience.created": { targetType: "audience", metadata: {} },
     "audience.archived": { targetType: "audience", metadata: {} },
     "angle.created": { targetType: "angle", metadata: {} },
+    "angle_suggestion.requested": { targetType: "request", metadata: {} },
+    "angle_suggestion.accepted": {
+      targetType: "suggestion_result",
+      metadata: {},
+    },
     "angle.updated": {
       targetType: "angle",
       metadata: { fields: { kind: "fields", values: ["name", "description"] } },

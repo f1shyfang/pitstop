@@ -1,0 +1,118 @@
+{
+  "w03-competitor-bootstrap-172-biome.log": {
+    "raw": "2f9e289c29f9beb487aae8e0014d6c42e06b77ec5a6a219179bcd9e5ad7e68b9",
+    "gzip": "df4222fad769cdc1ea7fbbc93ef51cbb5e358ac78fe27b82602dbf80b38b38cf"
+  },
+  "w03-competitor-bootstrap-172-portable.log": {
+    "raw": "34e8afb197920441102999d03643d532714a429638a16492c65609af5a14938b",
+    "gzip": "4a74d03c9ae41aaeb8f0efa6fd772cdbe7648c7a00d650f85235570856c9e067"
+  },
+  "w03-competitor-bootstrap-172-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w03-competitor-bootstrap-172-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w03-competitor-bootstrap-first.log": {
+    "raw": "0a07cc39da15ff3a13f6592cce4d028bff05b14cac6c274403b6ff473993d740",
+    "gzip": "1b0f9461c78660bf5fb8f12314ddf4916fc339e68d54eefe6ef960f04ba165f9"
+  },
+  "w03-competitor-bootstrap-probe-biome.log": {
+    "raw": "20b810c84014f73eb5e79d776f8d84d08b4353cb7476b5cc38ee659b06106f6e",
+    "gzip": "b237e9e037795d198c0872ab383582d75254978e5bdbae7d63135b9f621687ba"
+  },
+  "w03-competitor-bootstrap-red.log": {
+    "raw": "b0853d287ce34fc9f4ab9be7b04b836c89a00d6b8a5992ccdec435f85d3ea5bc",
+    "gzip": "c4eca0c7570cda04c9ba339f2f56c477494a83d9e5185e47d04d04130809a69d"
+  },
+  "w03-competitor-bootstrap-second.log": {
+    "raw": "88655d2ba9fe7e469a81dd16ccd98a1ce1d31e24e8f5d5f78b73e636da451b5c",
+    "gzip": "584fc0fdb2ab245982ee8e730b9078709f0b4c9859c9441d894e990ad2b331e2"
+  },
+  "w03-competitor-read-failure-red.log": {
+    "raw": "6bea2b46eac3a7a30cca0ace1bfc2802ea1c4dd0f14620bfe2d28b354f92a1eb",
+    "gzip": "8ff17592d7005c6f2b57dcec14532cf1d4965d5209e98631271ddc5e35e0483a"
+  },
+  "w03-drawer-both-first.log": {
+    "raw": "9630fb6d585f349a70334896d057950b831cb9e3b3e29bfe8d349a3311cfbf58",
+    "gzip": "f473b0aaf1d1d2846ae7dd64be438dc80a0f13ab06eb056abbfc32466c8bf742"
+  },
+  "w03-drawer-both-red.log": {
+    "raw": "a7b2ad0a0ad7c34c98b191ef35dc7ee3ee37b4e23911e6ceaf64ff62affb935d",
+    "gzip": "d86913f8637b74933492ec2e55b2e6c4bea54fba257908b82394b2781f994723"
+  },
+  "w03-drawer-complete-green.log": {
+    "raw": "627982621564e8f8e37f6d7f09bc05d79fadf47d09950f04ed96555a03cdfd03",
+    "gzip": "36b0335d0410056d9d557bc3a92ec0d57b6919d638a428b0a2b76c0e56a44976"
+  },
+  "w03-drawer-dropped-red.log": {
+    "raw": "07d224e6097508fad308aa50229b724f263b810e13fb9c80d4363a0ff933b7d7",
+    "gzip": "b28757d33f66ad8496e4f98c4c840aa3328ed32cf9521b70bea53e152871e090"
+  },
+  "w03-drawer-readback-red.log": {
+    "raw": "9d04e2931dfab894f20ee6696376f179b5984a760023f0e26e8225fc124a20fd",
+    "gzip": "a69be9a219894d26aa9a91be06412a1e8cbcde52a6483406600bcfff688209a3"
+  },
+  "w03-drawer-scope-172-biome.log": {
+    "raw": "2ebcf98d79fb45006beff6290f732f91571d266b093e9f21a5c27f5e58d56264",
+    "gzip": "6427a1f6e6248a8c7b53fd6d88b9cba02f25f77b6b273c627c3812acc437d402"
+  },
+  "w03-drawer-scope-172-portable.log": {
+    "raw": "fc3cd0dda72f31ff57fdc44afa022f7d2a927827d071783e53de651109f8b174",
+    "gzip": "0c66f6bbe2220ad8ec6b17df2faaa3ecad6ad639c9fac8c22393547be76e7830"
+  },
+  "w03-drawer-scope-172-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w03-drawer-scope-172-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w03-workspace-4506-independent-drawer-parent.log": {
+    "raw": "1c06b74d03cbd0989978335cf431b04b17f082fff98a903e61913ab2b2c2488c",
+    "gzip": "df3048ed7035897dd93ea915fa59a8a6f72c5baefb669226fed20f536d169c8b"
+  },
+  "w03-workspace-4506-independent-drawer.log": {
+    "raw": "f95f1ba1859afd78c134bf3714071a9a6903d2d2b8759261847f59099fd9bada",
+    "gzip": "b938750806a5e4f9eb94360413a00c06b4c95c57d3976774a8254847e8a451c8"
+  },
+  "w03-workspace-4506-independent-portfolio.log": {
+    "raw": "c502611da191e23189f6ebace77bb291731aebd056dc54f8d78d26b55143ab16",
+    "gzip": "6ac48e3c64e0afe1354d0e0791b7816c31b63b9c8fd3bf11182daef6c9c0cc59"
+  },
+  "w03-workspace-4506-independent-probes.log": {
+    "raw": "2c652e1b95162ecddcd7597be0871c4d9405b086c1044e02324975e2dfe93806",
+    "gzip": "d58ea10aa3c332e2b60e9792685cbb58eac6b57d1a641677128eb5c2fb73b7b1"
+  },
+  "w03-workspace-4506-independent-ui-drawer-source.log": {
+    "raw": "fe6bacf2f3f7c5ad16ed025adbad6ec5b5987f93c4f60db368335013e873fbf0",
+    "gzip": "a391116ed3ebbaaf1c22b32c3aeb1d207277e444898302761495c07e2cfb62ff"
+  },
+  "w03-workspace-4506-independent-ui-scope-source.log": {
+    "raw": "bbb55b6c63c1a8864682e849891aad4fa47f5dc554330437b6ee825b632d0b9b",
+    "gzip": "b36d5d80ca31c20ff09fc9fa317531b8b373b3cb3f9af0abb09c3c79ba3da9a3"
+  },
+  "w03-workspace-d6e0-independent-extra.log": {
+    "raw": "2f80409128ea18039c303f68f169d44cf87dcb552abbcf5e3be35e9be30a900e",
+    "gzip": "c16b4094cb8e3f5bbb3f6572bde1a665099c4bb4f45102510232ff3b82ba3aec"
+  },
+  "w03-workspace-d6e0-independent-portfolio.log": {
+    "raw": "f06f12fe2a5031ccba0c6d28538f13e83015b50556ad40c61ded5e9582a3fea5",
+    "gzip": "2729f4dc732dc52df4730c8aea98fcd36e500ff9bbb000207d0ff83c5020cdd2"
+  },
+  "w03-workspace-d6e0-independent-ui-drawer-source.log": {
+    "raw": "fe6bacf2f3f7c5ad16ed025adbad6ec5b5987f93c4f60db368335013e873fbf0",
+    "gzip": "a391116ed3ebbaaf1c22b32c3aeb1d207277e444898302761495c07e2cfb62ff"
+  },
+  "w03-workspace-d6e0-independent-ui-extra-source.log": {
+    "raw": "970f319e5ec7e9377ad2d6ad73f860e66510a7b7330a3262999d6e6a2c381ebb",
+    "gzip": "2676729f5d9c8f039ee64a08d448efa72fadf55a1e815ad915e4b5248e2e11b3"
+  },
+  "w03-workspace-d6e0-independent-ui-scope-source.log": {
+    "raw": "bbb55b6c63c1a8864682e849891aad4fa47f5dc554330437b6ee825b632d0b9b",
+    "gzip": "b36d5d80ca31c20ff09fc9fa317531b8b373b3cb3f9af0abb09c3c79ba3da9a3"
+  }
+}

@@ -1000,7 +1000,7 @@ native("generated same-source distribution caption revision", () => {
     },
     90000,
   );
-  it("cancels actual DCR scheduling after optional storage config loss and replays both hold releases without generation changes", async () => {
+  async function reviewGeneratedCaption() {
     const f = await produceLinkedSource(
       db,
       (id) => {
@@ -1067,6 +1067,136 @@ native("generated same-source distribution caption revision", () => {
     const [reviewHold] =
       await db.client`SELECT to_jsonb(r) AS value FROM publishing_review_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id} AND revision=2`;
     expect(reviewHold.value.released_at).toBeNull();
+    return {
+      f,
+      originalProof,
+      providerCalls,
+      puts,
+      revision,
+      saved,
+      reviewed,
+      reviewHold,
+    };
+  }
+
+  it("abandons an initial linked caption review without touching the generated original or post allowance", async () => {
+    const {
+      f,
+      originalProof,
+      providerCalls,
+      puts,
+      revision,
+      saved,
+      reviewHold,
+    } = await reviewGeneratedCaption();
+    const readProof = () =>
+      db.client`SELECT to_jsonb(v) AS value FROM creative_distribution_content_revisions v WHERE workspace_id=${f.id} AND id=${revision.id}`;
+    const readSnapshot = () =>
+      db.client`SELECT to_jsonb(v) AS value FROM publishing_placement_snapshots v WHERE workspace_id=${f.id} AND placement_id=${saved.id}`;
+    const proof = await readProof(),
+      snap = await readSnapshot();
+    expect(proof).toHaveLength(1);
+    expect(snap).toEqual([
+      {
+        value: expect.objectContaining({
+          distribution_revision_id: revision.id,
+          distribution_content_digest: revision.contentDigest,
+          revision: 2,
+        }),
+      },
+    ]);
+    vi.stubEnv("CREATIVE_MEDIA_R2_BUCKET", "");
+    vi.resetModules();
+    const editor = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route"
+    );
+    const get = () =>
+      editor.GET(linkedRequest(f.id, `placements/${saved.id}/editor`));
+    expect(await linkedData(await get())).toMatchObject({
+      state: "draft",
+      revision: 2,
+      canCancel: true,
+      canReschedule: false,
+    });
+    const route = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route"
+    );
+    const command = {
+      requestKey: randomUUID(),
+      placementId: saved.id,
+      expectedRevision: 2,
+      expectedState: "draft",
+    };
+    const post = () =>
+      route.POST(linkedRequest(f.id, "placements/cancel", command));
+    const cancelled = await linkedData(await post());
+    expect(cancelled).toEqual({
+      placementId: saved.id,
+      revision: 2,
+      state: "cancelled",
+    });
+    expect(await linkedData(await post())).toEqual(cancelled);
+    expect(await linkedData(await get())).toMatchObject({
+      state: "cancelled",
+      canCancel: false,
+      canReschedule: false,
+    });
+    expect(await readProof()).toEqual(proof);
+    expect(await readSnapshot()).toEqual(snap);
+    expect(
+      await db.client`SELECT to_jsonb(r) AS value FROM publishing_review_retentions r WHERE workspace_id=${f.id} AND placement_id=${saved.id}`,
+    ).toEqual([
+      { value: { ...reviewHold.value, released_at: expect.any(String) } },
+    ]);
+    for (const table of [
+      "publishing_jobs",
+      "publishing_pilot_post_operations",
+      "creative_distribution_retentions",
+      "publishing_attempts",
+      "publishing_allowance_reservations",
+    ])
+      expect(
+        await db.client`SELECT 1 FROM ${db.client(table)} WHERE workspace_id=${f.id}`,
+        table,
+      ).toHaveLength(0);
+    expect(
+      await db.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${f.id} AND meter='publishing.posts'`,
+    ).toEqual([{ used: "0", held: "0" }]);
+    expect(await generationCaptureProof(db, f.id)).toEqual(originalProof);
+    expect(transport.generation.providerRequests).toHaveLength(providerCalls);
+    expect(
+      transport.generation.storageRequests.filter((r) => r.method === "PUT"),
+    ).toHaveLength(puts);
+    expect(transport.publicationCalls).toHaveLength(0);
+  }, 90000);
+
+  it("cancels actual DCR scheduling after optional storage config loss and replays both hold releases without generation changes", async () => {
+    const {
+      f,
+      originalProof,
+      providerCalls,
+      puts,
+      revision,
+      saved,
+      reviewed,
+      reviewHold,
+    } = await reviewGeneratedCaption();
+    const editor = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route"
+    );
+    const reopened = await linkedData(
+      await editor.GET(linkedRequest(f.id, `placements/${saved.id}/editor`)),
+    );
+    expect(reopened).toMatchObject({
+      state: "draft",
+      revision: 2,
+      caption: reviewed.snapshot.caption,
+      initialApproval: {
+        digest: reviewed.digest,
+        expiresAt: reviewed.expiresAt,
+        creativeVersionId: f.variantId,
+      },
+    });
     const confirm = await import(
       "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
     );
@@ -1075,8 +1205,8 @@ native("generated same-source distribution caption revision", () => {
         linkedRequest(f.id, "placements/confirm", {
           requestKey: randomUUID(),
           placementId: saved.id,
-          expectedRevision: 2,
-          reviewDigest: reviewed.digest,
+          expectedRevision: reopened.revision,
+          reviewDigest: reopened.initialApproval.digest,
         }),
       ),
     );

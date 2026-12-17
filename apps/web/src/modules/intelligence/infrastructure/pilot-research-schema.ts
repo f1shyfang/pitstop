@@ -154,6 +154,11 @@ export const intelligenceResearchChildren = pgTable(
       t.jobId,
       t.requestDigest,
     ),
+    unique("intelligence_research_child_competitor_uq").on(
+      t.workspaceId,
+      t.jobId,
+      t.competitorId,
+    ),
     foreignKey({
       name: "intelligence_research_child_operation_fk",
       columns: [t.workspaceId, t.jobId],
@@ -249,6 +254,7 @@ export const intelligenceResearchFinalities = pgTable(
     childOrdinal: smallint("child_ordinal").notNull(),
     terminalId: uuid("terminal_id").notNull(),
     terminalKind: varchar("terminal_kind", { length: 24 }).notNull(),
+    resultGeneration: integer("result_generation"),
     dispatchId: uuid("dispatch_id"),
     reasonCode: varchar("reason_code", { length: 64 }),
     adapterProtocol: varchar("adapter_protocol", { length: 64 }).notNull(),
