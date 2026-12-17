@@ -30,3 +30,7 @@ An integration run with the later attachment picker passed all 193 assertions bu
 On `5b11455253113438ee54b62f0c0192f95893b5ea`, all 40 shell tests passed. The wider run passed 178 tests in 17 files with the same database-only case excluded. Two four-file reruns against the integrated picker `aed86862accbb3c9b70da4af7f08210b1f5197ea` each passed 193 tests with a clean exit. Its separate PostgreSQL store run passed all 12 cases, including the historical lease control. These later runs are cross-checks and do not change which seven files this record covers.
 
 This change covers the saved-thread UI and access recovery. It does not enable Relay execution, alter settlement, attach files, create a new sharing path or establish live browser or provider behavior.
+
+## Integration with Radar history
+
+Reapplying the 128-path change against `00c5276e1a69a4ffe98ebfacdc7bae83fde15e50` reproduced tree `a3715de221bfbeb2c0515bdde28185f7915bd7da`. The seven source files were byte-identical. On `e67b14e7c8c970b7ba7ee3216190a2632da22833`, route generation, TypeScript and scoped Biome passed. All 186 portable tests passed in 17 files. The database-only case was excluded from the portable run and executed in the separate 12-case store suite. Both Pilot source cases passed with the 46-entry journal. Both native runs left no extra database connections or private schemas. The access check is opt-in at the caller and does not change the default workspace refresh.

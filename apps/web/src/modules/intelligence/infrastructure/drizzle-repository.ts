@@ -19,13 +19,34 @@ import type {
   ReceiptKey,
   ReceiptStore,
 } from "../application/idempotency";
+import {
+  classification,
+  hypothesisDetails,
+  type ManualEvidenceContent,
+  type ManualEvidenceCreate,
+  type ManualInsightContent,
+  type ManualPeriod,
+  observationPeriod,
+  type StoredObservation,
+} from "../application/manual-observation";
 import type {
   ResearchInputSnapshot,
   ResearchType,
 } from "../application/research";
 import { IntelligenceError, normalizeWebsite } from "../domain/errors";
+import {
+  evidenceContentDue,
+  insightContentDue,
+  visibleEvidence,
+  visibleInsight,
+} from "./content-retention-visibility";
 import { createIntelligenceErasurePort } from "./erasure-repository";
+import { observationColumns } from "./manual-observation-columns";
 import type { ProviderResult } from "./providers/shared";
+import {
+  competitorDeliveryPage,
+  openCompetitorRefreshes,
+} from "./radar-deliveries";
 
 /** Structural subset implemented by Identity's AppTx (Postgres.js/Drizzle). */
 export type AppTxExecutor = {
@@ -44,6 +65,48 @@ function requireDistinctInsightSources(
     sources.length
   )
     throw new IntelligenceError("validation", "duplicate_insight_source");
+}
+
+// A historical citation may have a head but no classified, readable revision.
+// Inspect the cited row in the same workspace under the caller's source locks.
+async function requireInsightSources(
+  tx: AppTxExecutor,
+  workspaceId: string,
+  sources: ManualInsightContent["sources"],
+  columns: typeof observationColumns,
+  accepting = false,
+) {
+  if (sources.length < 1 || sources.length > 100)
+    throw new IntelligenceError("conflict", "insight_sources_not_current");
+  requireDistinctInsightSources(sources);
+  for (const ref of sources) {
+    const [current] = await rows<{ id: string; expired: boolean }>(
+      tx,
+      sql`SELECT e.id,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired FROM intelligence_evidence e
+        JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id
+          AND r.evidence_id=e.id AND r.revision=e.current_revision
+        WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${ref.evidenceId}::uuid
+          AND e.current_revision=${ref.revision} AND e.redacted_at IS NULL
+          AND e.origin=r.origin AND r.excerpt ~ '[^[:space:]]' AND (
+            (r.origin='manual' AND e.provider IS NULL AND e.provider_version IS NULL
+              AND r.provider IS NULL AND r.provider_version IS NULL AND (
+                (e.kind='manual_customer' AND r.source_class IN ('manual_review','manual_observation'))
+                OR (e.kind='trend_source' AND r.source_class='manual_observation'
+                  AND ${columns.trendSource})))
+            OR (r.origin='provider' AND e.provider=r.provider AND e.provider_version=r.provider_version
+              AND r.provider_version ~ '[^[:space:]]'
+              AND ((r.provider='tavily' AND r.source_class='discovered_source' AND e.kind IN ('manual_customer','trend_source'))
+                OR (r.provider='meta_ad_library' AND r.source_class='competitor_ad' AND e.kind='competitor_ad'))))
+        FOR SHARE OF e,r`,
+    );
+    if (!current)
+      throw new IntelligenceError(
+        "conflict",
+        accepting ? "insight_sources_not_current" : "source_revision_changed",
+      );
+    if (current.expired)
+      throw new IntelligenceError("conflict", "content_retention_due");
+  }
 }
 
 // Actual admission stores query text in top-level array objects. Opaque accepted
@@ -75,6 +138,10 @@ export class IntelligenceRepository
     private readonly erasure: IntelligenceErasurePort<AppTxExecutor> = createIntelligenceErasurePort(),
   ) {}
 
+  protected get observations() {
+    return observationColumns;
+  }
+
   async requireContentAvailable(tx: AppTxExecutor, workspaceId: string) {
     await this.erasure.requireContentAvailable(tx, workspaceId);
   }
@@ -84,6 +151,7 @@ export class IntelligenceRepository
     workspaceId: string,
     excerpt: string,
     referenceUrl: string | null,
+    period: ReturnType<typeof observationPeriod>,
   ) {
     const blocked = await this.erasure.suppressedContentIndices(
       tx,
@@ -96,6 +164,7 @@ export class IntelligenceRepository
           excerpt,
           referenceUrl,
           payload: null,
+          ...period,
         },
       ],
     );
@@ -265,7 +334,12 @@ export class IntelligenceRepository
     id: string,
     expectedVersion: number,
     patch: Partial<CompetitorInput>,
-  ): Promise<CompetitorDto & { cancelledResearchJobIds: string[] }> {
+  ): Promise<
+    CompetitorDto & {
+      cancelledResearchJobIds: string[];
+      cancellationRequestedJobIds: string[];
+    }
+  > {
     await this.lockWorkspace(workspaceId, tx);
     const [current] = await rows<{
       id: string;
@@ -313,7 +387,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET name=${name},normalized_website=${website},description=${description},meta_page_id=${metaPageId},version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} RETURNING id,name,normalized_website,description,meta_page_id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -326,7 +400,7 @@ export class IntelligenceRepository
       metaPageId: saved.meta_page_id,
       version: saved.version,
       archivedAt: null,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -342,7 +416,7 @@ export class IntelligenceRepository
       sql`UPDATE intelligence_competitors SET archived_at=now(),version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} AND archived_at IS NULL RETURNING id,version`,
     );
     if (!saved) throw new IntelligenceError("conflict", "version_conflict");
-    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+    const cancellations = await this.cancelResearchJobsForCompetitor(
       tx,
       workspaceId,
       id,
@@ -351,7 +425,7 @@ export class IntelligenceRepository
       id: saved.id,
       version: saved.version,
       archived: true,
-      cancelledResearchJobIds,
+      ...cancellations,
     };
   }
 
@@ -362,9 +436,27 @@ export class IntelligenceRepository
   ) {
     const cancelled = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND accounting_protocol='legacy' AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
     );
-    return cancelled.map((row) => row.id);
+    // Pilot keeps the original reservation and dispatch fences until the worker
+    // can account for each child. Scrubbed input_refs cannot hide a planned target.
+    const requested = await rows<{ job_id: string }>(
+      tx,
+      sql`
+      UPDATE intelligence_pilot_research_operations o
+        SET cancel_requested_at=clock_timestamp()
+        FROM intelligence_research_children c
+        WHERE o.workspace_id=${workspaceId}::uuid
+          AND c.workspace_id=o.workspace_id AND c.job_id=o.job_id
+          AND c.target_kind='competitor' AND c.competitor_id=${competitorId}::uuid
+          AND o.final_revision_id IS NULL AND o.cancel_requested_at IS NULL
+        RETURNING o.job_id
+    `,
+    );
+    return {
+      cancelledResearchJobIds: cancelled.map((row) => row.id),
+      cancellationRequestedJobIds: requested.map((row) => row.job_id),
+    };
   }
 
   async listAudiences(tx: AppTxExecutor, workspaceId: string) {
@@ -539,6 +631,10 @@ export class IntelligenceRepository
         sql`SELECT revision FROM intelligence_evidence_revisions WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${id}::uuid ORDER BY revision FOR SHARE`,
       );
     }
+    return existing.map((row) => ({
+      evidenceId: row.evidence_id,
+      revision: row.revision,
+    }));
   }
 
   private async invalidateProducer(
@@ -587,10 +683,42 @@ export class IntelligenceRepository
   }
 
   async listEvidence(tx: AppTxExecutor, workspaceId: string) {
-    return rows<Record<string, unknown>>(
-      tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
-    );
+    return (
+      await rows<Record<string, unknown>>(
+        tx,
+        sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id,${this.observations.evidencePeriod} FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
+      )
+    ).map(visibleEvidence);
+  }
+
+  async listManualEvidenceHistory(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    query: {
+      limit: number;
+      cursor: { t: string; id: string } | null;
+      trend?: true;
+    },
+  ) {
+    const before = query.cursor
+      ? sql`AND (e.created_at,e.id) < (${query.cursor.t}::timestamptz,${query.cursor.id}::uuid)`
+      : sql``;
+    return (
+      await rows<Record<string, unknown> & { id: string; cursorTime: string }>(
+        tx,
+        sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired,
+      to_char(e.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime",
+      r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id,${this.observations.evidencePeriod}
+      FROM intelligence_evidence e JOIN intelligence_evidence_revisions r
+      ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision
+      WHERE e.workspace_id=${workspaceId}::uuid AND ${query.trend ? sql`e.kind='trend_source'` : sql`e.kind='manual_customer'`} AND e.origin='manual' AND e.redacted_at IS NULL
+      ${before} ORDER BY e.created_at DESC,e.id DESC LIMIT ${query.limit + 1}`,
+      )
+    ).map((row) => ({
+      ...visibleEvidence(row),
+      id: row.id,
+      cursorTime: row.cursorTime,
+    }));
   }
 
   async getEvidence(
@@ -600,23 +728,21 @@ export class IntelligenceRepository
   ) {
     const [row] = await rows<Record<string, unknown>>(
       tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id,${this.observations.evidencePeriod} FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
     );
     if (!row) throw new IntelligenceError("not_found");
     // Provider origin records provenance, not independent verification of content.
-    return { ...row, verified: false };
+    return { ...visibleEvidence(row), verified: false };
   }
 
   async createManualEvidence(
     tx: AppTxExecutor,
     workspaceId: string,
-    input: {
-      excerpt: string;
-      referenceUrl?: string | null;
-      observedAt?: string | null;
-    },
+    input: ManualEvidenceCreate,
   ) {
     await this.lockWorkspace(workspaceId, tx);
+    const { kind, sourceClass } = classification(input);
+    const period = observationPeriod(input, kind === "trend_source");
     const excerpt = input.excerpt.trim();
     if (!excerpt || excerpt.length > 10_000)
       throw new IntelligenceError("validation", "invalid_evidence_excerpt");
@@ -628,18 +754,25 @@ export class IntelligenceRepository
         observedAt.getTime() > Date.now() + 5 * 60_000)
     )
       throw new IntelligenceError("validation", "invalid_observed_at");
-    await this.requireManualContent(tx, workspaceId, excerpt, referenceUrl);
+    await this.requireManualContent(
+      tx,
+      workspaceId,
+      excerpt,
+      referenceUrl,
+      period,
+    );
     const [evidence] = await rows<{ id: string }>(
       tx,
-      sql`INSERT INTO intelligence_evidence(workspace_id,kind,origin) VALUES (${workspaceId}::uuid,'manual_customer','manual') RETURNING id`,
+      sql`INSERT INTO intelligence_evidence(workspace_id,kind,origin) VALUES (${workspaceId}::uuid,${kind},'manual') RETURNING id`,
     );
     await tx.execute(
-      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class) VALUES (${workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual','manual_observation')`,
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class${this.observations.revisionNames}) VALUES (${workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual',${sourceClass}${this.observations.revisionValues(period)})`,
     );
     return {
       id: evidence.id,
-      kind: "manual_customer",
-      sourceClass: "manual_observation",
+      kind,
+      sourceClass,
+      ...period,
       origin: "manual",
       revision: 1,
       version: 1,
@@ -655,29 +788,30 @@ export class IntelligenceRepository
     workspaceId: string,
     evidenceId: string,
     expectedVersion: number,
-    input: {
-      excerpt: string;
-      referenceUrl?: string | null;
-      observedAt?: string | null;
-    },
+    input: ManualEvidenceContent,
   ) {
     await this.lockWorkspace(workspaceId, tx);
-    const [head] = await rows<{
-      id: string;
-      origin: string;
-      current_revision: number;
-      version: number;
-      redacted_at: Date | null;
-      kind: string;
-      source_class: string | null;
-      revision_origin: string;
-      provider: string | null;
-      provider_version: string | null;
-    }>(
+    const [head] = await rows<
+      ManualPeriod & {
+        id: string;
+        origin: string;
+        current_revision: number;
+        version: number;
+        redacted_at: Date | null;
+        expired: boolean;
+        kind: string;
+        source_class: string | null;
+        revision_origin: string;
+        provider: string | null;
+        provider_version: string | null;
+      }
+    >(
       tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.redacted_at,r.source_class,r.origin AS revision_origin,r.provider,r.provider_version FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid FOR UPDATE OF e,r`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.redacted_at,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired,r.source_class,r.origin AS revision_origin,r.provider,r.provider_version,${this.observations.evidencePeriod} FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid FOR UPDATE OF e,r`,
     );
     if (!head || head.redacted_at) throw new IntelligenceError("not_found");
+    if (head.expired)
+      throw new IntelligenceError("conflict", "content_retention_due");
     if (head.origin !== "manual")
       throw new IntelligenceError(
         "conflict",
@@ -709,18 +843,25 @@ export class IntelligenceRepository
       )
     )
       throw new IntelligenceError("conflict", "evidence_source_class_unknown");
-    await this.requireManualContent(tx, workspaceId, excerpt, referenceUrl);
+    const period = observationPeriod(input, head.kind === "trend_source", head);
+    await this.requireManualContent(
+      tx,
+      workspaceId,
+      excerpt,
+      referenceUrl,
+      period,
+    );
     const nextRevision = head.current_revision + 1;
     const nextVersion = head.version + 1;
     await tx.execute(
-      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class) VALUES (${workspaceId}::uuid,${evidenceId}::uuid,${nextRevision},${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual',${head.source_class})`,
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class${this.observations.revisionNames}) VALUES (${workspaceId}::uuid,${evidenceId}::uuid,${nextRevision},${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual',${head.source_class}${this.observations.revisionValues(period)})`,
     );
     await tx.execute(
       sql`UPDATE intelligence_evidence SET current_revision=${nextRevision},version=${nextVersion} WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid`,
     );
     await this.invalidateEvidenceOpportunities(tx, workspaceId, evidenceId);
     await tx.execute(
-      sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid AND revision<>${nextRevision})`,
+      sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND (status='accepted' OR (kind='trend' AND status='draft')) AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid AND revision<>${nextRevision})`,
     );
     const [state] = await rows<{ generation: number }>(
       tx,
@@ -732,6 +873,8 @@ export class IntelligenceRepository
     return {
       id: evidenceId,
       revision: nextRevision,
+      kind: head.kind,
+      ...period,
       sourceClass: head.source_class,
       version: nextVersion,
       excerpt,
@@ -745,14 +888,10 @@ export class IntelligenceRepository
   async createManualInsight(
     tx: AppTxExecutor,
     workspaceId: string,
-    input: {
-      kind: "customer" | "trend";
-      title: string;
-      body: string;
-      sources: Array<{ evidenceId: string; revision: number }>;
-    },
+    input: ManualInsightContent & { kind: "customer" | "trend" },
   ): Promise<Record<string, unknown>> {
     await this.lockWorkspace(workspaceId, tx);
+    const details = hypothesisDetails(input, input.kind);
     const title = input.title.trim();
     const body = input.body.trim();
     if (
@@ -767,25 +906,10 @@ export class IntelligenceRepository
     const refs = [...input.sources].sort((a, b) =>
       a.evidenceId.localeCompare(b.evidenceId),
     );
-    requireDistinctInsightSources(refs);
-    for (const ref of refs) {
-      const [current] = await rows<{
-        current_revision: number;
-        redacted_at: Date | null;
-      }>(
-        tx,
-        sql`SELECT current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${ref.evidenceId}::uuid FOR SHARE`,
-      );
-      if (
-        !current ||
-        current.redacted_at ||
-        current.current_revision !== ref.revision
-      )
-        throw new IntelligenceError("conflict", "source_revision_changed");
-    }
+    await requireInsightSources(tx, workspaceId, refs, this.observations);
     const [insight] = await rows<{ id: string }>(
       tx,
-      sql`INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status) VALUES (${workspaceId}::uuid,${input.kind},${title},${body},'manual','draft') RETURNING id`,
+      sql`INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status${this.observations.insightNames}) VALUES (${workspaceId}::uuid,${input.kind},${title},${body},'manual','draft'${this.observations.insightValues(details)}) RETURNING id`,
     );
     for (const ref of refs)
       await tx.execute(
@@ -794,6 +918,7 @@ export class IntelligenceRepository
     return {
       id: insight.id,
       kind: input.kind,
+      ...details,
       title,
       body,
       derivation: "manual",
@@ -810,26 +935,27 @@ export class IntelligenceRepository
     expectedVersion: number,
   ) {
     await this.lockWorkspace(workspaceId, tx);
-    await this.lockInsightSources(tx, workspaceId, insightId);
-    const [row] = await rows<{ version: number; status: string }>(
+    const refs = await this.lockInsightSources(tx, workspaceId, insightId);
+    const [row] = await rows<
+      ManualPeriod & {
+        version: number;
+        status: string;
+        kind: string;
+        expired: boolean;
+      }
+    >(
       tx,
-      sql`SELECT version,status FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
+      sql`SELECT version,status,kind,${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails} FROM intelligence_insights i WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
     );
     if (!row) throw new IntelligenceError("not_found");
+    if (row.expired)
+      throw new IntelligenceError("conflict", "content_retention_due");
     if (row.version !== expectedVersion)
       throw new IntelligenceError("conflict", "version_conflict");
     if (!["draft", "stale"].includes(row.status))
       throw new IntelligenceError("conflict", "insight_not_acceptable");
-    const [invalid] = await rows<{ evidence_id: string }>(
-      tx,
-      sql`SELECT s.evidence_id FROM intelligence_insight_sources s JOIN intelligence_evidence e ON e.workspace_id=s.workspace_id AND e.id=s.evidence_id WHERE s.workspace_id=${workspaceId}::uuid AND s.insight_id=${insightId}::uuid AND (e.redacted_at IS NOT NULL OR e.current_revision<>s.revision) LIMIT 1`,
-    );
-    const [count] = await rows<{ n: number }>(
-      tx,
-      sql`SELECT count(*)::int AS n FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid`,
-    );
-    if (invalid || count.n < 1)
-      throw new IntelligenceError("conflict", "insight_sources_not_current");
+    observationPeriod(row, row.kind === "trend");
+    await requireInsightSources(tx, workspaceId, refs, this.observations, true);
     const [saved] = await rows<{ version: number }>(
       tx,
       sql`UPDATE intelligence_insights SET status='accepted',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid RETURNING version`,
@@ -842,23 +968,25 @@ export class IntelligenceRepository
     workspaceId: string,
     insightId: string,
     expectedVersion: number,
-    input: {
-      title: string;
-      body: string;
-      sources: Array<{ evidenceId: string; revision: number }>;
-    },
+    input: ManualInsightContent,
   ) {
     await this.lockWorkspace(workspaceId, tx);
     await this.lockInsightSources(tx, workspaceId, insightId, input.sources);
-    const [row] = await rows<{
-      version: number;
-      derivation: string;
-      status: string;
-    }>(
+    const [row] = await rows<
+      StoredObservation & {
+        version: number;
+        kind: string;
+        derivation: string;
+        expired: boolean;
+        status: string;
+      }
+    >(
       tx,
-      sql`SELECT version,derivation,status FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
+      sql`SELECT version,kind,derivation,status,${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails} FROM intelligence_insights i WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
     );
     if (!row) throw new IntelligenceError("not_found");
+    if (row.expired)
+      throw new IntelligenceError("conflict", "content_retention_due");
     if (row.version !== expectedVersion)
       throw new IntelligenceError("conflict", "version_conflict");
     if (
@@ -877,25 +1005,16 @@ export class IntelligenceRepository
       input.sources.length > 100
     )
       throw new IntelligenceError("validation", "invalid_insight");
-    requireDistinctInsightSources(input.sources);
-    for (const ref of input.sources) {
-      const [current] = await rows<{
-        current_revision: number;
-        redacted_at: Date | null;
-      }>(
-        tx,
-        sql`SELECT current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${ref.evidenceId}::uuid FOR SHARE`,
-      );
-      if (
-        !current ||
-        current.redacted_at ||
-        current.current_revision !== ref.revision
-      )
-        throw new IntelligenceError("conflict", "source_revision_changed");
-    }
+    const details = hypothesisDetails(input, row.kind, row);
+    await requireInsightSources(
+      tx,
+      workspaceId,
+      input.sources,
+      this.observations,
+    );
     const nextVersion = expectedVersion + 1;
     await tx.execute(
-      sql`UPDATE intelligence_insights SET title=${title},body=${body},status='draft',version=${nextVersion},updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid`,
+      sql`UPDATE intelligence_insights SET title=${title},body=${body},${this.observations.editInsight(details)}status='draft',version=${nextVersion},updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid`,
     );
     await tx.execute(
       sql`DELETE FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid`,
@@ -907,6 +1026,8 @@ export class IntelligenceRepository
     await this.invalidateProducer(tx, workspaceId, "insight", insightId);
     return {
       id: insightId,
+      kind: row.kind,
+      ...details,
       title,
       body,
       status: "draft",
@@ -933,10 +1054,42 @@ export class IntelligenceRepository
   }
 
   async listInsights(tx: AppTxExecutor, workspaceId: string) {
-    return rows<Record<string, unknown>>(
+    return (
+      await rows<Record<string, unknown>>(
+        tx,
+        sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at,${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails} FROM intelligence_insights i WHERE workspace_id=${workspaceId}::uuid AND status NOT IN ('redacted','archived') ORDER BY created_at DESC,id LIMIT 100`,
+      )
+    ).map(visibleInsight);
+  }
+
+  async listInsightHistory(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    query: {
+      kind: "customer" | "trend";
+      limit: number;
+      cursor: { t: string; id: string } | null;
+    },
+  ) {
+    const before = query.cursor
+      ? sql`AND (i.created_at,i.id)<(${query.cursor.t}::timestamptz,${query.cursor.id}::uuid)`
+      : sql``;
+    const found = await rows<
+      Record<string, unknown> & { id: string; cursorTime: string }
+    >(
       tx,
-      sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND status NOT IN ('redacted','archived') ORDER BY created_at DESC,id LIMIT 100`,
+      sql`SELECT i.id,i.kind,i.title,i.body,i.derivation,i.status,i.version,i.created_at,i.updated_at,
+      to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime",
+      ${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails}
+      FROM intelligence_insights i WHERE i.workspace_id=${workspaceId}::uuid AND i.kind=${query.kind}
+      AND i.status NOT IN ('redacted','archived') ${before}
+      ORDER BY i.created_at DESC,i.id DESC LIMIT ${query.limit + 1}`,
     );
+    return found.map((row) => ({
+      ...visibleInsight(row),
+      id: row.id,
+      cursorTime: row.cursorTime,
+    }));
   }
 
   async researchCompetitorInputs(
@@ -1340,7 +1493,7 @@ export class IntelligenceRepository
             sql`UPDATE intelligence_audience_opportunities SET status='archived',version=version+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid AND insight_id=${candidate.id}::uuid AND status<>'archived'`,
           );
           await tx.execute(
-            sql`UPDATE intelligence_insights SET title='Redacted',body='',provider_metadata=NULL,status='redacted',version=version+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid AND id=${candidate.id}::uuid AND version=${Number(insight.version)} AND status<>'redacted' AND created_at<=CURRENT_TIMESTAMP-interval '365 days'`,
+            sql`UPDATE intelligence_insights SET title='Redacted',body='',${this.observations.clearInsight}provider_metadata=NULL,status='redacted',version=version+1,updated_at=now() WHERE workspace_id=${workspace.id}::uuid AND id=${candidate.id}::uuid AND version=${Number(insight.version)} AND status<>'redacted' AND created_at<=CURRENT_TIMESTAMP-interval '365 days'`,
           );
           await tx.execute(sql`UPDATE intelligence_mutation_receipts r SET input_digest=NULL,state='scrubbed',result=NULL
             WHERE r.workspace_id=${workspace.id}::uuid AND r.operation IN ('insight.create','insight.edit','insight.accept','insight.archive') AND
@@ -1845,6 +1998,7 @@ export class IntelligenceRepository
         result: ProviderResult;
         target?: { id: string; version: number };
       }>;
+      pilotChildOrdinal?: number;
       digestSecret: string;
       beforeWrite?: () => void;
     },
@@ -1859,6 +2013,13 @@ export class IntelligenceRepository
           : null;
     if (
       !sourceClass ||
+      (input.pilotChildOrdinal !== undefined &&
+        (sourceClass !== "competitor_ad" ||
+          !Number.isInteger(input.pilotChildOrdinal) ||
+          input.pilotChildOrdinal < 0 ||
+          input.pilotChildOrdinal >= 10 ||
+          input.results.length !== 1 ||
+          !input.results[0].target)) ||
       input.results.some((entry) => entry.result.provider !== input.provider)
     ) {
       throw new IntelligenceError(
@@ -1883,7 +2044,14 @@ export class IntelligenceRepository
         payload: item.sourceMetadata ?? null,
       })),
     );
-    const bounded = observed.filter((_item, index) => !suppressed.has(index));
+    // Retain the provider count, including unusable ads. Missing copy must
+    // never erase a previous usable revision or produce a delivery.
+    const bounded = observed.filter(
+      ({ item }, index) =>
+        !suppressed.has(index) &&
+        (input.pilotChildOrdinal === undefined ||
+          item.excerpt.trim().length > 0),
+    );
     const partial =
       truncated ||
       input.results.some((entry) => entry.result.outcome === "partial");
@@ -1930,7 +2098,7 @@ export class IntelligenceRepository
     input.beforeWrite?.();
     const [batch] = await rows<{ id: string }>(
       tx,
-      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
+      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,${input.pilotChildOrdinal === undefined ? sql`` : sql`child_ordinal,`}outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${input.pilotChildOrdinal === undefined ? sql`` : sql`${input.pilotChildOrdinal},`}${partial ? "partial" : "succeeded"},${observed.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
     );
     let inserted = 0;
     let observations = 0;
@@ -2041,14 +2209,14 @@ export class IntelligenceRepository
             evidence.id,
           );
           await tx.execute(
-            sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision<>${revision})`,
+            sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid AND (status='accepted' OR (kind='trend' AND status='draft')) AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision<>${revision})`,
           );
           const [generation] = await rows<{ generation: number }>(
             tx,
             sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid RETURNING generation`,
           );
           await tx.execute(
-            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning')`,
+            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_protocol,event_type,evidence_id,destination${input.pilotChildOrdinal === undefined ? sql`` : sql`,research_batch_id`}) VALUES (${input.workspaceId}::uuid,${generation.generation},'research_use_v1','corrected',${evidence.id}::uuid,'planning'${input.pilotChildOrdinal === undefined ? sql`` : sql`,${batch.id}::uuid`})`,
           );
         }
       }
@@ -2132,62 +2300,122 @@ export class IntelligenceRepository
     tx: AppTxExecutor,
     workspaceId: string,
     metaAvailable: boolean,
+    continuation?: { jobId: string; page: number },
   ) {
-    await this.lockWorkspace(workspaceId, tx);
-    const [workspaceState] = await rows<{ generation: number }>(
-      tx,
-      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
-    );
-    const generation = workspaceState?.generation ?? 1;
+    const generation = await this.currentGeneration(tx, workspaceId);
     const competitors = await this.listCompetitors(workspaceId, tx);
-    if (!competitors.length)
-      return {
-        generation,
-        status: "no_competitors",
-        activeCompetitorCount: 0,
-        newestRefresh: null,
-        lastSuccessfulAt: null,
-        observations: [],
-      };
+    const openRefreshes = await rows<{
+      id: string;
+      state: string;
+      cancelRequested: boolean;
+      plannedCount: number;
+      completedCount: number;
+      unknownCount: number;
+    }>(tx, openCompetitorRefreshes(workspaceId));
     const [newest] = await rows<{
       id: string;
       state: string;
       safe_reason: string | null;
       finished_at: Date | null;
-      queued_at: Date;
+      cancelRequested: boolean;
     }>(
       tx,
-      sql`SELECT id,state,safe_reason,finished_at,queued_at FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type='competitor_ads' ORDER BY queued_at DESC,id DESC LIMIT 1`,
+      sql`SELECT j.id,j.state,j.safe_reason,j.finished_at,(o.cancel_requested_at IS NOT NULL) AS "cancelRequested"
+      FROM ${researchJobTable} WHERE j.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads'
+      ORDER BY j.queued_at DESC,j.id DESC LIMIT 1`,
     );
-    const [lastBatch] = await rows<{
+    const pending = openRefreshes.find((job) => job.id === newest?.id);
+    // Prefer the most recently requested completed family. A slow older
+    // refresh must not hide a newer one, or make its page cursor valid again.
+    const [result] = await rows<{
       id: string;
-      outcome: string;
+      outcome: "partial" | "succeeded" | "cancelled";
+      accounting_protocol: string;
       received_at: Date;
       returned_count: number;
-      incomplete_reason: string | null;
     }>(
       tx,
-      sql`SELECT b.id,b.outcome,b.received_at,b.returned_count,b.incomplete_reason FROM intelligence_research_batches b JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads' ORDER BY b.received_at DESC,b.id DESC LIMIT 1`,
+      sql`SELECT j.id,j.state AS outcome,j.accounting_protocol,
+        coalesce(j.finished_at,max(b.received_at)) AS received_at,sum(b.returned_count)::int AS returned_count
+      FROM intelligence_research_batches b
+      JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id
+      WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads'
+        AND ((j.accounting_protocol='legacy' AND j.state IN ('succeeded','partial'))
+          OR (j.accounting_protocol='pilot_research_v1' AND j.billing_state='settled'
+            AND EXISTS (SELECT 1 FROM intelligence_pilot_research_operations o
+              JOIN intelligence_research_aggregates a ON a.workspace_id=o.workspace_id AND a.job_id=o.job_id
+                AND a.revision_id=o.final_revision_id
+              WHERE o.workspace_id=j.workspace_id AND o.job_id=j.id
+                AND (j.state IN ('succeeded','partial') OR (j.state='cancelled' AND a.decision='capture')))))
+      GROUP BY j.workspace_id,j.id,j.queued_at,j.finished_at,j.state,j.accounting_protocol
+      ORDER BY j.queued_at DESC,j.id DESC LIMIT 1`,
     );
+    if (continuation && continuation.jobId !== result?.id)
+      throw new IntelligenceError("conflict", "radar_result_changed");
+    const page = continuation?.page ?? 1;
     let observations: Array<Record<string, unknown>> = [];
-    if (lastBatch)
+    let deliveredCount = 0,
+      unavailableCount = 0;
+    if (result?.accounting_protocol === "pilot_research_v1") {
+      const [proof] = await rows<{
+        delivered: number;
+        readable: number;
+        observations: Array<Record<string, unknown>>;
+      }>(tx, competitorDeliveryPage(workspaceId, result.id, page));
+      if (!proof)
+        throw new IntelligenceError("unavailable", "radar_results_unavailable");
+      deliveredCount = proof.delivered;
+      unavailableCount = proof.delivered - proof.readable;
+      observations = proof.observations;
+    } else if (result) {
+      // Legacy batches have no delivery ledger and retain the original
+      // single-batch projection. Their historical source class is captured.
       observations = await rows<Record<string, unknown>>(
         tx,
-        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,e.current_revision AS current_revision,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.observed_at,r.captured_at,r.payload AS source_metadata,bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,(bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale FROM intelligence_batch_observations bo JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id WHERE bo.workspace_id=${workspaceId}::uuid AND bo.batch_id=${lastBatch.id}::uuid AND e.redacted_at IS NULL AND c.archived_at IS NULL ORDER BY bo.captured_at DESC,bo.evidence_id LIMIT 100`,
+        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,
+          e.current_revision,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.observed_at,r.captured_at,
+          bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,
+          (bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale
+        FROM intelligence_batch_observations bo
+        JOIN intelligence_research_batches b ON b.workspace_id=bo.workspace_id AND b.id=bo.batch_id
+        JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id
+        JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision
+        JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id
+        WHERE bo.workspace_id=${workspaceId}::uuid AND b.job_id=${result.id}::uuid AND bo.target_type='competitor'
+          AND e.redacted_at IS NULL AND c.archived_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM intelligence_evidence_revisions old
+            WHERE old.workspace_id=e.workspace_id AND old.evidence_id=e.id AND old.captured_at<=CURRENT_TIMESTAMP-interval '365 days')
+        ORDER BY bo.captured_at DESC,bo.evidence_id,bo.revision LIMIT 100`,
       );
+      deliveredCount = observations.length;
+    }
+    const pageCount = Math.max(1, Math.ceil(deliveredCount / 100));
+    if (!Number.isInteger(page) || page < 1 || page > pageCount)
+      throw new IntelligenceError("validation", "invalid_radar_page");
     let status: string;
-    if (newest?.state === "queued") status = "queued";
-    else if (newest?.state === "running") status = "running";
+    if (pending?.unknownCount) status = "outcome_unknown";
+    else if (pending?.cancelRequested) status = "cancellation_requested";
+    else if (newest?.state === "queued" || newest?.state === "running")
+      status = newest.state;
+    else if (newest?.state === "cancelled" && result?.id === newest.id)
+      status = "cancelled_partial";
     else if (newest?.state === "failed" || newest?.state === "cancelled")
-      status = lastBatch ? "failed_previous_results" : "failed";
-    else if (lastBatch?.outcome === "partial") status = "partial";
-    else if (lastBatch && lastBatch.returned_count === 0)
+      status = result ? `${newest.state}_previous_results` : newest.state;
+    else if (!competitors.length && !openRefreshes.length)
+      status = "no_competitors";
+    else if (
+      result &&
+      deliveredCount > 0 &&
+      unavailableCount === deliveredCount
+    )
+      status = "results_unavailable";
+    else if (result?.outcome === "partial") status = "partial";
+    else if (result && result.returned_count === 0 && deliveredCount === 0)
       status = "zero_results";
-    else if (lastBatch) status = "observations";
+    else if (result)
+      status = deliveredCount > 0 ? "observations" : "results_unavailable";
     else
       status = metaAvailable ? "never_researched" : "configuration_unavailable";
-    if (newest && status === "failed_previous_results")
-      observations = observations.map((row) => ({ ...row, stale: true }));
     return {
       generation,
       status,
@@ -2198,9 +2426,21 @@ export class IntelligenceRepository
             state: newest.state,
             reason: newest.safe_reason,
             finishedAt: timestampIso(newest.finished_at),
+            cancelRequested: newest.cancelRequested,
+            unresolved: Boolean(pending),
+            unknownCount: pending?.unknownCount ?? 0,
           }
         : null,
-      lastSuccessfulAt: lastBatch ? timestampIso(lastBatch.received_at) : null,
+      lastSuccessfulAt: result ? timestampIso(result.received_at) : null,
+      resultJobId: result?.id ?? null,
+      resultState:
+        result?.outcome === "cancelled" ? "partial" : (result?.outcome ?? null),
+      resultCancelled: result?.outcome === "cancelled",
+      openRefreshes,
+      deliveredCount,
+      unavailableCount,
+      page,
+      pageCount,
       observations,
     };
   }
@@ -2208,14 +2448,15 @@ export class IntelligenceRepository
   async getInsight(tx: AppTxExecutor, workspaceId: string, insightId: string) {
     const [insight] = await rows<Record<string, unknown>>(
       tx,
-      sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid AND status<>'redacted'`,
+      sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at,${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails} FROM intelligence_insights i WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid AND status<>'redacted'`,
     );
     if (!insight) throw new IntelligenceError("not_found");
+    if (insight.expired === true) return visibleInsight(insight);
     const sources = await rows<{ evidence_id: string; revision: number }>(
       tx,
       sql`SELECT evidence_id,revision FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid ORDER BY evidence_id`,
     );
-    return { ...insight, sources };
+    return { ...visibleInsight(insight), sources };
   }
 
   async lockReceiptScope(tx: AppTxExecutor, key: ReceiptKey) {
@@ -2327,7 +2568,7 @@ export class IntelligenceRepository
         );
     }
     await tx.execute(
-      sql`UPDATE intelligence_evidence_revisions SET excerpt=NULL,payload=NULL,reference_url=NULL,external_id=NULL,dedupe_digest=NULL WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid`,
+      sql`UPDATE intelligence_evidence_revisions SET excerpt=NULL,payload=NULL,reference_url=NULL,observed_at=NULL,${this.observations.clearEvidence}external_id=NULL,dedupe_digest=NULL WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid`,
     );
     const [redacted] = await rows<{ version: number }>(
       tx,
@@ -2342,11 +2583,21 @@ export class IntelligenceRepository
       true,
     );
     await tx.execute(
-      sql`UPDATE intelligence_insights SET title='Redacted',body='',status='redacted',provider_metadata=NULL,version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid)`,
+      sql`UPDATE intelligence_insights SET title='Redacted',body='',${this.observations.clearInsight}status='redacted',provider_metadata=NULL,version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid)`,
     );
-    await tx.execute(
-      sql`UPDATE intelligence_mutation_receipts r SET input_digest=NULL,state='scrubbed',result=NULL FROM intelligence_receipt_sources s WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id AND s.operation=r.operation AND s.key=r.key AND s.evidence_id=${evidenceId}::uuid AND r.workspace_id=${workspaceId}::uuid`,
-    );
+    // A later edit can replace all citations. The original create and the
+    // accept/archive commands then have no source edge to the erased record.
+    // Scrub the full receipt history of each actually redacted insight too.
+    await tx.execute(sql`UPDATE intelligence_mutation_receipts r
+      SET input_digest=NULL,state='scrubbed',result=NULL
+      WHERE r.workspace_id=${workspaceId}::uuid AND (
+        EXISTS(SELECT 1 FROM intelligence_receipt_sources s
+          WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id
+            AND s.operation=r.operation AND s.key=r.key AND s.evidence_id=${evidenceId}::uuid)
+        OR (r.operation IN ('insight.create','insight.edit','insight.accept','insight.archive')
+          AND EXISTS(SELECT 1 FROM intelligence_insight_sources s
+            WHERE s.workspace_id=r.workspace_id AND s.evidence_id=${evidenceId}::uuid
+              AND s.insight_id::text=r.result->>'id')))`);
     const [state] = await rows<{ generation: number }>(
       tx,
       sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid RETURNING generation`,

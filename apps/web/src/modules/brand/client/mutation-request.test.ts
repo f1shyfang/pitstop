@@ -132,3 +132,16 @@ describe("refresh admission errors", () => {
     expect(remainingRetrySeconds(1_999, 2_000)).toBe(0);
   });
 });
+
+it("late completion of a previously rejected command leaves a newer attempt intact", () => {
+  const keys = new BrandMutationKeys();
+  const body = { text: "Keep this offer" };
+  const path = "/promotion";
+  const prior = keys.begin(path, "PUT", body, 1);
+  keys.complete(path, "PUT", body, prior.key);
+  const next = keys.begin(path, "PUT", body, 2);
+  keys.complete(path, "PUT", body, prior.key);
+  expect(keys.begin(path, "PUT", body, 3)).toEqual(next);
+  expect(next.key).not.toBe(prior.key);
+  expect(next.command.expectedRevision).toBe(2);
+});

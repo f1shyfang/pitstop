@@ -40,7 +40,11 @@ function fixture(
     async execute(query) {
       const q = dialect.sqlToQuery(query);
       queries.push(q);
-      if (q.sql.includes("FROM intelligence_insight_sources"))
+      if (
+        q.sql.startsWith(
+          "SELECT evidence_id,revision FROM intelligence_insight_sources",
+        )
+      )
         return [{ evidence_id: evidenceId, revision: 1 }] as never;
       if (q.sql.includes("JOIN intelligence_evidence_revisions"))
         return [{ ...source, ...change }] as never;
@@ -82,6 +86,7 @@ it("resolves current exact producer lineage without copied content", async () =>
   expect(locks[2].sql).toContain("FROM intelligence_audiences");
 });
 for (const [name, change] of Object.entries({
+  expired: { expired: true },
   redacted: { redacted_at: new Date() },
   old: { current_revision: 2 },
   erased: { excerpt: null },
@@ -99,6 +104,7 @@ for (const [name, change] of Object.entries({
     ).toBe(false);
   });
 for (const [name, change] of Object.entries({
+  expired: { expired: true },
   draft: { status: "draft" },
   stale: { status: "stale" },
   trend: { kind: "trend" },

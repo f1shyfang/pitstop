@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GET as listAdvertisingImages } from "@/app/api/advertising/[workspaceId]/creative-assets/route";
 import {
   GET as getCustomAttachment,
   POST as postCustomAttachment,
@@ -375,6 +376,106 @@ describe.skipIf(!nativeUrl)(
       expect(media.id).toBe(session.uploadId);
       return { mediaId: String(media.id), mediaVersion: Number(media.version) };
     }
+    it("pages Advertising images past fifty unavailable candidates using exact times and IDs in a member workspace", async () => {
+      const scope = await workspace();
+      const read = (workspaceId: string, query = "") =>
+        listAdvertisingImages(
+          new Request(
+            `https://pilot.test.invalid/api/advertising/${workspaceId}/creative-assets${query}`,
+            {
+              headers: {
+                origin: "https://pilot.test.invalid",
+                "sec-fetch-site": "same-origin",
+              },
+            },
+          ),
+        );
+      const get = async (query = "") => {
+        const response = await read(scope.id, query);
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(JSON.stringify(body)).not.toMatch(
+          /object_key|private\/|checksum|storage_version|uploadToken/i,
+        );
+        return body.data;
+      };
+      const uploads = [];
+      for (let i = 0; i < 53; i++) uploads.push(await uploadImage(scope));
+      const tail = uploads
+        .slice(-3)
+        .sort((a, b) => a.mediaId.localeCompare(b.mediaId));
+      const [first, second, last] = tail;
+      if (!first || !second || !last) throw Error("Missing test images");
+      // Control the eligibility and ordering frontier without fabricating
+      // successful uploads or quota records. The two timestamps share a ms.
+      await client`UPDATE creative_media SET
+        width = CASE WHEN id IN (${first.mediaId},${second.mediaId},${last.mediaId}) THEN width ELSE 5000 END,
+        created_at = CASE WHEN id IN (${first.mediaId},${second.mediaId}) THEN '2026-10-01T12:00:00.123455Z'::timestamptz
+                       WHEN id=${last.mediaId} THEN '2026-10-01T12:00:00.123454Z'::timestamptz
+                       ELSE '2026-10-01T12:00:00.123456Z'::timestamptz END
+        WHERE workspace_id=${scope.id}`;
+      const state = () =>
+        client`SELECT id,width,status,version,quota_state FROM creative_media WHERE workspace_id=${scope.id} ORDER BY id`;
+      const before = await state();
+      expect(before).toHaveLength(53);
+      expect(await get()).toEqual([]);
+      const through = await get("?limit=50");
+      expect(through).toEqual({ items: [], nextCursor: expect.any(String) });
+      let cursor = through.nextCursor;
+      for (const row of tail) {
+        const page = await get(`?limit=1&cursor=${encodeURIComponent(cursor)}`);
+        expect(page.items).toEqual([
+          expect.objectContaining({
+            id: row.mediaId,
+            version: String(row.mediaVersion),
+            mimeType: "image/png",
+            width: 2,
+            height: 2,
+          }),
+        ]);
+        cursor = page.nextCursor;
+      }
+      expect(cursor).toBeNull();
+      const mixed = await get(`?cursor=${through.nextCursor}`);
+      expect(mixed.items.map((row: { id: string }) => row.id)).toEqual(
+        tail.map((row) => row.mediaId),
+      );
+      expect(mixed.nextCursor).toBeNull();
+      const upper = scope.id.toUpperCase();
+      const upperPage = await read(upper, "?cursor=" + through.nextCursor);
+      expect(upperPage.status).toBe(200);
+      expect((await upperPage.json()).data).toEqual(mixed);
+      expect((await (await read(upper, "?limit=50")).json()).data).toEqual(
+        through,
+      );
+      for (const query of [
+        "?limit=51",
+        "?limit=1&limit=2",
+        "?cursor=bad",
+        "?cursor=" +
+          Buffer.from(
+            JSON.stringify([
+              scope.id,
+              "0000-01-01T00:00:00.123456Z",
+              first.mediaId,
+            ]),
+          ).toString("base64url"),
+      ])
+        expect((await read(scope.id, query)).status).toBe(400);
+      const other = await workspace(false);
+      expect((await read(scope.id, "?limit=1")).status).toBe(404);
+      expect(
+        (await read(other.id, `?cursor=${through.nextCursor}`)).status,
+      ).toBe(400);
+      expect(await (await read(other.id)).json()).toMatchObject({ data: [] });
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${other.actorId})`;
+      expect(await get(`?cursor=${through.nextCursor}`)).toEqual(mixed);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${other.actorId}`;
+      expect(
+        (await read(scope.id, `?cursor=${through.nextCursor}`)).status,
+      ).toBe(404);
+      expect(await state()).toEqual(before);
+    }, 90000);
     it("pins the actual opening source and runs public upload/finalize without commercial rows", async () => {
       const expected = JSON.parse(
         await readFile(
@@ -543,6 +644,99 @@ describe.skipIf(!nativeUrl)(
       );
       expect(foreignReview.status).toBe(400);
     });
+    it("pages the Studio library at exact microsecond and UUID boundaries for current members", async () => {
+      const { GET } = await import(
+        "@/app/api/workspaces/[workspaceId]/creative/creatives/route"
+      );
+      const scope = await workspace();
+      async function create(title: string, kind = "slideshow") {
+        const response = await createCreative(
+          scope.request("creatives", {
+            title,
+            formatKey: kind === "slideshow" ? "slideshow" : "custom",
+            modeKey: kind,
+          }),
+        );
+        const body = await response.json();
+        expect(response.status, JSON.stringify(body)).toBe(201);
+        return body.data.creative.id as string;
+      }
+      const ids: string[] = [];
+      for (let i = 0; i < 27; i++) ids.push(await create(`Review sample ${i}`));
+      await create("Separate gallery");
+      await create("Review sample outside this format", "video");
+      // Only control the creation clock. The rows, actor and memberships all
+      // come from the real handlers and the default Identity binding.
+      await client`UPDATE creative_creatives SET created_at=CASE
+        WHEN id=${ids[0]} THEN '2026-11-21T11:12:13.123999Z'::timestamptz
+        WHEN id=${ids[26]} THEN '2026-11-21T11:12:13.122999Z'::timestamptz
+        ELSE '2026-11-21T11:12:13.123456Z'::timestamptz END WHERE workspace_id=${scope.id}`;
+      const expected = [ids[0], ...ids.slice(1, 26).sort().reverse(), ids[26]];
+      const state =
+        () => client`SELECT id,created_at::text,version,updated_at::text,
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${scope.id} AND target_type='creative') AS audits
+        FROM creative_creatives WHERE workspace_id=${scope.id} ORDER BY id`;
+      const before = await state();
+      expect(before).toHaveLength(29);
+      const filter = {
+        search: "Review sample",
+        kind: "slideshow",
+        formatKey: "slideshow",
+      };
+      const request = (
+        limit: number,
+        cursor?: string,
+        where = filter,
+        target = scope,
+      ) => {
+        const params = new URLSearchParams({ ...where, limit: String(limit) });
+        if (cursor) params.set("cursor", cursor);
+        return GET(target.request(`creatives?${params}`));
+      };
+      const page = async (limit: number, cursor?: string) => {
+        const response = await request(limit, cursor);
+        const body = await response.json();
+        expect(response.status, JSON.stringify(body)).toBe(200);
+        return body.data as {
+          creatives: { id: string; createdAt: string }[];
+          nextCursor: string | null;
+        };
+      };
+      const first = await page(1);
+      expect(first.creatives).toMatchObject([
+        { id: ids[0], createdAt: "2026-11-21T11:12:13.123Z" },
+      ]);
+      expect(first.nextCursor).toEqual(expect.any(String));
+      const cursor = first.nextCursor!;
+      const next = await page(1, cursor);
+      expect(next.creatives.map((row) => row.id)).toEqual([expected[1]]);
+      const front = await page(24);
+      expect(front.creatives.map((row) => row.id)).toEqual(
+        expected.slice(0, 24),
+      );
+      expect(front.nextCursor).toEqual(expect.any(String));
+      const tail = await page(24, front.nextCursor!);
+      expect(tail.creatives.map((row) => row.id)).toEqual(expected.slice(24));
+      expect(tail.nextCursor).toBeNull();
+      expect((await page(100, cursor)).creatives.map((row) => row.id)).toEqual(
+        expected.slice(1),
+      );
+      expect(await page(24, front.nextCursor!)).toEqual(tail);
+      for (const where of [
+        { ...filter, search: "Separate" },
+        { ...filter, kind: "video" },
+        { ...filter, formatKey: "custom" },
+      ])
+        expect((await request(1, cursor, where)).status).toBe(400);
+      const other = await workspace(false);
+      expect((await request(1, cursor)).status).toBe(404);
+      expect((await request(1, cursor, filter, other)).status).toBe(400);
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${scope.id},${other.actorId})`;
+      expect(await page(1, cursor)).toEqual(next);
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${scope.id} AND user_id=${other.actorId}`;
+      expect((await request(1, cursor)).status).toBe(404);
+      expect(await state()).toEqual(before);
+    }, 90000);
     it("paginates active persona drafts across microsecond and ID ties and rejects malformed cursors", async () => {
       const scope = await workspace();
       const ids: string[] = [];

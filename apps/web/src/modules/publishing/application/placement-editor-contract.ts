@@ -25,6 +25,20 @@ export const placementEditorContextSchema = z.strictObject({
   }),
   canCancel: z.boolean(),
   canReschedule: z.boolean(),
+  initialApproval: z
+    .strictObject({
+      digest: z.string().regex(/^[a-f0-9]{64}$/u),
+      expiresAt: z.iso.datetime({ offset: true }),
+      creativeVersionId: z.uuid(),
+      mediaBytes: z.number().int().positive().safe(),
+      mediaContentType: z.string().min(1),
+      madeForKids: z.boolean(),
+      notifySubscribers: z.boolean(),
+      duplicateRiskCount: z.number().int().nonnegative().max(50),
+      campaignId: z.uuid().nullable(),
+      campaignVersion: z.number().int().positive().safe().nullable(),
+    })
+    .optional(),
   reason: z.string().nullable(),
   instagramReview: z
     .strictObject({

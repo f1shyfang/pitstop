@@ -1,0 +1,10 @@
+{
+  "apps/web/src/app/api/advertising/[workspaceId]/creative-assets/route.test.ts": "0b82aced9e63b6ef51deea5b66ea6b33a882d381fa05659c4a7b92fe6e675809",
+  "apps/web/src/app/api/advertising/[workspaceId]/creative-assets/route.ts": "9a213c52344adf8b7434b25d0dafcdaf18348e3fd04aa6ffdd8b1dfa1376d7a2",
+  "apps/web/src/modules/advertising/infrastructure/creative-assets.test.ts": "a16ac39675958105353241f978485e95905da242e09023bf49384c1d97989e31",
+  "apps/web/src/modules/advertising/infrastructure/creative-assets.ts": "d42af054eaf993f1f5216eeb888634b67cb0986210094c694f71d0c5802997b1",
+  "apps/web/src/modules/advertising/presentation/paid-advertising-settings.test.tsx": "ee3a981758b5e4e87610c33f46e9fe3169ee45dbc8ef84aeae445ea1adb6b445",
+  "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx": "fb3440f91ec5ade1db4c88add7e10007145dfec8ee60794e3b079001c3db9a40",
+  "apps/web/src/modules/creative/infrastructure/creative-asset.ts": "9d065c9896a1195b515f3b7613afe2073d803220d06dabb8fa71bfaaa572f5ac",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "cda6b01bafbe53bba56da49a820700072f7735c3d83402f3041c198d0012b5c4"
+}

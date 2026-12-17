@@ -15,6 +15,7 @@ const workspaceContext = vi.hoisted(() => ({
   current: vi.fn(),
   signOut: vi.fn(),
   userProfile: vi.fn(),
+  auth: { isLoaded: true, isSignedIn: true, sessionId: "session-a" },
 }));
 
 vi.mock("@/components/providers/workspace-provider", () => ({
@@ -25,6 +26,7 @@ vi.mock("@clerk/nextjs", () => ({
   SignInButton: () => null,
   UserProfile: (...args: unknown[]) => workspaceContext.userProfile(...args),
   useClerk: () => ({ signOut: workspaceContext.signOut }),
+  useAuth: () => workspaceContext.auth,
 }));
 
 vi.mock("@/components/fastlane/ui", async () => {
@@ -189,6 +191,12 @@ function getRenameButton() {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
+  workspaceContext.auth = {
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "session-a",
+  };
   workspaceContext.signOut.mockReset();
   workspaceContext.userProfile.mockReset();
   activeWorkspace = makeWorkspace();
@@ -238,6 +246,8 @@ describe("IdentityAccount essential controls", () => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -395,7 +405,7 @@ describe("IdentityWorkspaces create retry", () => {
       let workspace = durableCreates.get(durableKey);
       if (!workspace) {
         workspace = {
-          id: `created-${durableCreates.size + 1}`,
+          id: crypto.randomUUID(),
           name: body.name,
         };
         durableCreates.set(durableKey, workspace);
@@ -614,7 +624,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[0].resolve(
         jsonResponse({
-          workspace: { id: "created-a", name: "Actor scoped workspace" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000001",
+            name: "Actor scoped workspace",
+          },
         }),
       ),
     );
@@ -633,7 +646,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[1].resolve(
         jsonResponse({
-          workspace: { id: "created-b", name: "Actor scoped workspace" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000002",
+            name: "Actor scoped workspace",
+          },
         }),
       ),
     );
@@ -667,7 +683,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[0].resolve(
         jsonResponse({
-          workspace: { id: "created-old", name: "Original intent" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000004",
+            name: "Original intent",
+          },
         }),
       ),
     );
@@ -683,7 +702,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[1].resolve(
         jsonResponse({
-          workspace: { id: "created-edited", name: "Edited intent" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000003",
+            name: "Edited intent",
+          },
         }),
       ),
     );
@@ -718,7 +740,10 @@ describe("IdentityWorkspaces create retry", () => {
       ),
     );
     const posts = () => requests.filter((request) => request.method === "POST");
-    const created = workspaceRow("created-selection", "Selection retry");
+    const created = workspaceRow(
+      "114aa128-0c49-42b4-a20d-000000000005",
+      "Selection retry",
+    );
     let refreshCount = 0;
     activeWorkspace.refresh.mockImplementation(async () => {
       refreshCount += 1;
@@ -868,7 +893,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[0].resolve(
         jsonResponse({
-          workspace: { id: "created-old", name: "Cancelled intent" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000004",
+            name: "Cancelled intent",
+          },
         }),
       ),
     );
@@ -920,7 +948,10 @@ describe("IdentityWorkspaces create retry", () => {
     await act(async () =>
       posts()[0].resolve(
         jsonResponse({
-          workspace: { id: "created-a", name: "Actor scoped workspace" },
+          workspace: {
+            id: "114aa128-0c49-42b4-a20d-000000000001",
+            name: "Actor scoped workspace",
+          },
         }),
       ),
     );
@@ -937,4 +968,377 @@ describe("IdentityWorkspaces create retry", () => {
     posts()[1].reject(new TypeError("Failed to fetch"));
     await screen.findByRole("alert");
   });
+});
+
+it("recovers the exact lost workspace creation after a full remount without another grant intent", async () => {
+  const requests = mockFetch(),
+    notify = vi.fn();
+  const posts = () => requests.filter((r) => r.method === "POST");
+  const first = render(<IdentityWorkspaces notify={notify} initialCreating />);
+  await act(async () =>
+    requests[0].resolve(
+      jsonResponse({
+        workspace: { name: "Summary workspace name" },
+        version: 1,
+      }),
+    ),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "  Café workspace  " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  const original = JSON.parse(posts()[0].body ?? "null");
+  const durable = new Map([
+    [
+      original.operationId,
+      { id: "114aa128-0c49-42b4-a20d-000000000006", name: original.name },
+    ],
+  ]);
+  await act(async () => posts()[0].reject(Error("Response lost")));
+  await screen.findByRole("alert");
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("Café workspace");
+  first.unmount();
+  render(<IdentityWorkspaces notify={notify} initialCreating />);
+  await screen.findByText(/Earlier workspace creation is unresolved/);
+  expect(posts()).toHaveLength(1);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Cafe\u0301 workspace" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry earlier workspace creation" }),
+  );
+  await waitFor(() => expect(posts()).toHaveLength(2));
+  expect(posts()[1].body).toBe(posts()[0].body);
+  expect(durable.has(JSON.parse(posts()[1].body ?? "null").operationId)).toBe(
+    true,
+  );
+  expect(durable.size).toBe(1);
+});
+
+const creationStoreKey = (session = "session-a", actor = "actor-a") =>
+  `identity.workspace-create.v1:${JSON.stringify([actor, session])}`;
+async function creationFixture() {
+  const requests = mockFetch(),
+    notify = vi.fn();
+  const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+  await act(async () =>
+    requests[0].resolve(
+      jsonResponse({
+        workspace: { name: "Summary workspace name" },
+        version: 1,
+      }),
+    ),
+  );
+  const posts = () => requests.filter((r) => r.method === "POST");
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Private creation" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  return { requests, notify, view, posts };
+}
+it("retains the original operation when creation replies with an invalid workspace ID", async () => {
+  const f = await creationFixture();
+  const initial = f.posts()[0].body;
+  await act(async () =>
+    f.posts()[0].resolve(
+      jsonResponse({
+        workspace: { id: "invalid", name: "Private creation" },
+      }),
+    ),
+  );
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "The workspace creation response could not be verified. Retry the exact request.",
+  );
+  expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+  expect(
+    JSON.parse(sessionStorage.getItem(creationStoreKey()) ?? "null"),
+  ).not.toHaveProperty("acknowledgedWorkspaceId");
+  f.view.unmount();
+  render(<IdentityWorkspaces notify={f.notify} initialCreating />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Private creation" },
+  });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Retry earlier workspace creation",
+    }),
+  );
+  await waitFor(() => expect(f.posts()).toHaveLength(2));
+  expect(f.posts()[1].body).toBe(initial);
+  await act(async () => f.posts()[1].reject(Error("Keep pending")));
+  expect(f.notify).not.toHaveBeenCalled();
+});
+it("rejects a different reconstructed name without sending a new operation", async () => {
+  const f = await creationFixture();
+  await act(async () => f.posts()[0].reject(Error("Reply lost")));
+  f.view.unmount();
+  render(<IdentityWorkspaces notify={f.notify} initialCreating />);
+  await screen.findByText(/Earlier workspace creation is unresolved/);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Different name" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry earlier workspace creation" }),
+  );
+  await screen.findByText(/This name differs/);
+  expect(f.posts()).toHaveLength(1);
+});
+it("requires deliberate separate-intent consent to retire malformed recovery and never creates on review", async () => {
+  const requests = mockFetch();
+  sessionStorage.setItem(creationStoreKey(), '{"operationId":"invalid"}');
+  render(<IdentityWorkspaces notify={vi.fn()} initialCreating />);
+  await screen.findByText(/recovery data is invalid/);
+  expect(
+    screen.getByRole("button", { name: "Create workspace" }),
+  ).toHaveProperty("disabled", true);
+  expect(
+    screen.getByRole("button", {
+      name: "Start a separate workspace after review",
+    }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /I understand a separate creation/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Start a separate workspace after review",
+    }),
+  );
+  expect(sessionStorage.getItem(creationStoreKey())).toBeNull();
+  expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
+});
+it("keeps a newer marker when an earlier separate-intent approval is superseded", async () => {
+  mockFetch();
+  sessionStorage.setItem(creationStoreKey(), '{"operationId":"old-invalid"}');
+  render(<IdentityWorkspaces notify={vi.fn()} initialCreating />);
+  await screen.findByText(/recovery data is invalid/);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /I understand a separate creation/ }),
+  );
+  const replacement = '{"operationId":"new-invalid"}';
+  sessionStorage.setItem(creationStoreKey(), replacement);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Start a separate workspace after review",
+    }),
+  );
+  await screen.findByText(/Recovery data changed/);
+  expect(sessionStorage.getItem(creationStoreKey())).toBe(replacement);
+  expect(
+    screen.getByRole("button", { name: "Create workspace" }),
+  ).toHaveProperty("disabled", true);
+});
+it("retains exact command and key after a transport timeout", async () => {
+  const f = await creationFixture();
+  await act(async () =>
+    f.posts()[0].reject(new DOMException("Timed out", "TimeoutError")),
+  );
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(f.posts()).toHaveLength(2));
+  expect(f.posts()[1].body).toBe(f.posts()[0].body);
+});
+it("does not clear or select from an old completion after remount and a reviewed separate create", async () => {
+  const f = await creationFixture();
+  f.view.unmount();
+  const old = f.posts()[0];
+  render(<IdentityWorkspaces notify={f.notify} initialCreating />);
+  await screen.findByText(/Earlier workspace creation is unresolved/);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /I understand a separate creation/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Start a separate workspace after review",
+    }),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Reviewed separate intent" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(f.posts()).toHaveLength(2));
+  const current = sessionStorage.getItem(creationStoreKey());
+  await act(async () =>
+    old.resolve(
+      jsonResponse({
+        workspace: {
+          id: "114aa128-0c49-42b4-a20d-000000000007",
+          name: "Private creation",
+        },
+      }),
+    ),
+  );
+  expect(sessionStorage.getItem(creationStoreKey())).toBe(current);
+  expect(f.notify).not.toHaveBeenCalled();
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+});
+it("keeps a previous session marker private and ignores its held command when the session changes", async () => {
+  const f = await creationFixture(),
+    original = sessionStorage.getItem(creationStoreKey());
+  workspaceContext.auth = { ...workspaceContext.auth, sessionId: "session-b" };
+  f.view.rerender(<IdentityWorkspaces notify={f.notify} initialCreating />);
+  await act(async () =>
+    f.posts()[0].resolve(
+      jsonResponse({
+        workspace: {
+          id: "114aa128-0c49-42b4-a20d-000000000007",
+          name: "Private creation",
+        },
+      }),
+    ),
+  );
+  expect(
+    screen.queryByText(/Earlier workspace creation is unresolved/),
+  ).toBeNull();
+  expect(sessionStorage.getItem(creationStoreKey())).toBe(original);
+  expect(sessionStorage.getItem(creationStoreKey("session-b"))).toBeNull();
+  expect(f.notify).not.toHaveBeenCalled();
+  expect(f.posts()).toHaveLength(1);
+});
+it("discloses unavailable recovery storage and admits only an explicitly reviewed memory-only intent", async () => {
+  const requests = mockFetch();
+  const denied = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw Error("Storage denied");
+    });
+  render(<IdentityWorkspaces notify={vi.fn()} initialCreating />);
+  await screen.findByText(/recovery storage is unavailable/);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Memory-only intent" },
+  });
+  expect(
+    screen.getByRole("button", { name: "Create workspace" }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /I understand a separate creation/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Start a separate workspace after review",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() =>
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(1),
+  );
+  expect(
+    screen.getByText(/Keep this page open for an exact retry/),
+  ).toBeTruthy();
+  denied.mockRestore();
+});
+
+it("recovers an acknowledged creation after refresh unmounts Settings and explicitly selects only a current membership", async () => {
+  const requests = mockFetch(),
+    notify = vi.fn();
+  const created = {
+    id: "114aa128-0c49-42b4-a20d-abec717a26ea",
+    name: "Acknowledged",
+  };
+  const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+  activeWorkspace.refresh.mockImplementation(async () => {
+    view.unmount();
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: created.name },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() =>
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(1),
+  );
+  await act(async () =>
+    requests
+      .find((r) => r.method === "POST")
+      ?.resolve(jsonResponse({ workspace: created })),
+  );
+  expect(
+    JSON.parse(sessionStorage.getItem(creationStoreKey()) ?? "null"),
+  ).toHaveProperty("acknowledgedWorkspaceId", created.id);
+  activeWorkspace = makeWorkspace();
+  const next = render(<IdentityWorkspaces notify={notify} initialCreating />);
+  await screen.findByText(/Earlier workspace creation is confirmed/);
+  expect(
+    screen.queryByRole("button", { name: "Select confirmed workspace" }),
+  ).toBeNull();
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+  expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+  activeWorkspace.refresh.mockImplementation(async () => {
+    // Provider refresh collects all pages, including a creation beyond page one.
+    activeWorkspace = {
+      ...activeWorkspace,
+      generation: 3,
+      workspaces: [
+        ...activeWorkspace.workspaces,
+        workspaceRow(created.id, created.name),
+      ],
+    };
+    next.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh workspace membership" }),
+  );
+  const select = await screen.findByRole("button", {
+    name: "Select confirmed workspace",
+  });
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+  fireEvent.click(select);
+  await waitFor(() =>
+    expect(activeWorkspace.selectWorkspace).toHaveBeenCalledWith(created.id),
+  );
+  expect(sessionStorage.getItem(creationStoreKey())).toBeNull();
+  expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+});
+
+it("keeps a newer operation when confirmed selection encounters changed recovery data", async () => {
+  mockFetch();
+  const id = "114aa128-0c49-42b4-a20d-abec717a26ea";
+  const marker = {
+    protocol: "identity.workspace-create.v1",
+    operationId: crypto.randomUUID(),
+    nameHash: "a".repeat(64),
+    acknowledgedWorkspaceId: id,
+  };
+  sessionStorage.setItem(creationStoreKey(), JSON.stringify(marker));
+  activeWorkspace = makeWorkspace({
+    workspaces: [workspaceRow(id, "Confirmed")],
+  });
+  render(<IdentityWorkspaces notify={vi.fn()} />);
+  const select = await screen.findByRole("button", {
+    name: "Select confirmed workspace",
+  });
+  const newer = JSON.stringify({
+    ...marker,
+    operationId: crypto.randomUUID(),
+    acknowledgedWorkspaceId: undefined,
+  });
+  sessionStorage.setItem(creationStoreKey(), newer);
+  fireEvent.click(select);
+  await screen.findByText(/Recovery data changed/);
+  expect(sessionStorage.getItem(creationStoreKey())).toBe(newer);
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+});
+
+it("discards a late fingerprint failure after actor replacement", async () => {
+  const requests = mockFetch(),
+    notify = vi.fn();
+  let fail!: (cause: Error) => void;
+  const digest = vi.spyOn(crypto.subtle, "digest").mockImplementation(
+    () =>
+      new Promise<ArrayBuffer>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Preparing" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(digest).toHaveBeenCalledOnce());
+  publishWorkspace(view, notify, { actor: { id: "actor-b" }, generation: 3 });
+  await act(async () => fail(Error("Old fingerprint failed")));
+  expect(screen.queryByText("Old fingerprint failed")).toBeNull();
+  expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
 });

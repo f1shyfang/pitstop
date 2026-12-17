@@ -266,26 +266,81 @@ function DraftEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [kind, setKind] = useState<FeedbackKind>("Bug");
   const [text, setText] = useState("");
+  const baseline = useRef<{ raw: string | null } | null>(null);
+  const [storageChanged, setStorageChanged] = useState(false);
+  const [editConflict, setEditConflict] = useState(false);
 
-  useEffect(() => {
+  const readDrafts = () => {
     if (!isCurrentScope()) return;
+    let readCompleted = false;
     try {
       const raw = window.localStorage.getItem(key);
+      readCompleted = true;
+      if (!isCurrentScope()) return;
+      baseline.current = { raw };
       const next = raw === null ? [] : parseEnvelope(raw).drafts;
       if (!isCurrentScope()) return;
+      if (editingId) {
+        const previous = drafts.find((draft) => draft.id === editingId);
+        const current = next.find((draft) => draft.id === editingId);
+        if (JSON.stringify(previous) !== JSON.stringify(current))
+          setEditConflict(true);
+      }
       setDrafts(next);
+      setStorageChanged(false);
+      setSaveError("");
       setLoadState("ready");
       setLoadError("");
     } catch (error) {
       if (!isCurrentScope()) return;
-      setLoadState("error");
+      if (loadState !== "ready") setLoadState("error");
+      setStorageChanged(true);
       setLoadError(
-        error instanceof Error
+        readCompleted && error instanceof Error
           ? error.message
           : "Saved drafts could not be read from this device.",
       );
     }
+  };
+
+  const readRef = useRef(readDrafts);
+  readRef.current = readDrafts;
+  useEffect(() => {
+    // The keyed editor reads once; explicit reload preserves current edits.
+    readRef.current();
+  }, []);
+
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if ((event.key === key || event.key === null) && isCurrentScope()) {
+        if (!baseline.current || event.newValue !== baseline.current.raw)
+          setStorageChanged(true);
+      }
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
   }, [isCurrentScope, key]);
+
+  const checkBaseline = (): boolean => {
+    if (!isCurrentScope()) return false;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!isCurrentScope()) return false;
+      if (!baseline.current || raw !== baseline.current.raw) {
+        setStorageChanged(true);
+        return false;
+      }
+      return true;
+    } catch {
+      if (isCurrentScope()) {
+        setStorageChanged(true);
+        setSaveError(
+          "Saved drafts could not be checked on this device. Retry loading them before making changes.",
+        );
+      }
+      return false;
+    }
+  };
 
   const persistDrafts = (next: FeedbackDraft[]): boolean => {
     if (!isCurrentScope()) return false;
@@ -299,7 +354,9 @@ function DraftEditor({
       );
       return false;
     }
+    if (!checkBaseline()) return false;
     try {
+      // This detects observed changes; localStorage does not provide atomic CAS.
       window.localStorage.setItem(key, serialized);
     } catch {
       if (isCurrentScope())
@@ -309,14 +366,22 @@ function DraftEditor({
       return false;
     }
     if (!isCurrentScope()) return false;
+    baseline.current = { raw: serialized };
     setDrafts(next);
+    setStorageChanged(false);
     setSaveError("");
     return true;
   };
 
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!isCurrentScope() || loadState !== "ready") return;
+    if (
+      !isCurrentScope() ||
+      loadState !== "ready" ||
+      storageChanged ||
+      editConflict
+    )
+      return;
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > TEXT_LIMIT) {
       setSaveError("Draft text must contain 1–4,000 trimmed characters.");
@@ -344,8 +409,9 @@ function DraftEditor({
   };
 
   const edit = (draft: FeedbackDraft) => {
-    if (!isCurrentScope()) return;
+    if (!isCurrentScope() || storageChanged || !checkBaseline()) return;
     setEditingId(draft.id);
+    setEditConflict(false);
     setKind(draft.kind);
     setText(draft.text);
     setSaveError("");
@@ -355,6 +421,7 @@ function DraftEditor({
   const cancelEdit = () => {
     if (!isCurrentScope()) return;
     setEditingId(null);
+    setEditConflict(false);
     setKind("Bug");
     setText("");
     setSaveError("");
@@ -362,7 +429,7 @@ function DraftEditor({
   };
 
   const remove = (id: string) => {
-    if (!isCurrentScope()) return;
+    if (!isCurrentScope() || storageChanged) return;
     const next = drafts.filter((draft) => draft.id !== id);
     if (!persistDrafts(next)) return;
     if (editingId === id) {
@@ -374,24 +441,27 @@ function DraftEditor({
   };
 
   const reset = () => {
-    if (!isCurrentScope()) return;
+    if (!isCurrentScope() || !checkBaseline()) return;
     if (
       !window.confirm(
         "Reset saved feedback drafts for this account and workspace on this device?",
       ) ||
-      !isCurrentScope()
+      !isCurrentScope() ||
+      !checkBaseline()
     )
       return;
     try {
       window.localStorage.removeItem(key);
       if (!isCurrentScope()) return;
+      baseline.current = { raw: null };
+      setStorageChanged(false);
+      setEditConflict(false);
       setDrafts([]);
       setLoadError("");
       setLoadState("ready");
       setSaveError("");
+      // Reset applies to stored drafts only. Keep the editor as a new draft.
       setEditingId(null);
-      setText("");
-      setKind("Bug");
       setEditorOpen(true);
     } catch {
       if (isCurrentScope())
@@ -415,12 +485,22 @@ function DraftEditor({
         Keep up to 20 drafts, with 1–4,000 characters each and 100 KiB total.
       </p>
       {loadState === "loading" && <p role="status">Loading saved drafts…</p>}
-      {loadState === "error" && (
+      {(loadError || storageChanged) && (
         <div role="alert" className="inline-notice">
-          <p>{loadError}</p>
-          <button type="button" className="button" onClick={reset}>
-            Reset drafts for this account and workspace
+          <p>
+            {loadError ||
+              "Saved drafts changed on this device. Reload saved drafts before making changes. Your unsaved text is kept."}
+          </p>
+          <button type="button" className="button" onClick={readDrafts}>
+            {loadState === "error" && !baseline.current
+              ? "Retry loading saved drafts"
+              : "Reload saved drafts"}
           </button>
+          {loadError && (
+            <button type="button" className="button" onClick={reset}>
+              Reset drafts for this account and workspace
+            </button>
+          )}
         </div>
       )}
       {loadState === "ready" && (
@@ -441,6 +521,7 @@ function DraftEditor({
                 <button
                   type="button"
                   className="button compact"
+                  disabled={storageChanged || editConflict}
                   onClick={() => edit(draft)}
                 >
                   Edit draft
@@ -448,6 +529,7 @@ function DraftEditor({
                 <button
                   type="button"
                   className="button compact"
+                  disabled={storageChanged || editConflict}
                   onClick={() => remove(draft.id)}
                 >
                   Remove draft
@@ -459,7 +541,9 @@ function DraftEditor({
             <button
               type="button"
               className="button"
-              disabled={drafts.length >= DRAFT_LIMIT}
+              disabled={
+                drafts.length >= DRAFT_LIMIT || storageChanged || editConflict
+              }
               onClick={() => {
                 if (!isCurrentScope()) return;
                 setEditingId(null);
@@ -481,6 +565,35 @@ function DraftEditor({
             <p role="alert" className="inline-notice">
               {saveError}
             </p>
+          )}
+          {editConflict && (
+            <div role="alert" className="inline-notice">
+              <p>
+                The draft you were editing changed or was removed. Your edits
+                are kept. Review the saved drafts before choosing where to save
+                them.
+              </p>
+              {drafts.some((draft) => draft.id === editingId) && (
+                <Button
+                  onClick={() => {
+                    if (isCurrentScope() && !storageChanged && checkBaseline())
+                      setEditConflict(false);
+                  }}
+                >
+                  Apply my edits to the current saved draft
+                </Button>
+              )}
+              <Button
+                onClick={() => {
+                  if (isCurrentScope() && !storageChanged && checkBaseline()) {
+                    setEditingId(null);
+                    setEditConflict(false);
+                  }
+                }}
+              >
+                Keep my edits as a new draft
+              </Button>
+            </div>
           )}
           {editorOpen && (
             <form onSubmit={save} className="section-space">
@@ -516,7 +629,13 @@ function DraftEditor({
                 <Button
                   type="submit"
                   className="dark"
-                  disabled={loadState !== "ready" || !validText || atDraftLimit}
+                  disabled={
+                    loadState !== "ready" ||
+                    !validText ||
+                    atDraftLimit ||
+                    storageChanged ||
+                    editConflict
+                  }
                 >
                   Save draft
                 </Button>
