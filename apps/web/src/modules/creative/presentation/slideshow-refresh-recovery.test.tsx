@@ -1321,8 +1321,9 @@ it.each(["removed", "changed", "unreadable"])(
             return realGet.call(this, name);
           })
         : undefined;
-    if (!fingerprint) throw Error("Missing fingerprint");
-    await act(async () => held.resolve(fingerprint));
+    const digest = fingerprint;
+    if (!digest) throw Error("Missing fingerprint");
+    await act(async () => held.resolve(digest));
     await screen.findByText(/Recovery data changed or is unreadable/);
     spy?.mockRestore();
     expect(posts()).toHaveLength(1);
