@@ -1540,7 +1540,7 @@ describe.skipIf(!databaseUrl)(
       });
 
       const successor = randomUUID();
-      const clerk = "child-successor-" + randomUUID();
+      const clerk = `child-successor-${randomUUID()}`;
       await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${successor},${clerk})`;
       await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${successor})`;
       const fresh = randomUUID();
