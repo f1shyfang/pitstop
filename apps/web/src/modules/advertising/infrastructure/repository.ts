@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { conflict, notFound } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
@@ -577,6 +578,7 @@ export async function createAdSet(
   campaignId: string,
   expectedRevision: number,
   input: AdSetDraftInput,
+  beforeInsert?: (childId: string) => Promise<void>,
 ) {
   const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
   if (campaign.revision !== expectedRevision)
@@ -592,9 +594,12 @@ export async function createAdSet(
     );
   if (existing.length >= 100)
     throw conflict("A campaign can contain at most 100 ad sets.");
+  const childId = beforeInsert ? randomUUID() : undefined;
+  if (childId) await beforeInsert?.(childId);
   const [created] = await tx
     .insert(advertisingAdSets)
     .values({
+      ...(childId ? { id: childId } : {}),
       workspaceId,
       campaignId,
       name: input.name.trim(),
@@ -653,6 +658,7 @@ export async function createAd(
   adSetId: string,
   expectedRevision: number,
   input: AdDraftInput,
+  beforeInsert?: (childId: string) => Promise<void>,
 ) {
   const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
   if (campaign.revision !== expectedRevision)
@@ -710,6 +716,8 @@ export async function createAd(
     workspaceId,
     input,
     async (creativeVersion) => {
+      const childId = beforeInsert ? randomUUID() : undefined;
+      if (childId) await beforeInsert?.(childId);
       const [row] = await tx
         .insert(advertisingAds)
         .values({
@@ -717,6 +725,7 @@ export async function createAd(
           campaignId,
           adSetId,
           ...input,
+          ...(childId ? { id: childId } : {}),
           creativeVersion,
           providerImageHash: null,
           name: input.name.trim(),

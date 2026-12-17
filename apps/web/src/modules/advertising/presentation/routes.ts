@@ -1,4 +1,18 @@
+import { IdentityError } from "@/lib/api/errors";
 import { advertisingCampaignPublicView } from "../application/campaign-public-view";
+import {
+  childCreateAdInputSchema as adInput,
+  childCreateAdSetInputSchema as adSetInput,
+  childCreateAdBodySchema,
+  childCreateAdSetBodySchema,
+  childCreateRequestKeySchema,
+  stableChildCreateJson,
+  validateChildCreateRevision,
+} from "../application/child-create-contract";
+import {
+  createChildOnce,
+  readChildCreation,
+} from "../infrastructure/child-create";
 import { readAdvertisingCampaignCapacityActionInTransaction } from "../infrastructure/pilot-campaign-actions";
 import "server-only";
 import { z } from "zod";
@@ -63,27 +77,8 @@ const campaignUpdateInput = campaignInput
   .extend({ acknowledgeBudgetClear: z.boolean().optional() })
   .strict();
 
-const adSetInput = z
-  .object({
-    name: z.string().trim().min(1).max(120),
-    targeting: z.record(z.string(), z.unknown()).optional(),
-    placements: z.record(z.string(), z.unknown()).optional(),
-    startsAt: optionalInstant,
-    endsAt: optionalInstant,
-  })
-  .strict();
 const adSetUpdateInput = adSetInput.required();
 
-const adInput = z
-  .object({
-    name: z.string().trim().min(1).max(120),
-    creativeReference: z.string().uuid().nullable().optional(),
-    creativeVersion: z.string().max(128).nullable().optional(),
-    pageId: z.string().max(128).nullable().optional(),
-    message: z.string().max(10_000).nullable().optional(),
-    destinationUrl: z.string().url().max(2048).nullable().optional(),
-  })
-  .strict();
 const adUpdateInput = adInput.required();
 
 function dto<T extends Record<string, unknown>>(row: T): T {
@@ -253,20 +248,28 @@ export const deleteCampaign = identityRoute(async (request) => {
 
 export const postAdSet = identityRoute(async (request) => {
   guardMutation(request);
-  const body = await readJson(
-    request,
-    z
-      .object({
-        expectedRevision: z.number().int().positive(),
-        adSet: adSetInput,
-      })
-      .strict(),
-  );
+  const body = await readJson(request, childCreateAdSetBodySchema);
+  const requestKey = childCreationKey(request);
+  if (requestKey) validateKeyedChildBody(body);
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
   const campaignId = pathId(request, "campaigns");
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
     try {
+      if (requestKey)
+        return dto(
+          await createChildOnce(
+            tx,
+            ctx,
+            {
+              operation: "adset.create",
+              requestKey,
+              campaignId,
+              adSetId: null,
+            },
+            body,
+          ),
+        );
       const row = await createAdSet(
         tx,
         ctx.workspaceId,
@@ -365,18 +368,24 @@ export const deleteAdSet = identityRoute(async (request) => {
 
 export const postAd = identityRoute(async (request) => {
   guardMutation(request);
-  const body = await readJson(
-    request,
-    z
-      .object({ expectedRevision: z.number().int().positive(), ad: adInput })
-      .strict(),
-  );
+  const body = await readJson(request, childCreateAdBodySchema);
+  const requestKey = childCreationKey(request);
+  if (requestKey) validateKeyedChildBody(body);
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
   const campaignId = pathId(request, "campaigns");
   const adSetId = pathId(request, "ad-sets");
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
     try {
+      if (requestKey)
+        return dto(
+          await createChildOnce(
+            tx,
+            ctx,
+            { operation: "ad.create", requestKey, campaignId, adSetId },
+            body,
+          ),
+        );
       const row = await createAd(
         tx,
         ctx.workspaceId,
@@ -477,3 +486,56 @@ export const deleteAd = identityRoute(async (request) => {
     }
   });
 });
+
+function childCreationKey(request: Request, required = false) {
+  const key = request.headers.get("Idempotency-Key");
+  if (key === null && !required) return null;
+  const parsed = childCreateRequestKeySchema.safeParse(key);
+  if (!parsed.success)
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Use a valid Idempotency-Key for this creation request.",
+    );
+  return parsed.data;
+}
+function validateKeyedChildBody(body: { expectedRevision: number }) {
+  try {
+    validateChildCreateRevision(body.expectedRevision);
+    stableChildCreateJson(body);
+  } catch {
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Use a supported JSON creation command and revision.",
+    );
+  }
+}
+function childReceiptRead(operation: "adset.create" | "ad.create") {
+  return identityRoute(async (request) => {
+    if (new URL(request.url).searchParams.size || request.body !== null)
+      throw new IdentityError(
+        "VALIDATION_ERROR",
+        "Use only the Idempotency-Key header to read a creation receipt.",
+      );
+    const requestKey = childCreationKey(request, true);
+    if (requestKey === null)
+      throw new IdentityError(
+        "VALIDATION_ERROR",
+        "A creation key is required.",
+      );
+    const actor = await requireActor();
+    const workspaceId = workspaceIdFrom(request);
+    const campaignId = pathId(request, "campaigns");
+    const adSetId =
+      operation === "ad.create" ? pathId(request, "ad-sets") : null;
+    return withWorkspaceMutation(actor, workspaceId, "owner", (tx, ctx) =>
+      readChildCreation(tx, ctx, {
+        operation,
+        requestKey,
+        campaignId,
+        adSetId,
+      }),
+    );
+  });
+}
+export const getAdSetCreation = childReceiptRead("adset.create");
+export const getAdCreation = childReceiptRead("ad.create");
