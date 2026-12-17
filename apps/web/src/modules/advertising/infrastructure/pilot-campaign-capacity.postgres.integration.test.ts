@@ -73,7 +73,7 @@ function request(
   method: string,
   body: unknown,
   id?: string,
-  key = randomUUID(),
+  key: string = randomUUID(),
   suffix = "",
 ) {
   return new Request(url(id, suffix), {
@@ -1213,7 +1213,7 @@ describe.skipIf(!databaseUrl)(
       ).toBe(200);
       // Archive only the controlled metadata row; no physical object deletion
       // or new media-retention authority is claimed by this native case.
-      await h.client`UPDATE creative_media SET status='deleted',version=version+1 WHERE workspace_id=${workspaceId} AND id=${assetId}`;
+      await h.client`UPDATE creative_media SET status='archived',version=version+1 WHERE workspace_id=${workspaceId} AND id=${assetId}`;
       const atFive = await childEffects(campaign);
       const afterEdit = await childData(
         await childPost(campaign, adBody, adKey, set.id),
@@ -1286,6 +1286,7 @@ describe.skipIf(!databaseUrl)(
               {
                 expectedRevision: current.revision,
                 expectedIntentGeneration: current.intentGeneration,
+                requestKey: randomUUID(),
               },
               campaign,
               randomUUID(),
@@ -1451,8 +1452,10 @@ describe.skipIf(!databaseUrl)(
       const foreignWorkspace = randomUUID(),
         foreignOwner = randomUUID();
       await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${foreignOwner},${`foreign-child-owner-${foreignOwner}`})`;
-      await h.client`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${foreignWorkspace},'Unrelated receipt workspace',${foreignOwner})`;
-      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreignWorkspace},${foreignOwner})`;
+      await h.client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${foreignWorkspace},'Unrelated receipt workspace',${foreignOwner})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreignWorkspace},${foreignOwner})`;
+      });
       for (const [reader, suffix, receiptKey] of [
         [readAdSetCreation, childPath(), key],
         [readAdCreation, childPath(set.id), adKey],
@@ -1760,6 +1763,7 @@ describe.skipIf(!databaseUrl)(
               {
                 expectedRevision: beforeStop.revision,
                 expectedIntentGeneration: beforeStop.intentGeneration,
+                requestKey: randomUUID(),
               },
               campaign,
               randomUUID(),
