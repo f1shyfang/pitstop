@@ -1415,16 +1415,17 @@ native(
         await manualEvidence("POST", undefined, sourceBody, sourceKey),
         await manualInsight("POST", undefined, insightBody, insightKey),
       ];
-      expect(dueReads[0].envelope.data).toMatchObject({
-        id: sourceId,
-        version: 2,
-        expired: true,
-      });
-      expect(dueReads[1].envelope.data).toMatchObject({
-        id: insightId,
-        version: 6,
-        expired: true,
-      });
+      expect(dueReads.map((read) => read.response.status)).toEqual([
+        200, 200, 200, 200, 201, 201,
+      ]);
+      const expiredSource = { id: sourceId, version: 2, expired: true };
+      const expiredInsight = { id: insightId, version: 6, expired: true };
+      expect(dueReads[0].envelope.data).toMatchObject(expiredSource);
+      expect(dueReads[1].envelope.data).toMatchObject(expiredInsight);
+      expect(dueReads[2].envelope.data.items).toMatchObject([expiredSource]);
+      expect(dueReads[3].envelope.data.items).toMatchObject([expiredInsight]);
+      expect(dueReads[4].envelope.data).toEqual(dueReads[0].envelope.data);
+      expect(dueReads[5].envelope.data).toEqual(dueReads[1].envelope.data);
       for (const result of dueReads)
         for (const privateText of [
           sourceBody.excerpt,
