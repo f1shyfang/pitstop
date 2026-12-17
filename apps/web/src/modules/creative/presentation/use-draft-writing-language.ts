@@ -137,6 +137,6 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
       ? {}
       : choice === "workspace"
         ? { languagePreference: { version: preference?.version, language } }
-        : { language },
+        : { language: choice },
   };
 }

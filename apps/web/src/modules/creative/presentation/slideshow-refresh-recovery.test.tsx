@@ -79,7 +79,7 @@ const originalVariant = () => ({
     media: [media],
     sets: [],
     slideComposition: {
-      version: 1,
+      version: 1 as const,
       slides: [{ media, text: "Original card" }],
     },
   },
