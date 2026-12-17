@@ -888,8 +888,10 @@ function SavedInputs({
       },
   );
   const draft = session.drafts.get(identity) ?? localDraft;
-  const recoveredStaticText =
-    draft.staticText ?? recoveredSlides?.draft.staticText;
+  const recoveredStaticText = draft.staticText;
+  const draftKind = parsed?.input.staticTextComposition
+    ? "static text"
+    : "slide";
   const changeDraft = (patch: Partial<ResumeDraft>) => {
     const next = { ...(session.drafts.get(identity) ?? draft), ...patch };
     session.drafts.set(identity, next);
@@ -1029,12 +1031,7 @@ function SavedInputs({
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: captured recovery is checked once per immutable parent or explicit read retry; current authority is checked on every result.
   useEffect(() => {
-    if (
-      !recoveredSlides &&
-      !initialChildFence &&
-      !(parsed?.input.staticTextComposition && recoveryRead > 0)
-    )
-      return;
+    if (!recoveredSlides && !initialChildFence && recoveryRead === 0) return;
     const heldAtRead = slideRecovery.currentWrite();
     const busyAtRead = Boolean(heldAtRead?.busy);
     let valid = true;
@@ -1103,16 +1100,13 @@ function SavedInputs({
         )
           throw Error("recovery marker changed or unavailable");
         const expectedMarkerLost = Boolean(
-          recoveredSlides &&
+          (recoveredSlides || recoveryRead > 0) &&
             held?.kind === "child" &&
             held.markerStored !== false &&
             !session.markerStored(key),
         );
         const currentMarker = session.recoveries.get(key);
-        const receipt =
-          held?.receipt ??
-          recoveredSlides?.draft.reconstruction ??
-          currentMarker;
+        const receipt = held?.receipt ?? draft.reconstruction ?? currentMarker;
         if (
           session.invalidMarkers.has(key) ||
           !session.markerReadable(key) ||
@@ -1122,10 +1116,10 @@ function SavedInputs({
               currentMarker.requestHash !== receipt.requestHash))
         )
           throw Error("recovery marker changed or unavailable");
+        // Reconciliation may reset the submitted draft. Keep the current
+        // editor state, including changes made since the original recovery.
+        const currentDraft = session.drafts.get(identity) ?? draft;
         setRecoveryReadSucceeded(true);
-        const currentStaticEdits = parsed?.input.staticTextComposition
-          ? (session.drafts.get(identity) ?? localDraft)
-          : undefined;
         session.readCompleted(creative.id, ticket, variants);
         if (busyAtRead || held?.busy) session.markerReviews.delete(key);
         const marker = session.recoveries.get(key);
@@ -1158,10 +1152,7 @@ function SavedInputs({
             });
         }
         const next = {
-          ...(currentStaticEdits ??
-            recoveredSlides?.draft ??
-            session.drafts.get(identity) ??
-            localDraft),
+          ...currentDraft,
           ...(receipt
             ? {
                 reconstruction: {
@@ -1208,36 +1199,36 @@ function SavedInputs({
     return (
       <section aria-label="Saved variant inputs">
         <p role="alert">
-          Access to the saved slide draft is unavailable. Recovered private text
-          was cleared from page recovery.
+          Access to the saved {draftKind} draft is unavailable. Recovered
+          private text was cleared from page recovery.
         </p>
         <Button onClick={onSaved}>Reload saved variants</Button>
       </section>
     );
-  if (
-    (recoveredSlides ||
-      initialChildFence ||
-      (parsed?.input.staticTextComposition && recoveryRead > 0)) &&
-    recoveryCheck !== "ready"
-  )
+  if (recoveryCheck !== "ready")
     return (
-      <section aria-label="Recovered slide draft">
+      <section aria-label={`Recovered ${draftKind} draft`}>
         <p role="alert">
           {recoveryCheck === "checking"
-            ? "Checking the saved parent before restoring slide edits."
-            : "The saved parent could not be verified or changed. Recovered slide text is read only; no save was sent."}
+            ? `Checking the saved parent before restoring ${draftKind} edits.`
+            : `The saved parent could not be verified or changed. Recovered ${recoveredStaticText ? "static text" : "slide text"} is read only. This check sent no save.`}
         </p>
         {recoveryCheck === "blocked" && (
           <>
             <Button onClick={() => setRecoveryRead((value) => value + 1)}>
-              Retry recovered slide readback
+              Retry recovered {draftKind} readback
             </Button>
             {slideRecovery.write && (
               <label>
                 <input
                   type="checkbox"
                   disabled={
-                    !recoveryReadSucceeded || Boolean(slideRecovery.write.busy)
+                    !recoveryReadSucceeded ||
+                    busy ||
+                    Boolean(
+                      trackedWrite &&
+                        !session.canReviewOutcome(writeKey, trackedWrite),
+                    )
                   }
                   checked={reviewRecoveryExit}
                   onChange={(event) =>
@@ -1253,7 +1244,9 @@ function SavedInputs({
                 slideRecovery.write &&
                   (!recoveryReadSucceeded ||
                     !reviewRecoveryExit ||
-                    slideRecovery.write.busy),
+                    busy ||
+                    (trackedWrite &&
+                      !session.canReviewOutcome(writeKey, trackedWrite))),
               )}
               onClick={() => {
                 const held = slideRecovery.currentWrite();
@@ -1269,7 +1262,20 @@ function SavedInputs({
                       resolved?.creationId !== held.receipt.creationId)
                   )
                     return;
-                  if (review && !session.reviewMarker(writeKey, review)) return;
+                  const live = session.writes.get(writeKey);
+                  if (live) {
+                    // A lost response on this mount still owns a settled
+                    // command. Only its own fresh read can release it.
+                    if (
+                      live.receipt.creationId !== held.receipt.creationId ||
+                      live.receipt.requestHash !== held.receipt.requestHash ||
+                      !review ||
+                      live.readback?.ticket !== review.ticket ||
+                      !session.reviewOutcome(writeKey, live)
+                    )
+                      return;
+                  } else if (review && !session.reviewMarker(writeKey, review))
+                    return;
                   if (!slideRecovery.acknowledge(held.receipt)) return;
                 }
                 slideRecovery.clear();
@@ -1286,19 +1292,17 @@ function SavedInputs({
                 setRecoveryCheck("ready");
               }}
             >
-              Discard recovered slide edits
+              Discard recovered {draftKind} edits
             </Button>
             {recoveredStaticText && (
               <StaticTextEditor value={recoveredStaticText} readOnly />
             )}
-            {recoveredSlides?.draft.slideDraft?.composition.slides.map(
-              (slide, index) => (
-                <label key={slide.media.assetId}>
-                  Recovered slide {index + 1} text
-                  <textarea readOnly value={slide.text} />
-                </label>
-              ),
-            )}
+            {draft.slideDraft?.composition.slides.map((slide, index) => (
+              <label key={slide.media.assetId}>
+                Recovered slide {index + 1} text
+                <textarea readOnly value={slide.text} />
+              </label>
+            ))}
           </>
         )}
       </section>
@@ -1633,15 +1637,15 @@ function SavedInputs({
     <section aria-label="Saved variant inputs">
       {recoveredSlides && (
         <p role="status">
-          Recovered slide edits from this page session after exact saved-parent
-          readback. Nothing was submitted automatically.
+          Recovered {draftKind} edits from this page session after exact
+          saved-parent readback. Nothing was submitted automatically.
         </p>
       )}
       {slideRecovery.unavailable && (
         <p role="alert">
-          The earlier local slide edits could not be restored safely. Reload
-          saved variants and review any earlier child before starting another
-          copy.
+          The earlier local {draftKind} edits could not be restored safely.
+          Reload saved variants and review any earlier child before starting
+          another copy.
         </p>
       )}
       {slideRecovery.write?.kind === "child" && (
@@ -1653,7 +1657,13 @@ function SavedInputs({
               separate copy.
             </p>
           )}
-          <Button onClick={() => setRecoveryRead((value) => value + 1)}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!pending.current && !busy)
+                setRecoveryRead((value) => value + 1);
+            }}
+          >
             Refresh earlier child readback
           </Button>
         </section>
