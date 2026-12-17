@@ -38,7 +38,8 @@ const {
     setWorkspaceId: (value: string) => {
       workspaceId = value;
     },
-    nextIdempotencyKey: () => `intent-${++idempotencySequence}`,
+    nextIdempotencyKey: () =>
+      `b03ae3c7-0761-4dc9-8594-${String(++idempotencySequence).padStart(12, "0")}`,
     resetIdempotencyKey: () => {
       idempotencySequence = 0;
     },
@@ -4116,4 +4117,124 @@ describe("Manual campaign start recovery", () => {
       planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
     ).toHaveLength(1);
   });
+  it.each([
+    "empty",
+    "campaignArray",
+    "audienceArray",
+    "invalidKey",
+    "outerArray",
+    "unexpectedField",
+    "fractionalTime",
+  ] as const)(
+    "malformed campaign recovery marker %s is never treated as a valid intent",
+    async (mode) => {
+      const audienceId = "22222222-2222-4222-8222-222222222222";
+      const marker: Record<string, unknown> = {
+        version: 1,
+        key: crypto.randomUUID(),
+        body: JSON.stringify({ audienceId }),
+        at: Date.now(),
+      };
+      if (mode === "campaignArray")
+        marker.campaignId = ["11111111-1111-4111-8111-111111111111"];
+      if (mode === "audienceArray")
+        marker.body = JSON.stringify({ audienceId: [audienceId] });
+      if (mode === "invalidKey") marker.key = "not-a-uuid";
+      if (mode === "unexpectedField") marker.note = "not command metadata";
+      if (mode === "fractionalTime") marker.at = Date.now() - 0.5;
+      const storageKey = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      sessionStorage.setItem(
+        storageKey,
+        mode === "empty"
+          ? ""
+          : JSON.stringify(mode === "outerArray" ? [marker] : marker),
+      );
+      render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      expect(
+        screen.getByRole("button", { name: "Open planner" }),
+      ).toHaveProperty("disabled", true);
+      expect(
+        screen.queryByRole("button", { name: "Open created campaign" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Retry exact campaign start" }),
+      ).toBeNull();
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(0);
+    },
+  );
+  it.each(["audienceArray", "invalidKey"] as const)(
+    "malformed campaign recovery %s cannot dispatch even after an explicit retry click",
+    async (mode) => {
+      const audienceId = "22222222-2222-4222-8222-222222222222";
+      const marker = {
+        version: 1,
+        key: mode === "invalidKey" ? "not-a-uuid" : crypto.randomUUID(),
+        body: JSON.stringify({
+          audienceId: mode === "audienceArray" ? [audienceId] : audienceId,
+        }),
+        at: Date.now(),
+      };
+      const key = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      sessionStorage.setItem(key, JSON.stringify(marker));
+      render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      const retry = screen.queryByRole("button", {
+        name: "Retry exact campaign start",
+      });
+      if (retry) fireEvent.click(retry);
+      await act(async () => {});
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(0);
+    },
+  );
+  it.each(["rerender", "dispatch"])(
+    "memory-only fallback cannot ignore a later device replacement at %s",
+    async (timing) => {
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Promise.reject(Error("Synthetic unconfirmed request"))
+          : original(url, init),
+      );
+      const unavailable = vi
+        .spyOn(Storage.prototype, "setItem")
+        .mockImplementation(() => {
+          throw Error("Storage blocked");
+        });
+      const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /continue using page memory only/i,
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact campaign start" }),
+      );
+      await screen.findByText(/may already have been created/);
+      unavailable.mockRestore();
+      const key = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      const replacement = JSON.stringify({
+        version: 1,
+        key: crypto.randomUUID(),
+        body: JSON.stringify({
+          audienceId: "33333333-3333-4333-8333-333333333333",
+        }),
+        at: Date.now(),
+      });
+      sessionStorage.setItem(key, replacement);
+      if (timing === "rerender")
+        view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact campaign start" }),
+      );
+      await act(async () => {});
+      expect(sessionStorage.getItem(key)).toBe(replacement);
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+    },
+  );
 });

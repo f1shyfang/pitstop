@@ -37,22 +37,29 @@ export function clearCampaignStartMemory() {
   changed();
 }
 function valid(value: unknown): value is Marker {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const m = value as Marker;
   if (
     m.version !== 1 ||
+    Object.keys(m).some(
+      (field) =>
+        !["version", "key", "body", "at", "campaignId"].includes(field),
+    ) ||
     typeof m.key !== "string" ||
-    !m.key ||
-    m.key.length > 200 ||
+    !uuid.test(m.key) ||
     typeof m.body !== "string" ||
-    !Number.isFinite(m.at) ||
-    (m.campaignId !== undefined && !uuid.test(m.campaignId))
+    !Number.isSafeInteger(m.at) ||
+    m.at < 0 ||
+    (m.campaignId !== undefined &&
+      (typeof m.campaignId !== "string" || !uuid.test(m.campaignId)))
   )
     return false;
   try {
     const body = JSON.parse(m.body);
     return (
-      Object.keys(body).length === 1 &&
+      body !== null &&
+      typeof body === "object" &&
+      typeof body.audienceId === "string" &&
       uuid.test(body.audienceId) &&
       JSON.stringify({ audienceId: body.audienceId }) === m.body
     );
@@ -137,10 +144,11 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
   const device = ready ? read(scope) : { raw: null, unreadable: false };
   let entry = ready ? memory.get(scope) : undefined;
   let malformed = false;
-  if (!entry && device.raw) {
+  if (!entry && device.raw !== null) {
     try {
-      const marker: unknown = JSON.parse(device.raw);
-      if (device.raw.length <= 4096 && memory.size < 50 && valid(marker)) {
+      const marker: unknown =
+        device.raw.length <= 4096 ? JSON.parse(device.raw) : null;
+      if (memory.size < 50 && valid(marker)) {
         entry = {
           marker,
           pending: false,
@@ -156,9 +164,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
   }
   const activeEntry = entry;
   const replaced = Boolean(
-    activeEntry?.stored &&
-      !device.unreadable &&
-      device.raw !== activeEntry.stored,
+    activeEntry && !device.unreadable && device.raw !== activeEntry.stored,
   );
   const deviceReviewed =
     deviceReview?.scope === scope &&
@@ -223,7 +229,6 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
     const latest = read(scope);
     if (
       !latest.unreadable &&
-      owned.stored &&
       latest.raw !== owned.stored &&
       !(missingReviewed && latest.raw === null)
     ) {
@@ -264,7 +269,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
   const start = (audienceId?: string) => {
     if (
       !ready ||
-      !audienceId ||
+      typeof audienceId !== "string" ||
       !uuid.test(audienceId) ||
       memory.has(scope) ||
       malformed ||
@@ -278,7 +283,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
       return;
     }
     const now = read(scope);
-    if (now.raw || (now.unreadable && !memoryAllowed)) {
+    if (now.raw !== null || (now.unreadable && !memoryAllowed)) {
       setLocalError(
         "Check existing campaign recovery before starting another campaign.",
       );
