@@ -1,0 +1,7 @@
+{
+  "apps/web/src/modules/advertising/presentation/child-create-membership.test.tsx": "19f1605626e8b2a2e66df8052e4018db8d4f9328b004ecd37f0557852fe7018e",
+  "apps/web/src/modules/advertising/presentation/child-create-recovery.test.ts": "ad5a1388a831dfc45587d12db83ef63ff849829da149154a795e32bdb5a1cc18",
+  "apps/web/src/modules/advertising/presentation/child-create-recovery.tsx": "d58ff4ac2fb85dddbc91037d782b7f0096ea3f0319911f92a00f323ddc2e3a08",
+  "apps/web/src/modules/advertising/presentation/paid-advertising-settings.test.tsx": "3580dfa0cf20aff40097ce2c0378615fc5af22308757fc9018ad581e9dde99cc",
+  "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx": "af978c3139dfaf5ed2358d031c95430685711b40bf86f22f4c60d57029862fe5"
+}
