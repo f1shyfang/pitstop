@@ -44,6 +44,7 @@ import {
   PageHeader,
   useStored,
 } from "./ui";
+import { SavedChatMedia } from "./workspace-chat-media";
 import { WorkspaceChats } from "./workspace-chats";
 
 const toastScope = (state: WorkspaceState) =>
@@ -668,6 +669,7 @@ type ThreadMessage = {
   requestId?: string;
   requestState?: string;
   errorCode?: string;
+  media?: unknown;
 };
 function Thread({ threadId }: { threadId: string | null }) {
   const planningFetch = usePlanningFetch("resource-denied");
@@ -1061,6 +1063,15 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
       </PageHeader>
       {historyNotice}
+      {visibleMessages.some((message) => message.media !== undefined) && (
+        <Button
+          onClick={() => {
+            if (currentThread()) void load();
+          }}
+        >
+          Refresh saved attachments
+        </Button>
+      )}
       {loadedScope === threadScope && error && (
         <div className="inline-notice" role="status">
           {error}
@@ -1127,7 +1138,7 @@ function Thread({ threadId }: { threadId: string | null }) {
                 ],
                 [
                   "Studio",
-                  "Creative handoff is unavailable until Creative is connected.",
+                  "Choose verified saved media in the composer; AI processing remains unavailable.",
                   "/studio",
                 ],
                 [
@@ -1168,7 +1179,11 @@ function Thread({ threadId }: { threadId: string | null }) {
               ) : (
                 <p>{message.text}</p>
               )}
-              {message.requestId &&
+              {message.media !== undefined && (
+                <SavedChatMedia value={message.media} />
+              )}
+              {message.media === undefined &&
+                message.requestId &&
                 threadId &&
                 visibleMessages.findIndex(
                   (item) => item.requestId === message.requestId,

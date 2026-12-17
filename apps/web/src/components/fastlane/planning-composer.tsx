@@ -13,6 +13,13 @@ import {
 import { isPlanningRequestBodyTooLarge } from "@/modules/planning/client/path";
 import { isUuid } from "@/modules/planning/domain/contracts";
 import { Icon } from "./ui";
+import {
+  ChatMediaPicker,
+  type MediaReference,
+  SelectedChatMedia,
+  type SelectedMedia,
+  sameMediaReferences,
+} from "./workspace-chat-media";
 
 const tools = ["Image", "Video", "Script", "Campaign"] as const;
 type Intent = "general" | Lowercase<(typeof tools)[number]>;
@@ -27,6 +34,7 @@ type Command = Readonly<{
   messageKey: string;
   text: string;
   intent: Intent;
+  mediaRefs?: readonly MediaReference[];
   body: string;
 }>;
 
@@ -73,7 +81,12 @@ function savedMessage(
     message.role === "user" &&
     message.request_id === request?.id &&
     message.text === command.text &&
-    message.intent === command.intent
+    message.intent === command.intent &&
+    sameMediaReferences(message.media, command.mediaRefs ?? []) &&
+    (!command.mediaRefs?.length ||
+      (request?.state === "unavailable" &&
+        (request.error_code ?? request.errorCode) ===
+          "MEDIA_CONTEXT_UNAVAILABLE"))
   );
 }
 
@@ -110,6 +123,8 @@ function ScopedComposer({
   const planningFetch = usePlanningFetch("resource-denied");
   const identity = useWorkspace();
   const router = useRouter();
+  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [intent, setIntent] = useState<Intent>("general");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +152,12 @@ function ScopedComposer({
       return;
     const text = message.trim();
     if (!text) return;
-    const body = JSON.stringify({ text, intent });
+    const mediaRefs = selectedMedia.map(({ id, version }) => ({ id, version }));
+    const body = JSON.stringify({
+      text,
+      intent,
+      ...(mediaRefs.length ? { mediaRefs } : {}),
+    });
     if (isPlanningRequestBodyTooLarge(body)) {
       setError(
         "This request is larger than the 16 KiB limit. Shorten the text and try again.",
@@ -170,6 +190,7 @@ function ScopedComposer({
     const command = retry ?? {
       text,
       intent,
+      ...(mediaRefs.length ? { mediaRefs } : {}),
       body,
       started: now,
       createKey: idempotencyKey(),
@@ -183,6 +204,7 @@ function ScopedComposer({
         signal: controller.signal,
       });
     setBusy(true);
+    setPickerOpen(false);
     setError("");
     let uncertain = Boolean(retry);
     try {
@@ -210,6 +232,8 @@ function ScopedComposer({
         throw Error("Message receipt did not match.");
       setPending(null);
       setMessage("");
+      setSelectedMedia([]);
+      setPickerOpen(false);
       if (!initialThreadId) setSaved(target);
       try {
         await onAccepted?.();
@@ -314,9 +338,25 @@ function ScopedComposer({
         )}
       </div>
       <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
+        Messages and exact saved media references stay in this workspace. AI
+        cannot use attached files; generation and Creative handoffs remain
+        unavailable.
       </p>
+      {!pickerOpen && (
+        <SelectedChatMedia
+          rows={selectedMedia}
+          disabled={frozen}
+          onChange={setSelectedMedia}
+        />
+      )}
+      {pickerOpen && (
+        <ChatMediaPicker
+          selected={selectedMedia}
+          disabled={frozen}
+          onChange={setSelectedMedia}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       {error && (
         <p role="alert" className="inline-notice">
           {error}
@@ -366,17 +406,15 @@ function ScopedComposer({
         </div>
       )}
       <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="button attach-button"
+          disabled={frozen || pickerOpen}
+          onClick={() => setPickerOpen(true)}
+          aria-label="Attach saved media"
+        >
+          <Icon name="clip" size={17} /> Attach saved media
+        </button>
         {tools.map((name) => (
           <button
             className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}

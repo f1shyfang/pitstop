@@ -477,3 +477,146 @@ it("checks again after another denial overlaps a membership read", async () => {
   expect(screen.queryByText(first.text)).toBeNull();
   expect(bootstraps).toBe(3);
 });
+
+it("shows a reloaded saved attachment with an exact protected preview and no execution controls", async () => {
+  const mediaId = "30000000-0000-4000-8000-000000000001";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (path.includes(`/threads/${threadId}/messages`))
+        return success({
+          items: [
+            {
+              id: "message-media",
+              sequence: 1,
+              role: "user",
+              text: "Saved photo",
+              intent: "general",
+              requestId,
+              requestState: "unavailable",
+              errorCode: "MEDIA_CONTEXT_UNAVAILABLE",
+              media: [
+                {
+                  id: mediaId,
+                  version: 4,
+                  status: "ready",
+                  mediaType: "image",
+                  mimeType: "image/png",
+                  bytes: 128,
+                },
+              ],
+            },
+          ],
+          nextBeforeSequence: null,
+          nextAfterSequence: null,
+        });
+      if (path.includes(`/threads/${threadId}?`))
+        return success({ id: threadId, title: "Media chat", version: 1 });
+      if (path.includes(`/requests/${requestId}?`))
+        return success({
+          id: requestId,
+          version: 1,
+          state: "unavailable",
+          errorCode: "MEDIA_CONTEXT_UNAVAILABLE",
+          canCancel: false,
+        });
+      return success({ items: [], nextCursor: null });
+    }),
+  );
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Saved photo");
+  fireEvent.click(
+    await screen.findByRole("button", { name: `Preview ${mediaId} version 4` }),
+  );
+  expect(
+    screen
+      .getByRole("img", { name: `Saved attachment ${mediaId} version 4` })
+      .getAttribute("src"),
+  ).toBe(
+    `/api/workspaces/workspace-a/creative/media/${mediaId}/preview?version=4`,
+  );
+  expect(screen.queryByRole("button", { name: "Cancel request" })).toBeNull();
+  expect(screen.getByText(/AI cannot use these attachments/)).toBeTruthy();
+});
+it("refreshes attachment availability without replacing the saved version or losing unsent text", async () => {
+  const mediaId = "30000000-0000-4000-8000-000000000001";
+  let available = true;
+  const calls = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/identity/bootstrap") return bootstrap();
+    if (path.includes(`/threads/${threadId}/messages`))
+      return success({
+        items: [
+          {
+            id: "saved-ref",
+            sequence: 1,
+            role: "user",
+            text: "Saved image ref",
+            intent: "general",
+            requestId,
+            requestState: "unavailable",
+            errorCode: "MEDIA_CONTEXT_UNAVAILABLE",
+            media: [
+              available
+                ? {
+                    id: mediaId,
+                    version: 4,
+                    status: "ready",
+                    mediaType: "image",
+                    mimeType: "image/png",
+                    bytes: 128,
+                  }
+                : { id: mediaId, version: 4, status: "unavailable" },
+            ],
+          },
+        ],
+        nextBeforeSequence: null,
+      });
+    if (path.includes(`/threads/${threadId}?`))
+      return success({ id: threadId, title: "Media chat", version: 1 });
+    if (init?.method === "POST") throw Error("Unexpected write");
+    return success({ items: [], nextCursor: null });
+  });
+  vi.stubGlobal("fetch", calls);
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Saved image ref");
+  fireEvent.change(screen.getByRole("textbox", { name: "Message Guido" }), {
+    target: { value: "Keep unsent edits" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: `Preview ${mediaId} version 4` }),
+  );
+  expect(
+    screen.getByRole("img", { name: `Saved attachment ${mediaId} version 4` }),
+  ).toBeTruthy();
+  available = false;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh saved attachments" }),
+  );
+  await screen.findByText(
+    `Attachment ${mediaId} version 4 is unavailable. Its saved version was not replaced.`,
+  );
+  expect(
+    screen.queryByRole("img", {
+      name: `Saved attachment ${mediaId} version 4`,
+    }),
+  ).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message Guido" })).toHaveProperty(
+    "value",
+    "Keep unsent edits",
+  );
+  expect(
+    calls.mock.calls.some(
+      ([path, init]) =>
+        path.startsWith("/api/planning/") && init?.method === "POST",
+    ),
+  ).toBe(false);
+});
