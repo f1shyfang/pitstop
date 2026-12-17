@@ -1770,7 +1770,12 @@ function StudioBuilderForm({
               <Button
                 disabled={savingDraft || uploading}
                 onClick={() => {
-                  if (api.isCurrent() && !savingDraft && !uploading)
+                  if (
+                    sessionBoundApi.isCurrent?.() === true &&
+                    !savingDraft &&
+                    !uploading &&
+                    !brandCommandLocked
+                  )
                     onStartStatic();
                 }}
               >
