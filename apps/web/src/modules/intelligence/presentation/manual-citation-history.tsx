@@ -63,6 +63,7 @@ type Props = {
   onReading: (token: object, reading: boolean, id: string) => void;
   onUnavailable: (id: string, reason: "expired" | "removed" | "access") => void;
   onSelect: (row: ManualCitation) => void;
+  onKeyUnavailable?: () => void;
   isUnavailable?: (id: string) => boolean;
 };
 
@@ -177,6 +178,19 @@ export function ManualCitationHistory(props: Props) {
       setCursor(result.nextCursor);
     } catch (cause) {
       if (valid(attempt)) {
+        if (
+          cause instanceof ApiError &&
+          cause.status === 503 &&
+          cause.code === "PROVIDER_UNAVAILABLE" &&
+          cause.fields?.history === "key_unavailable"
+        ) {
+          clear();
+          live.current.onKeyUnavailable?.();
+          setError(
+            "Signed manual citation history is unavailable. Refresh insights to recheck it.",
+          );
+          return;
+        }
         if (cause instanceof ApiError && [401, 403].includes(cause.status)) {
           setRows([]);
           setCursor(null);
