@@ -93,6 +93,9 @@ type Props = {
 // Pages are discovery only. Every selection requires a separate current-head read.
 export function ManualCitationHistory(props: Props) {
   const { request } = useWorkspaceApi();
+  // A concurrently removed source can be missing for a current member.
+  // Keep the editor only across a successful same-membership recheck.
+  const { request: readSource } = useWorkspaceApi("resource-missing");
   const expiry = useManualExpiry();
   const live = useRef(props);
   live.current = props;
@@ -250,7 +253,7 @@ export function ManualCitationHistory(props: Props) {
     setError("");
     setReview(null);
     try {
-      const row = await requestRef.current<ManualCitation>(
+      const row = await readSource<ManualCitation>(
         `${path}/${encodeURIComponent(selected.id)}`,
       );
       if (!valid(attempt)) return;
