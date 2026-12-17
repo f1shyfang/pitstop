@@ -511,3 +511,105 @@ it("does not restore an old list from command readback after a newly proved expi
     1,
   );
 });
+
+it.each([
+  "edit discovers expiry",
+  "sibling discovers expiry",
+  "sibling while another list is held",
+  "repeat expiry",
+] as const)(
+  "retains a healthy insight and local edits after unrelated %s",
+  async (scenario) => {
+    const other = {
+      ...healthy,
+      id: "33333333-3333-4333-8333-333333333333",
+      excerpt: "Other source",
+    };
+    const otherExpired = { ...expired, id: other.id };
+    const { sources: _, ...summary } = insight;
+    let due = false;
+    let held: (() => void) | undefined;
+    let lists = 0;
+    h.request.mockImplementation(async (path, init) => {
+      if (init?.method) throw Error("Unexpected mutation");
+      if (path.endsWith("/capabilities"))
+        return { research: { privacy: true } };
+      if (path.endsWith("/insights")) {
+        lists++;
+        if (lists === 2 && scenario === "sibling while another list is held")
+          return new Promise((resolve) => {
+            held = () => resolve([summary]);
+          });
+        return [summary];
+      }
+      if (path.endsWith("/insights/" + insight.id)) return insight;
+      if (path.endsWith("/evidence/" + healthy.id)) return healthy;
+      if (path.endsWith("/evidence/" + other.id))
+        return due ? otherExpired : other;
+      if (path.endsWith("/evidence"))
+        return [healthy, due ? otherExpired : other];
+      return { items: [due ? otherExpired : other, healthy], nextCursor: null };
+    });
+    render(<Pair />);
+    await screen.findByText(other.excerpt);
+    await screen.findByText(insight.title);
+    await act(async () => {
+      click("Open insight");
+    });
+    await screen.findByText(insight.body);
+    if (scenario === "edit discovers expiry") due = true;
+    await act(async () => {
+      click("Edit insight");
+    });
+    const body = await screen.findByDisplayValue(insight.body);
+    if (scenario === "edit discovers expiry") {
+      await act(async () => {
+        click("Close insight");
+      });
+      expect(screen.queryByText("No recent customer insights.")).toBeNull();
+      expect(screen.queryByText(insight.title)).toBeNull();
+      expect(
+        screen.getByText(/Some insights are hidden because evidence expired/),
+      ).toBeTruthy();
+      await act(async () => {
+        click("Refresh insights");
+      });
+      expect(screen.queryByText(insight.title)).toBeTruthy();
+      expect(
+        h.request.mock.calls.filter(([, init]) => init?.method),
+      ).toHaveLength(0);
+      expect(
+        screen.queryByText(/Some insights are hidden because evidence expired/),
+      ).toBeNull();
+      return;
+    }
+    fireEvent.change(body, { target: { value: "My edited healthy draft" } });
+    if (scenario === "sibling while another list is held")
+      await act(async () => {
+        click("Refresh insights");
+      });
+    due = true;
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Correct evidence" })[0],
+      );
+    });
+    if (scenario === "repeat expiry")
+      await act(async () => {
+        click("Refresh evidence");
+      });
+    if (scenario === "sibling while another list is held") {
+      if (!held) throw Error("Missing expected list");
+      await act(async () => {
+        held?.();
+      });
+    }
+    expect(screen.queryByDisplayValue("My edited healthy draft")).toBeTruthy();
+    expect(screen.queryByText(other.excerpt)).toBeNull();
+    expect(screen.queryByText(insight.title)).toBeTruthy();
+    expect(
+      h.request.mock.calls.filter(([, init]) => init?.method),
+    ).toHaveLength(0);
+    expect(lists).toBeLessThan(5);
+  },
+);

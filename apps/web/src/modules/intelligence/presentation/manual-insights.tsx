@@ -195,8 +195,10 @@ function ManualInsights({
   // Lists carry no citation IDs. A newly known expiry invalidates every
   // unverified summary, even a page returning during command readback.
   const summaryEpoch = useRef(0);
+  const [summariesWithheld, setSummariesWithheld] = useState(false);
   const invalidateSummaries = useCallback(() => {
     summaryEpoch.current++;
+    setSummariesWithheld(true);
     setItems((rows) => rows.filter((item) => item.expired));
   }, []);
   const choices = useCallback(
@@ -386,6 +388,8 @@ function ManualInsights({
                   (started === summaryEpoch.current || item.expired),
               )
             : [];
+        if (rows.status === "fulfilled" && started === summaryEpoch.current)
+          setSummariesWithheld(false);
         setItems(currentItems);
         if (rows.status === "rejected") setError(message(rows.reason));
         const previous = retained.detail;
@@ -940,13 +944,23 @@ function ManualInsights({
         </p>
       )}
       {loading && <p role="status">Loading insights…</p>}
-      {!loading && !error && items.length === 0 && (
-        <p>
-          {kind === "trend"
-            ? "No recent trend insights."
-            : "No recent customer insights."}
+      {displayReady && !loading && summariesWithheld && (
+        <p role="status">
+          Some insights are hidden because evidence expired. Refresh insights to
+          check the current list.
         </p>
       )}
+      {displayReady &&
+        !loading &&
+        !error &&
+        !summariesWithheld &&
+        items.length === 0 && (
+          <p>
+            {kind === "trend"
+              ? "No recent trend insights."
+              : "No recent customer insights."}
+          </p>
+        )}
       {displayReady &&
         items.map((item) => (
           <article key={item.id} className="surface section-space">
