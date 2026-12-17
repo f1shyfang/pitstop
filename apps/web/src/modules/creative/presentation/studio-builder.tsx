@@ -30,6 +30,8 @@ import {
   readBrandRecovery,
   useBrandRecoveryScope,
 } from "./reviewed-brand-recovery";
+import { matchesSlideAcknowledgement } from "./slide-draft-acknowledgement";
+import { useSlideRecovery } from "./slide-refresh-recovery";
 import {
   appendSlideSources,
   type SlideDraft,
@@ -196,24 +198,63 @@ function StudioBuilderForm({
   ]);
   const recoveryScope = useBrandRecoveryScope(`${slug}:${modeKey}`);
   const [restoredCommand] = useState(() => readBrandRecovery(recoveryScope));
+  const slideRecovery = useSlideRecovery<{
+    slideDraft: SlideDraft;
+    title: string;
+    prompt: string;
+    duration: string;
+    captionStyle: string;
+    ratio: string;
+    mentionBrand: string;
+    language: string;
+    savedSignature: string;
+    creative: CreativeDraft | null;
+    variant: VariantDraft | null;
+    uncertain: boolean;
+  }>(`builder:${slug}:${modeKey}`);
+  const recoveredSlides =
+    slug === "slideshow" ? slideRecovery.restored : undefined;
+  const retireSlideRecovery = useRef(slideRecovery.retireDenied);
+  retireSlideRecovery.current = slideRecovery.retireDenied;
   const restored = restoredCommand?.builder;
   const [consumedVariantId, setConsumedVariantId] = useState("");
   const operation =
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
-  const [title, setTitle] = useState(restored?.title ?? `${format.name} draft`);
-  const [prompt, setPrompt] = useState(restored?.prompt ?? "");
-  const [slideDraft, setSlideDraft] = useState<SlideDraft>();
+  const [title, setTitle] = useState(
+    recoveredSlides?.title ?? restored?.title ?? `${format.name} draft`,
+  );
+  const [prompt, setPrompt] = useState(
+    recoveredSlides?.prompt ?? restored?.prompt ?? "",
+  );
+  const [slideDraft, setSlideDraft] = useState<SlideDraft | undefined>(
+    recoveredSlides?.slideDraft,
+  );
   const [slideError, setSlideError] = useState("");
-  const [savedSlideSignature, setSavedSlideSignature] = useState("");
+  const [slideSaveUncertain, setSlideSaveUncertain] = useState(
+    Boolean(recoveredSlides?.uncertain || slideRecovery.write),
+  );
+  const capabilitySequence = useRef(0);
+  const [savedSlideSignature, setSavedSlideSignature] = useState(
+    recoveredSlides?.savedSignature ?? "",
+  );
+  const [slideRecoveryCheck, setSlideRecoveryCheck] = useState(
+    recoveredSlides?.creative ? "checking" : "ready",
+  );
+  const [slideParentRead, setSlideParentRead] = useState(0);
+  const slideParentSequence = useRef(0);
   const [leaveSlides, setLeaveSlides] = useState(false);
   const allowSlideLeave = useRef(false);
-  const [duration, setDuration] = useState(restored?.duration ?? "15");
-  const [captionStyle, setCaptionStyle] = useState(
-    restored?.captionStyle ?? "Classic",
+  const [duration, setDuration] = useState(
+    recoveredSlides?.duration ?? restored?.duration ?? "15",
   );
-  const [ratio, setRatio] = useState(restored?.ratio ?? "9:16");
+  const [captionStyle, setCaptionStyle] = useState(
+    recoveredSlides?.captionStyle ?? restored?.captionStyle ?? "Classic",
+  );
+  const [ratio, setRatio] = useState(
+    recoveredSlides?.ratio ?? restored?.ratio ?? "9:16",
+  );
   const [mentionBrand, setMentionBrand] = useState(
-    restored?.mentionBrand ?? "Yes",
+    recoveredSlides?.mentionBrand ?? restored?.mentionBrand ?? "Yes",
   );
   const [mediaReload, setMediaReload] = useState(0);
   const [mediaRecovery, setMediaRecovery] = useState(false);
@@ -238,16 +279,20 @@ function StudioBuilderForm({
     mediaType: "image" | "video";
   } | null>(null);
   const [draftIdentity, setDraftIdentity] = useState(0);
-  const [selectedMedia, setSelectedMedia] = useState<string[]>([]);
-  const [selectedSets, setSelectedSets] = useState<string[]>([]);
+  const [selectedMedia, setSelectedMedia] = useState<string[]>(
+    recoveredSlides?.slideDraft.sources.media.map((ref) => ref.assetId) ?? [],
+  );
+  const [selectedSets, setSelectedSets] = useState<string[]>(
+    recoveredSlides?.slideDraft.sources.sets.map((ref) => ref.setId) ?? [],
+  );
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [savedCreative, setSavedCreative] = useState<CreativeDraft | null>(
-    restored?.creative ?? null,
+    recoveredSlides?.creative ?? restored?.creative ?? null,
   );
   const [savedVariant, setSavedVariant] = useState<VariantDraft | null>(
-    restored?.variant ?? null,
+    recoveredSlides?.variant ?? restored?.variant ?? null,
   );
   const [draftError, setDraftError] = useState("");
   const [capability, setCapability] = useState<Capability | null>(null);
@@ -333,6 +378,105 @@ function StudioBuilderForm({
     sessionBoundApi,
     hasWritingLanguage,
   );
+  const restoredSlideLanguage = useRef(false);
+  useEffect(() => {
+    if (recoveredSlides && !restoredSlideLanguage.current) {
+      restoredSlideLanguage.current = true;
+      writingLanguage.choose(recoveredSlides.language);
+    }
+  }, [recoveredSlides, writingLanguage.choose]);
+  useEffect(() => {
+    if (!recoveredSlides?.creative) return;
+    const capturedRead = slideParentRead;
+    let alive = true;
+    setSlideRecoveryCheck("checking");
+    const checkpoint = recoveredSlides.creative;
+    void Promise.all([
+      sessionBoundApi.request<{
+        creative: CreativeDraft & { archivedAt?: string | null };
+      }>(`/api/workspaces/:workspaceId/creative/creatives/${checkpoint.id}`, {
+        cache: "no-store",
+      }),
+      sessionBoundApi.request<{
+        variants: Array<{
+          id: string;
+          inputHash?: string;
+          draftInputHash?: string;
+          lifecycle: string;
+        }>;
+      }>(
+        `/api/workspaces/:workspaceId/creative/creatives/${checkpoint.id}/variants`,
+        { cache: "no-store" },
+      ),
+    ])
+      .then(([detail, list]) => {
+        if (
+          !alive ||
+          capturedRead !== slideParentSequence.current ||
+          !sessionBoundApi.isCurrent()
+        )
+          return;
+        const expected = recoveredSlides.variant;
+        const matching = expected
+          ? list.variants.find(
+              (row) =>
+                row.id === expected.id &&
+                row.lifecycle !== "archived" &&
+                (row.inputHash ?? row.draftInputHash) === expected.inputHash,
+            )
+          : true;
+        if (
+          detail.creative.id !== checkpoint.id ||
+          detail.creative.archivedAt ||
+          detail.creative.version !== checkpoint.version ||
+          detail.creative.formatKey !== slug ||
+          detail.creative.modeKey !== modeKey ||
+          !matching
+        )
+          throw Error("changed");
+        setSlideRecoveryCheck("ready");
+      })
+      .catch((cause: unknown) => {
+        if (
+          cause instanceof ApiError &&
+          (cause.status === 401 || cause.status === 403)
+        ) {
+          retireSlideRecovery.current();
+          if (
+            alive &&
+            capturedRead === slideParentSequence.current &&
+            sessionBoundApi.isCurrent()
+          )
+            setSlideRecoveryCheck("denied");
+        } else if (
+          alive &&
+          capturedRead === slideParentSequence.current &&
+          sessionBoundApi.isCurrent()
+        )
+          setSlideRecoveryCheck("blocked");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [recoveredSlides, sessionBoundApi, slug, modeKey, slideParentRead]);
+  useEffect(() => {
+    if (slug !== "slideshow" || !slideDraft || slideRecoveryCheck === "denied")
+      return;
+    slideRecovery.put({
+      slideDraft,
+      title,
+      prompt,
+      duration,
+      captionStyle,
+      ratio,
+      mentionBrand,
+      language: writingLanguage.choice,
+      savedSignature: savedSlideSignature,
+      creative: savedCreative,
+      variant: savedVariant,
+      uncertain: slideSaveUncertain,
+    });
+  });
   const language = writingLanguage.language;
   const slideSignature = slideDraft
     ? JSON.stringify({
@@ -396,7 +540,12 @@ function StudioBuilderForm({
     seenSetCursors.current.clear();
     setMediaPageError("");
     mediaPageErrorOwner.current = customQueryKey;
+    const capabilityTicket = ++capabilitySequence.current;
     setCapabilityLoading(slug !== "custom");
+    if (slug === "slideshow")
+      setCapability((previous) =>
+        previous ? { ...previous, draftInput: undefined } : null,
+      );
     const capturedIdentity = identityKey;
     const capturedQuery = customQueryKey;
     const mediaQuery = new URLSearchParams({ limit: "100" });
@@ -472,6 +621,7 @@ function StudioBuilderForm({
         .then((result) => {
           if (
             !alive ||
+            capabilityTicket !== capabilitySequence.current ||
             currentIdentity.current !== capturedIdentity ||
             api.isCurrent?.() === false
           )
@@ -486,6 +636,7 @@ function StudioBuilderForm({
         .catch((error) => {
           if (
             alive &&
+            capabilityTicket === capabilitySequence.current &&
             currentIdentity.current === capturedIdentity &&
             api.isCurrent?.() !== false
           ) {
@@ -496,6 +647,7 @@ function StudioBuilderForm({
         .finally(() => {
           if (
             alive &&
+            capabilityTicket === capabilitySequence.current &&
             currentIdentity.current === capturedIdentity &&
             api.isCurrent?.() !== false
           )
@@ -775,6 +927,10 @@ function StudioBuilderForm({
   const retrySlideCapability = async () => {
     if (capabilityLoading || savingDraft || !sessionBoundApi.isCurrent())
       return;
+    const ticket = ++capabilitySequence.current;
+    setCapability((previous) =>
+      previous ? { ...previous, draftInput: undefined } : null,
+    );
     setCapabilityLoading(true);
     try {
       const result = await sessionBoundApi.request<{
@@ -782,7 +938,8 @@ function StudioBuilderForm({
       }>("/api/workspaces/:workspaceId/creative/capabilities", {
         cache: "no-store",
       });
-      if (!sessionBoundApi.isCurrent()) return;
+      if (!sessionBoundApi.isCurrent() || ticket !== capabilitySequence.current)
+        return;
       setCapability(
         result.capabilities.find(
           (row) => row.formatKey === slug && row.modeKey === modeKey,
@@ -790,9 +947,11 @@ function StudioBuilderForm({
       );
       setCapabilityError("");
     } catch (cause) {
-      if (sessionBoundApi.isCurrent()) setCapabilityError(apiMessage(cause));
+      if (sessionBoundApi.isCurrent() && ticket === capabilitySequence.current)
+        setCapabilityError(apiMessage(cause));
     } finally {
-      if (sessionBoundApi.isCurrent()) setCapabilityLoading(false);
+      if (sessionBoundApi.isCurrent() && ticket === capabilitySequence.current)
+        setCapabilityLoading(false);
     }
   };
   const unsupportedVideoReferences = hasUnsupportedVideoReferences(
@@ -1063,7 +1222,12 @@ function StudioBuilderForm({
   };
 
   const saveDraft = async () => {
-    if (brandLockRef.current) return;
+    if (
+      brandLockRef.current ||
+      slideSaveUncertain ||
+      (slideDraft && slideRecoveryCheck !== "ready")
+    )
+      return;
     if (slug === "custom") return saveCustomDraft();
     if (
       mediaRecovery ||
@@ -1103,22 +1267,23 @@ function StudioBuilderForm({
       return;
     }
     if (slideDraft) {
-      const issue = !slideSupported
-        ? "Slide authoring support must be verified before saving. Text and sources are unchanged."
-        : slideDraftProblem(slideDraft) ||
-          slideRequestProblem({
-            input: {
-              formatKey: slug,
-              modeKey,
-              prompt: prompt.trim(),
-              options,
-              media: directMedia,
-              sets: selectedSetSnapshots,
-              slideComposition: slideDraft.composition,
-            },
-            script: prompt.trim(),
-            ...writingLanguage.payload,
-          });
+      const issue =
+        capabilityLoading || !slideSupported
+          ? "Slide authoring support must be verified before saving. Text and sources are unchanged."
+          : slideDraftProblem(slideDraft) ||
+            slideRequestProblem({
+              input: {
+                formatKey: slug,
+                modeKey,
+                prompt: prompt.trim(),
+                options,
+                media: directMedia,
+                sets: selectedSetSnapshots,
+                slideComposition: slideDraft.composition,
+              },
+              script: prompt.trim(),
+              ...writingLanguage.payload,
+            });
       if (issue) {
         setSlideError(issue);
         return;
@@ -1129,6 +1294,9 @@ function StudioBuilderForm({
     const valid = () =>
       isOwnerCurrent(capturedOwner, sequence) && sessionBoundApi.isCurrent();
     let savingLinkedVariant = false;
+    const slideTransport = slideDraft
+      ? slideRecovery.hold("initial")
+      : undefined;
     const requestRevision = inputRevision.current;
     setSavingDraft(true);
     setDraftError("");
@@ -1176,27 +1344,26 @@ function StudioBuilderForm({
         return;
       savingLinkedVariant =
         directMedia.length > 0 || selectedSetSnapshots.length > 0;
+      const variantCommand = {
+        input: {
+          formatKey: slug,
+          modeKey,
+          prompt: prompt.trim(),
+          options,
+          media: directMedia,
+          sets: selectedSetSnapshots,
+          ...(slideDraft ? { slideComposition: slideDraft.composition } : {}),
+        },
+        ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
+        ...writingLanguage.payload,
+      };
       const variantResult = await sessionBoundApi.request<{
         variant: VariantDraft;
       }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
         {
           method: "POST",
-          body: JSON.stringify({
-            input: {
-              formatKey: slug,
-              modeKey,
-              prompt: prompt.trim(),
-              options,
-              media: directMedia,
-              sets: selectedSetSnapshots,
-              ...(slideDraft
-                ? { slideComposition: slideDraft.composition }
-                : {}),
-            },
-            ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
-            ...writingLanguage.payload,
-          }),
+          body: JSON.stringify(variantCommand),
         },
       );
       if (
@@ -1204,15 +1371,63 @@ function StudioBuilderForm({
         !isQuoteResponseCurrent(requestRevision, inputRevision.current)
       )
         return;
+      if (
+        slideDraft &&
+        !(await matchesSlideAcknowledgement(
+          variantResult.variant,
+          creative.id,
+          variantCommand,
+        ))
+      ) {
+        if (!valid()) return;
+        setSlideSaveUncertain(true);
+        setSlideError(
+          "The saved slide result could not be verified. Your text is preserved. Check the Studio Library before making another copy; this outcome is uncertain.",
+        );
+        return;
+      }
+      if (!valid()) return;
       setSavedVariant({
         ...variantResult.variant,
         supportedOptionKey,
       });
-      if (slideDraft) setSavedSlideSignature(slideSignature);
+      if (slideDraft) {
+        slideRecovery.put({
+          slideDraft,
+          title,
+          prompt,
+          duration,
+          captionStyle,
+          ratio,
+          mentionBrand,
+          language: writingLanguage.choice,
+          savedSignature: slideSignature,
+          creative,
+          variant: { ...variantResult.variant, supportedOptionKey },
+          uncertain: false,
+        });
+        setSavedSlideSignature(slideSignature);
+        slideRecovery.acknowledge();
+      }
       notify("Draft saved to the active workspace.");
       onSaved();
     } catch (error) {
       if (!valid()) return;
+      if (slideTransport) {
+        if (
+          error instanceof ApiError &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 408
+        )
+          slideRecovery.acknowledge();
+        else {
+          setSlideSaveUncertain(true);
+          setSlideError(
+            "The slide save outcome is uncertain. Your text is preserved. Check the Studio Library before making another copy.",
+          );
+        }
+      }
       const languageConflict =
         hasWritingLanguage &&
         error instanceof ApiError &&
@@ -1236,6 +1451,7 @@ function StudioBuilderForm({
       }
       setDraftError(apiMessage(error));
     } finally {
+      slideTransport?.finish();
       if (valid()) setSavingDraft(false);
     }
   };
@@ -1418,9 +1634,55 @@ function StudioBuilderForm({
   const result = job?.outputs?.[0];
   const resultUrl = result?.url;
   const resultMediaType = result?.mime.startsWith("image/") ? "image" : "video";
+  if (slideRecoveryCheck === "denied" || slideRecovery.denied)
+    return (
+      <section>
+        <p role="alert">
+          Access to the saved slide draft is unavailable. Recovered private text
+          was cleared from page recovery.
+        </p>
+        <Button href="/studio/create">Studio</Button>
+      </section>
+    );
 
   return (
     <>
+      {slideRecoveryCheck === "blocked" && (
+        <Button
+          onClick={() => {
+            slideParentSequence.current++;
+            setSlideParentRead(slideParentSequence.current);
+          }}
+        >
+          Retry recovered slide parent readback
+        </Button>
+      )}
+      {slideRecovery.unavailable && (
+        <p role="alert">
+          The earlier local slide draft could not be restored safely. Check the
+          Studio Library for any earlier save before deliberately starting
+          another draft.
+        </p>
+      )}
+      {recoveredSlides && (
+        <p role="status">
+          Recovered slide draft from this page session. Nothing was submitted
+          automatically.
+        </p>
+      )}
+      {slideRecoveryCheck !== "ready" && (
+        <p role="alert">
+          {slideRecoveryCheck === "checking"
+            ? "Checking the saved slide draft before further saves."
+            : "The saved slide draft could not be verified or changed. Recovered text stays on this page; review the Studio Library before saving another copy."}
+        </p>
+      )}
+      {recoveredSlides && (slideSaveUncertain || slideRecovery.write) && (
+        <p role="alert">
+          An earlier slide save may still complete. Check the Studio Library;
+          another copy is blocked.
+        </p>
+      )}
       <div className="builder-top">
         {brandCommandLocked ? (
           <span>Resolve the original request before leaving this draft.</span>
@@ -1453,8 +1715,10 @@ function StudioBuilderForm({
                 !event.ctrlKey &&
                 !event.shiftKey &&
                 !event.altKey
-              )
+              ) {
+                slideRecovery.clear();
                 allowSlideLeave.current = true;
+              }
             }}
           >
             Leave without saving slides
@@ -2066,6 +2330,8 @@ function StudioBuilderForm({
                   className="dark"
                   disabled={
                     brandCommandLocked ||
+                    slideSaveUncertain ||
+                    (Boolean(slideDraft) && slideRecoveryCheck !== "ready") ||
                     savingDraft ||
                     !writingLanguage.ready ||
                     uploading ||
@@ -2074,7 +2340,9 @@ function StudioBuilderForm({
                     !title.trim() ||
                     Boolean(
                       slideDraft &&
-                        (!slideSupported || slideDraftProblem(slideDraft)),
+                        (capabilityLoading ||
+                          !slideSupported ||
+                          slideDraftProblem(slideDraft)),
                     )
                   }
                   onClick={() => void saveDraft()}

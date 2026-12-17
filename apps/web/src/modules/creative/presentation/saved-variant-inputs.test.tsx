@@ -38,6 +38,16 @@ vi.mock("../client/workspace-client", () => ({
   useWorkspace: () => h.workspace,
   workspaceScopeKey: (value: typeof h.workspace) => JSON.stringify(value),
 }));
+// These legacy standalone controls have no mounted Identity provider. Recovery
+// authority stays closed; the real provider bridge has its own mounted suite.
+vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
+  useBrandRecoveryScope: () => ({
+    key: "standalone-saved-inputs",
+    journey: "test",
+    authorized: () => false,
+  }),
+}));
 vi.mock("next/image", () => ({
   default: ({
     unoptimized: _unoptimized,

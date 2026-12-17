@@ -367,7 +367,9 @@ export function SlideshowDraftEditor({
             kept separately; no card text is inferred.
           </p>
           <Button
-            disabled={!editable || refs.length > 50}
+            disabled={
+              !editable || refs.length > 50 || sources.media.length > 10
+            }
             onClick={() =>
               apply({
                 sources,
@@ -380,6 +382,13 @@ export function SlideshowDraftEditor({
           >
             Initialize slide sequence
           </Button>
+          {sources.media.length > 10 && (
+            <p role="alert">
+              Deselect direct images until at most 10 remain before
+              initializing. Uploaded images stay in the Library; no selection is
+              truncated.
+            </p>
+          )}
           {refs.length > 50 && (
             <p role="alert">
               The selected set has more than 50 images. Choose a smaller

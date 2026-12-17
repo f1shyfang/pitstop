@@ -1,0 +1,695 @@
+// @vitest-environment jsdom
+
+import { createHash } from "node:crypto";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  useWorkspace,
+  WorkspaceProvider,
+} from "@/components/providers/workspace-provider";
+import { hashCreativeInput } from "../application/creative-service";
+import { useWorkspaceApi } from "../client/workspace-client";
+import type { CreateVariant } from "../domain/contracts";
+import {
+  canonicalCreationJson,
+  variantCreationIntent,
+} from "../domain/variant-creation";
+import { SavedVariantInputs } from "./saved-variant-inputs";
+import { StudioBuilder } from "./studio-builder";
+
+const auth = vi.hoisted(() => ({
+  isLoaded: true,
+  isSignedIn: true,
+  sessionId: "slide-refresh-a",
+  userId: "slide-user-a",
+}));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => auth,
+  useClerk: () => ({ signOut: vi.fn() }),
+}));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("next/image", () => ({
+  default: ({
+    unoptimized: _,
+    ...props
+  }: ComponentProps<"img"> & { unoptimized?: boolean }) => (
+    // biome-ignore lint/performance/noImgElement: controlled preview.
+    <img {...props} alt={props.alt ?? ""} />
+  ),
+}));
+vi.mock("next/link", () => ({
+  default: (props: ComponentProps<"a">) => <a {...props} />,
+}));
+vi.mock("@/components/fastlane/app", () => ({
+  UploadArea: () => <span>Controlled upload</span>,
+}));
+const id = (n: number) =>
+  `af000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const media = { assetId: id(3), version: 2 };
+const creative = {
+  id: id(4),
+  title: "Private slides",
+  formatKey: "slideshow",
+  modeKey: "slideshow",
+  version: 1,
+};
+const originalVariant = () => ({
+  id: id(5),
+  creativeId: creative.id,
+  lifecycle: "draft",
+  draftInput: {
+    formatKey: "slideshow",
+    modeKey: "slideshow",
+    prompt: "Original",
+    media: [media],
+    sets: [],
+    slideComposition: {
+      version: 1,
+      slides: [{ media, text: "Original card" }],
+    },
+  },
+  script: null,
+});
+const original = () => ({
+  actor: {
+    id: id(2),
+    displayName: "Same name",
+    imageUrl: null,
+    email: null,
+    timezone: "UTC",
+    region: null,
+  },
+  workspaces: [
+    {
+      id: id(1),
+      name: "Private workspace",
+      role: "member",
+      joinedAt: "2025-01-01T00:00:00.000Z",
+    },
+  ],
+  selectedWorkspaceId: id(1),
+  preferenceVersion: 1,
+  nextWorkspaceCursor: null,
+});
+let bootstrap = original(),
+  variant = originalVariant(),
+  mode: "builder" | "saved" = "builder";
+let calls: Array<{ path: string; init: RequestInit }> = [];
+const ok = (data: unknown) =>
+  Response.json({ data, meta: { requestId: "controlled" } });
+const notify = vi.fn(),
+  onSaved = vi.fn();
+function response(path: string, init: RequestInit): Response {
+  if (path === "/api/identity/bootstrap") return ok(bootstrap);
+  if (path.endsWith("/capabilities"))
+    return ok({
+      capabilities: [
+        {
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+          available: false,
+          models: [],
+          options: [],
+          draftInput: {
+            slideComposition: {
+              version: 1,
+              maxSlides: 50,
+              maxTextLength: 5000,
+            },
+          },
+        },
+      ],
+    });
+  if (path.endsWith("/preferences"))
+    return ok({ workspace: { language: "English", version: 1 } });
+  if (path.includes("/media?"))
+    return ok({
+      media: [
+        {
+          id: media.assetId,
+          version: 2,
+          status: "ready",
+          mediaType: "image",
+          context: "slideshow_member",
+          mimeType: "image/png",
+          bytes: 3,
+        },
+      ],
+    });
+  if (path.includes("/sets?")) return ok({ sets: [] });
+  if (path.endsWith(`/creatives/${creative.id}`)) return ok({ creative });
+  if (
+    path.endsWith(`/creatives/${creative.id}/variants`) &&
+    init.method !== "POST"
+  )
+    return ok({ variants: [variant] });
+  throw Error(`Unexpected controlled request ${path}`);
+}
+function Saved() {
+  const api = useWorkspaceApi();
+  return (
+    <SavedVariantInputs
+      api={api}
+      creative={creative}
+      variant={variant}
+      notify={notify}
+      onSaved={onSaved}
+    />
+  );
+}
+function Gate() {
+  const scope = useWorkspace();
+  return scope.status === "ready" && scope.actor && scope.selectedWorkspace ? (
+    <div
+      key={`${scope.actor.id}:${scope.selectedWorkspace.id}:${scope.generation}`}
+    >
+      {mode === "builder" ? (
+        <StudioBuilder slug="slideshow" notify={notify} onSaved={onSaved} />
+      ) : (
+        <Saved />
+      )}
+    </div>
+  ) : null;
+}
+const tree = () => (
+  <WorkspaceProvider>
+    <Gate />
+  </WorkspaceProvider>
+);
+async function mount(
+  handle?: (
+    path: string,
+    init: RequestInit,
+  ) => Response | Promise<Response> | undefined,
+) {
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    calls.push({ path, init });
+    return handle?.(path, init) ?? response(path, init);
+  });
+  const view = render(tree());
+  await act(async () => {});
+  return view;
+}
+async function click(name: string | RegExp) {
+  await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+}
+async function refresh(kind = "focus") {
+  await act(async () => window.dispatchEvent(new Event(kind)));
+  await screen.findByLabelText("Slide 1 text");
+}
+function change() {
+  fireEvent.change(screen.getByLabelText("Slide 1 text"), {
+    target: { value: "Unsaved private card\n  exact" },
+  });
+}
+beforeEach(() => {
+  bootstrap = original();
+  variant = originalVariant();
+  mode = "builder";
+  calls = [];
+  sessionStorage.clear();
+  notify.mockClear();
+  onSaved.mockClear();
+  auth.sessionId = `slide-refresh-${crypto.randomUUID()}`;
+  auth.userId = "slide-user-a";
+  auth.isLoaded = true;
+  auth.isSignedIn = true;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+it("restores an unsent new slide sequence across two unchanged focus/online bootstraps without a write", async () => {
+  await mount();
+  await screen.findByRole("checkbox", { name: /Select media/ });
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Initialize slide sequence");
+  change();
+  await refresh();
+  await refresh("online");
+  expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+    "value",
+    "Unsaved private card\n  exact",
+  );
+  expect(
+    calls.filter(
+      ({ path, init }) => path.includes("/creative/") && init.method === "POST",
+    ),
+  ).toHaveLength(0);
+});
+it("restores resumed slide edits only after a fresh exact parent read", async () => {
+  mode = "saved";
+  await mount();
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  await refresh();
+  expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+    "value",
+    "Unsaved private card\n  exact",
+  );
+  expect(
+    calls.some(({ path }) =>
+      path.endsWith(`/creatives/${creative.id}/variants`),
+    ),
+  ).toBe(true);
+  expect(
+    calls.filter(
+      ({ path, init }) => path.includes("/creative/") && init.method === "POST",
+    ),
+  ).toHaveLength(0);
+});
+function deferred<T = Response>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((r, j) => {
+    resolve = r;
+    reject = j;
+  });
+  return { promise, resolve, reject };
+}
+it.each(["actor", "workspace", "session", "role"])(
+  "does not revive private slide text after a real %s departure and return",
+  async (kind) => {
+    const view = await mount();
+    await screen.findByRole("checkbox", { name: /Select media/ });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await click("Initialize slide sequence");
+    change();
+    const session = auth.sessionId;
+    if (kind === "actor") bootstrap.actor.id = id(20);
+    if (kind === "workspace") {
+      bootstrap.workspaces[0].id = id(21);
+      bootstrap.selectedWorkspaceId = id(21);
+    }
+    if (kind === "role") bootstrap.workspaces[0].role = "owner";
+    if (kind === "session") {
+      auth.sessionId = "other-session";
+      view.rerender(tree());
+    }
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: "Initialize slide sequence" });
+    expect(
+      screen.queryByDisplayValue("Unsaved private card\n  exact"),
+    ).toBeNull();
+    bootstrap = original();
+    auth.sessionId = session;
+    view.rerender(tree());
+    await act(async () => window.dispatchEvent(new Event("online")));
+    await screen.findByRole("button", { name: "Initialize slide sequence" });
+    expect(
+      screen.queryByDisplayValue("Unsaved private card\n  exact"),
+    ).toBeNull();
+  },
+);
+it("keeps recovered edits read only when the saved parent changed and requires explicit discard", async () => {
+  mode = "saved";
+  await mount();
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  variant = {
+    ...variant,
+    draftInput: { ...variant.draftInput, prompt: "Replaced upstream" },
+  };
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByLabelText("Recovered slide 1 text");
+  expect(screen.getByLabelText("Recovered slide 1 text")).toHaveProperty(
+    "value",
+    "Unsaved private card\n  exact",
+  );
+  expect(
+    screen.queryByRole("button", { name: "Save as new variant" }),
+  ).toBeNull();
+  await click("Discard recovered slide edits");
+  expect(
+    screen.getByRole("button", { name: "Resume selected variant inputs" }),
+  ).toBeTruthy();
+});
+it("preserves recovered text after failed readback and restores it only on explicit successful read retry", async () => {
+  mode = "saved";
+  let fail = false;
+  await mount((path) =>
+    fail && path.endsWith(`/creatives/${creative.id}/variants`)
+      ? Promise.reject(Error("offline"))
+      : undefined,
+  );
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  fail = true;
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByLabelText("Recovered slide 1 text");
+  expect(
+    screen.queryByRole("button", { name: "Save as new variant" }),
+  ).toBeNull();
+  fail = false;
+  await click("Retry recovered slide readback");
+  expect(await screen.findByLabelText("Slide 1 text")).toHaveProperty(
+    "value",
+    "Unsaved private card\n  exact",
+  );
+});
+it("ignores an older held parent proof across a second automatic refresh", async () => {
+  mode = "saved";
+  let held = false;
+  const old = deferred();
+  await mount((path) => {
+    if (held && path.endsWith(`/creatives/${creative.id}/variants`)) {
+      held = false;
+      return old.promise;
+    }
+    return undefined;
+  });
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  held = true;
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText(
+    "Checking the saved parent before restoring slide edits.",
+  );
+  variant = {
+    ...variant,
+    draftInput: { ...variant.draftInput, prompt: "Changed" },
+  };
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await screen.findByLabelText("Recovered slide 1 text");
+  await act(async () => old.resolve(ok({ variants: [originalVariant()] })));
+  expect(
+    screen.queryByRole("button", { name: "Save as new variant" }),
+  ).toBeNull();
+});
+
+const posts = () =>
+  calls.filter(
+    ({ path, init }) => path.endsWith("/variants") && init.method === "POST",
+  );
+function child(command: CreateVariant) {
+  const receipt = {
+    creationId: command.creationId,
+    requestHash: createHash("sha256")
+      .update(
+        canonicalCreationJson(
+          variantCreationIntent(
+            { workspaceId: id(1), actorId: id(2) },
+            creative.id,
+            command,
+          ),
+        ),
+      )
+      .digest("hex"),
+  };
+  return {
+    id: command.creationId,
+    creativeId: creative.id,
+    parentVariantId: variant.id,
+    lifecycle: "draft",
+    draftInput: command.input,
+    script: null,
+    creationReceipt: receipt,
+  };
+}
+it.each(["held", "lost"])(
+  "retains the exact child identity and requires explicit resolution after a committed %s response across two refreshes",
+  async (outcome) => {
+    mode = "saved";
+    const reply = deferred();
+    let savedChild: ReturnType<typeof child> | undefined;
+    await mount((path, init) => {
+      if (path.endsWith("/variants") && init.method === "POST") {
+        const command = JSON.parse(String(init.body));
+        savedChild = child(command);
+        return outcome === "held"
+          ? reply.promise
+          : Promise.reject(Error("Lost committed response"));
+      }
+      if (path.endsWith("/variants") && init.method !== "POST")
+        return ok({ variants: [variant, ...(savedChild ? [savedChild] : [])] });
+    });
+    await click("Resume selected variant inputs");
+    await screen.findByLabelText("Slide 1 text");
+    change();
+    await click("Save as new variant");
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await refresh();
+    expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+      "value",
+      "Unsaved private card\n  exact",
+    );
+    if (outcome === "held") {
+      expect(
+        screen.getByRole("button", {
+          name: /Saving new variant|Earlier save found; review a separate copy first/,
+        }),
+      ).toHaveProperty("disabled", true);
+      await act(async () =>
+        reply.resolve(
+          ok({ variant: { ...savedChild, input: savedChild?.draftInput } }),
+        ),
+      );
+    }
+    await refresh("online");
+    expect(
+      screen.getByRole("button", {
+        name: "Earlier save found; review a separate copy first",
+      }),
+    ).toHaveProperty("disabled", true);
+    expect(screen.getByText(/was found by exact receipt/)).toBeTruthy();
+    expect(posts()).toHaveLength(1);
+    expect(notify).not.toHaveBeenCalled();
+    const stored = Array.from({ length: sessionStorage.length }, (_, index) =>
+      sessionStorage.getItem(sessionStorage.key(index) ?? ""),
+    ).join("");
+    expect(stored).not.toContain("Unsaved private");
+  },
+);
+it("requires a deliberate exact reconstructed retry after an uncommitted lost child response", async () => {
+  mode = "saved";
+  let first = true;
+  await mount((path, init) => {
+    if (path.endsWith("/variants") && init.method === "POST") {
+      if (first) {
+        first = false;
+        return Promise.reject(Error("Lost response"));
+      }
+      const row = child(JSON.parse(String(init.body)));
+      return ok({ variant: { ...row, input: row.draftInput } });
+    }
+  });
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  await click("Save as new variant");
+  await screen.findByRole("button", { name: "Retry earlier save" });
+  await refresh();
+  expect(posts()).toHaveLength(1);
+  await click("Retry reconstructed save");
+  await waitFor(() => expect(posts()).toHaveLength(2));
+  expect(posts()[0].init.body).toEqual(posts()[1].init.body);
+});
+it("keeps a held unkeyed initial save conservatively blocked through repeated unchanged refreshes", async () => {
+  const reply = deferred();
+  await mount((path, init) => {
+    if (path.endsWith("/creatives") && init.method === "POST")
+      return ok({ creative });
+    if (path.endsWith("/variants") && init.method === "POST")
+      return reply.promise;
+    if (path.endsWith("/variants")) return ok({ variants: [] });
+  });
+  await screen.findByRole("checkbox", { name: /Select media/ });
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Initialize slide sequence");
+  change();
+  await click("Save draft");
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  await refresh();
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  await act(async () => reply.reject(Error("lost reply")));
+  await refresh("online");
+  expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+    "value",
+    "Unsaved private card\n  exact",
+  );
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(
+    screen.getByText(/An earlier slide save may still complete/),
+  ).toBeTruthy();
+  expect(posts()).toHaveLength(1);
+});
+
+it("shows a conservative notice when the bounded page-memory recovery has expired", async () => {
+  await mount();
+  await screen.findByRole("checkbox", { name: /Select media/ });
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Initialize slide sequence");
+  change();
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60 * 1000);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText(
+    /earlier local slide draft could not be restored safely/,
+  );
+  expect(
+    screen.queryByDisplayValue("Unsaved private card\n  exact"),
+  ).toBeNull();
+  expect(posts()).toHaveLength(0);
+});
+it.each([false, true])(
+  "does not replace a newer recovery marker when its child is present=%s",
+  async (represented) => {
+    mode = "saved";
+    let replacementChild: ReturnType<typeof child> | undefined;
+    await mount((path, init) => {
+      if (path.endsWith("/variants") && init.method === "POST")
+        return Promise.reject(Error("lost"));
+      if (path.endsWith("/variants") && replacementChild)
+        return ok({ variants: [variant, replacementChild] });
+      return undefined;
+    });
+    await click("Resume selected variant inputs");
+    await screen.findByLabelText("Slide 1 text");
+    change();
+    await click("Save as new variant");
+    await screen.findByRole("button", { name: "Retry earlier save" });
+    const key = sessionStorage.key(0);
+    if (!key) throw Error("Expected receipt marker");
+    const replacement = JSON.stringify({
+      creativeId: creative.id,
+      parentId: variant.id,
+      creationId: id(99),
+      requestHash: "f".repeat(64),
+    });
+    sessionStorage.setItem(key, replacement);
+    if (represented)
+      replacementChild = {
+        id: id(99),
+        creativeId: creative.id,
+        parentVariantId: variant.id,
+        lifecycle: "draft",
+        draftInput: variant.draftInput,
+        script: null,
+        creationReceipt: { creationId: id(99), requestHash: "f".repeat(64) },
+      };
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByLabelText("Recovered slide 1 text");
+    expect(sessionStorage.getItem(key)).toBe(replacement);
+    expect(
+      screen.queryByRole("button", { name: "Retry reconstructed save" }),
+    ).toBeNull();
+    expect(posts()).toHaveLength(1);
+  },
+);
+
+it("preserves further local Builder edits while parent verification fails and offers a read-only retry", async () => {
+  let fail = false;
+  let row: Record<string, unknown> | undefined;
+  await mount((path, init) => {
+    if (path.endsWith("/creatives") && init.method === "POST")
+      return ok({ creative });
+    if (path.endsWith("/variants") && init.method === "POST") {
+      const command = JSON.parse(String(init.body));
+      const writingLanguage = {
+        source: "workspace",
+        language: "en",
+        version: 1,
+      };
+      row = {
+        id: id(50),
+        creativeId: creative.id,
+        lifecycle: "draft",
+        input: command.input,
+        draftInput: command.input,
+        writingLanguage,
+        script: null,
+        inputHash: hashCreativeInput({
+          creativeId: creative.id,
+          parentVariantId: null,
+          draftInput: command.input,
+          script: command.script ?? null,
+          language: "en",
+          writingLanguage,
+        }),
+      };
+      return ok({ variant: row });
+    }
+    if (path.endsWith("/variants"))
+      return fail
+        ? Promise.reject(Error("read offline"))
+        : ok({ variants: row ? [row] : [] });
+  });
+  await screen.findByRole("checkbox", { name: /Select media/ });
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Initialize slide sequence");
+  change();
+  await click("Save draft");
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  fail = true;
+  await refresh();
+  await screen.findByRole("button", {
+    name: "Retry recovered slide parent readback",
+  });
+  fireEvent.change(screen.getByLabelText("Slide 1 text"), {
+    target: { value: "Further unsaved edits" },
+  });
+  await refresh("online");
+  expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+    "value",
+    "Further unsaved edits",
+  );
+  fail = false;
+  await click("Retry recovered slide parent readback");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  expect(posts()).toHaveLength(1);
+});
+
+it("hides recovered private text if fresh scoped parent readback denies access", async () => {
+  mode = "saved";
+  let deny = false;
+  await mount((path) =>
+    deny && path.endsWith("/variants")
+      ? Response.json(
+          {
+            error: {
+              code: "FORBIDDEN",
+              message: "Forbidden.",
+              requestId: "controlled",
+            },
+          },
+          { status: 403 },
+        )
+      : undefined,
+  );
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  deny = true;
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText(
+    /Access to the saved slide draft is unavailable|earlier local slide edits could not be restored safely/,
+  );
+  expect(
+    screen.queryByDisplayValue("Unsaved private card\n  exact"),
+  ).toBeNull();
+  expect(posts()).toHaveLength(0);
+});

@@ -12,6 +12,7 @@ import {
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
+import { hashCreativeInput } from "../application/creative-service";
 import { createVariantSchema } from "../domain/contracts";
 import {
   canonicalCreationJson,
@@ -26,6 +27,7 @@ import { StudioBuilder } from "./studio-builder";
 
 const h = vi.hoisted(() => ({
   request: vi.fn(),
+  upload: vi.fn(),
   supported: true,
   fresh: true,
   generation: 1,
@@ -58,7 +60,7 @@ vi.mock("@/modules/creative/client/workspace-client", () => ({
   workspaceScopeKey: () =>
     JSON.stringify([h.workspaceId, h.actorId, h.generation]),
   useWorkspaceApi: () => api,
-  uploadCreativeMedia: vi.fn(),
+  uploadCreativeMedia: h.upload,
 }));
 vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
@@ -69,7 +71,14 @@ vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
   }),
 }));
 vi.mock("@/components/fastlane/app", () => ({
-  UploadArea: () => <span>Controlled upload</span>,
+  UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => (
+    <input
+      type="file"
+      multiple
+      aria-label="Controlled upload"
+      onChange={(event) => onFiles(Array.from(event.target.files ?? []))}
+    />
+  ),
 }));
 vi.mock("@/components/fastlane/ui", () => ({
   Button: ({
@@ -143,6 +152,16 @@ beforeEach(() => {
   h.sessionId = "slide-session";
   h.actorId = "slide-actor";
   h.workspaceId = id(1);
+  h.upload.mockReset();
+  h.upload.mockImplementation(async (_api, file) => ({
+    id: id(100 + Number(file.name.split(".")[0])),
+    version: 1,
+    status: "ready",
+    mediaType: "image",
+    context: "slideshow_member",
+    mimeType: "image/png",
+    bytes: 3,
+  }));
   h.request.mockReset();
   h.request.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path.endsWith("/capabilities")) return { capabilities: [capability()] };
@@ -182,10 +201,27 @@ beforeEach(() => {
       return { creative: { ...creative, version: 1 } };
     if (path.endsWith("/variants") && init?.method === "POST") {
       const command = createVariantSchema.parse(JSON.parse(String(init.body)));
+      const writingLanguage = command.languagePreference
+        ? {
+            source: "workspace",
+            language: command.languagePreference.language,
+            version: command.languagePreference.version,
+          }
+        : command.language
+          ? { source: "override", language: command.language, version: null }
+          : undefined;
       return {
         variant: {
           id: command.creationId ?? id(8),
-          inputHash: "controlled",
+          inputHash: hashCreativeInput({
+            creativeId: creative.id,
+            parentVariantId: command.parentVariantId ?? null,
+            draftInput: command.input,
+            script: command.script ?? null,
+            language: writingLanguage?.language ?? "en",
+            ...(writingLanguage ? { writingLanguage } : {}),
+          }),
+          ...(writingLanguage ? { writingLanguage } : {}),
           ...command,
           creativeId: creative.id,
           ...(command.creationId
@@ -1009,3 +1045,162 @@ it("warns before a browser refresh loses unsaved resumed card text", async () =>
   window.dispatchEvent(after);
   expect(after.defaultPrevented).toBe(false);
 });
+
+const dirtySlides = () => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+async function startTypedSlides(notify = vi.fn(), onSaved = vi.fn()) {
+  render(<StudioBuilder slug="slideshow" notify={notify} onSaved={onSaved} />);
+  await screen.findByRole("checkbox", { name: /Saved sequence/ });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: /Saved sequence/ }));
+  click("Initialize slide sequence");
+  fireEvent.change(screen.getByLabelText("Slide 1 text"), {
+    target: { value: "Private exact caption" },
+  });
+  return { notify, onSaved };
+}
+it("refuses initializing an over-limit direct bulk selection without losing a selectable upload", async () => {
+  await builder();
+  const files = Array.from(
+    { length: 12 },
+    (_, i) => new File(["png"], `${i}.png`, { type: "image/png" }),
+  );
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Controlled upload"), {
+      target: { files },
+    }),
+  );
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(12);
+  expect(
+    screen.getByRole("button", { name: "Initialize slide sequence" }),
+  ).toHaveProperty("disabled", true);
+  expect(
+    screen.getByText(/Deselect direct images until at most 10/),
+  ).toBeTruthy();
+  const checked = screen.getAllByRole("checkbox", { checked: true });
+  fireEvent.click(checked[11]);
+  fireEvent.click(checked[10]);
+  click("Initialize slide sequence");
+  expect(screen.getAllByLabelText(/^Slide [0-9]+ text$/)).toHaveLength(10);
+  click("Save draft");
+  await waitFor(() => expect(writes()).toHaveLength(1));
+});
+it.each(["held", "failed"])(
+  "invalidates typed save authority throughout a %s authoring recheck",
+  async (mode) => {
+    await startTypedSlides();
+    const transport = h.request.getMockImplementation();
+    if (!transport) throw Error("Missing controlled transport");
+    let finish!: (value: unknown) => void;
+    h.request.mockImplementation((path, init) =>
+      path.endsWith("/capabilities")
+        ? mode === "held"
+          ? new Promise((resolve) => {
+              finish = resolve;
+            })
+          : Promise.reject(Error("offline"))
+        : transport(path, init),
+    );
+    await act(async () => click("Check slide authoring support"));
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    click("Save draft");
+    expect(writes()).toHaveLength(0);
+    if (mode === "held")
+      await act(async () => finish({ capabilities: [capability()] }));
+    else {
+      h.request.mockImplementation(transport);
+      await act(async () => click(/(Check|Retry) slide authoring support/));
+    }
+    expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+      "value",
+      "Private exact caption",
+    );
+    click("Save draft");
+    await waitFor(() => expect(writes()).toHaveLength(1));
+  },
+);
+it("ignores older authoring support when media reload starts a newer descriptor read", async () => {
+  await startTypedSlides();
+  const transport = h.request.getMockImplementation();
+  if (!transport) throw Error("Missing controlled transport");
+  let finish!: (value: unknown) => void,
+    calls = 0;
+  h.request.mockImplementation((path, init) => {
+    if (path.endsWith("/variants") && init?.method === "POST")
+      return Promise.reject(
+        new ApiError(
+          "CONFLICT",
+          "Creative changed. Refresh and try again.",
+          409,
+        ),
+      );
+    if (path.endsWith("/capabilities"))
+      return ++calls === 1
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : Promise.resolve({ capabilities: [] });
+    return transport(path, init);
+  });
+  await act(async () => click("Save draft"));
+  await act(async () => click("Check slide authoring support"));
+  await act(async () => click("Reload media choices"));
+  await screen.findByText(/Slide authoring unavailable/);
+  await act(async () => finish({ capabilities: [capability()] }));
+  expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(writes()).toHaveLength(1);
+});
+it.each([
+  "missing",
+  "wrong creative",
+  "wrong order",
+  "wrong text",
+  "wrong hash",
+])(
+  "keeps dirty content and blocks duplicate creation after a %s slide acknowledgement",
+  async (mode) => {
+    const { notify, onSaved } = await startTypedSlides();
+    const transport = h.request.getMockImplementation();
+    if (!transport) throw Error("Missing controlled transport");
+    h.request.mockImplementation(async (path, init) => {
+      const result = await transport(path, init);
+      if (path.endsWith("/variants") && init?.method === "POST") {
+        if (mode === "missing") return {};
+        if (mode === "wrong creative") result.variant.creativeId = id(99);
+        if (mode === "wrong order")
+          result.variant.input.slideComposition.slides.reverse();
+        if (mode === "wrong text")
+          result.variant.input.slideComposition.slides[0].text = "Changed";
+        if (mode === "wrong hash") result.variant.inputHash = "b".repeat(64);
+      }
+      return result;
+    });
+    await act(async () => click("Save draft"));
+    expect(notify).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(dirtySlides()).toBe(true);
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByText(/could not be verified/)).toBeTruthy();
+    expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+      "value",
+      "Private exact caption",
+    );
+  },
+);
