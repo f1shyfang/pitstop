@@ -1656,62 +1656,96 @@ describe.skipIf(!databaseUrl)(
           sql`INSERT INTO advertising_ad_sets(id,workspace_id,campaign_id,name) VALUES(${target}::uuid,${workspaceId}::uuid,${parent}::uuid,'SQL birth control')`,
         );
       const baseline = await childEffects(campaign);
-      const expectRefused = async (run: (tx: AppTx) => Promise<void>) => {
+      // Drizzle wraps statement errors. Deferred commit failures come from
+      // PostgreSQL directly, after the transaction body has returned.
+      const refusedAtInsert = (message: string) => ({
+        cause: { code: "23514", message },
+      });
+      const invalidColumn = (constraint_name: string) => ({
+        cause: { code: "23514", constraint_name },
+      });
+      const invalidAudit = refusedAtInsert(
+        "advertising_child_original_audit_required",
+      );
+      const missingSet = {
+        code: "23503",
+        constraint_name: "advertising_child_create_set_fk",
+      };
+      const incomplete = {
+        code: "23514",
+        message: "advertising_child_creation_incomplete",
+      };
+      const expectRefused = async (
+        reason: object,
+        run: (tx: AppTx) => Promise<void>,
+      ) => {
+        let completed = false;
         await expect(
           h.db.transaction(async (tx) => {
             await own(tx);
             await run(tx);
+            completed = true;
           }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject(reason);
+        expect(completed).toBe(!("cause" in reason));
         expect(await childEffects(campaign)).toEqual(baseline);
       };
-      await expectRefused(async (tx) => {
+      await expectRefused(invalidAudit, async (tx) => {
         await insertReceipt(tx, {
           target: randomUUID(),
           key: randomUUID(),
           auditId: randomUUID(),
         });
       });
-      await expectRefused(async (tx) => {
+      await expectRefused(invalidAudit, async (tx) => {
         const target = randomUUID();
         const auditId = await audit(tx, randomUUID());
         await insertReceipt(tx, { target, key: randomUUID(), auditId });
       });
-      await expectRefused(async (tx) => {
+      await expectRefused(invalidAudit, async (tx) => {
         const target = randomUUID();
         const auditId = await audit(tx, target, "advertising.ad.created", "ad");
         await insertReceipt(tx, { target, key: randomUUID(), auditId });
       });
-      await expectRefused(async (tx) => {
-        const target = randomUUID();
-        const auditId = await audit(tx, target);
-        await insertReceipt(tx, {
-          target,
-          key: randomUUID(),
-          auditId,
-          actorId: member,
-        });
-      });
-      await expectRefused(async (tx) => {
-        const target = randomUUID();
-        await insertReceipt(tx, {
-          target,
-          key: "short",
-          auditId: await audit(tx, target),
-        });
-      });
-      await expectRefused(async (tx) => {
-        const target = randomUUID();
-        await insertReceipt(tx, {
-          target,
-          key: randomUUID(),
-          auditId: await audit(tx, target),
-          commandHash: "not-a-sha256",
-        });
-      });
+      await expectRefused(
+        refusedAtInsert("advertising_child_owner_required"),
+        async (tx) => {
+          const target = randomUUID();
+          const auditId = await audit(tx, target);
+          await insertReceipt(tx, {
+            target,
+            key: randomUUID(),
+            auditId,
+            actorId: member,
+          });
+        },
+      );
+      await expectRefused(
+        invalidColumn("advertising_child_create_key_ck"),
+        async (tx) => {
+          const target = randomUUID();
+          await insertReceipt(tx, {
+            target,
+            key: "short",
+            auditId: await audit(tx, target),
+          });
+        },
+      );
+      await expectRefused(
+        invalidColumn("advertising_child_create_hash_ck"),
+        async (tx) => {
+          const target = randomUUID();
+          await insertReceipt(tx, {
+            target,
+            key: randomUUID(),
+            auditId: await audit(tx, target),
+            commandHash: "not-a-sha256",
+          });
+        },
+      );
       // Receipt/FK may be deferred, but the complete transaction cannot commit
       // without its actual new child and exactly one parent revision bump.
-      await expectRefused(async (tx) => {
+      await expectRefused(missingSet, async (tx) => {
         const target = randomUUID();
         await insertReceipt(tx, {
           target,
@@ -1719,7 +1753,7 @@ describe.skipIf(!databaseUrl)(
           auditId: await audit(tx, target),
         });
       });
-      await expectRefused(async (tx) => {
+      await expectRefused(incomplete, async (tx) => {
         const target = randomUUID();
         await insertReceipt(tx, {
           target,
@@ -1728,7 +1762,7 @@ describe.skipIf(!databaseUrl)(
         });
         await insertSet(tx, target);
       });
-      await expectRefused(async (tx) => {
+      await expectRefused(incomplete, async (tx) => {
         const target = randomUUID();
         await insertReceipt(tx, {
           target,
@@ -1740,19 +1774,22 @@ describe.skipIf(!databaseUrl)(
           sql`UPDATE advertising_campaigns SET revision=revision+2 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
         );
       });
-      await expectRefused(async (tx) => {
-        const target = randomUUID();
-        await insertSet(tx, target);
-        await insertReceipt(tx, {
-          target,
-          key: randomUUID(),
-          auditId: await audit(tx, target),
-        });
-        await tx.execute(
-          sql`UPDATE advertising_campaigns SET revision=revision+1 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
-        );
-      });
-      await expectRefused(async (tx) => {
+      await expectRefused(
+        refusedAtInsert("advertising_child_set_already_exists"),
+        async (tx) => {
+          const target = randomUUID();
+          await insertSet(tx, target);
+          await insertReceipt(tx, {
+            target,
+            key: randomUUID(),
+            auditId: await audit(tx, target),
+          });
+          await tx.execute(
+            sql`UPDATE advertising_campaigns SET revision=revision+1 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
+          );
+        },
+      );
+      await expectRefused(missingSet, async (tx) => {
         const target = randomUUID();
         await insertReceipt(tx, {
           target,
@@ -1764,19 +1801,22 @@ describe.skipIf(!databaseUrl)(
           sql`UPDATE advertising_campaigns SET revision=revision+1 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
         );
       });
-      await expectRefused(async (tx) => {
-        const target = randomUUID();
-        await insertReceipt(tx, {
-          target,
-          key: randomUUID(),
-          auditId: await audit(tx, target),
-          revision: 2,
-        });
-        await insertSet(tx, target);
-        await tx.execute(
-          sql`UPDATE advertising_campaigns SET revision=3 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
-        );
-      });
+      await expectRefused(
+        refusedAtInsert("advertising_child_current_draft_required"),
+        async (tx) => {
+          const target = randomUUID();
+          await insertReceipt(tx, {
+            target,
+            key: randomUUID(),
+            auditId: await audit(tx, target),
+            revision: 2,
+          });
+          await insertSet(tx, target);
+          await tx.execute(
+            sql`UPDATE advertising_campaigns SET revision=3 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
+          );
+        },
+      );
       const historicalTarget = randomUUID();
       const historicalAudit = await h.db.transaction((tx) =>
         audit(tx, historicalTarget),
@@ -1795,7 +1835,7 @@ describe.skipIf(!databaseUrl)(
             sql`UPDATE advertising_campaigns SET revision=revision+1 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
           );
         }),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject(invalidAudit);
       expect(await childEffects(campaign)).toEqual(afterHistorical);
       // Force a late real mounted child INSERT failure after its audit/receipt
       // preparation. Everything in that attempted public command must roll back.
@@ -1845,13 +1885,22 @@ describe.skipIf(!databaseUrl)(
       ).toBe(controlId);
       await expect(
         h.client`UPDATE advertising_child_create_receipts SET command_hash=repeat('b',64) WHERE workspace_id=${workspaceId} AND request_key=${controlKey}`,
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({
+        code: "55000",
+        message: "advertising_child_creation_immutable",
+      });
       await expect(
         h.client`DELETE FROM advertising_child_create_receipts WHERE workspace_id=${workspaceId} AND request_key=${controlKey}`,
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({
+        code: "55000",
+        message: "advertising_child_creation_immutable",
+      });
       await expect(
         h.client`TRUNCATE advertising_child_create_receipts`,
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({
+        code: "55000",
+        message: "advertising_child_creation_immutable",
+      });
       expect(await childEffects(campaign)).toEqual(confirmed);
       const beforeStop = await detail(campaign);
       expect(
@@ -1888,7 +1937,9 @@ describe.skipIf(!databaseUrl)(
             sql`UPDATE advertising_campaigns SET revision=revision+1 WHERE workspace_id=${workspaceId} AND id=${campaign}`,
           );
         }),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject(
+        refusedAtInsert("advertising_child_current_draft_required"),
+      );
       expect(await childEffects(campaign)).toEqual(afterStop);
       expect(await counts()).toEqual(originalCapacity);
       expect(await usage()).toEqual(originalUsage);
