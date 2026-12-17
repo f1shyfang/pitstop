@@ -447,7 +447,7 @@ describe("pilot existing-account connection client commands", () => {
                   mode: "connect",
                   connectionId: account.id,
                   phase: "pending",
-                  expiresAt: "2026-11-15T22:00:00.000Z",
+                  expiresAt: "2099-01-01T00:00:00.000Z",
                   actions: {
                     resumeAuthorization: true,
                     chooseAccount: false,
@@ -489,6 +489,7 @@ function choices(revision = "3") {
     status: "selecting",
     flowId: returnFlow,
     revision,
+    expiresAt: "2099-01-01T00:00:00.000Z",
     candidates: ["First", "Second"].map((displayName) => ({
       providerSubject: displayName,
       displayName,
@@ -843,12 +844,15 @@ function recoveryItem(
     mode: "connect",
     connectionId: null,
     phase: "selecting",
-    expiresAt: "2026-12-20T00:00:00Z",
+    expiresAt:
+      blockedReason === "expired"
+        ? "2026-12-01T00:00:00.000Z"
+        : "2099-01-01T00:00:00.000Z",
     blockedReason,
     actions: {
       resumeAuthorization: false,
-      chooseAccount: true,
-      cancelKnown: true,
+      chooseAccount: blockedReason !== "expired",
+      cancelKnown: blockedReason !== "expired",
     },
   };
 }
@@ -989,7 +993,7 @@ describe("shared OAuth intent and inventory coordination", () => {
     ).toBe(true);
     expect(
       screen
-        .getByRole("button", { name: "Cancel authorization" })
+        .getByRole("button", { name: "Cancel connection" })
         .hasAttribute("disabled"),
     ).toBe(false);
   });
@@ -1372,7 +1376,7 @@ it.each([false, true])(
               "https://accounts.google.com/o/oauth2/auth?state=controlled",
             flowId: returnFlow,
             revision: "1",
-            expiresAt: "2099-01-01T00:00:00Z",
+            expiresAt: "2099-01-01T00:00:00.000Z",
           };
         throw new Error("controlled lost start reply");
       }
@@ -1457,6 +1461,7 @@ it("keeps another same-provider refresh key when a returned closed-flow replay r
           flowId: returnFlow,
           authorizationUrl:
             "https://accounts.google.com/o/oauth2/auth?state=controlled",
+          expiresAt: "2099-01-01T00:00:00.000Z",
         };
       throw new Error("controlled lost refresh reply");
     }
@@ -2891,4 +2896,373 @@ describe("saved-only platform request recovery", () => {
     expect(h.notify).toHaveBeenCalledTimes(1);
     expect(bodies).toHaveLength(1);
   });
+});
+
+function captureAuthorizationNavigation() {
+  const browser = window,
+    assign = vi.fn();
+  vi.stubGlobal(
+    "window",
+    new Proxy(browser, {
+      get(target, key) {
+        if (key === "location")
+          return {
+            href: browser.location.href,
+            search: browser.location.search,
+            assign,
+          };
+        return Reflect.get(target, key, target);
+      },
+    }),
+  );
+  return assign;
+}
+describe("Current OAuth deadlines", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  it.each(["missing", "invalid", "expired", "boundary"])(
+    "withholds fresh selection with %s deadline despite missing inventory",
+    async (mode) => {
+      const now = Date.parse("2026-12-17T01:00:00.000Z");
+      vi.spyOn(Date, "now").mockReturnValue(now);
+      concurrentReturn((path, init) => {
+        if (path.includes("/oauth/") && !init?.method)
+          return {
+            ...choices(),
+            expiresAt:
+              mode === "missing"
+                ? undefined
+                : mode === "invalid"
+                  ? "not a date"
+                  : new Date(now - (mode === "expired" ? 1 : 0)).toISOString(),
+          };
+        if (path.endsWith("/select"))
+          return { status: "complete", accountId: account.id };
+      });
+      render(<ConnectionsClient notify={vi.fn()} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Connect selected account" }),
+      );
+      await act(async () => {});
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/select")),
+      ).toHaveLength(0);
+    },
+  );
+  it("rechecks candidate expiry on click between renders", async () => {
+    const initial = Date.parse("2026-12-17T01:00:00.000Z"),
+      clock = vi.spyOn(Date, "now").mockReturnValue(initial);
+    returnRequest((path, init) =>
+      path.includes("/oauth/") && !init?.method
+        ? { ...choices(), expiresAt: new Date(initial + 500).toISOString() }
+        : { status: "complete", accountId: account.id },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    const button = await screen.findByRole("button", {
+      name: "Connect selected account",
+    });
+    clock.mockReturnValue(initial + 501);
+    fireEvent.click(button);
+    await act(async () => {});
+    expect(
+      mock.request.mock.calls.filter(([path]) => path.endsWith("/select")),
+    ).toHaveLength(0);
+  });
+  it.each([599999, 600000, 600001])(
+    "retains start replay key and withholds redirect at +%sms",
+    async (elapsed) => {
+      const initial = Date.parse("2026-12-17T01:00:00.000Z"),
+        clock = vi.spyOn(Date, "now").mockReturnValue(initial),
+        assign = captureAuthorizationNavigation();
+      const starts: RequestInit[] = [];
+      let release: (value: unknown) => void = () => {
+        throw Error("No start");
+      };
+      mock.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path.endsWith("/connection-capacity")) return verified;
+          if (path.endsWith("/accounts"))
+            return { items: [account], nextCursor: null };
+          if (path.endsWith("/connection-flows"))
+            return { items: [], nextCursor: null };
+          if (path.endsWith("/connections/youtube")) {
+            starts.push(init ?? {});
+            if (starts.length === 1) throw Error("Lost start reply");
+            return new Promise((resolve) => {
+              release = resolve;
+            });
+          }
+        },
+      );
+      render(<ConnectionsClient notify={vi.fn()} />);
+      const button = await screen.findByRole("button", {
+        name: "Refresh connection",
+      });
+      fireEvent.click(button);
+      await waitFor(() => expect(starts).toHaveLength(1));
+      await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(button);
+      await waitFor(() => expect(starts).toHaveLength(2));
+      clock.mockReturnValue(initial + elapsed);
+      await act(async () =>
+        release({
+          flowId: returnFlow,
+          authorizationUrl:
+            "https://accounts.google.com/o/oauth2/auth?state=controlled",
+          expiresAt: new Date(initial + 600000).toISOString(),
+        }),
+      );
+      expect(JSON.parse(String(starts[1].body)).requestKey).toBe(
+        JSON.parse(String(starts[0].body)).requestKey,
+      );
+      expect(assign).toHaveBeenCalledTimes(elapsed < 600000 ? 1 : 0);
+    },
+  );
+  it("allows known direct cancellation with an expired empty candidate page", async () => {
+    returnRequest((_path, init) =>
+      init?.method === "POST"
+        ? { status: "denied" }
+        : {
+            ...choices(),
+            expiresAt: "2020-01-01T00:00:00.000Z",
+            candidates: [],
+          },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel connection" }),
+    );
+    await waitFor(() =>
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/cancel")),
+      ).toHaveLength(1),
+    );
+    expect(
+      JSON.parse(
+        String(
+          mock.request.mock.calls.find(([path]) =>
+            path.endsWith("/cancel"),
+          )?.[1]?.body,
+        ),
+      ),
+    ).toEqual({ expectedFlowRevision: "3" });
+    expect(
+      mock.request.mock.calls.filter(([path]) => path.endsWith("/select")),
+    ).toHaveLength(0);
+  });
+  it("replays exact completed selection after expiry without using new empty choices", async () => {
+    const initial = Date.parse("2026-12-17T01:00:00.000Z"),
+      clock = vi.spyOn(Date, "now").mockReturnValue(initial),
+      writes: RequestInit[] = [];
+    returnRequest((path, init) => {
+      if (path.endsWith("/select")) {
+        writes.push(init ?? {});
+        if (writes.length === 1) throw Error("Committed reply lost");
+        return { status: "complete", accountId: account.id };
+      }
+      return {
+        ...choices(),
+        expiresAt: new Date(initial + 1000).toISOString(),
+        candidates: Date.now() < initial + 1000 ? choices().candidates : [],
+      };
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect selected account" }),
+    );
+    await screen.findByRole("button", {
+      name: "Retry exact account selection",
+    });
+    clock.mockReturnValue(initial + 1001);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload account choices" }),
+    );
+    await screen.findByText(/Fresh account selection is unavailable/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact account selection" }),
+    );
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1].body).toBe(writes[0].body);
+  });
+  it.each([false, true])(
+    "rechecks held resume expiry expired=%s",
+    async (expired) => {
+      const initial = Date.parse("2026-12-17T01:00:00.000Z"),
+        clock = vi.spyOn(Date, "now").mockReturnValue(initial),
+        assign = captureAuthorizationNavigation(),
+        notify = vi.fn();
+      let release: (value: unknown) => void = () => {
+        throw Error("No resume");
+      };
+      concurrentReturn((path) => {
+        if (path.endsWith("/connection-flows"))
+          return {
+            items: [
+              {
+                ...recoveryItem(),
+                phase: "pending",
+                expiresAt: new Date(initial + 600000).toISOString(),
+                actions: {
+                  resumeAuthorization: true,
+                  chooseAccount: false,
+                  cancelKnown: true,
+                },
+              },
+            ],
+            nextCursor: null,
+          };
+        if (path.endsWith("/resume"))
+          return new Promise((resolve) => {
+            release = resolve;
+          });
+      });
+      render(<ConnectionsClient notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Resume authorization" }),
+      );
+      await waitFor(() =>
+        expect(
+          mock.request.mock.calls.filter(([path]) => path.endsWith("/resume")),
+        ).toHaveLength(1),
+      );
+      clock.mockReturnValue(initial + (expired ? 600001 : 599999));
+      await act(async () =>
+        release({
+          authorizationUrl:
+            "https://accounts.google.com/o/oauth2/auth?state=controlled",
+          flowId: returnFlow,
+          expiresAt: new Date(initial + 600000).toISOString(),
+        }),
+      );
+      expect(assign).toHaveBeenCalledTimes(expired ? 0 : 1);
+      if (expired)
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringMatching(/expired before/),
+        );
+    },
+  );
+  it("requires explicit owner preparation after expired start replay before allocating a new key", async () => {
+    const initial = Date.parse("2026-12-17T01:00:00.000Z");
+    vi.spyOn(Date, "now").mockReturnValue(initial);
+    const assign = captureAuthorizationNavigation(),
+      writes: RequestInit[] = [];
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/accounts"))
+          return { items: [account], nextCursor: null };
+        if (path.endsWith("/connection-capacity")) return verified;
+        if (path.endsWith("/connection-flows"))
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/connections/youtube")) {
+          writes.push(init ?? {});
+          return {
+            flowId: returnFlow,
+            authorizationUrl:
+              "https://accounts.google.com/o/oauth2/auth?state=controlled",
+            expiresAt: new Date(initial - 1).toISOString(),
+          };
+        }
+      },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Refresh connection" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Prepare a new authorization after review",
+      }),
+    );
+    expect(writes).toHaveLength(1);
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh connection" }));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(JSON.parse(String(writes[1].body)).requestKey).not.toBe(
+      JSON.parse(String(writes[0].body)).requestKey,
+    );
+  });
+  it("retains the same start command when the response deadline is unavailable", async () => {
+    const assign = captureAuthorizationNavigation(),
+      writes: RequestInit[] = [];
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/accounts"))
+          return { items: [account], nextCursor: null };
+        if (path.endsWith("/connection-capacity")) return verified;
+        if (path.endsWith("/connection-flows"))
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/connections/youtube")) {
+          writes.push(init ?? {});
+          return {
+            flowId: returnFlow,
+            authorizationUrl:
+              "https://accounts.google.com/o/oauth2/auth?state=controlled",
+            expiresAt: writes.length === 1 ? undefined : "not a date",
+          };
+        }
+      },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Refresh connection" }),
+    );
+    await screen.findByText(/deadline could not be verified/);
+    expect(
+      screen.queryByRole("button", {
+        name: "Prepare a new authorization after review",
+      }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh connection" }));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1].body).toBe(writes[0].body);
+    expect(assign).not.toHaveBeenCalled();
+  });
+  it.each(["flow", "deadline"])(
+    "rejects a held resume with mismatched %s",
+    async (mismatch) => {
+      const initial = Date.parse("2026-12-17T01:00:00.000Z");
+      vi.spyOn(Date, "now").mockReturnValue(initial);
+      const assign = captureAuthorizationNavigation(),
+        notify = vi.fn();
+      concurrentReturn((path) => {
+        if (path.endsWith("/connection-flows"))
+          return {
+            items: [
+              {
+                ...recoveryItem(),
+                phase: "pending",
+                expiresAt: new Date(initial + 600000).toISOString(),
+                actions: {
+                  resumeAuthorization: true,
+                  chooseAccount: false,
+                  cancelKnown: true,
+                },
+              },
+            ],
+            nextCursor: null,
+          };
+        if (path.endsWith("/resume"))
+          return {
+            flowId: mismatch === "flow" ? account.id : returnFlow,
+            expiresAt: new Date(
+              initial + (mismatch === "deadline" ? 700000 : 600000),
+            ).toISOString(),
+            authorizationUrl:
+              "https://accounts.google.com/o/oauth2/auth?state=controlled",
+          };
+      });
+      render(<ConnectionsClient notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Resume authorization" }),
+      );
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringMatching(/response could not be verified/),
+        ),
+      );
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 });

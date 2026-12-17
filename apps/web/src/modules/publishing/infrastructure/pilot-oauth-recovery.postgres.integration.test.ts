@@ -13,6 +13,7 @@ import {
 } from "vitest";
 import { POST as pilotOAuthExpiryJobHandler } from "@/app/api/internal/jobs/publishing/oauth-expiry/route";
 import { POST as pilotOAuthRecoveryResumeHandler } from "@/app/api/publishing/oauth/[workspaceId]/[flowId]/resume/route";
+import { GET as candidatesRoute } from "@/app/api/publishing/oauth/[workspaceId]/[flowId]/route";
 import { GET as pilotOAuthRecoveryListHandler } from "@/app/api/publishing/workspaces/[workspaceId]/connection-flows/route";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
@@ -183,7 +184,7 @@ native("mounted pilot OAuth recovery routes and real expiry runtime", () => {
   }
   // A controlled producer clock creates short-lived real reservations. No
   // immutable flow/history row, completion receipt or Billing proof is forged.
-  function seedService(offset = 0) {
+  function seedService(offset = 0, anchor?: number) {
     return createPilotOAuthConnectionService({
       withOwner: (actor, wid, run) =>
         withWorkspaceMutation(actor, wid, "owner", run),
@@ -216,7 +217,7 @@ native("mounted pilot OAuth recovery routes and real expiry runtime", () => {
             }
           : null;
       },
-      now: () => new Date(Date.now() + offset),
+      now: () => new Date((anchor ?? Date.now()) + offset),
     });
   }
   async function started(f: Awaited<ReturnType<typeof owner>>, offset = 0) {
@@ -465,6 +466,102 @@ native("mounted pilot OAuth recovery routes and real expiry runtime", () => {
       ).closed,
     ).toBe(0);
   });
+  it("binds direct choices to the original deadline and withholds expired account details without settling the flow", async () => {
+    const f = await owner(),
+      command = { mode: "connect", requestKey: randomUUID() },
+      api = createDefaultPilotOAuthConnections(),
+      first = await api.start(f.actor, f.workspaceId, "youtube", command),
+      state = new URL(first.authorizationUrl).searchParams.get("state");
+    if (!state) throw new Error("state_missing");
+    const choices = await api.callback(f.actor, "youtube", {
+      state,
+      code: "controlled-code",
+    });
+    if (choices?.status !== "selecting") throw new Error("choices_missing");
+    const path = `/api/publishing/oauth/${f.workspaceId}/${first.flowId}`;
+    const direct = await data(await candidatesRoute(request(path)));
+    expect.soft(direct).toMatchObject({
+      flowId: first.flowId,
+      revision: choices.revision,
+      expiresAt: first.expiresAt,
+      candidates: [expect.objectContaining({ providerSubject: subject })],
+    });
+    expect(JSON.stringify(direct)).not.toMatch(
+      /credentialRef|credentialSubjectRef|sessionHash|authorizationUrl/,
+    );
+    current.sessionId = "other-session";
+    expect((await candidatesRoute(request(path))).ok).toBe(false);
+    current.sessionId = "owned-recovery-session";
+    const deadline = Date.parse(first.expiresAt);
+    expect(
+      await seedService(-1, deadline).candidates(
+        f.actor,
+        f.workspaceId,
+        first.flowId,
+      ),
+    ).toEqual(direct);
+    for (const offset of [0, 1]) {
+      const atExpiry = seedService(offset, deadline);
+      expect
+        .soft(await atExpiry.candidates(f.actor, f.workspaceId, first.flowId))
+        .toEqual({
+          status: "selecting",
+          flowId: first.flowId,
+          revision: choices.revision,
+          expiresAt: first.expiresAt,
+          candidates: [],
+        });
+      await expect(
+        atExpiry.select(f.actor, f.workspaceId, first.flowId, {
+          providerSubject: subject,
+          expectedFlowRevision: choices.revision,
+        }),
+      ).rejects.toThrow("The selection changed or expired.");
+      expect(
+        await atExpiry.start(f.actor, f.workspaceId, "youtube", command),
+      ).toEqual(first);
+    }
+    expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "1" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("recovers only the original completed selection after the deadline without another exchange", async () => {
+    const f = await owner(),
+      first = await started(f),
+      state = new URL(first.authorizationUrl).searchParams.get("state");
+    if (!state) throw new Error("state_missing");
+    const api = createDefaultPilotOAuthConnections(),
+      choices = await api.callback(f.actor, "youtube", {
+        state,
+        code: "controlled-code",
+      });
+    if (choices?.status !== "selecting") throw new Error("choices_missing");
+    const command = {
+      providerSubject: subject,
+      expectedFlowRevision: choices.revision,
+    };
+    const connected = await api.select(
+      f.actor,
+      f.workspaceId,
+      first.flowId,
+      command,
+    );
+    const later = seedService(1, Date.parse(first.expiresAt));
+    expect(
+      await later.select(f.actor, f.workspaceId, first.flowId, command),
+    ).toEqual(connected);
+    await expect(
+      later.select(f.actor, f.workspaceId, first.flowId, {
+        ...command,
+        providerSubject: "another-account",
+      }),
+    ).rejects.toThrow(
+      "The original selection used a different subject or revision.",
+    );
+    expect(await usage(f.workspaceId)).toEqual({ used: "1", held: "0" });
+    expect(calls).toHaveLength(2);
+  });
+
   it("expires known selection by revoking exact candidate references before releasing original held capacity", async () => {
     const f = await owner(),
       first = await started(f, -599_000),
@@ -475,8 +572,20 @@ native("mounted pilot OAuth recovery routes and real expiry runtime", () => {
       "youtube",
       { state, code: "controlled-code" },
     );
-    expect(choices?.status).toBe("selecting");
+    if (choices?.status !== "selecting") throw new Error("choices_missing");
     await new Promise((resolve) => setTimeout(resolve, 1100));
+    const expired = await data(
+      await candidatesRoute(
+        request(`/api/publishing/oauth/${f.workspaceId}/${first.flowId}`),
+      ),
+    );
+    expect.soft(expired).toEqual({
+      status: "selecting",
+      flowId: first.flowId,
+      revision: choices.revision,
+      expiresAt: first.expiresAt,
+      candidates: [],
+    });
     await revokeOwner(f.workspaceId);
     removeOptionalConfiguration();
     const result = await createPilotOAuthExpiryRuntime(h.db)(

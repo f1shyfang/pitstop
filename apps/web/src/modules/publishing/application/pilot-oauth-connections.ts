@@ -145,12 +145,15 @@ function responseBinding(f: PilotFlow) {
     sessionHash: f.sessionHash,
   };
 }
-function publicCandidates(f: PilotFlow) {
+function publicCandidates(f: PilotFlow, at: Date) {
+  // An expired flow still needs its revision for explicit cancellation.
+  const choices = Date.parse(f.expiresAt) > at.getTime() ? f.candidates : [];
   return {
     status: "selecting" as const,
     flowId: f.id,
     revision: f.revision,
-    candidates: f.candidates.map(
+    expiresAt: f.expiresAt,
+    candidates: choices.map(
       ({ providerSubject, displayName, handle, capabilities }) => ({
         providerSubject,
         displayName,
@@ -538,7 +541,8 @@ export function createPilotOAuthConnectionService(
         if (!f || f.stateHash !== binding.hash)
           conflict("OAuth state is invalid.");
         await session(current, f);
-        if (f.status === "selecting") return { replayed: publicCandidates(f) };
+        if (f.status === "selecting")
+          return { replayed: publicCandidates(f, now()) };
         if (f.status === "complete")
           return {
             replayed: {
@@ -663,6 +667,7 @@ export function createPilotOAuthConnectionService(
           }
           return publicCandidates(
             await repo.saveCandidates(actual, metadata, observedHash),
+            now(),
           );
         },
       );
@@ -721,7 +726,7 @@ export function createPilotOAuthConnectionService(
       await session(current, f);
       if (f.status !== "selecting")
         conflict("OAuth account selection is not available.");
-      return publicCandidates(f);
+      return publicCandidates(f, now());
     });
   }
   async function deny(actor: Actor, rawProvider: string, state: string) {

@@ -45,6 +45,8 @@ const pending: PilotOAuthRecoveryItem = {
   blockedReason: null,
 };
 beforeEach(() => {
+  // The pending fixture is an unexpired original authorization at this instant.
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-15T21:59:00.000Z"));
   mock.workspace.actor.id = "owner-a";
   mock.workspace.selectedWorkspace = { id: "workspace-a", role: "owner" };
   mock.workspace.generation = 1;
@@ -54,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 describe("standalone existing OAuth flow recovery UI", () => {
   it("loads original server flow identity after remount and resumes with its displayed revision without a fresh start or stored state", async () => {
@@ -179,6 +182,11 @@ describe("standalone existing OAuth flow recovery UI", () => {
     const view = render(<ConnectionRecoveryList notify={notify} />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Resume authorization" }),
+    );
+    await waitFor(() =>
+      expect(
+        mock.request.mock.calls.some(([path]) => path.endsWith("/resume")),
+      ).toBe(true),
     );
     mock.workspace.selectedWorkspace = { id: "workspace-b", role: "owner" };
     mock.workspace.generation = 2;

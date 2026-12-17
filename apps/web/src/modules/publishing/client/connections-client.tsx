@@ -14,6 +14,8 @@ import {
   clearConnectionReturn,
   connectionReturn,
   type OAuthCandidates,
+  oauthDeadline,
+  oauthDeadlineCurrent,
   type SelectionIntent,
   selectedReceipt,
   startReceipt,
@@ -77,6 +79,11 @@ function ScopedConnectionsClient({
   const owner = role === "owner";
   const commandKeys = useRef(new Map<string, string>());
   const closedFlows = useRef(new Set<string>());
+  const [expiredStart, setExpiredStart] = useState<{
+    identity: string;
+    key: string;
+    flowId: string;
+  } | null>(null);
   const [startNotice, setStartNotice] = useState<string | null>(null);
   const [opening, setOpening] = useState<PilotConnectionOpeningSummary | null>(
     null,
@@ -220,6 +227,20 @@ function ScopedConnectionsClient({
   }, []);
   const [oauthCandidates, setOAuthCandidates] =
     useState<OAuthCandidates | null>(null);
+  const [deadlineClock, setDeadlineClock] = useState(() => Date.now());
+  const deadlineAt = oauthDeadline(oauthCandidates?.expiresAt);
+  const deadlineFresh =
+    deadlineAt !== null && deadlineAt > Math.max(deadlineClock, Date.now());
+  useEffect(() => {
+    if (deadlineAt === null) return;
+    const remaining = deadlineAt - Math.max(deadlineClock, Date.now());
+    if (remaining <= 0) return;
+    const timer = window.setTimeout(
+      () => setDeadlineClock(Date.now()),
+      Math.min(remaining, 2147483647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [deadlineAt, deadlineClock]);
   const [selectedCandidate, setSelectedCandidate] = useState("");
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [recoveryVersion, setRecoveryVersion] = useState(0);
@@ -435,6 +456,7 @@ function ScopedConnectionsClient({
       intentRef.current ||
       oauthGuard.current.busy ||
       connectingProvider !== null ||
+      expiredStart !== null ||
       (account !== undefined && !accountVerified(account))
     )
       return;
@@ -488,6 +510,21 @@ function ScopedConnectionsClient({
         setConnectingProvider(null);
         return;
       }
+      if (!oauthDeadlineCurrent(result.expiresAt)) {
+        if (oauthDeadline(result.expiresAt) !== null) {
+          setExpiredStart({ identity, key, flowId: result.flowId });
+          setStartNotice(
+            "This authorization expired. The original request is retained. Review accounts and unfinished authorizations before preparing another. This does not cancel the earlier authorization.",
+          );
+        } else
+          setStartNotice(
+            "The authorization deadline could not be verified. Retry the same action or review unfinished authorizations. The original request key is retained.",
+          );
+        oauthGuard.current.busy = false;
+        setConnectingProvider(null);
+        setRecoveryVersion((v) => v + 1);
+        return;
+      }
       window.location.assign(result.authorizationUrl);
     } catch (error) {
       if (!current() || (error instanceof Error && error.name === "AbortError"))
@@ -530,6 +567,14 @@ function ScopedConnectionsClient({
         (recoveryItem && prior.flowId !== recoveryItem.flowId))
     )
       return;
+    if (
+      !prior &&
+      kind === "select" &&
+      !oauthDeadlineCurrent(oauthCandidates?.expiresAt)
+    ) {
+      setDeadlineClock(Date.now());
+      return;
+    }
     if (!prior && kind === "select" && (choiceError || blockedSelection))
       return;
     let intent = prior;
@@ -994,6 +1039,7 @@ function ScopedConnectionsClient({
                             className="button compact"
                             disabled={
                               connectingProvider !== null ||
+                              expiredStart !== null ||
                               selectionIntent !== null ||
                               recoveryWriting ||
                               !verifiedRow
@@ -1029,6 +1075,7 @@ function ScopedConnectionsClient({
                   disabled={
                     !owner ||
                     connectingProvider !== null ||
+                    expiredStart !== null ||
                     selectionIntent !== null ||
                     recoveryWriting ||
                     opening?.state !== "verified"
@@ -1071,6 +1118,35 @@ function ScopedConnectionsClient({
           Request a platform
         </button>
         {startNotice && <p role="alert">{startNotice}</p>}
+        {expiredStart && (
+          <button
+            type="button"
+            disabled={
+              !owner ||
+              connectingProvider !== null ||
+              recoveryWriting ||
+              selectionIntent !== null
+            }
+            onClick={() => {
+              if (
+                !owner ||
+                !current() ||
+                oauthGuard.current.busy ||
+                intentRef.current ||
+                commandKeys.current.get(expiredStart.identity) !==
+                  expiredStart.key
+              )
+                return;
+              commandKeys.current.delete(expiredStart.identity);
+              setExpiredStart(null);
+              setStartNotice(
+                "The expired request was cleared from this view. Choose a connection action to start another authorization. This does not cancel the earlier authorization.",
+              );
+            }}
+          >
+            Prepare a new authorization after review
+          </button>
+        )}
         {returnInfo.notice && <p role="status">{returnInfo.notice}</p>}
         {(returnInfo.flowId || returnInfo.notice || selectionIntent) && (
           <div>
@@ -1197,38 +1273,46 @@ function ScopedConnectionsClient({
           >
             <h3>Choose an account</h3>
             <p>Select the account this workspace may use for publishing.</p>
-            {oauthCandidates.candidates.length === 0 && (
+            {!deadlineFresh && (
+              <p role="status">
+                {deadlineAt === null
+                  ? "The current authorization deadline is unavailable. Reload account choices before selecting an account."
+                  : "This authorization expired. Fresh account selection is unavailable. Review or cancel it using the available actions."}
+              </p>
+            )}
+            {deadlineFresh && oauthCandidates.candidates.length === 0 && (
               <p>
                 No eligible account choices are currently available for this
                 authorization.
               </p>
             )}
-            {oauthCandidates.candidates.map((candidate) => (
-              <label className="info-row" key={candidate.providerSubject}>
-                <input
-                  type="radio"
-                  name="publishing-account-candidate"
-                  disabled={
-                    !owner ||
-                    selectionIntent !== null ||
-                    connectingProvider !== null ||
-                    recoveryWriting ||
-                    !!blockedSelection ||
-                    loadingCandidates ||
-                    choiceError !== null
-                  }
-                  value={candidate.providerSubject}
-                  checked={selectedCandidate === candidate.providerSubject}
-                  onChange={() =>
-                    setSelectedCandidate(candidate.providerSubject)
-                  }
-                />
-                <span>
-                  {candidate.displayName}
-                  {candidate.handle ? ` · ${candidate.handle}` : ""}
-                </span>
-              </label>
-            ))}
+            {deadlineFresh &&
+              oauthCandidates.candidates.map((candidate) => (
+                <label className="info-row" key={candidate.providerSubject}>
+                  <input
+                    type="radio"
+                    name="publishing-account-candidate"
+                    disabled={
+                      !owner ||
+                      selectionIntent !== null ||
+                      connectingProvider !== null ||
+                      recoveryWriting ||
+                      !!blockedSelection ||
+                      loadingCandidates ||
+                      choiceError !== null
+                    }
+                    value={candidate.providerSubject}
+                    checked={selectedCandidate === candidate.providerSubject}
+                    onChange={() =>
+                      setSelectedCandidate(candidate.providerSubject)
+                    }
+                  />
+                  <span>
+                    {candidate.displayName}
+                    {candidate.handle ? ` · ${candidate.handle}` : ""}
+                  </span>
+                </label>
+              ))}
             <button
               type="button"
               className="button dark"
@@ -1240,6 +1324,7 @@ function ScopedConnectionsClient({
                 loadingCandidates ||
                 choiceError !== null ||
                 !selectedCandidate ||
+                !deadlineFresh ||
                 !!blockedSelection
               }
               onClick={() => void sendSelection("select")}

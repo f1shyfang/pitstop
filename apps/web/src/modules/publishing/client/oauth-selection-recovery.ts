@@ -4,10 +4,35 @@ const revision = z
   .string()
   .regex(/^[1-9][0-9]{0,15}$/u)
   .refine((value) => BigInt(value) <= BigInt("9000000000000000"));
+/** Exact UTC calendar instants only; an absent/malformed deadline never admits a new effect. */
+export function oauthDeadline(value: unknown): number | null {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(value)
+  )
+    return null;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return null;
+  const canonical = value.replace(
+    /(?:\.(\d{1,3}))?Z$/u,
+    (_, fraction: string | undefined) => `.${(fraction ?? "").padEnd(3, "0")}Z`,
+  );
+  return new Date(time).toISOString() === canonical ? time : null;
+}
+export function oauthDeadlineCurrent(value: unknown) {
+  const time = oauthDeadline(value);
+  return time !== null && time > Date.now();
+}
+const deadline = z
+  .unknown()
+  .transform((value) =>
+    oauthDeadline(value) === null ? null : (value as string),
+  );
 export const candidatePage = z.object({
   status: z.literal("selecting").optional(),
   flowId: z.uuid(),
   revision,
+  expiresAt: deadline.optional(),
   candidates: z
     .array(
       z.object({
@@ -29,6 +54,7 @@ export const candidatePage = z.object({
 export const startReceipt = z.object({
   flowId: z.uuid().transform((value) => value.toLowerCase()),
   authorizationUrl: z.string().min(1),
+  expiresAt: deadline.optional(),
 });
 export const selectedReceipt = z.object({
   status: z.literal("complete"),

@@ -7,7 +7,11 @@ import type {
   PilotOAuthRecoveryPage,
 } from "../application/pilot-oauth-recovery-contract";
 
-import type { OAuthWriteGuard } from "./oauth-selection-recovery";
+import {
+  type OAuthWriteGuard,
+  oauthDeadline,
+  oauthDeadlineCurrent,
+} from "./oauth-selection-recovery";
 
 const messages: Record<
   NonNullable<PilotOAuthRecoveryItem["blockedReason"]>,
@@ -152,6 +156,13 @@ export function ConnectionRecoveryList({
     item: PilotOAuthRecoveryItem,
     kind: "resume" | "choose" | "cancel",
   ) {
+    if (kind === "resume" && !oauthDeadlineCurrent(item.expiresAt)) {
+      if (current())
+        notify(
+          "The authorization expired or its deadline is unavailable. Refresh authorizations before continuing.",
+        );
+      return;
+    }
     const knownCancellation =
       kind === "cancel" &&
       allowLockedCancellation &&
@@ -182,7 +193,11 @@ export function ConnectionRecoveryList({
           window.location.assign(url.toString());
         return;
       }
-      const result = await request<{ authorizationUrl?: string }>(
+      const result = await request<{
+        authorizationUrl?: string;
+        flowId?: unknown;
+        expiresAt?: unknown;
+      }>(
         `/api/publishing/oauth/:workspaceId/${encodeURIComponent(item.flowId)}/${kind}`,
         {
           method: "POST",
@@ -199,6 +214,28 @@ export function ConnectionRecoveryList({
           url.hash
         )
           throw new Error("invalid_authorization_destination");
+        if (
+          (result.flowId !== undefined &&
+            (typeof result.flowId !== "string" ||
+              result.flowId.toLowerCase() !== item.flowId.toLowerCase())) ||
+          (result.expiresAt !== undefined &&
+            oauthDeadline(result.expiresAt) !== oauthDeadline(item.expiresAt))
+        ) {
+          notify(
+            "The authorization response could not be verified. Refresh authorizations before continuing.",
+          );
+          return;
+        }
+        if (
+          !oauthDeadlineCurrent(item.expiresAt) ||
+          (result.expiresAt !== undefined &&
+            !oauthDeadlineCurrent(result.expiresAt))
+        ) {
+          notify(
+            "This authorization expired before it could be opened. Refresh authorizations before continuing.",
+          );
+          return;
+        }
         window.location.assign(url.toString());
         return;
       }
@@ -271,7 +308,10 @@ export function ConnectionRecoveryList({
               <button
                 type="button"
                 disabled={
-                  busy !== null || locked || lockedFlowId === item.flowId
+                  busy !== null ||
+                  locked ||
+                  lockedFlowId === item.flowId ||
+                  !oauthDeadlineCurrent(item.expiresAt)
                 }
                 onClick={() => void action(item, "resume")}
               >
