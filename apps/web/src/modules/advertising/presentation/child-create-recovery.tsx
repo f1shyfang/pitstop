@@ -145,6 +145,12 @@ function remember(frame: Frame) {
       receipt: frame.receipt ? { ...frame.receipt } : null,
     });
 }
+function restoreMarker(frame: Frame, marker: ChildCreateMarker) {
+  frame.marker = marker;
+  frame.receipt = marker.acknowledgedReceipt ?? null;
+  frame.uncertain = true;
+  remember(frame);
+}
 function sameReceipt(a: ChildCreateReceipt, b: ChildCreateReceipt) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -284,13 +290,9 @@ export function useChildCreateRecovery(props: Props) {
               frame.receipt = other.acknowledgedReceipt ?? null;
           } else if (!saved) {
             frame.raw = raw;
-            if (raw !== null) {
-              frame.marker = validMarker(raw, digest);
-              frame.receipt = frame.marker.acknowledgedReceipt ?? null;
-              frame.uncertain = true;
-            }
+            if (raw !== null) restoreMarker(frame, validMarker(raw, digest));
           }
-          if (frame.marker) remember(frame);
+          if (saved) remember(frame);
           show(frame, {
             loading: false,
             marker: frame.marker,
@@ -595,11 +597,11 @@ export function useChildCreateRecovery(props: Props) {
           frame.blocked = true;
           if (existing !== null) {
             try {
-              frame.marker = validMarker(existing, digestScope);
-              frame.uncertain = true;
+              restoreMarker(frame, validMarker(existing, digestScope));
               frame.blocked = false;
               show(frame, {
                 marker: frame.marker,
+                receipt: Boolean(frame.receipt),
                 hasBody: false,
                 error:
                   "Another creation request is retained. Check its receipt first.",

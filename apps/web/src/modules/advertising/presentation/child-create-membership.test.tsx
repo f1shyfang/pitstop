@@ -459,8 +459,17 @@ it.each([
   },
 );
 
-it.each(["write denied", "stored", "marker removed"] as const)(
-  "independent W07 read back a committed post after focus with marker %s",
+it.each([
+  "write denied",
+  "stored",
+  "marker removed",
+  "cold removed",
+  "warm denied",
+  "restored removed",
+  "restored denied",
+  "restored stable",
+] as const)(
+  "reads a committed ad set after focus with storage %s",
   async (mode) => {
     vi.stubGlobal("crypto", webcrypto);
     const other = "eeeeeeee-1111-4111-8111-eeeeeeeeeeee";
@@ -475,6 +484,15 @@ it.each(["write denied", "stored", "marker removed"] as const)(
     const address = `${root}/campaigns/${campaignId}`;
     const keyName = (key: string) =>
       key.startsWith("advertising.child-create.");
+    const originalGet = Storage.prototype.getItem;
+    let denyRead = false;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (denyRead && keyName(key)) throw Error("Temporarily blocked");
+      return originalGet.call(this, key);
+    });
     if (mode === "write denied") {
       vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
         this: Storage,
@@ -606,7 +624,7 @@ it.each(["write denied", "stored", "marker removed"] as const)(
           throw Error("Unexpected path");
         }),
       );
-      render(
+      const firstMount = render(
         <WorkspaceProvider>
           <Route />
         </WorkspaceProvider>,
@@ -628,6 +646,48 @@ it.each(["write denied", "stored", "marker removed"] as const)(
       });
       expect(receipt).toBeTruthy();
       if (mode === "write denied") expect(sessionStorage.length).toBe(0);
+      if (mode !== "write denied") {
+        const key = sessionStorage.key(0) ?? "";
+        expect(keyName(key)).toBe(true);
+        if (mode.startsWith("restored") || mode === "cold removed") {
+          firstMount.unmount();
+          clearChildCreatePageMetadata();
+          denyRead = mode.startsWith("restored");
+          render(
+            <WorkspaceProvider>
+              <Route />
+            </WorkspaceProvider>,
+          );
+          fireEvent.change(
+            await screen.findByLabelText("Open campaign draft"),
+            {
+              target: { value: campaignId },
+            },
+          );
+          await screen.findByLabelText("New ad set");
+          await waitFor(() =>
+            expect(
+              screen.queryByText(/Checking (ad set|ad) creation recovery/),
+            ).toBeNull(),
+          );
+          denyRead = false;
+          fireEvent.change(screen.getByLabelText("New ad set"), {
+            target: { value: "Submitted" },
+          });
+          if (mode.startsWith("restored")) {
+            fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+          }
+          await screen.findByRole("button", {
+            name: "Check original ad set creation",
+          });
+          expect(writes).toBe(1);
+        }
+        if (mode.endsWith("removed")) {
+          sessionStorage.removeItem(key);
+          expect(sessionStorage.getItem(key)).toBeNull();
+        }
+        denyRead = mode.endsWith("denied");
+      }
       const before = boot;
       fireEvent(window, new Event("focus"));
       await waitFor(() => expect(boot).toBeGreaterThan(before));

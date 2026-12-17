@@ -3343,3 +3343,142 @@ it.each(["ad first", "set first"])(
     ).toBe(false);
   },
 );
+
+it.each([
+  "warm storage",
+  "cold storage",
+  "denied then restored",
+  "denied then malformed",
+  "denied then wrong receipt",
+  "denied then same",
+  "denied then contradictory",
+] as const)("recognizes an acknowledged marker after %s", async (mode) => {
+  includeAdDrafts = true;
+  installFetch();
+  const normal = context.fetch.getMockImplementation();
+  const writes: RequestInit[] = [];
+  let receipt: Record<string, unknown> | undefined;
+  let hierarchyOffline = true;
+  let probes = 0;
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets")) {
+        if (init.method === "POST") {
+          writes.push(init);
+          const result = childSuccess(init, "adset.create");
+          receipt = (await result.clone().json()).data.creationReceipt;
+          return result;
+        }
+        probes++;
+        if (mode === "denied then same") return envelope(receipt);
+        if (mode === "denied then contradictory") {
+          const another = String(campaign().adSets[0].id);
+          return envelope({ ...receipt, childId: another, adSetId: another });
+        }
+        return apiError("NOT_FOUND", "Not found", 404);
+      }
+      if (
+        receipt &&
+        hierarchyOffline &&
+        String(input).endsWith(`/campaigns/${campaignId}`)
+      )
+        throw TypeError("Unreachable hierarchy");
+      return normal?.(input, init);
+    },
+  );
+  const first = render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Exact acknowledged name" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await screen.findByText(/Creation is acknowledged/);
+  expect(writes).toHaveLength(1);
+  const key = sessionStorage.key(0) ?? "";
+  const raw = sessionStorage.getItem(key) ?? "";
+  expect(JSON.parse(raw).acknowledgedReceipt).toEqual(receipt);
+  first.unmount();
+  if (mode !== "warm storage") clearChildCreatePageMetadata();
+  hierarchyOffline = false;
+  const original = Storage.prototype.getItem;
+  const unavailable = mode.startsWith("denied");
+  const get = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(function (this: Storage, name) {
+      if (unavailable && name === key) throw Error("Temporarily blocked");
+      return original.call(this, name);
+    });
+  try {
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+  } finally {
+    get.mockRestore();
+  }
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Exact acknowledged name" },
+  });
+  if (unavailable) {
+    if (mode === "denied then malformed")
+      sessionStorage.setItem(key, "not-json");
+    if (mode === "denied then wrong receipt")
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(raw),
+          acknowledgedReceipt: {
+            ...receipt,
+            requestKey: "wrong-request-key-123",
+          },
+        }),
+      );
+    const add = screen.getByRole("button", { name: "Add ad set" });
+    if (!add.hasAttribute("disabled")) fireEvent.click(add);
+    if (
+      mode === "denied then malformed" ||
+      mode === "denied then wrong receipt"
+    ) {
+      await screen.findByText(/cannot be verified/);
+      expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(writes).toHaveLength(1);
+      expect(sessionStorage.getItem(key)).not.toBe(raw);
+      return;
+    }
+  }
+  const check = await screen.findByRole("button", {
+    name: "Check original ad set creation",
+  });
+  const verify = screen.queryByRole("button", {
+    name: "Verify original ad set details",
+  });
+  if (verify) {
+    fireEvent.click(verify);
+    await screen.findByText(/Original details verified/);
+  }
+  const retry = !!screen.queryByRole("button", {
+    name: "Retry original ad set creation",
+  });
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  expect(writes).toHaveLength(1);
+  const retired = !!screen.queryByRole("button", {
+    name: "Retire stale ad set creation request",
+  });
+  const verified = !!screen.queryByText(/Ad set creation verified/);
+  expect({
+    retry,
+    retired,
+    verified,
+    probes,
+    retained: sessionStorage.getItem(key) === raw,
+  }).toEqual({
+    retry: false,
+    retired: false,
+    verified: mode === "denied then same",
+    probes: 1,
+    retained: mode !== "denied then same",
+  });
+});
