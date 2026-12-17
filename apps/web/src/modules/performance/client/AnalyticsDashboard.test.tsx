@@ -20,6 +20,14 @@ const fixture = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "controlled-dashboard-session",
+    userId: "controlled-dashboard-user",
+  }),
+}));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({
     ...fixture.workspace,

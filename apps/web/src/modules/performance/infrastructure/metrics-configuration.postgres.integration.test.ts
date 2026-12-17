@@ -23,6 +23,7 @@ import {
   POST as createSource,
   GET as listSources,
 } from "@/app/api/workspaces/[workspaceId]/performance/sources/route";
+import { GET as readSync } from "@/app/api/workspaces/[workspaceId]/performance/sync/[id]/route";
 import { POST as syncSource } from "@/app/api/workspaces/[workspaceId]/performance/sync/route";
 import type { Actor } from "@/lib/auth/actor";
 import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
@@ -303,6 +304,68 @@ describe.skipIf(!url)(
       const [coverage] =
         await h.client`SELECT count(*)::int AS n FROM performance_coverage_segments WHERE workspace_id=${owner.workspaceId} AND configuration_revision=1 AND sync_run_id=${run.id}`;
       expect(coverage.n).toBe(9);
+    });
+    it("recovers the selected sync source and exact range after a lost queue reply", async () => {
+      const { sourceId } = await configured();
+      const key = randomUUID();
+      const enqueue = (start = from) =>
+        syncSource(
+          req("sync", "POST", { sourceId, from: start, to }, key),
+          route(),
+        );
+      const [created, replayed] = await Promise.all([
+        enqueue().then(payload),
+        enqueue().then(payload),
+      ]);
+      expect(replayed).toEqual(created);
+      expect((await enqueue("2026-03-08T08:00:00.000Z")).status).toBe(409);
+      const read = () => readSync(req(`sync/${created.id}`), route(created.id));
+      const response = await read();
+      const run = await payload(response);
+      expect(run).toMatchObject({
+        id: created.id,
+        source_id: sourceId,
+        status: "queued",
+        range_start: from,
+        range_end: to,
+      });
+      expect(Object.keys(run).sort()).toEqual([
+        "attempt",
+        "id",
+        "next_attempt_at",
+        "range_end",
+        "range_start",
+        "sanitized_error",
+        "source_id",
+        "status",
+      ]);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const calls = providerFetch();
+      await drain(created.id);
+      expect(await payload(await read())).toMatchObject({
+        id: created.id,
+        source_id: sourceId,
+        status: "succeeded",
+        range_start: from,
+        range_end: to,
+      });
+      expect(await payload(await enqueue())).toEqual(created);
+      const rows =
+        await h.client`SELECT id FROM performance_sync_runs WHERE workspace_id=${owner.workspaceId}`;
+      expect([...rows]).toEqual([{ id: created.id }]);
+      expect(calls()).toBe(1);
+      const other = await h.ownerFixture();
+      boundary.actor = other.actor as Actor;
+      expect((await read()).status).toBe(404);
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${other.actor.userId})`;
+      expect(await payload(await read())).toMatchObject({
+        source_id: sourceId,
+        id: created.id,
+      });
+      await h.client`DELETE FROM identity_memberships WHERE workspace_id=${owner.workspaceId} AND user_id=${other.actor.userId}`;
+      expect((await read()).status).toBe(404);
+      owner = other;
+      expect((await read()).status).toBe(404);
     });
     async function cohortLearning(tied: boolean) {
       owner = await h.ownerFixture({ includePlanning: true });
