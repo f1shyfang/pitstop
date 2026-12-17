@@ -4025,4 +4025,95 @@ describe("Manual campaign start recovery", () => {
     await act(async () => held.reject(new Error("lost")));
     now.mockRestore();
   });
+  it.each([false, true])(
+    "independent late completion after path departure, returned=%s",
+    async (returned) => {
+      const held = deferred<{ id: string }>();
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST" ? held.promise : original(url, init),
+      );
+      const pathA = entries[1][0],
+        pathB = "/strategy/33333333-3333-4333-8333-333333333333/plan";
+      const view = render(<Strategy path={pathA} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      view.rerender(<Strategy path={pathB} notify={vi.fn()} />);
+      if (returned) view.rerender(<Strategy path={pathA} notify={vi.fn()} />);
+      await act(async () =>
+        held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+      );
+      expect(navigation.push).not.toHaveBeenCalled();
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+      expect(
+        screen.getByRole("button", { name: "Open created campaign" }),
+      ).toBeTruthy();
+    },
+  );
+  it.each(["removed", "malformed"] as const)(
+    "independent changed device %s keeps duplicate-risk review before new intent",
+    async (mode) => {
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Promise.reject(Error("Synthetic lost response"))
+          : original(url, init),
+      );
+      const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      await screen.findByText(/may already have been created/);
+      const first = planningFetch.mock.calls.find(
+        ([, init]) => init?.method === "POST",
+      )?.[1];
+      const storageKey = sessionStorage.key(0) ?? "";
+      if (mode === "removed") sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, "malformed");
+      view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Read current campaign recovery" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Open planner" }),
+      ).toHaveProperty("disabled", true);
+      expect(
+        screen.getByRole("checkbox", { name: /I reviewed saved campaigns/ }),
+      ).toHaveProperty("checked", false);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+      expect(first?.body).toBe(
+        JSON.stringify({ audienceId: "22222222-2222-4222-8222-222222222222" }),
+      );
+    },
+  );
+  it("rechecks missing-marker recovery at dispatch without overwriting a later replacement", async () => {
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.reject(new Error("lost"))
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await screen.findByText(/may already have been created/);
+    const key = sessionStorage.key(0) ?? "missing";
+    sessionStorage.removeItem(key);
+    view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Read current campaign recovery" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    ).toHaveProperty("disabled", false);
+    sessionStorage.setItem(key, "newer replacement");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    );
+    expect(sessionStorage.getItem(key)).toBe("newer replacement");
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+  });
 });

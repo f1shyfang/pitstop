@@ -76,6 +76,10 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
   const [memoryAllowed, setMemoryAllowed] = useState(false);
   const [reviewed, setReviewed] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [deviceReview, setDeviceReview] = useState<{
+    scope: string;
+    raw: string | null;
+  } | null>(null);
   const current = useRef({ workspace, auth, path });
   current.current = { workspace, auth, path };
   const mounted = useRef(true);
@@ -88,6 +92,20 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
       state.selectedWorkspace?.joinedAt,
     ]);
   const scope = authority();
+  // Departure is monotonic: returning to the same path does not revive a
+  // callback admitted before the departure. Healthy rerenders keep ownership.
+  const owner = useRef({ signature: "", epoch: 0 });
+  const signature = JSON.stringify([
+    scope,
+    path,
+    workspace.generation,
+    workspace.status,
+    auth.isLoaded,
+    auth.isSignedIn,
+  ]);
+  if (owner.current.signature !== signature) {
+    owner.current = { signature, epoch: owner.current.epoch + 1 };
+  }
   const ready =
     workspace.status === "ready" &&
     Boolean(
@@ -97,11 +115,16 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
         auth.isSignedIn &&
         auth.sessionId,
     );
-  const isCurrent = (generation: number, capturedPath: string) => {
+  const isCurrent = (
+    generation: number,
+    capturedPath: string,
+    epoch = owner.current.epoch,
+  ) => {
     const live = current.current;
     const state = live.workspace.current();
     return (
       mounted.current &&
+      owner.current.epoch === epoch &&
       live.path === capturedPath &&
       live.auth.sessionId === auth.sessionId &&
       live.auth.isLoaded &&
@@ -137,6 +160,11 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
       !device.unreadable &&
       device.raw !== activeEntry.stored,
   );
+  const deviceReviewed =
+    deviceReview?.scope === scope &&
+    deviceReview.raw === device.raw &&
+    !device.unreadable;
+  const missingReviewed = replaced && deviceReviewed && device.raw === null;
   const expired = Boolean(
     activeEntry &&
       (Date.now() < activeEntry.marker.at ||
@@ -148,6 +176,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
     listeners.add(listener);
     return () => {
       mounted.current = false;
+      owner.current.epoch += 1;
       listeners.delete(listener);
     };
   }, []);
@@ -157,6 +186,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
     if (reviewScope.current === next) return;
     reviewScope.current = next;
     setReviewed(false);
+    setDeviceReview(null);
     setMemoryAllowed(false);
     setLocalError("");
   }, [scope, path]);
@@ -191,7 +221,12 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
       return;
     }
     const latest = read(scope);
-    if (!latest.unreadable && owned.stored && latest.raw !== owned.stored) {
+    if (
+      !latest.unreadable &&
+      owned.stored &&
+      latest.raw !== owned.stored &&
+      !(missingReviewed && latest.raw === null)
+    ) {
       setLocalError(
         "Device recovery changed. Review saved campaigns before a separate start.",
       );
@@ -202,6 +237,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
     setReviewed(false);
     changed();
     const generation = workspace.generation;
+    const epoch = owner.current.epoch;
     try {
       const result = await fetchPlanning<{ id: string }>(
         "/api/planning/campaigns",
@@ -215,7 +251,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
         throw new Error("Invalid campaign acknowledgement");
       owned.marker.campaignId = result.id;
       persist(owned);
-      if (memory.get(scope) === owned && isCurrent(generation, path))
+      if (memory.get(scope) === owned && isCurrent(generation, path, epoch))
         open(result.id);
     } catch {
       owned.error =
@@ -273,7 +309,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
     void send(owned);
   };
   const separate = () => {
-    if (replaced) return;
+    if (replaced && !deviceReviewed) return;
     if (
       !ready ||
       activeEntry?.pending ||
@@ -348,6 +384,13 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
             {expired && !activeEntry?.marker.campaignId && (
               <p>The safe retry window has ended. No command will be resent.</p>
             )}
+            {missingReviewed && (
+              <p>
+                The saved retry marker is missing. This page still holds the
+                exact earlier command; reloading can lose it. No separate
+                campaign has been started.
+              </p>
+            )}
             {replaced && (
               <p>
                 Device recovery changed. Exact retry is unavailable until
@@ -356,9 +399,21 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
                   <button
                     type="button"
                     onClick={() => {
-                      memory.delete(scope);
+                      if (
+                        activeEntry?.pending ||
+                        !isCurrent(workspace.generation, path)
+                      )
+                        return;
+                      const latest = read(scope);
+                      if (latest.unreadable) {
+                        setLocalError(
+                          "Device recovery could not be read. The earlier start remains unresolved.",
+                        );
+                        return;
+                      }
+                      setDeviceReview({ scope, raw: latest.raw });
                       setReviewed(false);
-                      changed();
+                      render((v) => v + 1);
                     }}
                   >
                     Read current campaign recovery
@@ -388,7 +443,7 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
                   !ready ||
                   activeEntry.pending ||
                   expired ||
-                  replaced ||
+                  (replaced && !missingReviewed) ||
                   (!activeEntry.stored && !memoryAllowed)
                 }
                 onClick={() => void send(activeEntry)}
@@ -410,7 +465,9 @@ export function useCampaignStart(path: string, open: (id: string) => void) {
                 </label>
                 <button
                   type="button"
-                  disabled={!reviewed || !ready || replaced}
+                  disabled={
+                    !reviewed || !ready || (replaced && !deviceReviewed)
+                  }
                   onClick={separate}
                 >
                   Prepare a separate campaign
