@@ -32,11 +32,13 @@ import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { acceptRecommendation } from "@/modules/planning/application/accept-recommendation";
 import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
 import {
   defaultPerformanceConnections,
   performanceJobAuthority,
 } from "../presentation/jobs";
+import { performancePlanningHandoff } from "./planning-adapter";
 import {
   concreteProviderAdapters,
   type ProviderObservation,
@@ -516,6 +518,296 @@ describe.skipIf(!url)(
       ).toBe(404);
       expect((await readPlanning(new Request(campaignUrl))).status).toBe(404);
     }, 120000);
+    // Only the pending persistence boundary is controlled. Current acceptance
+    // itself creates the draft and acknowledgement atomically (covered above).
+    async function pendingDecision() {
+      const { learning, firstCohort } = await cohortLearning(false);
+      const decision = await payload(
+        await proposeDecision(
+          req("decisions", "POST", { learningId: learning.id }),
+          route(),
+        ),
+      );
+      const objectiveText = `Review whether ${firstCohort} merits a test on youtube, based on observed campaignId performance. This is directional evidence, not causal proof.`;
+      const draft = {
+        recommendationId: decision.id,
+        sourceVersion: learning.evidence_hash,
+        draft: { objectiveText },
+      };
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=version+1 WHERE workspace_id=${owner.workspaceId} AND id=${decision.id}`;
+        await tx`INSERT INTO performance_handoff_outbox(workspace_id,decision_id,request_key,payload,evidence_hash,authorization_version,status)
+          SELECT w.id,${decision.id},${decision.id},${JSON.stringify(draft)}::text::jsonb,${learning.evidence_hash},w.version,'queued'
+          FROM identity_workspaces w WHERE w.id=${owner.workspaceId}`;
+      });
+      const read = async () => {
+        const rows = await payload(
+          await listDecisions(req("decisions", "GET"), route()),
+        );
+        return rows.find((row: { id: string }) => row.id === decision.id);
+      };
+      const resume = (review: string, expectedVersion = 2) =>
+        acceptDecision(
+          req(`decisions/${decision.id}`, "PATCH", {
+            state: "resume",
+            expectedVersion,
+            review,
+          }),
+          route(decision.id),
+        );
+      const effects = async () => {
+        const [counts] = await h.client`
+          SELECT
+            (SELECT count(*)::int FROM planning_recommendation_receipts WHERE workspace_id=${owner.workspaceId}) AS receipts,
+            (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${owner.workspaceId}) AS campaigns,
+            (SELECT used::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='planning.campaigns') AS used
+        `;
+        return counts;
+      };
+      return {
+        learning,
+        decision,
+        objectiveText,
+        read,
+        resume,
+        effects,
+        draft,
+      };
+    }
+    it("recovers a reviewed pending recommendation once, including after a lost acknowledgement", async () => {
+      const { read, resume, objectiveText, decision, effects } =
+        await pendingDecision();
+      const listed = await read();
+      expect(listed).toMatchObject({
+        state: "accepted",
+        version: 2,
+        handoff_status: "queued",
+        planningCampaignId: null,
+        handoffRecovery: {
+          objectiveText,
+          review: expect.stringMatching(/^[a-f0-9]{64}$/),
+        },
+      });
+      for (const key of [
+        "payload",
+        "request_key",
+        "actor_id",
+        "outbox_id",
+        "authorization_version",
+        "lease_until",
+      ])
+        expect(listed).not.toHaveProperty(key);
+      const { review } = listed.handoffRecovery;
+      expect((await resume("0".repeat(64))).status).toBe(409);
+      expect((await resume(review, 1)).status).toBe(409);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+      const foreign = await h.ownerFixture();
+      boundary.actor = foreign.actor as Actor;
+      expect((await resume(review)).status).toBe(404);
+      boundary.actor = owner.actor as Actor;
+      const attempts = await Promise.all([resume(review), resume(review)]);
+      expect(attempts.map((value) => value.status).sort()).toEqual([200, 409]);
+      const delivered = await read();
+      expect(delivered).toMatchObject({
+        state: "handed_off",
+        version: 3,
+        handoff_status: "acknowledged",
+        planningCampaignId: expect.any(String),
+      });
+      expect(delivered.handoffRecovery).toBeFalsy();
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+      expect((await resume(review)).status).toBe(409);
+      // Keep the actual Planning receipt, campaign and capacity journal.
+      // Recreate only the legacy interrupted handoff to exercise exact replay.
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${owner.workspaceId} AND id=${decision.id}`;
+        await tx`UPDATE performance_handoff_outbox SET status='running',attempts=2,lease_until=clock_timestamp()-interval '1 second',acknowledgment_id=NULL WHERE workspace_id=${owner.workspaceId} AND decision_id=${decision.id}`;
+      });
+      const expired = await read();
+      expect(expired.handoffRecovery.review).not.toBe(review);
+      const replay = await payload(
+        await resume(expired.handoffRecovery.review, 4),
+      );
+      expect(replay).toMatchObject({
+        replayed: true,
+        planningCampaignId: delivered.planningCampaignId,
+      });
+      expect(
+        await h.client`
+        SELECT actor_user_id,metadata FROM identity_audit_events
+        WHERE workspace_id=${owner.workspaceId} AND action='performance.decision.resumed' AND target_id=${decision.id}
+        ORDER BY (metadata->>'replayed')::boolean
+      `,
+      ).toEqual([
+        { actor_user_id: owner.actor.userId, metadata: { replayed: false } },
+        { actor_user_id: owner.actor.userId, metadata: { replayed: true } },
+      ]);
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+    }, 120_000);
+    it("guards the pending handoff against lease, command, version and evidence changes", async () => {
+      const { read, resume, decision, learning, effects, draft } =
+        await pendingDecision();
+      const { review } = (await read()).handoffRecovery;
+      await h.client`UPDATE performance_handoff_outbox SET status='running',attempts=1,lease_until=clock_timestamp()+interval '5 minutes' WHERE decision_id=${decision.id}`;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(review)).status).toBe(409);
+      await h.client`UPDATE performance_handoff_outbox SET lease_until=clock_timestamp()-interval '1 second' WHERE decision_id=${decision.id}`;
+      const afterLease = (await read()).handoffRecovery.review;
+      expect(afterLease).not.toBe(review);
+      expect((await resume(review)).status).toBe(409);
+      await h.client`UPDATE performance_handoff_outbox SET payload=payload || '{"extra":true}'::jsonb WHERE decision_id=${decision.id}`;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(afterLease)).status).toBe(409);
+      await h.client`UPDATE performance_handoff_outbox SET payload=${JSON.stringify(draft)}::text::jsonb,authorization_version=authorization_version+1 WHERE decision_id=${decision.id}`;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(afterLease)).status).toBe(409);
+      await h.client`UPDATE performance_handoff_outbox SET authorization_version=authorization_version-1,request_key='performance:legacy:not-verified' WHERE decision_id=${decision.id}`;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(afterLease)).status).toBe(409);
+      await h.client`UPDATE performance_handoff_outbox SET request_key=${decision.id} WHERE decision_id=${decision.id}`;
+      const authorized = (await read()).handoffRecovery.review;
+      await h.client`UPDATE performance_learnings SET computed_at=clock_timestamp()-interval '24 hours 1 second' WHERE id=${learning.id}`;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(authorized)).status).toBe(409);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+    }, 120_000);
+
+    it("refuses a second pending draft when a different request already has this recommendation", async () => {
+      const { decision, read, resume, effects, draft } =
+        await pendingDecision();
+      const original = (await read()).handoffRecovery.review;
+      const [workspace] =
+        await h.client`SELECT version FROM identity_workspaces WHERE id=${owner.workspaceId}`;
+      await withWorkspaceMutationInDb(
+        h.db,
+        owner.owner.actor,
+        owner.workspaceId,
+        "owner",
+        (tx, context) =>
+          acceptRecommendation(tx, context, {
+            requestKey: randomUUID(),
+            payload: draft,
+            evidenceHash: draft.sourceVersion,
+            authorizationVersion: Number(workspace.version),
+          }),
+      );
+      expect((await resume(original)).status).toBe(409);
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+      expect(decision.id).toBe(draft.recommendationId);
+    }, 120_000);
+    it("refuses a pending draft if the same key points to a different Planning command", async () => {
+      const { decision, read, resume, effects, draft } =
+        await pendingDecision();
+      const original = (await read()).handoffRecovery.review;
+      const [workspace] =
+        await h.client`SELECT version FROM identity_workspaces WHERE id=${owner.workspaceId}`;
+      await withWorkspaceMutationInDb(
+        h.db,
+        owner.owner.actor,
+        owner.workspaceId,
+        "owner",
+        (tx, context) =>
+          acceptRecommendation(tx, context, {
+            requestKey: decision.id,
+            payload: {
+              ...draft,
+              draft: {
+                objectiveText:
+                  "A separately reviewed objective for the same source.",
+              },
+            },
+            evidenceHash: draft.sourceVersion,
+            authorizationVersion: Number(workspace.version),
+          }),
+      );
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(original)).status).toBe(409);
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+    }, 120_000);
+    it("rechecks the Analytics grant before delivering a reviewed pending draft", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${owner.workspaceId}`;
+      expect((await resume(review)).status).toBe(402);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+    }, 120_000);
+    it("rolls back an in-flight pending draft if its evidence expires while Planning is saving", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now");
+      const original = performancePlanningHandoff.acceptRecommendation;
+      const adapter = vi
+        .spyOn(performancePlanningHandoff, "acceptRecommendation")
+        .mockImplementationOnce(async (input) => {
+          const created = await original(input);
+          clock.mockReturnValue(now + 25 * 60 * 60 * 1000);
+          return created;
+        });
+      try {
+        expect((await resume(review)).status).toBe(409);
+        expect(adapter).toHaveBeenCalledOnce();
+      } finally {
+        adapter.mockRestore();
+        clock.mockRestore();
+      }
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+      expect((await read()).handoffRecovery.review).toBe(review);
+      expect((await resume(review)).status).toBe(200);
+      expect(await effects()).toMatchObject({
+        receipts: 1,
+        campaigns: 1,
+        used: "1",
+      });
+    }, 120_000);
+    it("requires fresh owner authority for a pending draft including the same workspace member", async () => {
+      const { read, resume, effects } = await pendingDecision();
+      const review = (await read()).handoffRecovery.review;
+      const member = await h.ownerFixture();
+      await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${owner.workspaceId},${member.actor.userId})`;
+      boundary.actor = member.actor as Actor;
+      expect((await read()).handoffRecovery).toBeFalsy();
+      expect((await resume(review)).status).toBe(403);
+      expect(await effects()).toMatchObject({
+        receipts: 0,
+        campaigns: 0,
+        used: "0",
+      });
+    }, 120_000);
+
     it("same command replays original receipt after disable; changed key intent conflicts; no secrets", async () => {
       const a = await account(),
         key = randomUUID(),

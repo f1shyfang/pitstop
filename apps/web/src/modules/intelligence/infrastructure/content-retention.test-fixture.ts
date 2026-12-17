@@ -1,6 +1,7 @@
 /** Actual source/Planning producers; only native timestamps are intentionally aged. */
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
+import { withManualAuthoring } from "./manual-authoring.test-fixture";
 import type { ResearchFixture } from "./pilot-research-protocol.test-fixture";
 import {
   authorized,
@@ -53,23 +54,25 @@ export async function createOrdinaryReceipt(workspaceId: string) {
     "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
   );
   const key = randomUUID();
-  const response = await POST(
-    new Request(
-      `http://127.0.0.1:1/api/intelligence/workspaces/${workspaceId}/evidence`,
-      {
-        method: "POST",
-        headers: {
-          origin: "http://127.0.0.1:1",
-          "sec-fetch-site": "same-origin",
-          "content-type": "application/json",
-          "idempotency-key": key,
+  const response = await withManualAuthoring(() =>
+    POST(
+      new Request(
+        `http://127.0.0.1:1/api/intelligence/workspaces/${workspaceId}/evidence`,
+        {
+          method: "POST",
+          headers: {
+            origin: "http://127.0.0.1:1",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "idempotency-key": key,
+          },
+          body: JSON.stringify({
+            excerpt: "Fresh nonfinancial ordinary receipt source",
+          }),
         },
-        body: JSON.stringify({
-          excerpt: "Fresh nonfinancial ordinary receipt source",
-        }),
-      },
+      ),
+      { params: Promise.resolve({ workspaceId }) },
     ),
-    { params: Promise.resolve({ workspaceId }) },
   );
   const body = await response.json();
   expect(response.status, JSON.stringify(body)).toBeLessThan(300);
