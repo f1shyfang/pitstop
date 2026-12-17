@@ -171,8 +171,8 @@ describe("Goal exact recovery and review", () => {
   });
   it("checks an acknowledged receipt with GET only after a failed or older readback", async () => {
     fixture.fetch
-      .mockResolvedValueOnce({ text: "Mine", version: 6 })
       .mockResolvedValueOnce({ text: "Mine", version: 5 })
+      .mockResolvedValueOnce({ text: "Original", version: 4 })
       .mockResolvedValueOnce({ text: "Newer", version: 7 });
     render(<Harness />);
     change();
@@ -222,6 +222,7 @@ describe("Goal exact recovery and review", () => {
     null,
     { text: "Wrong", version: 5 },
     { text: "Mine", version: 4 },
+    { text: "Mine", version: 6 },
     { text: "Mine", version: 1.5 },
   ])("keeps an unusable receipt uncertain %j", async (receipt) => {
     fixture.fetch.mockResolvedValue(receipt);
@@ -358,4 +359,71 @@ describe("Goal readback boundaries", () => {
     });
     expect(calls[0]?.[1].headers).not.toEqual(calls[1]?.[1].headers);
   });
+});
+
+it("requires an explicit decision and a current read after an expired uncertain write before a separate save", async () => {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  try {
+    fixture.fetch
+      .mockRejectedValueOnce(new TypeError("lost"))
+      .mockResolvedValueOnce({ text: "Another edit", version: 6 })
+      .mockResolvedValueOnce({ text: "Another edit", version: 6 })
+      .mockResolvedValueOnce({ text: "New draft", version: 7 })
+      .mockResolvedValueOnce({ text: "New draft", version: 7 });
+    render(<Harness />);
+    change();
+    click("Save goal");
+    await screen.findByText(/Goal save is unconfirmed/);
+    change("New draft");
+    click("Read current goal");
+    await screen.findByText("Another edit");
+    expect(
+      screen.queryByRole("button", { name: "Set aside expired save" }),
+    ).toBeNull();
+    clock.mockReturnValue(start + 23 * 60 * 60 * 1000);
+    click("Retry exact goal save");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "retry window has ended",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Set aside expired save" }),
+    ).toBeNull();
+    expect(fixture.fetch).toHaveBeenCalledTimes(2);
+    click("Read current goal");
+    const release = await screen.findByRole("button", {
+      name: "Set aside expired save",
+    });
+    expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(release);
+    expect(fixture.fetch).toHaveBeenCalledTimes(3);
+    expect(fixture.notify).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+      "value",
+      "New draft",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry exact goal save" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    click("Keep my goal");
+    click("Save goal");
+    await waitFor(() =>
+      expect(fixture.notify).toHaveBeenCalledWith("Goal saved."),
+    );
+    const init = fixture.fetch.mock.calls[3]?.[1];
+    expect(init.headers).not.toEqual(fixture.fetch.mock.calls[0]?.[1].headers);
+    expect(JSON.parse(init.body)).toEqual({
+      text: "New draft",
+      expectedVersion: 6,
+    });
+  } finally {
+    clock.mockRestore();
+  }
 });

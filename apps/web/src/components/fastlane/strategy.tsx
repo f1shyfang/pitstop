@@ -16,7 +16,7 @@ import {
 } from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
 import { useCampaignStart } from "./campaign-start-recovery";
-import { GoalRecovery } from "./goal-recovery";
+import { checkedGoal, GoalRecovery } from "./goal-recovery";
 import {
   Button,
   Empty,
@@ -184,9 +184,7 @@ export function Strategy({
     setCampaignLoadError("");
     setGoalLoadError("");
     const [objective, audiencePage, campaignPage] = await Promise.allSettled([
-      planningFetch<{ text: string; version: number } | null>(
-        "/api/planning/objective",
-      ),
+      planningFetch<unknown>("/api/planning/objective").then(checkedGoal),
       planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
@@ -196,8 +194,8 @@ export function Strategy({
     )
       return;
     if (objective.status === "fulfilled") {
-      setGoal(objective.value?.text ?? "");
-      setGoalVersion(objective.value?.version ?? null);
+      setGoal(objective.value.text);
+      setGoalVersion(objective.value.version);
       setGoalReady(true);
     } else setGoalLoadError("Workspace goal could not load.");
     if (audienceWriteEpochAtStart === audienceWriteEpochRef.current) {

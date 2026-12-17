@@ -1,22 +1,19 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import {
   idempotencyKey,
   usePlanningFetch,
 } from "@/modules/planning/client/api";
+import {
+  type GoalCommand as Command,
+  type Goal,
+  useGoalDraft,
+} from "./goal-draft-scope";
 import { Button, Modal } from "./ui";
 
-type Goal = { text: string; version: number | null };
-type Command = {
-  body: string;
-  key: string;
-  at: number;
-  acknowledged: boolean;
-  receiptVersion?: number;
-};
 type Props = {
   open: boolean;
   initial: Goal;
@@ -27,12 +24,18 @@ type Props = {
   notify: (message: string) => void;
 };
 const retryWindow = 23 * 60 * 60 * 1000;
-function checked(value: unknown): Goal {
+function retryOpen(command: Command) {
+  const age = Date.now() - command.at;
+  return age >= 0 && age < retryWindow;
+}
+export function checkedGoal(value: unknown): Goal {
   if (value === null) return { text: "", version: null };
   if (typeof value !== "object" || !value) throw new Error("Invalid goal");
   const row = value as Record<string, unknown>;
   if (
     typeof row.text !== "string" ||
+    !row.text.trim() ||
+    [...row.text].length > 2000 ||
     !Number.isSafeInteger(row.version) ||
     Number(row.version) < 1
   )
@@ -40,7 +43,7 @@ function checked(value: unknown): Goal {
   return { text: row.text, version: Number(row.version) };
 }
 
-/** Private text stays in this mounted editor only. Authority departure retires it. */
+/** Only the mounted Strategy page can restore an edit for this membership. */
 export function GoalRecovery(props: Props) {
   const workspace = useWorkspace();
   const auth = useAuth();
@@ -100,23 +103,72 @@ function GoalEditor({
   isCurrent,
 }: Props & { authorized: boolean; isCurrent: () => boolean }) {
   const planningFetch = usePlanningFetch();
-  const [draft, setDraft] = useState(initial.text);
+  const memory = useGoalDraft();
+  const saved =
+    memory && memory.record.current?.membership === memory.membership
+      ? memory.record.current
+      : null;
+  const [draft, setDraft] = useState(saved?.draft ?? initial.text);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const [base, setBase] = useState(initial);
-  const knownVersion = useRef(initial.version ?? 0);
+  const [base, setBase] = useState(saved?.base ?? initial);
+  const knownVersion = useRef(
+    Math.max(initial.version ?? 0, saved?.knownVersion ?? 0),
+  );
   const [review, setReview] = useState<Goal | null>(null);
-  const [needsReview, setNeedsReview] = useState(false);
-  const [command, setCommand] = useState<Command | null>(null);
+  const [reviewedExpired, setReviewedExpired] = useState(false);
+  const [needsReview, setNeedsReview] = useState(
+    Boolean(saved && !saved.command),
+  );
+  const [command, setCommand] = useState<Command | null>(
+    saved?.command ?? null,
+  );
   const commandRef = useRef(command);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    saved
+      ? saved.command
+        ? "Your earlier save needs checking. Your text is still here."
+        : "Your text was restored. Review the current goal before saving."
+      : "",
+  );
   const mounted = useRef(false);
   const sequence = useRef(0);
   const wasOpen = useRef(false);
   const valid = () => mounted.current && isCurrent() && authorized;
+  useLayoutEffect(() => {
+    if (!authorized || !isCurrent()) return;
+    // A fresh page read can finish after the editor restores an older command.
+    if (ready)
+      knownVersion.current = Math.max(
+        knownVersion.current,
+        initial.version ?? 0,
+      );
+    if (!memory) return;
+    const keep = command || needsReview || (open && draft !== base.text);
+    memory.record.current = keep
+      ? {
+          membership: memory.membership,
+          draft,
+          command,
+          base,
+          knownVersion: knownVersion.current,
+        }
+      : null;
+  }, [
+    memory,
+    authorized,
+    isCurrent,
+    ready,
+    initial.version,
+    command,
+    needsReview,
+    open,
+    draft,
+    base,
+  ]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -128,10 +180,6 @@ function GoalEditor({
     if (open && !wasOpen.current && !commandRef.current && !needsReview) {
       setDraft(initial.text);
       setBase(initial);
-      knownVersion.current = Math.max(
-        knownVersion.current,
-        initial.version ?? 0,
-      );
       setError("");
       setNotice("");
     }
@@ -147,9 +195,15 @@ function GoalEditor({
     busyRef.current = true;
     setBusy(true);
     setReview(null);
+    const pending = commandRef.current;
+    const expiredAtRead =
+      pending &&
+      !pending.acknowledged &&
+      Date.now() - pending.at >= retryWindow;
+    setReviewedExpired(false);
     const ordinal = ++sequence.current;
     try {
-      const current = checked(
+      const current = checkedGoal(
         await planningFetch<unknown>("/api/planning/objective"),
       );
       if (!valid() || ordinal !== sequence.current) return;
@@ -197,6 +251,7 @@ function GoalEditor({
         }
       } else {
         setReview(current);
+        setReviewedExpired(Boolean(expiredAtRead));
         setNeedsReview(true);
       }
     } catch {
@@ -233,7 +288,7 @@ function GoalEditor({
       await readCurrent(operation);
       return;
     }
-    if (Date.now() < operation.at || Date.now() - operation.at >= retryWindow) {
+    if (!retryOpen(operation)) {
       setError(
         "The retry window has ended. Check the current goal before planning a separate change.",
       );
@@ -247,7 +302,7 @@ function GoalEditor({
     const ordinal = ++sequence.current;
     let acknowledged: Command | undefined;
     try {
-      const saved = checked(
+      const saved = checkedGoal(
         await planningFetch<unknown>("/api/planning/objective", {
           method: "PATCH",
           headers: { "Idempotency-Key": operation.key },
@@ -262,7 +317,7 @@ function GoalEditor({
       if (
         saved.text !== submitted.text ||
         saved.version === null ||
-        saved.version <= (submitted.expectedVersion ?? 0)
+        saved.version !== (submitted.expectedVersion ?? 0) + 1
       )
         throw new Error("Unusable goal receipt");
       knownVersion.current = Math.max(knownVersion.current, saved.version);
@@ -336,13 +391,40 @@ function GoalEditor({
             <p>Version {review.version ?? "new"}</p>
           </section>
         )}
-        {needsReview && (
+        {needsReview && !command && (
           <Button
             disabled={busy || !authorized}
             onClick={() => void readCurrent()}
           >
             Reload current goal
           </Button>
+        )}
+        {review && command && !command.acknowledged && reviewedExpired && (
+          <>
+            <p>
+              The retry window has ended. Setting this save aside does not
+              confirm or cancel it. Review the current goal before making a
+              separate change.
+            </p>
+            <Button
+              disabled={busy || !authorized}
+              onClick={() => {
+                if (
+                  !valid() ||
+                  busyRef.current ||
+                  commandRef.current !== command ||
+                  Date.now() - command.at < retryWindow
+                )
+                  return;
+                retain(null);
+                setReviewedExpired(false);
+                setNotice("The earlier save remains unconfirmed.");
+                setError("");
+              }}
+            >
+              Set aside expired save
+            </Button>
+          </>
         )}
         {needsReview && review && !command && (
           <>
