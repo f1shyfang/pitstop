@@ -73,6 +73,14 @@ function Frame() {
       >
         Other workspace
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          current.updatePreferenceVersion(current.preferenceVersion + 1)
+        }
+      >
+        Refresh preference version
+      </button>
       <RelayPolicyControls key={current.generation} />
     </>
   ) : (
@@ -557,4 +565,275 @@ it("preserves a submitted staged limit exactly and clears only its consumed draf
     screen.queryByRole("button", { name: "Save YouTube limit" }),
   ).toBeNull();
   expect(writes).toHaveLength(2);
+});
+
+const focus = async (event = "focus") => {
+  await act(async () => window.dispatchEvent(new Event(event)));
+  await act(async () => {});
+};
+const pick = () =>
+  fireEvent.change(screen.getByLabelText("Compatible account for YouTube"), {
+    target: { value: JSON.stringify([accountId, "a".repeat(64)]) },
+  });
+const limit = () =>
+  screen.getByLabelText("Daily limit for YouTube") as HTMLInputElement;
+const alter = (value: string) =>
+  fireEvent.change(limit(), { target: { value } });
+const retry = () =>
+  screen.queryByRole("button", { name: "Retry exact policy save" });
+const toggle = () =>
+  screen.queryByRole("switch", {
+    name: "Enable YouTube policy",
+  }) as HTMLButtonElement | null;
+const alternate = (
+  f: (url: URL, init: RequestInit) => Response | Promise<Response> | undefined,
+) => {
+  const normal = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) =>
+      f(new URL(String(input), window.location.origin), init ?? {}) ??
+      normal(input, init),
+  );
+};
+const fault = (status: number, code: string, message: string) =>
+  Response.json(
+    { error: { code, message, requestId: "controlled" } },
+    { status },
+  );
+it.each(["rerender", "version", "focus", "online"])(
+  "keeps locally staged value on unchanged authority %s",
+  async (kind) => {
+    row.enabled = true;
+    const view = render(root());
+    await screen.findByRole("option", { name: "Private account label" });
+    alter("7");
+    expect(limit().value).toBe("7");
+    if (kind === "rerender") await act(async () => view.rerender(root()));
+    else if (kind === "version") await click("Refresh preference version");
+    else await focus(kind);
+    await screen.findByLabelText("Daily limit for YouTube");
+
+    expect(writes).toHaveLength(0);
+    expect(limit().value).toBe("7");
+  },
+);
+it.each(["held", "lost", "ack"] as const)(
+  "keeps prior request bound during unchanged provider rerender %s",
+  async (phase) => {
+    mode = phase === "ack" ? "ok" : phase;
+    const view = render(root());
+    await screen.findByRole("option", { name: "Private account label" });
+    pick();
+    if (phase === "ack") holdPolicyRead = true;
+    await click("Enable YouTube policy");
+    await act(async () => view.rerender(root()));
+    await act(async () => release?.());
+    holdPolicyRead = false;
+    if (phase === "ack") await click("Reload saved policies");
+    else if (retry()) await click("Retry exact policy save");
+    await act(async () => releaseRead?.());
+
+    expect(writes).toHaveLength(phase === "lost" ? 2 : 1);
+    if (phase === "lost") expect(writes[1]).toEqual(writes[0]);
+    await screen.findByText(/YouTube policy save recorded/);
+    expect(retry()).toBeNull();
+  },
+);
+it("distinguishes the two compatible identically named accounts in the current mounted PostgreSQL fixture", async () => {
+  const options = [
+    accountId,
+    `44444444-4444-4444-8444-${accountId.slice(-12)}`,
+  ].map((id, i) => ({
+    id,
+    version: (i ? "b" : "a").repeat(64),
+    label: "Same visible channel name",
+    place: "youtube",
+  }));
+  alternate((url) =>
+    url.pathname.endsWith("relay-policy-accounts")
+      ? ok({ items: options, unavailablePlaces: [] })
+      : undefined,
+  );
+  render(root());
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByLabelText(
+          "Compatible account for YouTube",
+        ) as HTMLSelectElement
+      ).options,
+    ).toHaveLength(3),
+  );
+  const picker = screen.getByLabelText(
+    "Compatible account for YouTube",
+  ) as HTMLSelectElement;
+  const labels = Array.from(picker.options)
+    .slice(1)
+    .map((i) => i.label);
+  fireEvent.change(picker, { target: { value: picker.options[2].value } });
+  await click("Enable YouTube policy");
+  const chosen = JSON.parse(writes[0].body).account;
+
+  expect(chosen).toEqual({ id: options[1].id, version: options[1].version });
+  expect(new Set(labels).size).toBe(2);
+});
+it.each(["compatibility", "generic", "other-code", "refused"])(
+  "separates a definitive typed compatibility refusal from unknown failure %s",
+  async (kind) => {
+    let attempts = 0;
+    const message =
+      "Publishing cannot currently verify this place. The preference is unchanged.";
+    alternate((url, init) => {
+      if (init.method === "PATCH" && url.pathname.endsWith("/youtube")) {
+        attempts++;
+        return fault(
+          kind === "refused" ? 422 : 503,
+          kind === "other-code"
+            ? "FOUNDATION_UNAVAILABLE"
+            : kind === "refused"
+              ? "VALIDATION_ERROR"
+              : "PROVIDER_UNAVAILABLE",
+          kind === "generic" ? "Temporarily unavailable" : message,
+        );
+      }
+    });
+    render(root());
+    await screen.findByRole("option", { name: "Private account label" });
+    pick();
+    await click("Enable YouTube policy");
+    const uncertain = !!retry(),
+      refused = !!screen.queryByText(/policy save was refused/i);
+
+    expect(attempts).toBe(1);
+    expect(refused).toBe(["compatibility", "refused"].includes(kind));
+    expect(uncertain).toBe(["generic", "other-code"].includes(kind));
+  },
+);
+it.each(["actor", "workspace", "member", "same-owner"])(
+  "does not leak action or auto-replay on current 403 and scoped bootstrap %s",
+  async (kind) => {
+    let attempts = 0;
+    alternate((url, init) => {
+      if (init.method === "PATCH" && url.pathname.endsWith("/youtube")) {
+        attempts++;
+        if (kind === "actor") actorId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+        if (kind === "workspace")
+          selectedWorkspaceId = "33333333-3333-4333-8333-333333333333";
+        if (kind === "member") role = "member";
+        return fault(403, "FORBIDDEN", "Workspace owner access required.");
+      }
+    });
+    render(root());
+    await screen.findByRole("option", { name: "Private account label" });
+    pick();
+    await click("Enable YouTube policy");
+    await waitFor(() => expect(boots).toBe(2));
+    await screen.findByRole("button", { name: "Reload saved policies" });
+    const actionable = !!retry();
+    if (kind === "member")
+      expect(
+        screen.queryByLabelText("Compatible account for YouTube"),
+      ).toBeNull();
+    if (kind !== "same-owner") {
+      role = "owner";
+      actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      selectedWorkspaceId = workspaceId;
+      await focus();
+    }
+
+    expect(attempts).toBe(1);
+    if (kind !== "same-owner") {
+      expect(actionable).toBe(false);
+      expect(retry()).toBeNull();
+    }
+  },
+);
+it.each([403, 404])(
+  "does not create denied GET loops or lose an unknown receipt on repeated explicit %s rechecks",
+  async (code) => {
+    await start();
+    readCode = code;
+    for (const event of ["focus", "online"]) {
+      await click("Reload saved policies");
+      await screen.findByRole("button", { name: "Retry exact policy save" });
+      await focus(event);
+      expect(retry()).toBeTruthy();
+    }
+
+    expect(policyReads).toBe(3);
+    expect(writes).toHaveLength(1);
+    expect(boots).toBe(5);
+    readCode = 0;
+    await click("Retry exact policy save");
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+    expect(retry()).toBeNull();
+  },
+);
+it("rejects a superseded account read started before a conflict when returned after current preference review", async () => {
+  let releaseAccount!: () => void,
+    releaseRefusal!: () => void,
+    held = false,
+    attempts = 0;
+  alternate((url, init) => {
+    if (init.method === "PATCH" && url.pathname.endsWith("/youtube")) {
+      attempts++;
+      return new Promise<Response>((r) => {
+        releaseRefusal = () =>
+          r(
+            fault(
+              409,
+              "CONFLICT",
+              "This account changed. Refresh the choices and review it again.",
+            ),
+          );
+      });
+    }
+    if (held && url.pathname.endsWith("relay-policy-accounts"))
+      return new Promise<Response>((r) => {
+        releaseAccount = () =>
+          r(
+            ok({
+              items: [
+                {
+                  id: accountId,
+                  version: "a".repeat(64),
+                  label: "Old account projection",
+                  place: "youtube",
+                },
+              ],
+              unavailablePlaces: [],
+            }),
+          );
+      });
+  });
+  render(root());
+  await screen.findByRole("option", { name: "Private account label" });
+  pick();
+  await click("Enable YouTube policy");
+  held = true;
+  await click("Reload compatible accounts");
+  await act(async () => releaseRefusal());
+  await screen.findByText(/policy save was refused/);
+  await click("Reload saved policies");
+  await click("Review current YouTube preference");
+  await act(async () => releaseAccount());
+  const stale = !!screen.queryByRole("option", {
+    name: "Old account projection",
+  });
+  if (stale) pick();
+
+  expect(attempts).toBe(1);
+  expect(stale).toBe(false);
+});
+it("requires a new current read after recovery is stopped during an earlier policy read", async () => {
+  await start();
+  holdPolicyRead = true;
+  await click("Reload saved policies");
+  await click("Stop policy recovery");
+  await act(async () => releaseRead?.());
+
+  expect(writes).toHaveLength(1);
+  expect(toggle()?.disabled).toBe(true);
 });

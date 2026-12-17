@@ -28,6 +28,7 @@ import { readPlanningCalendarProjection } from "@/modules/publishing/infrastruct
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
+import { policyCompatibilityRefusal } from "../domain/relay-policy";
 import { angleSuggestions, parseSuggestionIndices } from "./angle-suggestions";
 import {
   createPlanningCampaignAuditRecorder,
@@ -2019,7 +2020,7 @@ export function createPlanningIdentityPorts(
                     if (choices.unavailablePlaces.includes(place))
                       throw new PlanningError(
                         "DEPENDENCY_UNAVAILABLE",
-                        "Publishing cannot currently verify this place. The preference is unchanged.",
+                        policyCompatibilityRefusal,
                         503,
                       );
                     const current = choices.items.find(

@@ -6,6 +6,7 @@ import {
   idempotencyKey,
   usePlanningFetch,
 } from "@/modules/planning/client/api";
+import { policyCompatibilityRefusal } from "@/modules/planning/domain/relay-policy";
 import { InfoRow } from "./app";
 import {
   policyRecoveryMs,
@@ -95,14 +96,41 @@ const scope = (workspace: ReturnType<typeof useWorkspace>) =>
     workspace.selectedWorkspace?.role,
     workspace.generation,
   ]);
+// Labels can be identical across connected channels. Use the shortest
+// distinguishing suffix of the local account ID, never the provider handle.
+function accountOption(item: Account, choices: Account[]) {
+  const peers = choices.filter(
+    (other) =>
+      other.id !== item.id &&
+      other.label.trim().replace(/\s+/gu, " ") ===
+        item.label.trim().replace(/\s+/gu, " "),
+  );
+  if (peers.length === 0) return item.label;
+  let size = 6;
+  while (
+    size < item.id.length &&
+    peers.some((other) => other.id.slice(-size) === item.id.slice(-size))
+  )
+    size++;
+  return `${item.label} · …${item.id.slice(-size)}`;
+}
 export function RelayPolicyControls() {
   const workspace = useWorkspace();
   return <ScopedRelayPolicyControls key={scope(workspace)} />;
 }
 function ScopedRelayPolicyControls() {
   const workspace = useWorkspace(),
-    request = usePlanningFetch(),
+    scopedRequest = usePlanningFetch(),
     scopeKey = scope(workspace);
+  // A provider render can supply a fresh request function without changing
+  // authority. Only the keyed scope remount should restore an old snapshot.
+  const latestRequest = useRef(scopedRequest);
+  latestRequest.current = scopedRequest;
+  const request = useCallback(
+    <T,>(path: string, init?: RequestInit) =>
+      latestRequest.current<T>(path, init),
+    [],
+  );
   const latest = useRef(workspace);
   latest.current = workspace;
   const memoryScope = useRef(workspace).current,
@@ -266,7 +294,9 @@ function ScopedRelayPolicyControls() {
         error &&
         typeof error === "object" &&
         "status" in error &&
-        [403, 404].includes(Number(error.status))
+        [403, 404].includes(Number(error.status)) &&
+        ticket === policySequence.current &&
+        !controller.signal.aborted
       ) {
         readGate.current.policies = true;
         remember(true);
@@ -315,7 +345,9 @@ function ScopedRelayPolicyControls() {
         error &&
         typeof error === "object" &&
         "status" in error &&
-        [403, 404].includes(Number(error.status))
+        [403, 404].includes(Number(error.status)) &&
+        ticket === accountSequence.current &&
+        !controller.signal.aborted
       ) {
         readGate.current.accounts = true;
         remember(true);
@@ -408,6 +440,24 @@ function ScopedRelayPolicyControls() {
       for (const controller of writes.current) controller.abort();
     };
   }, [loadPolicies, loadAccounts, owner, memoryScope, remember, setDrafts]);
+  const invalidateAccounts = () => {
+    accountSequence.current++;
+    accountController.current?.abort();
+    accountInFlight.current = false;
+    setAccountState("review");
+    setChoices({});
+    setAccounts([]);
+    setUnavailable([]);
+    readGate.current.accounts = true;
+  };
+  const requireFreshReview = () => {
+    policySequence.current++;
+    policyController.current?.abort();
+    policyInFlight.current = false;
+    readGate.current.policies = true;
+    setPolicyState("error");
+    invalidateAccounts();
+  };
   const send = async (source: Command) => {
     if (
       !current(true) ||
@@ -419,13 +469,10 @@ function ScopedRelayPolicyControls() {
     if (source.expiresAt <= Date.now()) {
       commandRef.current = null;
       setCommand(null);
-      setChoices({});
-      setPolicyState("error");
-      setAccountState("review");
+      requireFreshReview();
       setMessage(
         "Policy recovery expired. An earlier save may still take effect. Reload current preferences before a separate change.",
       );
-      readGate.current.policies = true;
       retirePolicy(memoryScope, memoryOwner.current, snapshot());
       return;
     }
@@ -478,7 +525,13 @@ function ScopedRelayPolicyControls() {
         error &&
           typeof error === "object" &&
           "status" in error &&
-          [400, 409, 422].includes(Number(error.status)),
+          ([400, 409, 422].includes(Number(error.status)) ||
+            (source.enabled &&
+              error.status === 503 &&
+              "code" in error &&
+              error.code === "PROVIDER_UNAVAILABLE" &&
+              "message" in error &&
+              error.message === policyCompatibilityRefusal)),
       );
       const next = {
         ...pending,
@@ -487,12 +540,8 @@ function ScopedRelayPolicyControls() {
       };
       commandRef.current = next;
       setCommand(next);
+      if (refused && source.enabled) invalidateAccounts();
       remember(true);
-      if (refused && source.enabled) {
-        setAccountState("review");
-        setChoices({});
-        setAccounts([]);
-      }
       setMessage(
         refused
           ? "The policy save was refused. Reload saved preferences and compatible accounts, then review the current version before another change."
@@ -679,15 +728,10 @@ function ScopedRelayPolicyControls() {
                   return;
                 commandRef.current = null;
                 setCommand(null);
-                setChoices((previous) => ({
-                  ...previous,
-                  [command.place]: undefined,
-                }));
+                requireFreshReview();
                 setMessage(
                   "Policy recovery stopped. The earlier save may still take effect. Reload current preferences before a separate change.",
                 );
-                setPolicyState("error");
-                readGate.current.policies = true;
                 retirePolicy(memoryScope, memoryOwner.current, snapshot());
               }}
             >
@@ -768,7 +812,7 @@ function ScopedRelayPolicyControls() {
                       key={`${item.id}:${item.version}`}
                       value={JSON.stringify([item.id, item.version])}
                     >
-                      {item.label}
+                      {accountOption(item, compatible)}
                     </option>
                   ))}
                 </select>
