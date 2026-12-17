@@ -21,7 +21,6 @@ import {
   advertisingAdSets,
   advertisingAds,
   advertisingCampaigns,
-  advertisingConnections,
   advertisingReviews,
 } from "./schema";
 

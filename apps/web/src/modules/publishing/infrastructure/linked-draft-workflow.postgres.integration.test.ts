@@ -270,6 +270,106 @@ native("genuine ready video to same linked draft workflow", () => {
     expect(transport.publicationCalls).toHaveLength(0);
   }
 
+  it("filters current calendar state before paging and rechecks membership for each continuation", async () => {
+    const f = await source();
+    const before = await financial(f);
+    const start = Date.now() + 3600000;
+    const at = (minutes: number) =>
+      new Date(start + minutes * 60000).toISOString();
+    const place = async (minutes: number) =>
+      (
+        await linkedData(
+          await review(f, {
+            ...reviewBody(f),
+            localDateTime: at(minutes).slice(0, 19),
+          }),
+        )
+      ).placementId as string;
+    const cancel = async (placementId: string) => {
+      expect(
+        await linkedData(
+          await cancelReview(f, {
+            requestKey: randomUUID(),
+            placementId,
+            expectedRevision: 1,
+            expectedState: "draft",
+          }),
+        ),
+      ).toEqual({ placementId, revision: 1, state: "cancelled" });
+    };
+    const first = await place(0);
+    await cancel(first);
+    const second = await place(1);
+    const third = await place(2);
+    const calls = transport.generation.storageRequests.length;
+    const calendar = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/calendar/route"
+    );
+    const read = (state?: string, cursor?: string) => {
+      const params = new URLSearchParams({
+        from: at(-1),
+        to: at(3),
+        timezone: "UTC",
+        limit: "1",
+      });
+      if (state) params.append("state", state);
+      if (cursor) params.append("cursor", cursor);
+      return calendar.GET(linkedRequest(f.id, `calendar?${params}`));
+    };
+    const all = await linkedData(await read());
+    expect(all).not.toHaveProperty("state");
+    expect(all.items).toMatchObject([
+      { placementId: first, state: "cancelled" },
+    ]);
+    expect(all.nextCursor).toEqual(expect.any(String));
+    const drafts = await linkedData(await read("draft"));
+    expect(drafts).toMatchObject({
+      state: "draft",
+      nextCursor: expect.any(String),
+      items: [{ placementId: second, state: "draft", revision: 1 }],
+    });
+    const next = () => read("draft", drafts.nextCursor);
+    const last = {
+      state: "draft",
+      nextCursor: null,
+      items: [{ placementId: third, state: "draft", revision: 1 }],
+    };
+    expect(await linkedData(await next())).toMatchObject(last);
+    expect((await read("cancelled", drafts.nextCursor)).status).toBe(400);
+    expect((await read(undefined, drafts.nextCursor)).status).toBe(400);
+    expect((await read("draft", all.nextCursor)).status).toBe(400);
+    const member = await createDeletionWorkspace(db);
+    bound.clerkUserId = member.actor.clerkUserId;
+    expect((await next()).status).toBe(404);
+    await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${member.actor.userId})`;
+    expect(await linkedData(await next())).toMatchObject(last);
+    await db.client`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${member.actor.userId}`;
+    expect((await next()).status).toBe(404);
+    bound.clerkUserId = f.actor.clerkUserId;
+    await cancel(third);
+    expect(await linkedData(await next())).toMatchObject({
+      state: "draft",
+      items: [],
+      nextCursor: null,
+    });
+    const cancelled = await linkedData(await read("cancelled"));
+    expect(cancelled).toMatchObject({
+      state: "cancelled",
+      items: [{ placementId: first, state: "cancelled" }],
+      nextCursor: expect.any(String),
+    });
+    expect(
+      await linkedData(await read("cancelled", cancelled.nextCursor)),
+    ).toMatchObject({
+      state: "cancelled",
+      items: [{ placementId: third, state: "cancelled" }],
+      nextCursor: null,
+    });
+    expect(await financial(f)).toEqual(before);
+    expect(transport.generation.storageRequests).toHaveLength(calls);
+    await expectLocalReviewOnly(f);
+  }, 90000);
+
   it("abandons an initial direct review after reload with member replay, exact history and no dispatch", async () => {
     const f = await source();
     const before = await financial(f);

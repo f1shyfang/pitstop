@@ -22,6 +22,10 @@ import {
 } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
 import {
+  parseInsightHistoryQuery,
+  readInsightHistory,
+} from "../application/insight-history";
+import {
   parseManualHistoryQuery,
   readManualEvidenceHistory,
 } from "../application/manual-evidence-history";
@@ -1635,7 +1639,8 @@ export function createIntelligenceHandlers(
               },
               saveSources: async (innerTx, receiptKey, sources) =>
                 repo.saveReceiptSources(innerTx, receiptKey, sources),
-              replay: async (_innerTx, metadata) => metadata,
+              replay: async (_innerTx, metadata) =>
+                removalReceipt(evidenceId, metadata),
             });
             const pendingDestinations =
               await repo.pendingEvidenceInvalidationDestinations(
@@ -1661,8 +1666,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "member",
-          async (ctx, tx) => {
+          async (ctx, tx, actor) => {
             await repo?.lockWorkspace(ctx.workspaceId, tx);
+            const query = parseInsightHistoryQuery(
+              new URL(request.url).searchParams,
+            );
+            if (insightId && query)
+              throw new IntelligenceError(
+                "validation",
+                "invalid_insight_history",
+              );
+            if (query) {
+              if (!repo)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "intelligence_composition_incomplete",
+                );
+              return readInsightHistory({
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                secret: runtime?.idempotencySecret,
+                query,
+                read: (page) =>
+                  repo.listInsightHistory(tx, ctx.workspaceId, page),
+              });
+            }
             return repo
               ? insightId
                 ? repo.getInsight(tx, ctx.workspaceId, insightId)
@@ -1822,13 +1850,31 @@ export function createIntelligenceHandlers(
               repo.saveReceiptSources(innerTx, receiptKey, sourceIds),
             replay: async (innerTx, metadata) =>
               action === "archive"
-                ? metadata
+                ? removalReceipt(insightId, metadata)
                 : repo.getInsight(innerTx, ctx.workspaceId, insightId),
           });
         },
       );
     },
   };
+}
+
+// A matching digest proves the command. Old receipt JSON need not follow
+// the current write-time allowlist, so never spread it into a response.
+function removalReceipt(
+  id: string,
+  metadata: Record<string, unknown>,
+): Record<string, unknown> {
+  const version = metadata.version;
+  if (
+    metadata.id !== id ||
+    metadata.outcome !== "archived" ||
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new IntelligenceError("conflict", "idempotency_key_reused");
+  return { id, version, outcome: "archived" };
 }
 
 /** Only fresh manual content/acceptance needs readiness. Ordinary receipt
