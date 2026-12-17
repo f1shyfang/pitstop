@@ -34,6 +34,7 @@ export function Extras({
   const [sourceInvalidation, setSourceInvalidation] = useState(0);
   const [findingsGeneration, setFindingsGeneration] = useState(0);
   const [modal, setModal] = useState(false);
+  const [competitorEditing, setCompetitorEditing] = useState(false);
   const [audiencesScope, setAudiencesScope] = useState<string | null>(null);
   const [audienceEditing, setAudienceEditing] = useState<{
     scope: string;
@@ -129,9 +130,14 @@ export function Extras({
           <Modal
             title="Your competitors"
             drawer
-            onClose={() => setModal(false)}
+            onClose={() => {
+              if (!competitorEditing) setModal(false);
+            }}
           >
-            <Competitors notify={notify} />
+            <Competitors
+              notify={notify}
+              onEditingChange={setCompetitorEditing}
+            />
           </Modal>
         )}
         {isWorkspaceOwner && audiencesScope === audienceScope && (
