@@ -7,6 +7,13 @@ import {
   usePlanningFetch,
 } from "@/modules/planning/client/api";
 import { InfoRow } from "./app";
+import {
+  policyRecoveryMs,
+  releasePolicy,
+  rememberPolicy,
+  restorePolicy,
+  retirePolicy,
+} from "./relay-policy-memory";
 
 const places = [
   "tiktok_direct",
@@ -72,6 +79,13 @@ type Command = {
   draftBase?: number;
   phase: "pending" | "uncertain" | "refused" | "acknowledged";
   reviewAfter: number;
+  expiresAt: number;
+};
+export type PolicyRecoverySnapshot = {
+  command: Command | null;
+  drafts: Partial<Record<Place, Draft>>;
+  floors: Partial<Record<Place, number>>;
+  readGate: { policies: boolean; accounts: boolean };
 };
 const scope = (workspace: ReturnType<typeof useWorkspace>) =>
   JSON.stringify([
@@ -91,6 +105,12 @@ function ScopedRelayPolicyControls() {
     scopeKey = scope(workspace);
   const latest = useRef(workspace);
   latest.current = workspace;
+  const memoryScope = useRef(workspace).current,
+    memoryOwner = useRef<object>({});
+  const readGate = useRef({ policies: false, accounts: false });
+  const policyInFlight = useRef(false),
+    accountInFlight = useRef(false),
+    recoveryPaused = useRef(false);
   const owner =
     workspace.status === "ready" &&
     workspace.selectedWorkspace?.role === "owner";
@@ -112,7 +132,21 @@ function ScopedRelayPolicyControls() {
       "loading" | "ready" | "error" | "review"
     >("loading");
   const [choices, setChoices] = useState<Partial<Record<Place, Account>>>({}),
-    [drafts, setDrafts] = useState<Partial<Record<Place, Draft>>>({});
+    [drafts, setDraftsState] = useState<Partial<Record<Place, Draft>>>({});
+  const draftRef = useRef(drafts);
+  draftRef.current = drafts;
+  const setDrafts = useCallback(
+    (
+      change: (
+        previous: Partial<Record<Place, Draft>>,
+      ) => Partial<Record<Place, Draft>>,
+    ) => {
+      const value = change(draftRef.current);
+      draftRef.current = value;
+      setDraftsState(value);
+    },
+    [],
+  );
   const [command, setCommand] = useState<Command | null>(null),
     commandRef = useRef<Command | null>(null),
     [message, setMessage] = useState("");
@@ -130,9 +164,30 @@ function ScopedRelayPolicyControls() {
     },
     [scopeKey],
   );
+  const snapshot = useCallback(
+    (): PolicyRecoverySnapshot => ({
+      command: commandRef.current ? { ...commandRef.current } : null,
+      drafts: { ...draftRef.current },
+      floors: { ...floors.current },
+      readGate: { ...readGate.current },
+    }),
+    [],
+  );
+  const remember = useCallback(
+    (paused = false) =>
+      rememberPolicy(
+        memoryScope,
+        memoryOwner.current,
+        snapshot(),
+        paused || readGate.current.policies || readGate.current.accounts,
+      ),
+    [memoryScope, snapshot],
+  );
   const loadPolicies = useCallback(async () => {
     if (!current()) return;
     const ticket = ++policySequence.current;
+    policyInFlight.current = true;
+    remember();
     policyController.current?.abort();
     const controller = new AbortController();
     policyController.current = controller;
@@ -163,6 +218,7 @@ function ScopedRelayPolicyControls() {
           floors.current[item.place] ?? 0,
           item.version,
         );
+      readGate.current.policies = false;
       setPolicies(page.items);
       setPolicyState("ready");
       lastRead.current = ticket;
@@ -194,10 +250,27 @@ function ScopedRelayPolicyControls() {
           });
           commandRef.current = null;
           setCommand(null);
+          recoveryPaused.current = false;
         }
       }
+      if (recoveryPaused.current && !commandRef.current) {
+        recoveryPaused.current = false;
+        setMessage(
+          "Current saved preferences reloaded. Reload compatible accounts for an enabled change.",
+        );
+      }
+      remember(false);
       return true;
-    } catch {
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        [403, 404].includes(Number(error.status))
+      ) {
+        readGate.current.policies = true;
+        remember(true);
+      }
       if (
         current() &&
         ticket === policySequence.current &&
@@ -205,11 +278,15 @@ function ScopedRelayPolicyControls() {
       )
         setPolicyState("error");
       return false;
+    } finally {
+      if (ticket === policySequence.current) policyInFlight.current = false;
     }
-  }, [current, request]);
+  }, [current, request, remember, setDrafts]);
   const loadAccounts = useCallback(async () => {
     if (!current(true)) return;
     const ticket = ++accountSequence.current;
+    accountInFlight.current = true;
+    remember();
     accountController.current?.abort();
     const controller = new AbortController();
     accountController.current = controller;
@@ -228,36 +305,134 @@ function ScopedRelayPolicyControls() {
         controller.signal.aborted
       )
         return;
+      readGate.current.accounts = false;
       setAccounts(page.items);
+      remember();
       setUnavailable(page.unavailablePlaces);
       setAccountState("ready");
-    } catch {
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        [403, 404].includes(Number(error.status))
+      ) {
+        readGate.current.accounts = true;
+        remember(true);
+      }
       if (
         current(true) &&
         ticket === accountSequence.current &&
         !controller.signal.aborted
       )
         setAccountState("error");
+    } finally {
+      if (ticket === accountSequence.current) accountInFlight.current = false;
     }
-  }, [current, request]);
+  }, [current, request, remember]);
   useEffect(() => {
     live.current = true;
-    void loadPolicies();
-    if (owner) void loadAccounts();
+    const recovered = restorePolicy(memoryScope, memoryOwner.current);
+    if (recovered.value) {
+      floors.current = { ...recovered.value.floors };
+      readGate.current = { ...recovered.value.readGate };
+      setDrafts(() => ({ ...recovered.value.drafts }));
+      const prior = recovered.value.command;
+      const restored = prior
+        ? {
+            ...prior,
+            phase:
+              prior.phase === "pending" ? ("uncertain" as const) : prior.phase,
+            reviewAfter: 0,
+          }
+        : null;
+      commandRef.current = restored;
+      setCommand(restored);
+    }
+    const paused = Boolean(
+      recovered.paused ||
+        recovered.value?.command ||
+        Object.keys(recovered.value?.drafts ?? {}).length,
+    );
+    recoveryPaused.current = paused;
+    remember(paused);
+    if (paused) {
+      setPolicyState("error");
+      setAccountState("review");
+      setMessage(
+        recovered.warning ||
+          (commandRef.current?.phase === "acknowledged"
+            ? "Earlier policy save recorded. Reload current saved preferences for review."
+            : commandRef.current?.phase === "refused"
+              ? "Policy save refused. Reload current preferences and compatible accounts for review."
+              : commandRef.current
+                ? "Policy save recovery restored. Reload current preferences or retry the exact request."
+                : Object.keys(draftRef.current).length
+                  ? "Staged policy limits restored. Reload current preferences for review."
+                  : "A policy or account read was interrupted. Reload current preferences to continue."),
+      );
+    } else {
+      void loadPolicies();
+      if (owner) void loadAccounts();
+    }
     return () => {
       live.current = false;
+      const actual = memoryScope.current();
+      if (actual.generation !== memoryScope.generation) {
+        if (policyInFlight.current) readGate.current.policies = true;
+        if (accountInFlight.current) readGate.current.accounts = true;
+        remember(
+          Boolean(
+            policyInFlight.current ||
+              accountInFlight.current ||
+              commandRef.current ||
+              Object.keys(draftRef.current).length,
+          ),
+        );
+        releasePolicy(memoryScope, actual, memoryOwner.current);
+      } else
+        queueMicrotask(() => {
+          if (!live.current) {
+            remember();
+            releasePolicy(
+              memoryScope,
+              memoryScope.current(),
+              memoryOwner.current,
+            );
+          }
+        });
       policySequence.current++;
       accountSequence.current++;
       policyController.current?.abort();
       accountController.current?.abort();
       for (const controller of writes.current) controller.abort();
     };
-  }, [loadPolicies, loadAccounts, owner]);
+  }, [loadPolicies, loadAccounts, owner, memoryScope, remember, setDrafts]);
   const send = async (source: Command) => {
-    if (!current(true) || commandRef.current?.phase === "pending") return;
+    if (
+      !current(true) ||
+      commandRef.current?.phase === "pending" ||
+      source.phase === "acknowledged" ||
+      source.phase === "refused"
+    )
+      return;
+    if (source.expiresAt <= Date.now()) {
+      commandRef.current = null;
+      setCommand(null);
+      setChoices({});
+      setPolicyState("error");
+      setAccountState("review");
+      setMessage(
+        "Policy recovery expired. An earlier save may still take effect. Reload current preferences before a separate change.",
+      );
+      readGate.current.policies = true;
+      retirePolicy(memoryScope, memoryOwner.current, snapshot());
+      return;
+    }
     const pending = { ...source, phase: "pending" as const };
     commandRef.current = pending;
     setCommand(pending);
+    remember(true);
     setMessage("");
     policySequence.current++;
     policyController.current?.abort();
@@ -291,6 +466,7 @@ function ScopedRelayPolicyControls() {
       const acknowledged = { ...pending, phase: "acknowledged" as const };
       commandRef.current = acknowledged;
       setCommand(acknowledged);
+      remember(true);
       setChoices((previous) => ({ ...previous, [source.place]: undefined }));
       setMessage(
         "Policy save recorded. Reloading the current saved preference.",
@@ -311,6 +487,7 @@ function ScopedRelayPolicyControls() {
       };
       commandRef.current = next;
       setCommand(next);
+      remember(true);
       if (refused && source.enabled) {
         setAccountState("review");
         setChoices({});
@@ -364,6 +541,7 @@ function ScopedRelayPolicyControls() {
       draftBase: draft?.baseVersion,
       phase: "uncertain",
       reviewAfter: policySequence.current,
+      expiresAt: Date.now() + policyRecoveryMs,
       body: JSON.stringify({
         expectedVersion: version,
         enabled,
@@ -483,6 +661,7 @@ function ScopedRelayPolicyControls() {
                 }));
                 commandRef.current = null;
                 setCommand(null);
+                remember(false);
                 setMessage(
                   "Current preference reviewed. Choose an account again for an enabled change.",
                 );
@@ -508,6 +687,8 @@ function ScopedRelayPolicyControls() {
                   "Policy recovery stopped. The earlier save may still take effect. Reload current preferences before a separate change.",
                 );
                 setPolicyState("error");
+                readGate.current.policies = true;
+                retirePolicy(memoryScope, memoryOwner.current, snapshot());
               }}
             >
               Stop policy recovery
