@@ -1,0 +1,8 @@
+{
+  "apps/web/src/components/fastlane/app.tsx": "9b66365f842c13601882dd2ac35cb397be658b2828499c438e117e81765e3292",
+  "apps/web/src/components/fastlane/campaign-proposal-memory.test.ts": "da9604a4c26cbcbdb0100fad097ba7f2f9af1f0bdb18457da943860afc0434b1",
+  "apps/web/src/components/fastlane/campaign-proposal-memory.ts": "7baa496c41969a42cbfba1e46138d33cf7777a73d788905e6783170acb7c5af9",
+  "apps/web/src/components/fastlane/campaign-proposal-review.integration.test.tsx": "b3b2f12196764820f70cfa02e3b093c91d269e894f045fba314be172f486a53d",
+  "apps/web/src/components/fastlane/campaign-proposal-review.tsx": "6c279164d05e62014daecbfe079834fd5035c99913f9939325d421b174bef76c",
+  "apps/web/src/modules/planning/client/campaign-proposal.ts": "af503805dad348af0138c012b2daf1cdd2c36667113993cfb1450cad003ac1ce"
+}
