@@ -11,6 +11,7 @@ import {
   pilotOAuthSelectSchema,
   pilotOAuthStartSchema,
 } from "../application/pilot-oauth-connections";
+import { platformRequestInput } from "../application/platform-request";
 import {
   cancelOAuthConnection,
   createDraft,
@@ -23,6 +24,7 @@ import {
   listAccounts,
   listDrafts,
   listOAuthCandidates,
+  listPlatformRequests,
   listPolicies,
   listPublishingCalendar,
   listPublishingFeed,
@@ -264,23 +266,21 @@ export async function draftDetailHandler(request: Request) {
 }
 
 export async function platformRequestHandler(request: Request) {
-  const workspaceId = workspaceFrom(request);
-  const input = await readJson(
-    request,
-    z
-      .object({
-        platform: z.enum([
-          "tiktok",
-          "instagram",
-          "youtube",
-          "linkedin",
-          "other",
-        ]),
-        details: z.string().trim().min(1).max(1000),
-      })
-      .strict(),
+  const url = new URL(request.url);
+  const workspace = z
+    .uuid()
+    .safeParse(url.pathname.match(/\/workspaces\/([^/]+)\/requests\/?$/)?.[1]);
+  if (!workspace.success || url.search)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Use a valid workspace without query parameters.",
+    );
+  const workspaceId = workspace.data.toLowerCase();
+  if (request.method === "GET") return listPlatformRequests(workspaceId);
+  return createPlatformRequest(
+    workspaceId,
+    await readJson(request, platformRequestInput),
   );
-  return createPlatformRequest(workspaceId, input);
 }
 
 export async function policiesHandler(request: Request) {

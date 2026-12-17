@@ -1,0 +1,13 @@
+{
+  "apps/web/src/app/api/publishing/workspaces/[workspaceId]/requests/route.ts": "18014513aab3abecbd2e2601de6731c50f21a9a470d6dd84bf96112f1bfd27ce",
+  "apps/web/src/modules/publishing/application/platform-request.ts": "436ad31543a2de8dfdd0651a93d37472a3fcef618c18f2b18c1ab307a60e98b8",
+  "apps/web/src/modules/publishing/client/connections-client.test.tsx": "fe849e3e6fdd3b9a6c1c072db7b7d20e781376962761685c978fdaa1164beb54",
+  "apps/web/src/modules/publishing/client/connections-client.tsx": "a943dd0d16f588094848d2108cd8825f2ff502b4be1ce852de4b15b32f62b43c",
+  "apps/web/src/modules/publishing/client/platform-request-focus.test.tsx": "7a7e099e2d40faa3547c1908bea103a328c3bab6b3d4bfb64ced864dc9e03a9f",
+  "apps/web/src/modules/publishing/client/platform-request-form.tsx": "c258b6dea8d3476a577ce2ece3a72bec91697e7d4d7eedab68ec2387d10d0b4f",
+  "apps/web/src/modules/publishing/client/platform-request-memory.ts": "d8523e25bd92effba4b40632e9631c4ee7ea5b8db63015b78232a3c504b5f452",
+  "apps/web/src/modules/publishing/composition.ts": "66d873d0a0206d4cd3e9dcde107a91694e62dd35f827c945fe3defd4d526f2ce",
+  "apps/web/src/modules/publishing/infrastructure/account-list-pagination.postgres.integration.test.ts": "f48aadb7d9ae60c6c8d4e88b1522eee4b5f1f4ad427e6c947373220f823623e6",
+  "apps/web/src/modules/publishing/infrastructure/platform-request-routes.integration.test.ts": "14f7ca8f22ccd6d5f25e9379bf73fae3fcf9c087973e803fc9e888f5c94514e2",
+  "apps/web/src/modules/publishing/presentation/handlers.ts": "85e87c8fb6dd111ae48ed95bb5077fb8aed3408e167b14fa0a2bb3be675f4653"
+}

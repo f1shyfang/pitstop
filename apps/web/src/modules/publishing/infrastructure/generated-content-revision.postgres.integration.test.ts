@@ -1181,6 +1181,22 @@ native("generated same-source distribution caption revision", () => {
       reviewed,
       reviewHold,
     } = await reviewGeneratedCaption();
+    const editor = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route"
+    );
+    const reopened = await linkedData(
+      await editor.GET(linkedRequest(f.id, `placements/${saved.id}/editor`)),
+    );
+    expect(reopened).toMatchObject({
+      state: "draft",
+      revision: 2,
+      caption: reviewed.snapshot.caption,
+      initialApproval: {
+        digest: reviewed.digest,
+        expiresAt: reviewed.expiresAt,
+        creativeVersionId: f.variantId,
+      },
+    });
     const confirm = await import(
       "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
     );
@@ -1189,8 +1205,8 @@ native("generated same-source distribution caption revision", () => {
         linkedRequest(f.id, "placements/confirm", {
           requestKey: randomUUID(),
           placementId: saved.id,
-          expectedRevision: 2,
-          reviewDigest: reviewed.digest,
+          expectedRevision: reopened.revision,
+          reviewDigest: reopened.initialApproval.digest,
         }),
       ),
     );

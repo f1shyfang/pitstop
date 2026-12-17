@@ -77,9 +77,14 @@ afterEach(async () => {
   if (engine) await engine.close();
   vi.unstubAllEnvs();
 });
-function request(method = "GET", body?: unknown, key = randomUUID()) {
+function request(
+  method = "GET",
+  body?: unknown,
+  key = randomUUID(),
+  place = "youtube",
+) {
   return new Request(
-    `${origin}/api/planning/relay-policies${method === "PATCH" ? "/youtube" : ""}?workspaceId=${workspaceId}`,
+    `${origin}/api/planning/relay-policies${method === "PATCH" ? `/${place}` : ""}?workspaceId=${workspaceId}`,
     {
       method,
       headers:
@@ -243,5 +248,334 @@ describe("mounted owner-only Guido policy authorization", () => {
       dailyLimit: 3,
       version: 2,
     });
+  });
+});
+
+const choices = () =>
+  routes.GET(
+    new Request(
+      `${origin}/api/planning/relay-policy-accounts?workspaceId=${workspaceId}`,
+    ),
+  );
+async function connectPolicyAccount(
+  provider = "youtube",
+  scopes = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
+  ],
+  mode = "youtube_shorts",
+) {
+  await engine.exec(
+    await readFile(
+      new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  vi.stubEnv("GOOGLE_CLIENT_ID", "policy-client");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "policy-local");
+  vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "policy-key");
+  vi.stubEnv(
+    "PUBLISHING_KEYRING_KEYS",
+    JSON.stringify({ "policy-key": Buffer.alloc(32, 15).toString("base64") }),
+  );
+  const { createDurableCredentialVault, publishingKeyringFromEnvironment } =
+    await import("@/modules/publishing/infrastructure/secrets");
+  const { requireActor } = await import("@/lib/auth/actor");
+  const { withWorkspaceMutation } = await import("@/lib/auth/workspace");
+  const keyring = publishingKeyringFromEnvironment();
+  if (!keyring) throw Error("Expected controlled keyring");
+  const id = randomUUID();
+  const stored = await withWorkspaceMutation(
+    await requireActor(),
+    workspaceId,
+    "owner",
+    (tx, context) =>
+      createDurableCredentialVault(keyring).store(
+        tx,
+        {
+          workspaceId,
+          provider,
+          purpose: "publishing",
+          subjectRef: id,
+        },
+        {
+          accessToken: "controlled-policy-access",
+          refreshToken: null,
+          scopes,
+          expiresAt: "2040-01-01T00:00:00.000Z",
+        },
+        { actorKind: "user", actorUserId: context.actor.userId },
+      ),
+  );
+  await engine.query(
+    `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,granted_scopes,mode_capabilities,credential_id) VALUES($1,$2,$3,'policy-subject','My channel','connected',$4::text[],$5::jsonb,$6)`,
+    [
+      id,
+      workspaceId,
+      provider,
+      scopes,
+      JSON.stringify({ [mode]: true }),
+      stored.credentialRef,
+    ],
+  );
+  return id;
+}
+async function selectedAccount() {
+  const id = await connectPolicyAccount();
+  const pick = await choices();
+  expect(pick.status, await pick.clone().text()).toBe(200);
+  expect(pick.headers.get("cache-control")).toContain("no-store");
+  const { data } = await pick.json();
+  expect(data.items).toEqual([
+    {
+      id,
+      label: "My channel",
+      place: "youtube",
+      version: expect.stringMatching(/^[a-f0-9]{64}$/),
+    },
+  ]);
+  expect(data.unavailablePlaces).not.toContain("youtube");
+  expect(data.unavailablePlaces).toEqual(
+    expect.arrayContaining([
+      "linkedin",
+      "tiktok_inbox",
+      "warmed_tiktok",
+      "warmed_instagram",
+    ]),
+  );
+  const account = { id, version: data.items[0].version };
+  return { expectedVersion: 0, dailyLimit: 3, enabled: true, account };
+}
+describe("verified owner approval preference", () => {
+  it.each([
+    [
+      "instagram",
+      "instagram",
+      "instagram_reels",
+      ["instagram_basic", "instagram_content_publish"],
+      1,
+    ],
+    ["tiktok", "tiktok_direct", "tiktok_direct", ["video.publish"], 10],
+  ] as const)(
+    "requires a current %s capability to save the exact preference and limit",
+    async (provider, place, mode, grant, limit) => {
+      for (const key of [
+        "META_APP_ID",
+        "META_APP_SECRET",
+        "META_GRAPH_VERSION",
+        "TIKTOK_CLIENT_KEY",
+        "TIKTOK_CLIENT_SECRET",
+      ])
+        vi.stubEnv(key, "controlled");
+      const id = await connectPolicyAccount(provider, [...grant], mode);
+      const { data } = await (await choices()).json();
+      expect(data.items).toEqual([
+        {
+          id,
+          label: "My channel",
+          place,
+          version: expect.stringMatching(/^[0-9a-f]{64}$/),
+        },
+      ]);
+      const body = {
+        expectedVersion: 0,
+        enabled: true,
+        dailyLimit: limit,
+        account: { id, version: data.items[0].version },
+      };
+      const save = () =>
+        routes.PATCH(request("PATCH", body, randomUUID(), place));
+      expect((await save()).status).toBe(200);
+      const read = await routes.GET(request());
+      const { items } = (await read.json()).data;
+      expect(items).toHaveLength(7);
+      expect(items.filter((p: { enabled: boolean }) => p.enabled)).toEqual([
+        expect.objectContaining({ place, version: 1, dailyLimit: limit }),
+      ]);
+      const after = await proof();
+      await engine.exec("UPDATE publishing_accounts SET status='disabled'");
+      expect((await (await choices()).json()).data.items).toEqual([]);
+      expect(
+        (
+          await routes.PATCH(
+            request(
+              "PATCH",
+              { ...body, expectedVersion: 1 },
+              randomUUID(),
+              place,
+            ),
+          )
+        ).status,
+      ).toBe(422);
+      expect(await proof()).toEqual(after);
+    },
+  );
+  it("admits one current selection, protects exact replay and needs no Publishing read to disable", async () => {
+    const body = await selectedAccount();
+    const key = randomUUID();
+    const save = (intent = body) => routes.PATCH(request("PATCH", intent, key));
+    const response = await save();
+    expect(response.status, await response.clone().text()).toBe(200);
+    const result = (await response.json()).data;
+    expect(result).toMatchObject({
+      place: "youtube",
+      enabled: true,
+      dailyLimit: 3,
+      version: 1,
+    });
+    const saved = await proof();
+    expect(JSON.stringify(saved)).not.toContain("controlled-policy-access");
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
+    expect((await (await save()).json()).data).toEqual(result);
+    expect(
+      (await save({ ...body, account: { ...body.account, id: randomUUID() } }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await routes.PATCH(request("PATCH", { ...body, expectedVersion: 1 })))
+        .status,
+    ).toBe(503);
+    expect(await proof()).toEqual(saved);
+    expect(
+      (
+        await routes.PATCH(
+          request("PATCH", {
+            expectedVersion: 1,
+            enabled: false,
+            dailyLimit: 3,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await engine.query("select * from publishing_policies")).rows,
+    ).toEqual([]);
+  });
+  it("does not trust a stale account, another place or a lost grant", async () => {
+    const body = await selectedAccount();
+    const before = await proof();
+    const save = (intent = body) => routes.PATCH(request("PATCH", intent));
+    expect(
+      (await save({ ...body, account: { ...body.account, id: randomUUID() } }))
+        .status,
+    ).toBe(422);
+    expect(
+      (
+        await save({
+          ...body,
+          account: { ...body.account, version: "f".repeat(64) },
+        })
+      ).status,
+    ).toBe(409);
+    expect((await save({ ...body, enabled: false })).status).toBe(422);
+    for (const dailyLimit of [0, 1.5, 11])
+      expect((await save({ ...body, dailyLimit })).status).toBe(422);
+    await engine.exec(
+      "UPDATE publishing_accounts SET granted_scopes=ARRAY['https://www.googleapis.com/auth/youtube.readonly']",
+    );
+    expect((await save()).status).toBe(422);
+    expect((await (await choices()).json()).data.items).toEqual([]);
+    expect(await proof()).toEqual(before);
+  });
+  it("rejects missing account data and non-current credentials without creating a policy", async () => {
+    const body = await selectedAccount();
+    const before = await proof();
+    const patch = (account: unknown) =>
+      routes.PATCH(request("PATCH", { ...body, account }));
+    for (const account of [
+      null,
+      [],
+      { ...body.account, provider: "youtube" },
+      { id: body.account.id },
+      { ...body.account, version: "later" },
+      { ...body.account, id: "missing" },
+    ]) {
+      expect((await patch(account)).status).toBe(422);
+    }
+    const verifyAbsent = async () => {
+      expect((await (await choices()).json()).data.items).toEqual([]);
+      expect((await patch(body.account)).status).toBe(422);
+      expect(await proof()).toEqual(before);
+    };
+    await engine.exec(
+      "UPDATE publishing_credential_vault SET expires_at=clock_timestamp()-interval '1 day'",
+    );
+    await verifyAbsent();
+    await engine.exec(
+      "UPDATE publishing_credential_vault SET expires_at='2040-01-01',revoked_at=clock_timestamp()",
+    );
+    await verifyAbsent();
+    await engine.exec(
+      "UPDATE publishing_credential_vault SET revoked_at=NULL,purpose='performance'",
+    );
+    await verifyAbsent();
+    await engine.exec(
+      "UPDATE publishing_credential_vault SET purpose='publishing';UPDATE publishing_accounts SET mode_capabilities='{}'",
+    );
+    await verifyAbsent();
+  });
+  it("keeps gated and incompatible modes unavailable even for a real authorized owner", async () => {
+    const body = await selectedAccount();
+    const before = await proof();
+    for (const key of [
+      "META_APP_ID",
+      "META_APP_SECRET",
+      "META_GRAPH_VERSION",
+      "LINKEDIN_CLIENT_ID",
+      "LINKEDIN_CLIENT_SECRET",
+      "LINKEDIN_VERSION",
+      "TIKTOK_CLIENT_KEY",
+      "TIKTOK_CLIENT_SECRET",
+    ])
+      vi.stubEnv(key, "controlled");
+    const intent = (place: string) =>
+      routes.PATCH(request("PATCH", body, randomUUID(), place));
+    for (const place of [
+      "linkedin",
+      "tiktok_inbox",
+      "warmed_tiktok",
+      "warmed_instagram",
+    ])
+      expect((await intent(place)).status).toBe(503);
+    for (const place of ["instagram", "tiktok_direct"])
+      expect((await intent(place)).status).toBe(422);
+    expect((await (await choices()).json()).data.unavailablePlaces).toEqual(
+      expect.arrayContaining([
+        "linkedin",
+        "tiktok_inbox",
+        "warmed_tiktok",
+        "warmed_instagram",
+      ]),
+    );
+    expect(await proof()).toEqual(before);
+  });
+  it("rolls back the command when account reads fail, then allows the same request to succeed", async () => {
+    const body = await selectedAccount();
+    const before = await proof();
+    const key = randomUUID();
+    const submit = () => routes.PATCH(request("PATCH", body, key));
+    await engine.exec(
+      "ALTER TABLE publishing_accounts RENAME TO temporarily_missing_accounts",
+    );
+    expect((await choices()).status).toBe(503);
+    expect((await submit()).status).toBe(503);
+    expect(await proof()).toEqual(before);
+    await engine.exec(
+      "ALTER TABLE temporarily_missing_accounts RENAME TO publishing_accounts",
+    );
+    expect((await submit()).status).toBe(200);
+  });
+  it("withholds compatibility choices and enable from members and outsiders", async () => {
+    const body = await selectedAccount();
+    const before = await proof();
+    for (const [subject, status] of [
+      ["member-policy", 403],
+      ["outsider-policy", 404],
+    ] as const) {
+      fixture.clerkUserId = subject;
+      expect((await choices()).status).toBe(status);
+      expect((await routes.PATCH(request("PATCH", body))).status).toBe(status);
+    }
+    expect(await proof()).toEqual(before);
   });
 });
