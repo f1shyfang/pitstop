@@ -859,3 +859,60 @@ it("rejects a malformed list page rather than silently offering partial choices"
   ).toBeNull();
   expect(sends()).toHaveLength(0);
 });
+
+it("P18 accepts an old unavailable null-version link without inferring a current version", () => {
+  const unavailable = { id: mediaId, version: null, status: "unavailable" };
+  expect(parseMessageMedia([{ ...unavailable, version: 4 }])).toEqual([
+    { ...unavailable, version: 4 },
+  ]);
+  expect(
+    parseMessageMedia([
+      {
+        ...unavailable,
+        status: "ready",
+        mediaType: "image",
+        mimeType: "image/png",
+        bytes: 128,
+      },
+    ]),
+  ).toBeNull();
+  expect(parseMessageMedia([unavailable])).toEqual([unavailable]);
+});
+it.each([
+  "null version",
+  "missing",
+  "contradictory receipt",
+  "wrong id",
+  "wrong state",
+  "duplicate",
+] as const)(
+  "P18 withholds confirmation for %s on a new attachment",
+  async (scenario) => {
+    const result = mediaReceipt([{ id: mediaId, version: 4 }], true);
+    const receipt = result.message as Record<string, unknown>;
+    if (scenario === "null version")
+      receipt.media = [{ id: mediaId, version: null, status: "unavailable" }];
+    if (scenario === "missing") delete receipt.media;
+    if (scenario === "contradictory receipt")
+      result.request.error_code = "OTHER";
+    if (scenario === "wrong id")
+      receipt.request_id = "30000000-0000-4000-8000-000000000012";
+    if (scenario === "wrong state") result.request.state = "queued";
+    if (scenario === "duplicate")
+      receipt.media = [...result.message.media, ...result.message.media];
+    api.mockImplementation(async (path) =>
+      String(path).includes("/creative/media?")
+        ? post({ media: [readyMedia], nextCursor: null })
+        : post(result),
+    );
+    vi.stubGlobal("fetch", api);
+    render(<Composer threadId={id} />);
+    type("First");
+    await choose();
+    enter();
+    await retry();
+    expect(input().value).toBe("First");
+    expect(screen.getByText(/1 of 10 exact saved versions/)).toBeTruthy();
+    expect(sends()).toHaveLength(1);
+  },
+);

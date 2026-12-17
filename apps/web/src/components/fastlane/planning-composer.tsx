@@ -15,11 +15,15 @@ import { isUuid } from "@/modules/planning/domain/contracts";
 import { Icon } from "./ui";
 import {
   ChatMediaPicker,
-  type MediaReference,
   SelectedChatMedia,
   type SelectedMedia,
   sameMediaReferences,
 } from "./workspace-chat-media";
+import {
+  type ChatCommand,
+  type ChatRecoveryDraft,
+  useWorkspaceChatRecovery,
+} from "./workspace-chat-recovery";
 
 const tools = ["Image", "Video", "Script", "Campaign"] as const;
 type Intent = "general" | Lowercase<(typeof tools)[number]>;
@@ -28,15 +32,7 @@ type Props = {
   threadId?: string | null;
   onAccepted?: () => void | Promise<void>;
 };
-type Command = Readonly<{
-  started: number;
-  createKey: string;
-  messageKey: string;
-  text: string;
-  intent: Intent;
-  mediaRefs?: readonly MediaReference[];
-  body: string;
-}>;
+type Command = ChatCommand;
 
 function createdThread(data: unknown, workspace: string) {
   const thread = data as {
@@ -120,19 +116,27 @@ function ScopedComposer({
   threadId: initialThreadId = null,
   onAccepted,
 }: Props) {
+  const recovery = useWorkspaceChatRecovery();
+  const [recoveryEpoch] = useState(() => recovery?.epoch ?? 0);
+  const [restored] = useState(() => recovery?.read());
   const planningFetch = usePlanningFetch("resource-denied");
   const identity = useWorkspace();
   const router = useRouter();
-  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
+  const path = usePathname();
+  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>(
+    restored?.selectedMedia ?? [],
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [intent, setIntent] = useState<Intent>("general");
-  const [message, setMessage] = useState("");
+  const [intent, setIntent] = useState<Intent>(restored?.intent ?? "general");
+  const [message, setMessage] = useState(restored?.message ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState<Command | null>(null);
-  const [expired, setExpired] = useState(false);
-  const [saved, setSaved] = useState("");
-  const thread = useRef(initialThreadId);
+  const [error, setError] = useState(restored?.error ?? "");
+  const [pending, setPending] = useState<Command | null>(
+    restored?.pending ?? null,
+  );
+  const [expired, setExpired] = useState(restored?.expired ?? false);
+  const [saved, setSaved] = useState(restored?.saved ?? "");
+  const thread = useRef(restored?.thread ?? initialThreadId);
   const inFlight = useRef<AbortController | null>(null);
   useLayoutEffect(
     () => () => {
@@ -140,11 +144,26 @@ function ScopedComposer({
     },
     [],
   );
-  const frozen = busy || pending !== null || Boolean(saved);
+  const snapshot: ChatRecoveryDraft = {
+    message,
+    intent,
+    selectedMedia,
+    pending,
+    expired,
+    saved,
+    error,
+    thread: thread.current,
+  };
+  useLayoutEffect(() => {
+    recovery?.capture(recoveryEpoch, snapshot);
+  });
+  const frozen =
+    busy || Boolean(recovery?.busy()) || pending !== null || Boolean(saved);
   const send = async (retry?: Command) => {
     const workspace = identity.selectedWorkspace?.id;
     if (
       !workspace ||
+      (recovery && (!recovery.allowed(recoveryEpoch) || recovery.busy())) ||
       inFlight.current ||
       saved ||
       (retry ? retry !== pending : pending !== null)
@@ -196,6 +215,11 @@ function ScopedComposer({
       createKey: idempotencyKey(),
       messageKey: idempotencyKey(),
     };
+    const recoveryTicket = recovery?.begin(recoveryEpoch, snapshot, command);
+    if (recovery && !recoveryTicket) {
+      inFlight.current = null;
+      return;
+    }
     const post = (path: string, key: string, data: string) =>
       planningFetch<unknown>(path, {
         method: "POST",
@@ -218,6 +242,8 @@ function ScopedComposer({
         if (!current()) return;
         target = createdThread(receipt, workspace);
         thread.current = target;
+        if (recoveryTicket)
+          recovery?.update(recoveryTicket, { thread: target });
         // Recovering a chat creation does not replay a message. The first
         // message attempt can still be rejected without ambiguity.
         uncertain = false;
@@ -230,6 +256,15 @@ function ScopedComposer({
       if (!current()) return;
       if (!savedMessage(result, workspace, target, command))
         throw Error("Message receipt did not match.");
+      if (recoveryTicket)
+        recovery?.update(recoveryTicket, {
+          message: "",
+          selectedMedia: [],
+          pending: null,
+          saved: !initialThreadId ? target : "",
+          thread: target,
+          error: "",
+        });
       setPending(null);
       setMessage("");
       setSelectedMedia([]);
@@ -246,12 +281,19 @@ function ScopedComposer({
           );
       }
     } catch (cause) {
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+        recovery?.withdraw();
       if (!current()) return;
       if (
         !uncertain &&
         cause instanceof ApiError &&
         [400, 401, 403, 404, 409, 413, 422, 429].includes(cause.status)
       ) {
+        if (recoveryTicket)
+          recovery?.update(recoveryTicket, {
+            pending: null,
+            error: cause.message,
+          });
         setPending(null);
         setError(cause.message);
       } else {
@@ -261,6 +303,7 @@ function ScopedComposer({
         );
       }
     } finally {
+      if (recoveryTicket) recovery?.finish(recoveryTicket);
       inFlight.current = null;
       if (current()) setBusy(false);
     }
@@ -286,8 +329,25 @@ function ScopedComposer({
     const next = name.toLowerCase() as Intent;
     setIntent(intent === next ? "general" : next);
   };
+  if (recovery?.withdrawn || (recovery && !recovery.allowed(recoveryEpoch)))
+    return (
+      <p role="alert">
+        The earlier page draft expired or its access was withdrawn. Check chat
+        history; a previous send may have completed. Open another authorized
+        workspace chat before writing another message.{" "}
+        <Link href={path === "/home" ? "/home/new" : "/home"}>
+          Open workspace chats without restoring this draft
+        </Link>
+      </p>
+    );
   return (
     <div className={`composer ${large ? "large" : ""}`}>
+      {restored && (
+        <p role="status">
+          Recovered this page’s draft after matching workspace membership was
+          rechecked. Nothing was sent automatically.
+        </p>
+      )}
       {intent !== "general" && (
         <span className="tool-chip">
           • {intent.charAt(0).toUpperCase() + intent.slice(1)}
@@ -369,7 +429,7 @@ function ScopedComposer({
             <button
               type="button"
               className="button"
-              disabled={busy}
+              disabled={busy || Boolean(recovery?.busy())}
               onClick={() => void send(pending)}
             >
               Retry exact send
@@ -378,8 +438,9 @@ function ScopedComposer({
           <button
             type="button"
             className="button"
-            disabled={busy}
+            disabled={busy || Boolean(recovery?.busy())}
             onClick={() => {
+              recovery?.release(recoveryEpoch);
               setPending(null);
               setError("");
               setExpired(false);

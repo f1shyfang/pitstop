@@ -45,6 +45,11 @@ import {
   useStored,
 } from "./ui";
 import { SavedChatMedia } from "./workspace-chat-media";
+import {
+  useWorkspaceChatRecovery,
+  useWorkspaceChatRecoveryHost,
+  WorkspaceChatRecoveryProvider,
+} from "./workspace-chat-recovery";
 import { WorkspaceChats } from "./workspace-chats";
 
 const toastScope = (state: WorkspaceState) =>
@@ -58,6 +63,7 @@ const toastScope = (state: WorkspaceState) =>
 export default function Pitstop() {
   const path = usePathname();
   const identity = useWorkspace();
+  const chatRecovery = useWorkspaceChatRecoveryHost(identity, path);
   const [dark, setDark] = useStored("dark", false);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
@@ -105,7 +111,7 @@ export default function Pitstop() {
   const actorName =
     identity.actor?.displayName || identity.actor?.email || "Account";
   const signOut = () => identity.signOut();
-  return (
+  const content = (
     <div className={`app-shell ${dark ? "dark-theme" : ""}`}>
       <a className="skip-link" href="#v2-main">
         Skip to content
@@ -371,6 +377,11 @@ export default function Pitstop() {
         </div>
       )}
     </div>
+  );
+  return (
+    <WorkspaceChatRecoveryProvider store={chatRecovery}>
+      {content}
+    </WorkspaceChatRecoveryProvider>
   );
 }
 function WorkspaceContent({
@@ -672,6 +683,11 @@ type ThreadMessage = {
   media?: unknown;
 };
 function Thread({ threadId }: { threadId: string | null }) {
+  const chatRecovery = useWorkspaceChatRecovery();
+  const olderRead = useRef<AbortController | null>(null);
+  const [olderLoading, setOlderLoading] = useState(false);
+  const fullRead = useRef<number | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const planningFetch = usePlanningFetch("resource-denied");
   // A context render can replace the client without changing the conversation.
   const currentFetch = useRef(planningFetch);
@@ -766,6 +782,8 @@ function Thread({ threadId }: { threadId: string | null }) {
     return () => {
       threadMounted.current = false;
       threadReadEpoch.current++;
+      olderRead.current?.abort();
+      olderRead.current = null;
     };
   }, []);
   const withdrawOnDenial = useCallback(
@@ -778,6 +796,9 @@ function Thread({ threadId }: { threadId: string | null }) {
       )
         return false;
       threadReadEpoch.current++;
+      olderRead.current?.abort();
+      olderRead.current = null;
+      chatRecovery?.withdraw();
       requestStatuses.current.rows.clear();
       setLoadedScope("");
       setMessages([]);
@@ -789,7 +810,7 @@ function Thread({ threadId }: { threadId: string | null }) {
       });
       return true;
     },
-    [threadScope],
+    [threadScope, chatRecovery],
   );
   const messagePoll = useRef({
     owner: "",
@@ -880,6 +901,9 @@ function Thread({ threadId }: { threadId: string | null }) {
   const load = useCallback(async () => {
     if (!currentThread()) return;
     const epoch = ++threadReadEpoch.current;
+    olderRead.current?.abort();
+    olderRead.current = null;
+    setOlderLoading(false);
     setHistoryError(null);
     setNewMessageError("");
     setMoreNewMessages(false);
@@ -889,6 +913,8 @@ function Thread({ threadId }: { threadId: string | null }) {
       setLoadedScope(threadScope);
       return;
     }
+    fullRead.current = epoch;
+    setHistoryLoading(true);
     try {
       const [thread, page] = await Promise.all([
         currentFetch.current<{ id: string; title: string; version: number }>(
@@ -931,6 +957,11 @@ function Thread({ threadId }: { threadId: string | null }) {
         scope: threadScope,
         message: errorMessage(cause, "Chat history could not load."),
       });
+    } finally {
+      if (fullRead.current === epoch) {
+        fullRead.current = null;
+        if (currentThread()) setHistoryLoading(false);
+      }
     }
   }, [
     threadId,
@@ -1080,42 +1111,69 @@ function Thread({ threadId }: { threadId: string | null }) {
       <div className="thread-body">
         {loadedScope === threadScope && nextBeforeSequence && threadId && (
           <Button
+            disabled={olderLoading || historyLoading}
             onClick={() => {
+              if (
+                olderRead.current ||
+                fullRead.current !== null ||
+                !currentThread()
+              )
+                return;
+              const controller = new AbortController();
+              olderRead.current = controller;
+              setOlderLoading(true);
               const epoch = threadReadEpoch.current;
               void planningFetch<{
                 items: typeof messages;
                 nextBeforeSequence: number | null;
               }>(
                 `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
-              ).then(
-                (page) => {
-                  if (!currentThread() || threadReadEpoch.current !== epoch)
-                    return;
-                  setMessages((current) => {
-                    const byId = new Map(
-                      [...page.items, ...current].map((item) => [
-                        item.id,
-                        item,
-                      ]),
-                    );
-                    return mergeRequestStates(
-                      [...byId.values()].sort(
-                        (a, b) => a.sequence - b.sequence,
-                      ),
-                    );
-                  });
-                  setNextBeforeSequence(page.nextBeforeSequence);
-                },
-                (cause: unknown) =>
-                  currentThread() &&
-                  threadReadEpoch.current === epoch &&
-                  !withdrawOnDenial(cause) &&
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Older messages could not load.",
-                  ),
-              );
+                { signal: controller.signal },
+              )
+                .then(
+                  (page) => {
+                    if (
+                      controller.signal.aborted ||
+                      !currentThread() ||
+                      threadReadEpoch.current !== epoch
+                    )
+                      return;
+                    if (!Array.isArray(page.items)) {
+                      setError("Older messages could not be verified.");
+                      return;
+                    }
+                    setMessages((current) => {
+                      const byId = new Map(
+                        [...current, ...page.items].map((item) => [
+                          item.id,
+                          item,
+                        ]),
+                      );
+                      return mergeRequestStates(
+                        [...byId.values()].sort(
+                          (a, b) => a.sequence - b.sequence,
+                        ),
+                      );
+                    });
+                    setNextBeforeSequence(page.nextBeforeSequence);
+                  },
+                  (cause: unknown) =>
+                    !controller.signal.aborted &&
+                    currentThread() &&
+                    threadReadEpoch.current === epoch &&
+                    !withdrawOnDenial(cause) &&
+                    setError(
+                      cause instanceof Error
+                        ? cause.message
+                        : "Older messages could not load.",
+                    ),
+                )
+                .finally(() => {
+                  if (olderRead.current === controller) {
+                    olderRead.current = null;
+                    if (currentThread()) setOlderLoading(false);
+                  }
+                });
             }}
           >
             Load older messages

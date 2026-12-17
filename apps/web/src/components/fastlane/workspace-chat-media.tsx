@@ -3,7 +3,8 @@ import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useWorkspace } from "@/components/providers/workspace-provider";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useWorkspaceChatRecovery } from "./workspace-chat-recovery";
 
 const reference = z.object({
   id: z.uuid(),
@@ -21,7 +22,10 @@ const ready = reference.extend({
   ]),
   bytes: z.number().int().positive(),
 });
-const unavailable = reference.extend({ status: z.literal("unavailable") });
+const unavailable = reference.extend({
+  version: reference.shape.version.nullable(),
+  status: z.literal("unavailable"),
+});
 const projection = z
   .array(z.union([ready, unavailable]))
   .min(1)
@@ -179,6 +183,13 @@ function ScopedPreview({
     [failed, setFailed] = useState(false),
     [attempt, setAttempt] = useState(0);
   if (!current()) return null;
+  if (media.status === "unavailable" && media.version === null)
+    return (
+      <p>
+        Attachment {media.id} has no recorded version and is unavailable. No
+        current version was inferred.
+      </p>
+    );
   if (media.status === "unavailable")
     return (
       <p>
@@ -373,6 +384,8 @@ function ScopedPicker({
   onClose: () => void;
   current: () => boolean;
 }) {
+  const recovery = useWorkspaceChatRecovery();
+  const [denied, setDenied] = useState(false);
   const { request } = useWorkspaceApi("resource-denied"),
     latest = useRef({ request, current });
   latest.current = { request, current };
@@ -430,7 +443,17 @@ function ScopedPicker({
           : parsed.data,
       );
       setCursor(continuation as string | null);
-    } catch {
+      setDenied(false);
+    } catch (cause) {
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
+        recovery?.withdraw();
+        if (valid()) {
+          setDenied(true);
+          setRows([]);
+          setCursor(null);
+          onChange([]);
+        }
+      }
       if (valid()) setError(next ? "more" : "first");
     } finally {
       if (busy.current === controller) busy.current = null;
@@ -460,8 +483,14 @@ function ScopedPicker({
         Selection order is retained; current access is checked again when
         saving.
       </p>
+      {denied && (
+        <p role="alert">
+          Access to these media choices was denied. Earlier choices and previews
+          were withdrawn; retry a fresh authorized list.
+        </p>
+      )}
       <SelectedChatMedia
-        rows={selected}
+        rows={denied ? [] : selected}
         disabled={disabled}
         onChange={onChange}
       />
@@ -490,18 +519,28 @@ function ScopedPicker({
       )}
       {rows.map((row) => {
         const problem = mediaChoiceProblem(row),
-          chosen = selected.some(
+          selectedVersion = selected.find(
             (item) => item.id.toLowerCase() === row.id.toLowerCase(),
-          );
+          ),
+          chosen = selectedVersion?.version === row.version,
+          conflictingVersion = selectedVersion !== undefined && !chosen;
         return (
           <div key={`${row.id}:${row.version}`}>
             <p>
               {row.id} · version {row.version} · {row.context} · {row.mimeType}
             </p>
             {problem && <p>{problem}</p>}
+            {conflictingVersion && (
+              <p>
+                Version {selectedVersion?.version} is already selected. Remove
+                it before explicitly choosing version {row.version}.
+              </p>
+            )}
             <button
               type="button"
-              disabled={disabled || !!problem || chosen}
+              disabled={
+                disabled || denied || !!problem || chosen || conflictingVersion
+              }
               onClick={() => {
                 if (
                   disabled ||

@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   useWorkspace,
   WorkspaceProvider,
@@ -16,8 +16,14 @@ import Pitstop from "./app";
 import { RelayRequestStatusPanel } from "./relay-request-status";
 
 const threadId = "10000000-0000-4000-8000-000000000002";
+const chatScope = vi.hoisted(() => ({
+  path: "/home/planning/10000000-0000-4000-8000-000000000002",
+  subject: "clerk-a",
+  session: "session-a",
+  signedIn: true,
+}));
 vi.mock("next/navigation", () => ({
-  usePathname: () => `/home/planning/${threadId}`,
+  usePathname: () => chatScope.path,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/modules/billing/client/PilotUsage", () => ({
@@ -35,17 +41,30 @@ vi.mock("./studio", () => ({ Studio: () => null }));
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: true,
-    isSignedIn: true,
-    userId: "clerk-a",
-    sessionId: "session-a",
+    isSignedIn: chatScope.signedIn,
+    userId: chatScope.subject,
+    sessionId: chatScope.session,
   }),
   useClerk: () => ({ signOut: async () => {} }),
   useUser: () => ({ isLoaded: true, user: null }),
 }));
+beforeEach(() => {
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn(),
+  });
+});
 afterEach(() => {
   cleanup();
+  Object.assign(chatScope, {
+    path: `/home/planning/${threadId}`,
+    subject: "clerk-a",
+    session: "session-a",
+    signedIn: true,
+  });
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const requestId = "10000000-0000-4000-8000-000000000001";
@@ -619,4 +638,614 @@ it("refreshes attachment availability without replacing the saved version or los
         path.startsWith("/api/planning/") && init?.method === "POST",
     ),
   ).toBe(false);
+});
+
+const p18Id = "30000000-0000-4000-8000-000000000001";
+const p18Media = {
+  id: p18Id,
+  version: 4,
+  status: "ready" as const,
+  mediaType: "image",
+  context: "library",
+  mimeType: "image/png",
+  bytes: 128,
+  width: 200,
+  height: 100,
+  durationMs: null,
+};
+const p18Text = "Preserve draft and exact attachment";
+const p18Input = () =>
+  screen.getByRole("textbox", { name: "Message Guido" }) as HTMLTextAreaElement;
+const p18Tap = (name: string) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const p18Base = (path: string, init?: RequestInit) => {
+  if (path === "/api/identity/bootstrap") return bootstrap();
+  if (path.includes("/creative/media?"))
+    return success({ media: [p18Media], nextCursor: null });
+  if (path.includes(`/threads/${threadId}/messages`))
+    return success({
+      items: [
+        {
+          id: "head",
+          sequence: 3,
+          role: "user",
+          text: "Current message",
+          intent: "general",
+        },
+      ],
+      nextBeforeSequence: 3,
+    });
+  if (path.includes(`/threads/${threadId}?`))
+    return success({ id: threadId, title: "Test thread", version: 1 });
+  if (init?.method === "POST") throw Error("Unexpected POST");
+  return success({ items: [], nextCursor: null });
+};
+it.each(["unsent", "held", "lost", "role change", "no refresh"] as const)(
+  "P18 original attachment and message recovery across a %s read",
+  async (scenario) => {
+    const writes: RequestInit[] = [];
+    let settle: (() => void) | undefined;
+    let changed = false;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path === "/api/identity/bootstrap" && changed)
+        return bootstrap({ ...owner, role: "member" });
+      if (
+        path.includes(`/threads/${threadId}/messages`) &&
+        init?.method === "POST"
+      ) {
+        writes.push(init);
+        if (scenario === "held")
+          return new Promise((_, reject) => {
+            settle = () => reject(Error("lost"));
+          });
+        throw Error("lost after save");
+      }
+      return p18Base(path, init);
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Current message");
+    fireEvent.change(p18Input(), { target: { value: p18Text } });
+    p18Tap("Attach saved media");
+    await screen.findByRole("button", { name: `Select ${p18Id} version 4` });
+    p18Tap(`Select ${p18Id} version 4`);
+    p18Tap("Done choosing media");
+    if (scenario !== "unsent") {
+      await act(async () => {
+        fireEvent.keyDown(p18Input(), { key: "Enter" });
+      });
+      expect(writes).toHaveLength(1);
+      if (scenario !== "held")
+        await screen.findByRole("button", { name: "Retry exact send" });
+    }
+    changed = scenario === "role change";
+    if (scenario !== "no refresh") {
+      await act(async () => {
+        window.dispatchEvent(
+          new Event(scenario === "held" ? "online" : "focus"),
+        );
+      });
+      await screen.findByText("Current message");
+    }
+    await act(async () => {
+      settle?.();
+    });
+    const value = p18Input().value;
+    const attached = !!screen.queryByRole("button", {
+      name: `Remove ${p18Id} version 4`,
+    });
+    const retry = !!screen.queryByRole("button", { name: "Retry exact send" });
+    expect(writes).toHaveLength(scenario === "unsent" ? 0 : 1);
+    expect({ value, attached, retry }).toEqual({
+      value: changed ? "" : p18Text,
+      attached: !changed,
+      retry: !changed && scenario !== "unsent",
+    });
+    if (retry) {
+      await act(async () => {
+        p18Tap("Retry exact send");
+      });
+      expect(writes).toHaveLength(2);
+      expect(writes[1].body).toBe(writes[0].body);
+      expect(new Headers(writes[1].headers).get("Idempotency-Key")).toBe(
+        new Headers(writes[0].headers).get("Idempotency-Key"),
+      );
+      await act(async () => {
+        settle?.();
+      });
+    }
+  },
+);
+
+it.each([
+  "double read",
+  "superseding refresh",
+  "denied",
+  "older only",
+] as const)(
+  "P18 withdraws a previously readable older attachment on %s",
+  async (scenario) => {
+    const older = (ready: boolean) =>
+      success({
+        items: [
+          {
+            id: "older",
+            sequence: 2,
+            text: "Older message",
+            intent: "general",
+            role: "user",
+            requestId,
+            requestState: "unavailable",
+            errorCode: "MEDIA_CONTEXT_UNAVAILABLE",
+            media: [
+              ready
+                ? p18Media
+                : { id: p18Id, version: 4, status: "unavailable" },
+            ],
+          },
+        ],
+        nextBeforeSequence: null,
+      });
+    const deferred: ((response: Response) => void)[] = [];
+    let currentReads = 0;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.includes("/messages?") && path.includes("beforeSequence="))
+        return new Promise((resolve: (response: Response) => void) => {
+          deferred.push(resolve);
+        });
+      if (
+        path.includes(`/threads/${threadId}/messages`) &&
+        ++currentReads > 1 &&
+        scenario === "denied"
+      )
+        return failure(403);
+      return p18Base(path, init);
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Current message");
+    p18Tap("Load older messages");
+    if (scenario === "double read" || scenario === "superseding refresh")
+      p18Tap("Load older messages");
+    await act(async () => {
+      deferred[0](older(true));
+    });
+    await screen.findByText("Older message");
+    p18Tap(`Preview ${p18Id} version 4`);
+    const preview = () =>
+      screen.queryByRole("img", {
+        name: `Saved attachment ${p18Id} version 4`,
+      });
+    expect(preview()).toBeTruthy();
+    if (scenario !== "double read")
+      await act(async () => {
+        p18Tap("Refresh saved attachments");
+      });
+    if (deferred[1])
+      await act(async () => {
+        deferred[1](older(scenario !== "double read"));
+      });
+    if (scenario === "double read" && deferred.length === 1) return;
+    expect(preview()).toBeNull();
+    if (scenario === "double read")
+      expect(screen.getByText(/version 4 is unavailable/)).toBeTruthy();
+  },
+);
+
+it.each([
+  "list denied",
+  "page denied",
+  "membership removed",
+  "other error",
+  "newer revision",
+] as const)(
+  "P18 suppresses stale picker choices and previews after %s",
+  async (scenario) => {
+    const another = "30000000-0000-4000-8000-000000000002";
+    let changed = false;
+    const log: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      log.push(path);
+      if (
+        path === "/api/identity/bootstrap" &&
+        changed &&
+        scenario === "membership removed"
+      )
+        return bootstrap(null);
+      if (path.includes("/creative/media?")) {
+        if (!changed)
+          return success({
+            media: [p18Media, { ...p18Media, id: another }],
+            nextCursor: "more",
+          });
+        if (scenario === "other error") return failure(503);
+        if (scenario === "newer revision")
+          return success({
+            media: [{ ...p18Media, version: 5 }],
+            nextCursor: null,
+          });
+        return failure(scenario === "list denied" ? 403 : 404);
+      }
+      return p18Base(path, init);
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Current message");
+    fireEvent.change(p18Input(), { target: { value: p18Text } });
+    p18Tap("Attach saved media");
+    await screen.findByRole("button", { name: `Select ${p18Id} version 4` });
+    p18Tap(`Select ${p18Id} version 4`);
+    p18Tap(`Preview ${p18Id} version 4`);
+    const image = () =>
+      screen.queryByRole("img", {
+        name: `Saved attachment ${p18Id} version 4`,
+      });
+    expect(image()).toBeTruthy();
+    changed = true;
+    await act(async () => {
+      p18Tap(
+        scenario === "page denied"
+          ? "Load more saved media"
+          : "Refresh saved media",
+      );
+    });
+    expect(log.filter((p) => p.includes("/creative/media?"))).toHaveLength(2);
+    if (scenario === "newer revision") {
+      expect(
+        screen.queryByRole("button", { name: `Selected ${p18Id} version 5` }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("button", { name: `Remove ${p18Id} version 4` }),
+      ).toBeTruthy();
+      return;
+    }
+    if (scenario === "other error") {
+      expect(p18Input().value).toBe(p18Text);
+      expect(
+        screen.getByRole("button", { name: `Remove ${p18Id} version 4` }),
+      ).toBeTruthy();
+      return;
+    }
+    expect(log.filter((p) => p === "/api/identity/bootstrap")).toHaveLength(2);
+    const choice = screen.queryByRole("button", {
+      name: `Select ${another} version 4`,
+    }) as HTMLButtonElement | null;
+    expect({
+      preview: !!image(),
+      canSelect: !!choice && !choice.disabled,
+    }).toEqual({ preview: false, canSelect: false });
+  },
+);
+
+it.each(["unsent", "lost"] as const)(
+  "recovers plain text and intent across repeated same-member refreshes: %s",
+  async (scenario) => {
+    const writes: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (
+        path.includes(`/threads/${threadId}/messages`) &&
+        init?.method === "POST"
+      ) {
+        writes.push(init);
+        throw Error("lost");
+      }
+      return p18Base(path, init);
+    });
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Current message");
+    fireEvent.change(p18Input(), { target: { value: "Plain draft remains" } });
+    p18Tap("Script");
+    if (scenario === "lost") {
+      fireEvent.keyDown(p18Input(), { key: "Enter" });
+      await screen.findByRole("button", { name: "Retry exact send" });
+    }
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await screen.findByText("Current message");
+    expect(p18Input().value).toBe("Plain draft remains");
+    expect(
+      screen
+        .getByRole("button", { name: "Script" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(writes).toHaveLength(scenario === "lost" ? 1 : 0);
+    if (scenario === "lost") {
+      p18Tap("Retry exact send");
+      await waitFor(() => expect(writes).toHaveLength(2));
+      expect(writes[1].body).toBe(writes[0].body);
+      expect(new Headers(writes[1].headers).get("Idempotency-Key")).toBe(
+        new Headers(writes[0].headers).get("Idempotency-Key"),
+      );
+    }
+  },
+);
+it("preserves both exact selected versions and user order during a healthy refresh", async () => {
+  const second = "30000000-0000-4000-8000-000000000002";
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) =>
+    path.includes("/creative/media?")
+      ? success({
+          media: [p18Media, { ...p18Media, id: second, version: 7 }],
+          nextCursor: null,
+        })
+      : p18Base(path, init),
+  );
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Current message");
+  fireEvent.change(p18Input(), { target: { value: "Ordered draft" } });
+  p18Tap("Attach saved media");
+  await screen.findByRole("button", { name: `Select ${p18Id} version 4` });
+  p18Tap(`Select ${p18Id} version 4`);
+  p18Tap(`Select ${second} version 7`);
+  p18Tap(`Move ${second} earlier`);
+  p18Tap("Done choosing media");
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText("Current message");
+  expect(
+    screen
+      .getAllByRole("button", { name: /^Remove .* version / })
+      .map((button) => button.textContent),
+  ).toEqual([`Remove ${second} version 7`, `Remove ${p18Id} version 4`]);
+  expect(p18Input().value).toBe("Ordered draft");
+});
+it.each([
+  "actor",
+  "session",
+  "subject",
+  "workspace",
+  "role",
+  "joinedAt",
+  "removed",
+  "pathname",
+  "signout",
+] as const)(
+  "never restores private draft after %s departure and return",
+  async (scenario) => {
+    let changed = false;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path === "/api/identity/bootstrap" && changed) {
+        if (scenario === "removed") return bootstrap(null);
+        const response = await bootstrap().json();
+        if (scenario === "actor") response.data.actor.id = "actor-b";
+        if (scenario === "workspace") {
+          response.data.workspaces[0].id = "workspace-b";
+          response.data.selectedWorkspaceId = "workspace-b";
+        }
+        if (scenario === "role") response.data.workspaces[0].role = "member";
+        if (scenario === "joinedAt")
+          response.data.workspaces[0].joinedAt = "2026-12-17T01:00:00Z";
+        return Response.json(response);
+      }
+      return p18Base(path, init);
+    });
+    const view = render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Current message");
+    fireEvent.change(p18Input(), {
+      target: { value: "Do not recover across authority" },
+    });
+    changed = true;
+    if (scenario === "session") chatScope.session = "session-b";
+    if (scenario === "subject") chatScope.subject = "clerk-b";
+    if (scenario === "pathname") chatScope.path = "/home";
+    if (scenario === "signout") chatScope.signedIn = false;
+    view.rerender(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() =>
+      expect(
+        screen.queryByDisplayValue("Do not recover across authority"),
+      ).toBeNull(),
+    );
+    changed = false;
+    chatScope.session = "session-a";
+    chatScope.subject = "clerk-a";
+    chatScope.signedIn = true;
+    chatScope.path = `/home/planning/${threadId}`;
+    view.rerender(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByText("Current message");
+    expect(p18Input().value).toBe("");
+  },
+);
+it("holds a new Home thread command through revalidation without automatic message follow-up", async () => {
+  chatScope.path = "/home";
+  const creates: RequestInit[] = [],
+    messages: RequestInit[] = [];
+  let release: (response: Response) => void = () => {
+    throw Error("not held");
+  };
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path.startsWith("/api/planning/threads?") && init?.method === "POST") {
+      creates.push(init);
+      if (creates.length === 1)
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      return success({
+        id: threadId,
+        workspace_id: owner.id,
+        title: "New chat",
+        version: 1,
+        changed: false,
+      });
+    }
+    if (
+      path.includes(`/threads/${threadId}/messages`) &&
+      init?.method === "POST"
+    ) {
+      messages.push(init);
+      throw Error("lost message");
+    }
+    return p18Base(path, init);
+  });
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByRole("textbox", { name: "Message Guido" });
+  fireEvent.change(p18Input(), { target: { value: "Home pending text" } });
+  p18Tap("Send");
+  await waitFor(() => expect(creates).toHaveLength(1));
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await screen.findByRole("textbox", { name: "Message Guido" });
+  expect(p18Input().value).toBe("Home pending text");
+  expect(
+    screen.getByRole("button", { name: "Retry exact send" }),
+  ).toHaveProperty("disabled", true);
+  await act(async () =>
+    release(
+      success({
+        id: threadId,
+        workspace_id: owner.id,
+        title: "New chat",
+        version: 1,
+        changed: true,
+      }),
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Retry exact send" }),
+    ).toHaveProperty("disabled", false),
+  );
+  expect(messages).toHaveLength(0);
+  p18Tap("Retry exact send");
+  await waitFor(() => expect(messages).toHaveLength(1));
+  expect(creates).toHaveLength(2);
+  expect(creates[1].body).toBe(creates[0].body);
+  expect(new Headers(creates[1].headers).get("Idempotency-Key")).toBe(
+    new Headers(creates[0].headers).get("Idempotency-Key"),
+  );
+});
+it("keeps the original send age across refresh instead of granting a new retry window", async () => {
+  const writes: RequestInit[] = [];
+  const started = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(started);
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (
+      path.includes(`/threads/${threadId}/messages`) &&
+      init?.method === "POST"
+    ) {
+      writes.push(init);
+      throw Error("lost");
+    }
+    return p18Base(path, init);
+  });
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Current message");
+  fireEvent.change(p18Input(), {
+    target: { value: "Do not renew the uncertain send" },
+  });
+  fireEvent.keyDown(p18Input(), { key: "Enter" });
+  await screen.findByRole("button", { name: "Retry exact send" });
+  vi.spyOn(Date, "now").mockReturnValue(started + 86400001);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText("Current message");
+  expect(screen.queryByRole("button", { name: "Retry exact send" })).toBeNull();
+  expect(
+    screen.getByText(/earlier page draft expired or its access was withdrawn/),
+  ).toBeTruthy();
+  expect(writes).toHaveLength(1);
+});
+it("does not admit an older-page read while a newer full snapshot is pending", async () => {
+  let currentReads = 0,
+    olderReads = 0;
+  let finish: (response: Response) => void = () => {
+    throw Error("not started");
+  };
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (
+      path.includes(`/threads/${threadId}/messages`) &&
+      init?.method === "POST"
+    )
+      throw Error("lost reply");
+    if (path.includes("beforeSequence=")) {
+      olderReads++;
+      return success({ items: [], nextBeforeSequence: null });
+    }
+    if (path.includes(`/threads/${threadId}/messages`) && ++currentReads > 1)
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    return p18Base(path, init);
+  });
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Current message");
+  fireEvent.change(p18Input(), { target: { value: "Keep after full read" } });
+  fireEvent.keyDown(p18Input(), { key: "Enter" });
+  await screen.findByRole("button", { name: "Retry exact send" });
+  p18Tap("Review saved chat");
+  await waitFor(() => expect(currentReads).toBe(2));
+  expect(
+    screen.getByRole("button", { name: "Load older messages" }),
+  ).toHaveProperty("disabled", true);
+  p18Tap("Load older messages");
+  expect(olderReads).toBe(0);
+  await act(async () =>
+    finish(
+      success({
+        items: [
+          {
+            id: "head",
+            sequence: 3,
+            role: "user",
+            text: "Current message",
+            intent: "general",
+          },
+        ],
+        nextBeforeSequence: 3,
+      }),
+    ),
+  );
+  expect(p18Input().value).toBe("Keep after full read");
 });
