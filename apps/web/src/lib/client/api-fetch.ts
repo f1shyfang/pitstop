@@ -46,7 +46,7 @@ export async function apiFetch<T>(
   }
   return envelope.data;
 }
-export function useWorkspaceApi() {
+export function useWorkspaceApi(denial?: "resource-denied") {
   const workspace = useWorkspace();
   const scope = [
     workspace.actor?.id ?? "",
@@ -127,7 +127,7 @@ export function useWorkspaceApi() {
           const current = workspace.current();
           if (error.status === 401) current.clear();
           else if (error.status === 403 || error.status === 404)
-            void current.refresh();
+            void current.refresh(denial);
         }
         throw error;
       } finally {
@@ -135,7 +135,7 @@ export function useWorkspaceApi() {
         external?.removeEventListener("abort", abort);
       }
     },
-    [requestScope, workspace],
+    [requestScope, workspace, denial],
   );
   return { request };
 }
