@@ -1216,6 +1216,7 @@ it.each([true, false])(
     let sent = false;
     let restricted = false;
     const held = deferred<unknown>();
+    const statusRead = vi.fn();
     const keys: string[] = [];
     relayTransport(async (_path, init) => {
       if (init?.method === "POST") {
@@ -1223,7 +1224,10 @@ it.each([true, false])(
         if (key) keys.push(key);
         throw Error("Lost reply");
       }
-      if (restricted && sent) return held.promise;
+      if (restricted && sent) {
+        statusRead();
+        return held.promise;
+      }
       if (restricted)
         throw Object.assign(Error("Request restricted."), { status: 404 });
       return relayStatus();
@@ -1289,6 +1293,8 @@ it.each([true, false])(
         screen.queryByRole("button", { name: "Retry exact cancellation" }),
       ).toBeNull();
       expect(screen.queryByText("running", { exact: true })).toBeNull();
+      // Older text can be visible before its status subscription starts.
+      await waitFor(() => expect(statusRead).toHaveBeenCalled());
       await act(async () =>
         held.reject(Object.assign(Error("Read unavailable."), { status: 503 })),
       );
