@@ -33,10 +33,10 @@ export async function syncContextHash(values: readonly string[]) {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
-// A full or read-only tab can leave its old, replayable value behind. Keep
-// only the rejected selection's identity until that storage object goes away.
+// Even the storage getter can throw. Remember only the refused selection's
+// identity in this tab before any I/O, without retaining its replay key.
 const refusedInMemory = new WeakMap<
-  Storage,
+  Window,
   Pick<SyncMarker, "context" | "nonce">
 >();
 export function readSyncMarker(context: string) {
@@ -76,7 +76,7 @@ export function readSyncMarker(context: string) {
         "Saved sync recovery expired. Check your source before deliberately starting another sync.",
     };
   }
-  const refused = refusedInMemory.get(sessionStorage);
+  const refused = refusedInMemory.get(window);
   if (refused?.context === context && refused.nonce === parsed.data.nonce)
     parsed.data.replayBlocked = true;
   return {
@@ -89,6 +89,11 @@ export function readSyncMarker(context: string) {
   };
 }
 export function writeSyncMarker(expected: string | null, marker: SyncMarker) {
+  if (marker.replayBlocked)
+    refusedInMemory.set(window, {
+      context: marker.context,
+      nonce: marker.nonce,
+    });
   if (sessionStorage.getItem(syncRecoveryStorageKey) !== expected) return false;
   try {
     sessionStorage.setItem(syncRecoveryStorageKey, JSON.stringify(marker));
@@ -97,10 +102,7 @@ export function writeSyncMarker(expected: string | null, marker: SyncMarker) {
       try {
         removeSyncMarker(expected);
       } catch {
-        refusedInMemory.set(sessionStorage, {
-          context: marker.context,
-          nonce: marker.nonce,
-        });
+        // The in-memory refusal still applies if storage remains read-only.
       }
     }
     throw error;

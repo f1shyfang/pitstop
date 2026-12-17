@@ -958,3 +958,31 @@ it.each<[Refusal, boolean]>([
     expect(writes).toEqual([writes[0], writes[0]]);
   },
 );
+
+it.each(["read", "access"])(
+  "blocks a definitive rejection before a failed storage %s",
+  async (fault) => {
+    await start();
+    const saved = sessionStorage.getItem(syncRecoveryStorageKey);
+    admissionError = differentPayload;
+    const blocked =
+      fault === "read"
+        ? vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw Error("blocked");
+          })
+        : vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+            throw Error("blocked");
+          });
+    await click("Retry exact sync request");
+    expect(screen.getByText(/unconfirmed/i)).toBeTruthy();
+    blocked.mockRestore();
+    expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBe(saved);
+    await act(async () => window.dispatchEvent(new Event("online")));
+    await screen.findByRole("button", { name: "Stop sync recovery" });
+    expect(
+      screen.queryByRole("button", { name: "Retry exact sync request" }),
+    ).toBeNull();
+    expect(screen.getByText(/cannot be replayed/i)).toBeTruthy();
+    expect(writes).toEqual([writes[0], writes[0]]);
+  },
+);
