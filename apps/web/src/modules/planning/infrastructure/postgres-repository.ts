@@ -1877,7 +1877,9 @@ export class PlanningPostgresRepository {
         );
     }
     // Old ordinary operations could contain mixed-case UUIDs. Look up
-    // those receipts before claiming a normalized key.
+    // those receipts before claiming a normalized key. A newer send may
+    // have reused an expired alias. Prefer its current receipt even when
+    // Pilot admission also needs to consult expired ordinary receipts.
     const known = await this.findIdempotency(
       input.workspaceId,
       input.actorId,
@@ -2085,7 +2087,17 @@ export class PlanningPostgresRepository {
       input.media !== undefined || pilot !== undefined,
     );
     await ready?.persist(requestRow.id);
-    return { message: messageRow, request: requestRow, changed: true };
+    return {
+      message: messageRow,
+      request: input.media
+        ? {
+            id: requestRow.id,
+            state: requestRow.state,
+            error_code: requestRow.error_code,
+          }
+        : requestRow,
+      changed: true,
+    };
   }
 
   async renameThread(input: {
@@ -2640,7 +2652,8 @@ export class PlanningPostgresRepository {
       result: unknown;
       permanent: boolean;
     }>(
-      `SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND ${matchMessageCase ? "lower(operation)=$3" : "operation=$3"} AND key=$4 ${includeExpired ? "" : " AND expires_at>now()"}`,
+      `SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND ${matchMessageCase ? "lower(operation)=$3" : "operation=$3"} AND key=$4 ${includeExpired ? "" : " AND expires_at>now()"}
+       ${matchMessageCase ? "ORDER BY (expires_at>now()) DESC, (operation=$3) DESC, created_at DESC, id LIMIT 1" : ""}`,
       [workspaceId, actorId, operation, key],
     );
     return result.rows[0] ?? null;

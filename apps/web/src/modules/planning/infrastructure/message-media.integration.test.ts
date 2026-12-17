@@ -196,6 +196,8 @@ describe("exact Creative references on workspace messages", () => {
       },
     ];
     expect(result.message.media).toEqual(expected);
+    const retried = await send(submission(mediaRefs), key);
+    expect((await retried.json()).data).toEqual({ ...result, changed: false });
     expect(result.changed).toBe(true);
     expect((await page())[0].media).toEqual(expected);
     expect((await page("&beforeSequence=2"))[0].media).toEqual(expected);
@@ -499,5 +501,130 @@ it("rolls back links, receipt, sequence and request when the ordinary audit cann
     links: 1,
     receipts: 1,
     audits: 1,
+  });
+});
+
+const oldOperation = `thread.${threadId.toUpperCase()}.message.create`;
+it("an unexpired pre-deploy mixed-case plain receipt replays and rejects attempted conversion", async () => {
+  const key = randomUUID(),
+    plain = { text: "earlier plain", intent: "campaign" };
+  const accepted = await send(plain, key);
+  const receipt = (await accepted.json()).data;
+  await engine.query("UPDATE planning_idempotency SET operation=$1", [
+    oldOperation,
+  ]);
+  const current = await send(plain, key);
+  expect((await current.json()).data).toMatchObject({
+    changed: false,
+    message: { id: receipt.message.id },
+  });
+  expect(
+    (await send({ ...plain, mediaRefs: [await ready()] }, key)).status,
+  ).toBe(409);
+  expect(await proof()).toMatchObject({
+    audits: 1,
+    messages: 1,
+    requests: 1,
+    receipts: 1,
+  });
+});
+it("a fresh current plain receipt survives Pilot enablement after expiry of a mixed-case legacy operation", async () => {
+  const key = randomUUID(),
+    plain = { text: "same message", intent: "general" };
+  vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+  const old = (await (await send(plain, key)).json()).data;
+  await engine.query(
+    "UPDATE planning_idempotency SET operation=$1,created_at=now()-interval '25 hours',expires_at=now()-interval '1 hour'",
+    [oldOperation],
+  );
+  const current = (await (await send(plain, key)).json()).data;
+  expect(current.message.id).not.toBe(old.message.id);
+  expect(current.changed).toBe(true);
+  vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+  const replay = await send(plain, key);
+  expect(replay.status, await replay.clone().text()).toBe(202);
+  const result = (await replay.json()).data;
+  expect(result).toMatchObject({
+    changed: false,
+    message: { id: current.message.id },
+  });
+});
+it("a recycled different plain message stays replayable despite legacy case alias after Pilot enablement", async () => {
+  const key = randomUUID(),
+    plain = { text: "current plain", intent: "general" };
+  vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+  expect((await send({ ...plain, text: "old plain" }, key)).status).toBe(202);
+  await engine.query(
+    "UPDATE planning_idempotency SET operation=$1,created_at=now()-interval '25 hours',expires_at=now()-interval '1 hour'",
+    [oldOperation],
+  );
+  const current = (await (await send(plain, key)).json()).data;
+  expect(current.changed).toBe(true);
+  vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+  const replay = await send(plain, key);
+  expect(replay.status, await replay.clone().text()).toBe(202);
+  expect((await replay.json()).data).toMatchObject({
+    changed: false,
+    message: { id: current.message.id },
+  });
+});
+it("boundaries still apply to an exact replay and read after ready metadata disappears", async () => {
+  const key = randomUUID(),
+    image = await ready({ bytes: 10 * 1024 * 1024 }),
+    video = await ready({
+      context: "composer",
+      mime: "video/quicktime",
+      bytes: 50 * 1024 * 1024,
+    });
+  vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+  const body = submission([image, video]);
+  const r = await send(body, key);
+  expect(r.status, await r.clone().text()).toBe(202);
+  const id = (await r.json()).data.message.id;
+  await engine.query("UPDATE creative_media SET width=4097 WHERE id=$1", [
+    video.id,
+  ]);
+  await engine.query("DELETE FROM creative_media WHERE id=$1", [image.id]);
+  expect((await page())[0].media).toEqual(
+    [image, video].map((a) => ({ ...a, status: "unavailable" })),
+  );
+  const receipt = await send(body, key);
+  expect((await receipt.json()).data).toMatchObject({
+    changed: false,
+    message: {
+      id,
+      media: [image, video].map((a) => ({ ...a, status: "unavailable" })),
+    },
+  });
+  expect((await send(body)).status).toBe(409);
+  expect(await proof()).toMatchObject({
+    messages: 1,
+    requests: 1,
+    links: 2,
+    attempts: 0,
+    audits: 1,
+    receipts: 1,
+  });
+});
+it("same UUID key belongs to each authorized actor and cannot expose the other actor's result", async () => {
+  const key = randomUUID(),
+    body = submission([await ready()]);
+  const first = (await (await send(body, key)).json()).data;
+  fixture.clerkUserId = "owner-media";
+  const other = (await (await send(body, key)).json()).data;
+  expect(other.changed).toBe(true);
+  expect(other.message.id).not.toBe(first.message.id);
+  fixture.clerkUserId = "member-media";
+  expect((await (await send(body, key)).json()).data).toMatchObject({
+    changed: false,
+    message: { id: first.message.id },
+  });
+  expect(await proof()).toMatchObject({
+    messages: 2,
+    requests: 2,
+    links: 2,
+    attempts: 0,
+    audits: 2,
+    receipts: 2,
   });
 });
