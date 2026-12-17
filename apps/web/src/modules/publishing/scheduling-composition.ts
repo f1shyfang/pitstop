@@ -64,6 +64,7 @@ import {
 } from "./infrastructure/pilot-publication-cancellation";
 import { PublishingRepository } from "./infrastructure/repository";
 import type {
+  PlacementBatchConfirmRequest,
   PlacementCancelRequest,
   PlacementConfirmRequest,
   PlacementRescheduleReviewRequest,
@@ -328,23 +329,21 @@ function service() {
         ).providerOptions;
       },
       assertReviewStillApproved: async (tx, current, snapshot, placementId) => {
-        if (snapshot.mode === "instagram_reels") {
-          await assertInstagramReviewStillApproved(tx, current, snapshot);
-          return assertDuplicateRiskStillApproved(
+        if (
+          snapshot.mode === "instagram_reels" ||
+          snapshot.mode === "tiktok_direct"
+        ) {
+          const validUntilMs =
+            snapshot.mode === "instagram_reels"
+              ? await assertInstagramReviewStillApproved(tx, current, snapshot)
+              : await assertTikTokReviewStillApproved(tx, current, snapshot);
+          await assertDuplicateRiskStillApproved(
             tx,
             current,
             snapshot,
             placementId,
           );
-        }
-        if (snapshot.mode === "tiktok_direct") {
-          await assertTikTokReviewStillApproved(tx, current, snapshot);
-          return assertDuplicateRiskStillApproved(
-            tx,
-            current,
-            snapshot,
-            placementId,
-          );
+          return validUntilMs;
         }
         try {
           assertYouTubeSnapshot(snapshot);
@@ -488,6 +487,15 @@ export async function confirmPlacement(
   const actor = await requireActor();
   return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
     service().commands.confirm(tx, context, input),
+  );
+}
+export async function confirmPlacementBatch(
+  workspaceId: string,
+  input: PlacementBatchConfirmRequest,
+) {
+  const actor = await requireActor();
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
+    service().commands.confirmBatch(tx, context, input),
   );
 }
 export async function reviewPlacementReschedule(

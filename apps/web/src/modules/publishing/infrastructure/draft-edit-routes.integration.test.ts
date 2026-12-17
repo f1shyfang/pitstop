@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
@@ -79,8 +80,8 @@ function mutation(path: string, body: unknown) {
   });
 }
 
-async function createDraft(caption = "Original") {
-  const response = await draftsPost(
+async function postCaption(caption: string, key = requestKey) {
+  return draftsPost(
     new Request(
       `https://app.example.test/api/publishing/workspaces/${workspaceId}/drafts`,
       {
@@ -90,10 +91,13 @@ async function createDraft(caption = "Original") {
           "sec-fetch-site": "same-origin",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ requestKey, caption }),
+        body: JSON.stringify({ requestKey: key, caption }),
       },
     ),
   );
+}
+async function createDraft(caption = "Original") {
+  const response = await postCaption(caption);
   const body = await responseData(response);
   expect(response.status).toBe(200);
   if (!body.data) throw new Error("Draft creation returned no result.");
@@ -224,6 +228,193 @@ afterEach(async () => {
   engine = undefined;
 });
 
+describe("bound caption creations", () => {
+  it("preserves the caption creation receipt after later edits and issues a single creation audit", async () => {
+    const key = "30000000-0000-4000-8000-0000000000AD";
+    const created = await postCaption("Original", key);
+    expect(created.status).toBe(200);
+    const original = (await responseData(created)).data;
+    if (!original) throw new Error("Missing creation result");
+    const path = `/api/publishing/workspaces/${workspaceId}/drafts/${original.id}`;
+    expect(
+      (
+        await draftPatch(
+          mutation(path, {
+            requestKey,
+            expectedRevision: 1,
+            caption: "Revised",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    const retried = await postCaption("Original", key.toLowerCase());
+    expect(retried.status).toBe(200);
+    expect((await responseData(retried)).data).toEqual(original);
+    expect((await postCaption("Changed", key)).status).toBe(409);
+    expect((await postCaption("Original", requestKey)).status).toBe(409);
+    expect(
+      (
+        await database().query(
+          "SELECT current_revision,draft_payload->>'caption' AS caption FROM publishing_placements",
+        )
+      ).rows,
+    ).toEqual([{ current_revision: 2, caption: "Revised" }]);
+    expect(
+      (
+        await database().query(
+          "SELECT command_digest,response FROM publishing_commands WHERE command_key=$1",
+          [key],
+        )
+      ).rows,
+    ).toEqual([
+      {
+        command_digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        response: original,
+      },
+    ]);
+    expect(
+      (
+        await database().query(
+          "SELECT 1 FROM identity_audit_events WHERE action='publishing.placement.changed'",
+        )
+      ).rows,
+    ).toHaveLength(2);
+  });
+
+  it("binds caption creation replay to the current member, workspace and original actor", async () => {
+    fixture.clerkUserId = "clerk-member";
+    const original = await createDraft();
+    fixture.clerkUserId = "clerk-owner";
+    expect((await postCaption("Original")).status).toBe(409);
+    fixture.clerkUserId = "clerk-member";
+    expect((await responseData(await postCaption("Original"))).data?.id).toBe(
+      original,
+    );
+    await database().query(
+      "DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2",
+      [workspaceId, memberId],
+    );
+    expect((await postCaption("Original")).status).toBe(404);
+    expect(
+      (
+        await database().query(
+          "SELECT 1 FROM identity_audit_events WHERE action='publishing.placement.changed'",
+        )
+      ).rows,
+    ).toHaveLength(1);
+  });
+
+  it("rejects an edit reusing the caption creation key", async () => {
+    const id = await createDraft();
+    const result = await draftPatch(
+      mutation(`/api/publishing/workspaces/${workspaceId}/drafts/${id}`, {
+        requestKey,
+        expectedRevision: 1,
+        caption: "Overwrite",
+      }),
+    );
+    expect(result.status).toBe(409);
+    expect(
+      (
+        await database().query(
+          "SELECT current_revision FROM publishing_placements",
+        )
+      ).rows,
+    ).toEqual([{ current_revision: 1 }]);
+  });
+
+  it.each([
+    "DELETE FROM publishing_commands",
+    "UPDATE publishing_commands SET response=jsonb_set(response,'{revision}','2')",
+    "UPDATE publishing_commands SET response=jsonb_set(response,'{id}',to_jsonb(gen_random_uuid()))",
+    "UPDATE publishing_commands SET command_digest=repeat('f',64)",
+  ])(
+    "refuses contradictory new caption history without repair: %s",
+    async (mutation) => {
+      await createDraft();
+      await database().exec(mutation);
+      const before = await database().query(
+        "SELECT * FROM publishing_commands",
+      );
+      expect((await postCaption("Original")).status).toBe(409);
+      expect(
+        (await database().query("SELECT * FROM publishing_commands")).rows,
+      ).toEqual(before.rows);
+      expect(
+        (
+          await database().query(
+            "SELECT 1 FROM identity_audit_events WHERE action='publishing.placement.changed'",
+          )
+        ).rows,
+      ).toHaveLength(1);
+    },
+  );
+
+  it("keeps a legacy actor's original caption key read-only without synthesizing cancellation proof", async () => {
+    const payload = {
+      caption: "Original",
+      creativeVersionId: null,
+      mediaId: null,
+    };
+    const oldDigest = createHash("sha256")
+      .update(JSON.stringify(payload))
+      .digest("hex");
+    const [legacy] = (
+      await database().query<{ id: string }>(
+        "INSERT INTO publishing_placements(workspace_id,request_key,request_digest,created_by,draft_payload) VALUES($1,$2,$3,$4,$5) RETURNING id",
+        [workspaceId, requestKey, oldDigest, actorId, JSON.stringify(payload)],
+      )
+    ).rows;
+    const retried = await postCaption("Original");
+    expect(retried.status).toBe(200);
+    expect((await responseData(retried)).data).toEqual({
+      id: legacy.id,
+      state: "draft",
+      revision: 1,
+    });
+    expect((await postCaption("Changed")).status).toBe(409);
+    fixture.clerkUserId = "clerk-member";
+    expect((await postCaption("Original")).status).toBe(409);
+    expect(
+      (await database().query("SELECT * FROM publishing_commands")).rows,
+    ).toHaveLength(0);
+    expect(
+      (
+        await database().query(
+          "SELECT 1 FROM identity_audit_events WHERE action='publishing.placement.changed'",
+        )
+      ).rows,
+    ).toHaveLength(0);
+  });
+
+  it("rolls back an uncommitted caption, receipt and audit together and accepts the same retry", async () => {
+    await database().exec(
+      `CREATE FUNCTION reject_caption_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'controlled draft creation failure'; END $$; CREATE TRIGGER reject_caption_receipt BEFORE INSERT ON publishing_commands FOR EACH ROW EXECUTE FUNCTION reject_caption_receipt();`,
+    );
+    expect((await postCaption("Original")).status).toBe(500);
+    for (const table of [
+      "publishing_commands",
+      "publishing_placements",
+      "identity_audit_events",
+    ])
+      expect(
+        (await database().query(`SELECT 1 FROM ${table}`)).rows,
+      ).toHaveLength(0);
+    await database().exec(
+      "DROP TRIGGER reject_caption_receipt ON publishing_commands; DROP FUNCTION reject_caption_receipt()",
+    );
+    expect((await postCaption("Original")).status).toBe(200);
+    for (const table of [
+      "publishing_commands",
+      "publishing_placements",
+      "identity_audit_events",
+    ])
+      expect(
+        (await database().query(`SELECT 1 FROM ${table}`)).rows,
+      ).toHaveLength(1);
+  });
+});
+
 describe("bound unscheduled draft edits", () => {
   it("edits a member's plain draft and durably replays its exact result", async () => {
     const draftId = await createDraft();
@@ -289,7 +480,7 @@ describe("bound unscheduled draft edits", () => {
     const audits = await database().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM identity_audit_events WHERE action='publishing.placement.changed'`,
     );
-    expect(receipts.rows[0]?.count).toBe(2);
+    expect(receipts.rows[0]?.count).toBe(3);
     expect(audits.rows[0]?.count).toBe(3);
   });
 
@@ -375,7 +566,7 @@ describe("bound unscheduled draft edits", () => {
     const commands = await database().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM publishing_commands WHERE workspace_id='${workspaceId}'`,
     );
-    expect(commands.rows[0]?.count).toBe(1);
+    expect(commands.rows[0]?.count).toBe(2);
   });
 
   it("authorizes before replay and canonicalizes UUIDs for trusted callers", async () => {
@@ -523,7 +714,7 @@ describe("bound unscheduled draft edits", () => {
     const receipt = await database().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM publishing_commands WHERE workspace_id='${workspaceId}'`,
     );
-    expect(receipt.rows[0]?.count).toBe(0);
+    expect(receipt.rows[0]?.count).toBe(1);
   });
 
   it("rejects ambiguous stored payloads and drafts with a reason", async () => {
@@ -548,7 +739,7 @@ describe("bound unscheduled draft edits", () => {
     const commands = await database().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM publishing_commands WHERE workspace_id='${workspaceId}'`,
     );
-    expect(commands.rows[0]?.count).toBe(0);
+    expect(commands.rows[0]?.count).toBe(1);
   });
 
   it("rolls back a caption update when the audit write fails, then accepts a retry", async () => {
@@ -592,7 +783,7 @@ describe("bound unscheduled draft edits", () => {
     const missingReceipt = await database().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM publishing_commands WHERE workspace_id='${workspaceId}'`,
     );
-    expect(missingReceipt.rows[0]?.count).toBe(0);
+    expect(missingReceipt.rows[0]?.count).toBe(1);
     await database().exec(
       `DROP TRIGGER reject_draft_edit_audit ON identity_audit_events; DROP FUNCTION reject_draft_edit_audit()`,
     );

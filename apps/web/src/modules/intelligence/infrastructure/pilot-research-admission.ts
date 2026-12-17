@@ -14,6 +14,10 @@ import {
   type ResearchKeyring,
 } from "../application/pilot-research-keyring";
 import {
+  competitorCommandSchema,
+  competitorResearchPlan,
+  competitorResearchScope,
+  type PilotResearchType,
   RESEARCH_PROTOCOL,
   researchPlan,
   researchRequestDigests,
@@ -44,7 +48,7 @@ const replayRow = z.strictObject({
 const statusRow = z.strictObject({
   id: uuid,
   requested_by: uuid,
-  type: z.enum(["customer_sources", "trend_sources"]),
+  type: z.enum(["customer_sources", "trend_sources", "competitor_ads"]),
   state: z.enum([
     "queued",
     "running",
@@ -55,9 +59,9 @@ const statusRow = z.strictObject({
   ]),
   accounting_protocol: z.literal(RESEARCH_PROTOCOL),
 });
-type AdmissionResult = {
+type AdmissionResult<T extends PilotResearchType> = {
   id: string;
-  type: z.infer<typeof sourceCommand>["type"];
+  type: T;
   state: z.infer<typeof statusRow>["state"];
   deduplicated: boolean;
 };
@@ -103,8 +107,9 @@ function checkedRing(input: ResearchKeyring): ResearchKeyring {
   return ring;
 }
 
-/** Caller owns the real outer AppTx and rollback; this coordinator never opens a transaction. */
-export async function admitPilotSourceResearch(input: {
+type SourceCommand = z.infer<typeof sourceCommand>;
+type CompetitorCommand = z.infer<typeof competitorCommandSchema>;
+type AdmissionInput = {
   tx: AppTx;
   current: WorkspaceContext;
   keyring: ResearchKeyring;
@@ -121,18 +126,52 @@ export async function admitPilotSourceResearch(input: {
     | "requireContentAvailable"
   >;
   audit?: typeof appendAudit;
-}): Promise<AdmissionResult> {
+};
+type CompetitorAdmissionInput = Omit<AdmissionInput, "repository"> & {
+  apiVersion: string;
+  countries: readonly string[];
+  repository: AdmissionInput["repository"] &
+    Pick<IntelligenceRepository, "researchCompetitorInputs">;
+};
+
+/** Caller owns the real outer AppTx and rollback; this coordinator never opens a transaction. */
+export async function admitPilotSourceResearch(
+  input: AdmissionInput,
+): Promise<AdmissionResult<SourceCommand["type"]>> {
+  const parsed = sourceCommand.safeParse(input.command);
+  if (!parsed.success)
+    throw new IntelligenceError("validation", "invalid_research_command");
+  return admitPilotResearch(input, {
+    ...parsed.data,
+    query: validatedSourceQuery(parsed.data.query),
+  });
+}
+
+export async function admitPilotCompetitorResearch(
+  input: CompetitorAdmissionInput,
+): Promise<AdmissionResult<"competitor_ads">> {
+  const parsed = competitorCommandSchema.safeParse(input.command);
+  if (!parsed.success)
+    throw new IntelligenceError("validation", "invalid_research_command");
+  return admitPilotResearch(input, parsed.data, {
+    apiVersion: input.apiVersion,
+    countries: [...input.countries],
+    repository: input.repository,
+  });
+}
+
+async function admitPilotResearch<T extends SourceCommand | CompetitorCommand>(
+  input: AdmissionInput,
+  command: T,
+  competitor?: Pick<
+    CompetitorAdmissionInput,
+    "apiVersion" | "countries" | "repository"
+  >,
+): Promise<AdmissionResult<T["type"]>> {
   const { tx, ports, repository } = input;
   const config = { ...input.config },
     configRevision = input.configRevision,
     requestKey = input.requestKey;
-  const parsed = sourceCommand.safeParse(input.command);
-  if (!parsed.success)
-    throw new IntelligenceError("validation", "invalid_research_command");
-  const command = {
-    ...parsed.data,
-    query: validatedSourceQuery(parsed.data.query),
-  };
   const ring = checkedRing(input.keyring);
   const actor = Object.freeze({ ...input.current.actor });
   const current = await requireWorkspaceInTransaction(
@@ -144,7 +183,10 @@ export async function admitPilotSourceResearch(input: {
   const candidates = ring.keys.map((key) => ({
     key,
     request: researchRequestDigests(requestKey, command, key),
-    scope: sourceResearchDigests(command.type, command.query, key),
+    scope:
+      command.type === "competitor_ads"
+        ? competitorResearchScope(command.competitorIds, key)
+        : sourceResearchDigests(command.type, command.query, key),
   }));
   const keyIds = sql`ARRAY[${sql.join(
     ring.keys.map((key) => sql`${key.id}`),
@@ -164,7 +206,7 @@ export async function admitPilotSourceResearch(input: {
     ),
     sql`, `,
   );
-  async function replay(): Promise<AdmissionResult | null> {
+  async function replay(): Promise<AdmissionResult<T["type"]> | null> {
     if (
       await exists(
         tx,
@@ -213,7 +255,7 @@ export async function admitPilotSourceResearch(input: {
       return fail("research_replay_unavailable");
     return {
       id: status.data[0].id,
-      type: status.data[0].type,
+      type: command.type,
       state: status.data[0].state,
       deduplicated: true,
     };
@@ -242,7 +284,9 @@ export async function admitPilotSourceResearch(input: {
     )
       return fail("research_scope_unresolved");
     if (
-      config.tavilyReady !== true ||
+      (command.type === "competitor_ads"
+        ? config.metaReady !== true
+        : config.tavilyReady !== true) ||
       config.workerReady !== true ||
       config.privacyReady !== true ||
       !hash.safeParse(configRevision).success
@@ -260,16 +304,73 @@ export async function admitPilotSourceResearch(input: {
       return unavailable("research_generation_unavailable");
     const jobId = randomUUID();
     const active = candidates[0];
-    const child = {
-      ordinal: 0,
-      provider: "tavily",
-      adapterProtocol: "tavily-source/v1",
-      targetKind: "source",
-      queryDigest: active.scope.queryDigest,
-      digestKeyId: active.key.id,
-      requestDigest: active.scope.requestDigest,
-    };
-    const plan = researchPlan(command.type, [child]);
+    let plan: ReturnType<typeof researchPlan>;
+    let inputRefs:
+      | Array<{ id: string; version: number }>
+      | Array<{ query: string }>;
+    if (command.type === "competitor_ads") {
+      if (!competitor) return unavailable("research_admission_unavailable");
+      const snapshots = z
+        .array(
+          z.strictObject({
+            id: uuid,
+            version: z.number().int().positive().max(2_147_483_647),
+            meta_page_id: z.string().regex(/^\d{1,32}$/u),
+          }),
+        )
+        .length(command.competitorIds.length)
+        .safeParse(
+          await competitor.repository.researchCompetitorInputs(
+            executor,
+            current.workspaceId,
+            command.competitorIds,
+          ),
+        );
+      if (!snapshots.success) return fail("research_competitor_inputs_changed");
+      const sorted = snapshots.data.sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+      );
+      if (
+        sorted.some(
+          (row, index) =>
+            row.id !== command.competitorIds[index] ||
+            (command.expectedVersions !== undefined &&
+              row.version !== command.expectedVersions[row.id]),
+        )
+      )
+        return fail("research_competitor_inputs_changed");
+      plan = competitorResearchPlan(
+        sorted.map((row) => ({
+          competitorId: row.id,
+          targetVersion: row.version,
+          metaPageId: row.meta_page_id,
+          apiVersion: competitor.apiVersion,
+          countries: competitor.countries,
+        })),
+        active.key,
+      );
+      inputRefs = sorted.map(({ id, version }) => ({ id, version }));
+    } else {
+      const facts = sourceResearchDigests(
+        command.type,
+        command.query,
+        active.key,
+      );
+      plan = researchPlan(command.type, [
+        {
+          ordinal: 0,
+          provider: "tavily",
+          adapterProtocol: "tavily-source/v1",
+          targetKind: "source",
+          queryDigest: facts.queryDigest,
+          digestKeyId: active.key.id,
+          requestDigest: facts.requestDigest,
+        },
+      ]);
+      inputRefs = [{ query: command.query }];
+    }
+    const provider =
+      command.type === "competitor_ads" ? "meta_ad_library" : "tavily";
     const canonicalIntent = researchReservationIntent(
       { jobId, type: command.type, configRevision, generation },
       plan.children,
@@ -295,14 +396,16 @@ export async function admitPilotSourceResearch(input: {
     )
       return fail("research_preparation_invalid");
     await tx.execute(
-      sql`INSERT INTO intelligence_research_jobs(workspace_id,id,requested_by,type,accounting_protocol,scope_hash,input_refs,provider,config_revision,state,generation,billing_state,billing_reference) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,${actor.userId}::uuid,${command.type},${RESEARCH_PROTOCOL},${active.scope.semanticScopeHash},${JSON.stringify([{ query: command.query }])}::jsonb,'tavily',${configRevision},'queued',${generation},'reserved',${prepared.reservationId})`,
+      sql`INSERT INTO intelligence_research_jobs(workspace_id,id,requested_by,type,accounting_protocol,scope_hash,input_refs,provider,config_revision,state,generation,billing_state,billing_reference) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,${actor.userId}::uuid,${command.type},${RESEARCH_PROTOCOL},${active.scope.semanticScopeHash},${JSON.stringify(inputRefs)}::jsonb,${provider},${configRevision},'queued',${generation},'reserved',${prepared.reservationId})`,
     );
     await tx.execute(
-      sql`INSERT INTO intelligence_pilot_research_operations(workspace_id,job_id,reservation_id,grant_id,protocol,policy_hash,intent_hash,plan_hash,planned_count,semantic_scope_hash,scope_key_id) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,${prepared.reservationId}::uuid,${prepared.grantId}::uuid,${RESEARCH_PROTOCOL},${prepared.policyHash},${prepared.intentHash},${plan.planHash},1,${active.scope.semanticScopeHash},${active.key.id})`,
+      sql`INSERT INTO intelligence_pilot_research_operations(workspace_id,job_id,reservation_id,grant_id,protocol,policy_hash,intent_hash,plan_hash,planned_count,semantic_scope_hash,scope_key_id) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,${prepared.reservationId}::uuid,${prepared.grantId}::uuid,${RESEARCH_PROTOCOL},${prepared.policyHash},${prepared.intentHash},${plan.planHash},${plan.plannedCount},${active.scope.semanticScopeHash},${active.key.id})`,
     );
-    await tx.execute(
-      sql`INSERT INTO intelligence_research_children(workspace_id,job_id,child_ordinal,provider,adapter_protocol,target_kind,query_digest,digest_key_id,request_digest) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,0,'tavily','tavily-source/v1','source',${active.scope.queryDigest},${active.key.id},${active.scope.requestDigest})`,
-    );
+    for (const child of plan.children) {
+      await tx.execute(
+        sql`INSERT INTO intelligence_research_children(workspace_id,job_id,child_ordinal,provider,adapter_protocol,target_kind,query_digest,competitor_id,target_version,digest_key_id,request_digest) VALUES(${current.workspaceId}::uuid,${jobId}::uuid,${child.ordinal},${child.provider},${child.adapterProtocol},${child.targetKind},${child.targetKind === "source" ? child.queryDigest : null},${child.targetKind === "competitor" ? child.competitorId : null}::uuid,${child.targetKind === "competitor" ? child.targetVersion : null},${child.digestKeyId},${child.requestDigest})`,
+      );
+    }
     await tx.execute(
       sql`INSERT INTO intelligence_research_request_bindings(workspace_id,actor_id,digest_key_id,request_key_digest,command_digest,job_id,state) VALUES(${current.workspaceId}::uuid,${actor.userId}::uuid,${active.key.id},${active.request.requestKeyDigest},${active.request.commandDigest},${jobId}::uuid,'bound')`,
     );

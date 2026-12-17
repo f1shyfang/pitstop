@@ -80,7 +80,12 @@ declare const resultBrand: unique symbol;
 /** An opaque live-process handle, never a durable external outcome assertion. */
 export type PilotResearchResultHandle = Readonly<{ [resultBrand]: true }>;
 export type PilotResearchExecutionOutcome =
-  | { state: "settled"; jobId: string; decision: "capture" | "release" }
+  | {
+      state: "settled";
+      jobId: string;
+      decision: "capture" | "release";
+      changed?: boolean;
+    }
   | { state: "unknown"; jobId: string; retry?: PilotResearchResultHandle }
   // This invocation made no HTTP call; this is NOT an accounting terminal state.
   | { state: "not-dispatched"; jobId: string };
@@ -109,6 +114,8 @@ export function createPilotResearchExecutionService(input: {
   tavily: TavilyConfig;
   digestSecret: string;
   dispatchBudget?: { deadline: number; signal: AbortSignal };
+  /** Worker accounting only, following confirmed commit of the first authorization. */
+  onInitialClaim?: () => void;
 }) {
   const mayDispatch = () =>
     !input.dispatchBudget ||
@@ -489,6 +496,7 @@ export function createPilotResearchExecutionService(input: {
         return { state: "unknown", jobId: locator.jobId };
       if (!authorization)
         return { state: "not-dispatched", jobId: locator.jobId };
+      input.onInitialClaim?.();
       // Authorization can block through its COMMIT. An exhausted invocation
       // cannot spend the acknowledged authorization on a new provider request.
       // Keep its hold if the durable schema cannot prove this non-submission.
@@ -567,6 +575,7 @@ export function createPilotResearchExecutionService(input: {
           });
           return {
             state: "settled",
+            changed: false,
             jobId: row.job_id,
             decision: receipt.state === "captured" ? "capture" : "release",
           };

@@ -195,6 +195,39 @@ describe("Studio catalog AI mode availability", () => {
     request.mockReset();
   });
 
+  it("keeps a mismatched video entry off the Wall of Text image card", async () => {
+    request.mockImplementation((path: string) => {
+      if (path.endsWith("/creative/capabilities"))
+        return Promise.resolve({
+          capabilities: [
+            { formatKey: "wall-of-text", modeKey: "video", available: true },
+            {
+              formatKey: "wall-of-text",
+              modeKey: "image",
+              available: false,
+              reason: "Static composition is unavailable.",
+            },
+          ],
+        });
+      if (path.includes("/creative/creatives?"))
+        return Promise.resolve({ creatives: [], nextCursor: null });
+      throw Error(`Unexpected catalog request: ${path}`);
+    });
+    render(<Studio path="/studio/create" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Wall of Text" }).closest("a")
+          ?.textContent,
+      ).toContain("Static composition is unavailable."),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Videos" }).closest("a")?.textContent,
+    ).not.toContain("Animate a still");
+    expect(
+      screen.getByRole("heading", { name: "Images" }).closest("a")?.textContent,
+    ).toContain("approved Brand image");
+  });
+
   it.each([
     { enabledMode: "ai:image", enabledName: "Images", blockedName: "Videos" },
     { enabledMode: "ai:video", enabledName: "Videos", blockedName: "Images" },
@@ -1791,6 +1824,110 @@ describe("retained persona draft lifecycle", () => {
     expect(
       screen.getByRole("button", { name: "Archive persona" }),
     ).toBeTruthy();
+  });
+});
+
+describe("Studio exact library page recovery", () => {
+  beforeEach(() => {
+    request.mockReset();
+    Object.assign(authState, {
+      sessionId: "session-test",
+      isLoaded: true,
+      isSignedIn: true,
+    });
+    identityWorkspace.snapshot = {
+      ...identityWorkspace.snapshot,
+      status: "ready",
+      actor: { id: "actor-1" },
+      selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+      generation: 1,
+    };
+  });
+  afterEach(cleanup);
+  it.each([401, 403, 404])(
+    "withdraws earlier private rows when Show more is denied with %i",
+    async (status) => {
+      request.mockImplementation(async (path: string) => {
+        if (path.includes("/creative/creatives?")) {
+          if (path.includes("cursor="))
+            throw Object.assign(new Error("Access unavailable"), { status });
+          return { creatives: [creative], nextCursor: "opaque-page" };
+        }
+        if (path.includes("/media?")) return { media: [], nextCursor: null };
+        if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+        throw Error("Unexpected request");
+      });
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      await screen.findByRole("button", { name: /Saved draft/ });
+      fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+      await screen.findByText("Access unavailable");
+      expect(screen.queryByRole("button", { name: /Saved draft/ })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Retry more drafts" }),
+      ).toBeNull();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    },
+  );
+  it("can deliberately refresh page one after a refused continuation without repeating it", async () => {
+    const pages: string[] = [];
+    request.mockImplementation(async (path: string) => {
+      if (path.includes("/creative/creatives?")) {
+        pages.push(path);
+        if (path.includes("cursor="))
+          throw Object.assign(
+            new Error("Invalid list cursor. Refresh drafts and try again."),
+            { status: 400 },
+          );
+        return { creatives: [creative], nextCursor: "expired-page" };
+      }
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+      throw Error("Unexpected request");
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await screen.findByRole("button", { name: /Saved draft/ });
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await screen.findByText(
+      "Invalid list cursor. Refresh drafts and try again.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh drafts" }));
+    await screen.findByRole("button", { name: "Show more" });
+    expect(pages.at(-1)).not.toContain("cursor=");
+    expect(screen.getByRole("button", { name: /Saved draft/ })).toBeTruthy();
+  });
+  it("retains visible earlier rows and retries the exact failed Show more continuation", async () => {
+    const pages: string[] = [];
+    let fail = true;
+    request.mockImplementation(async (path: string) => {
+      if (path.includes("/creative/creatives?")) {
+        pages.push(path);
+        if (path.includes("cursor=")) {
+          if (fail) throw Error("Page temporarily unavailable");
+          return {
+            creatives: [
+              { ...creative, id: "creative-2", title: "Second saved page" },
+            ],
+            nextCursor: null,
+          };
+        }
+        return { creatives: [creative], nextCursor: "opaque-exact-page" };
+      }
+      if (path.includes("/media?")) return { media: [], nextCursor: null };
+      if (path.includes("/sets?")) return { sets: [], nextCursor: null };
+      throw Error(`Unexpected request ${path}`);
+    });
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    await screen.findByRole("button", { name: /Saved draft/ });
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await screen.findByText("Page temporarily unavailable");
+    expect(screen.getByRole("button", { name: /Saved draft/ })).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry more drafts" }));
+    await screen.findByRole("button", { name: /Second saved page/ });
+    expect(screen.getByRole("button", { name: /Saved draft/ })).toBeTruthy();
+    expect(pages.at(-1)).toBe(pages.at(-2));
+    expect(pages.at(-1)).toContain("cursor=opaque-exact-page");
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 });
 

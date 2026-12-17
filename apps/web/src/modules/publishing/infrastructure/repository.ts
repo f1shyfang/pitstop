@@ -319,6 +319,8 @@ export class PublishingRepository {
       sql`${publishingPlacementSnapshots.scheduledAt} >= ${input.from}::timestamptz`,
       sql`${publishingPlacementSnapshots.scheduledAt} < ${input.to}::timestamptz`,
     ];
+    if (input.state !== undefined)
+      conditions.push(eq(publishingPlacements.state, input.state));
     if (input.cursor) {
       conditions.push(sql`(
         ${publishingPlacementSnapshots.scheduledAt} > ${input.cursor.scheduledAt}::timestamptz

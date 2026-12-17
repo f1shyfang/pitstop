@@ -82,3 +82,47 @@ describe("Publishing cancellation HTTP boundary", () => {
     expect(dependencies.cancelPlacement).not.toHaveBeenCalled();
   });
 });
+
+it.each(["draft", "scheduled"])(
+  "accepts the strict explicit %s cancellation intent",
+  async (expectedState) => {
+    dependencies.cancelPlacement.mockResolvedValue({
+      placementId,
+      revision: 1,
+      state: "cancelled",
+    });
+    const body = { ...payload, expectedState };
+    await placementCancelHandler(
+      new Request(
+        `https://slowlane.example/api/publishing/workspaces/${workspaceId}/placements/cancel`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      ),
+    );
+    expect(dependencies.cancelPlacement).toHaveBeenCalledWith(
+      workspaceId,
+      body,
+    );
+  },
+);
+it.each(["cancelled", "processing", null, 1])(
+  "rejects unsupported expected state %s",
+  async (expectedState) => {
+    await expect(
+      placementCancelHandler(
+        new Request(
+          `https://slowlane.example/api/publishing/workspaces/${workspaceId}/placements/cancel`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ ...payload, expectedState }),
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(dependencies.cancelPlacement).not.toHaveBeenCalled();
+  },
+);

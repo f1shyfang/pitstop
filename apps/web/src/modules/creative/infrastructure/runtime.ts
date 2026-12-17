@@ -1,4 +1,3 @@
-import { formats as studioFormats } from "@/components/fastlane/data";
 import { getDb } from "@/lib/db";
 import {
   requireServiceCapability,
@@ -33,6 +32,7 @@ import type {
   CreativeIdentityPort,
   CreativeRepository,
 } from "../domain/contracts";
+import { studioGenerationCapabilities } from "../domain/generation-catalog";
 import { createAnnotationHandlers } from "../presentation/annotation-handlers";
 import {
   createCreativeCollectionHandlers,
@@ -414,50 +414,7 @@ export function getCreativeRuntime() {
                   operation: capability.operation,
                 })),
             );
-          return studioFormats.flatMap((format) => {
-            const formatKey = format.slug.split("?")[0];
-            const modeKeys =
-              formatKey === "ai"
-                ? ["ai:image", "ai:video"]
-                : formatKey === "wall-of-text"
-                  ? ["image"]
-                  : formatKey === "slideshow"
-                    ? ["slideshow"]
-                    : ["video"];
-            return modeKeys.map((modeKey) => {
-              const operation =
-                modeKey === "ai:image" || modeKey === "image"
-                  ? "image"
-                  : "video";
-              const supportedModels = models.filter(
-                (model) => model.operation === operation,
-              );
-              const available =
-                terminalConfigured &&
-                formatKey === "ai" &&
-                (modeKey === "ai:image" || modeKey === "ai:video") &&
-                supportedModels.length > 0;
-              return {
-                formatKey,
-                modeKey,
-                available,
-                ...(available
-                  ? {}
-                  : {
-                      reason:
-                        formatKey === "wall-of-text"
-                          ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
-                          : formatKey === "ai" && modeKey === "ai:image"
-                            ? "Image generation is not configured for this workspace."
-                            : formatKey === "ai" && modeKey === "ai:video"
-                              ? "Video generation is not configured for this workspace."
-                              : "This generation format is unavailable.",
-                    }),
-                models: supportedModels,
-                options: [],
-              };
-            });
-          });
+          return studioGenerationCapabilities(models, terminalConfigured);
         },
       },
       billing: createGenerationBillingAdapter(mediaBilling),

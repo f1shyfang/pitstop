@@ -1,0 +1,9 @@
+{
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "238a3661a83aeaa64eaa69a1b2f3c5c024a2930fe354f85488e79fc25155fbf6",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "2540918e482f826115b7fd91a26406990be44293802212a7ec7bb64fde73dfae",
+  "apps/web/src/modules/performance/client/analytics-sync-recovery.ts": "bb1e1d2cc4c2b5580f226dd37722b63febfe85fdb541dec33d83373a9437b5d0",
+  "apps/web/src/modules/performance/client/analytics-sync.integration.test.tsx": "24cedff8e8ea3862b934a644b5543e7ffc5bcb2f0aa531513e40c344e9f5b20b",
+  "apps/web/src/modules/performance/client/analytics-sync.tsx": "f1ab22bfaa7e2f1f01f496476d805706be15539ec49839a0c76c376981961bae",
+  "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts": "155531a3993e2af664551d3e057d7d49d5b9f86cd937f6ded1cda35c272d87df",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "6bf76397f4deea0a5090a100611450735f56e59e4ec5700989ab801df253efd1"
+}

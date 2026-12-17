@@ -15,6 +15,11 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { generationCatalogEntry } from "../domain/generation-catalog";
+import {
+  hasUnsupportedVideoReferences,
+  unsupportedVideoReferencesMessage,
+} from "../domain/video-reference-support";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -108,7 +113,14 @@ export function StudioBuilder({
   const workspace = useWorkspace();
   const query = useSearchParams();
   const queryTab = query.get("tab");
-  const format = formats.find((entry) => entry.slug.split("?")[0] === slug);
+  const modeKey = getModeKey(slug, queryTab);
+  const format = formats.find((entry) => {
+    const catalog = generationCatalogEntry(entry.slug);
+    return (
+      catalog.formatKey === slug &&
+      (slug !== "ai" || catalog.modeKey === modeKey)
+    );
+  });
   if (!format) {
     return (
       <Empty
@@ -130,7 +142,6 @@ export function StudioBuilder({
       />
     );
   }
-  const modeKey = getModeKey(slug, queryTab);
   return (
     <StudioBuilderForm
       key={`${slug}:${modeKey}:${workspaceScopeKey(workspace)}:${auth.sessionId ?? ""}:${Boolean(auth.isLoaded && auth.isSignedIn)}`}
@@ -619,6 +630,11 @@ function StudioBuilderForm({
     const item = savedMedia.find((candidate) => candidate.id === mediaId);
     return item ? [{ assetId: item.id, version: item.version }] : [];
   });
+  const unsupportedVideoReferences = hasUnsupportedVideoReferences(
+    operation,
+    modeKey,
+    { media: directMedia, sets: selectedSetSnapshots },
+  );
   const directIds = new Set(directMedia.map((item) => item.assetId));
   const selectedSetMembers = new Set(
     selectedSetSnapshots.flatMap((set) =>
@@ -998,6 +1014,10 @@ function StudioBuilderForm({
       setQuoteError(
         "Format settings changed. Save the draft again before requesting a quote.",
       );
+      return;
+    }
+    if (unsupportedVideoReferences) {
+      setQuoteError(unsupportedVideoReferencesMessage);
       return;
     }
     if (!modeAvailable) {
@@ -1637,8 +1657,12 @@ function StudioBuilderForm({
                     </Button>
                   </div>
                 )}
+                {unsupportedVideoReferences && (
+                  <p role="status">{unsupportedVideoReferencesMessage}</p>
+                )}
                 <Button
                   disabled={
+                    unsupportedVideoReferences ||
                     !savedVariantMatchesCapability ||
                     !modeAvailable ||
                     quoting ||

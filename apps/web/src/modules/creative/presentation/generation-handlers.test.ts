@@ -269,3 +269,44 @@ describe("Brand quote handler", () => {
     );
   });
 });
+
+it.each(["missing", "empty"])(
+  "retains the exact disabled catalog when discovery is %s",
+  async (kind) => {
+    const { handler, service, identity } = makeHandler({ order: [] });
+    const selected =
+      kind === "missing"
+        ? handler
+        : createGenerationHandlers({
+            identity,
+            service: { ...service, listCapabilities: async () => [] } as never,
+          });
+    const response = await selected.GETCapabilities(
+      new Request(
+        "https://app.test/api/workspaces/" +
+          workspaceId +
+          "/creative/capabilities",
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(identity.withWorkspaceRead).toHaveBeenCalledTimes(1);
+    const items = (await response.json()).data.capabilities;
+    expect(items).toHaveLength(46);
+    expect(
+      items
+        .filter((entry: { formatKey: string }) => entry.formatKey === "ai")
+        .map((entry: { modeKey: string }) => entry.modeKey),
+    ).toEqual(["ai:image", "ai:video"]);
+    expect(items).toContainEqual(
+      expect.objectContaining({ formatKey: "wall-of-text", modeKey: "image" }),
+    );
+    for (const entry of items)
+      expect(entry).toMatchObject({
+        available: false,
+        models: [],
+        options: [],
+        reason: expect.any(String),
+      });
+    expect(service.issueQuote).not.toHaveBeenCalled();
+  },
+);

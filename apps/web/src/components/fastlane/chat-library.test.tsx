@@ -18,7 +18,24 @@ import { ChatThread } from "./chat";
 const { identity } = vi.hoisted(() => ({
   identity: { user: { id: "owner" }, isLoaded: true },
 }));
-vi.mock("@clerk/nextjs", () => ({ useUser: () => identity }));
+vi.mock("@clerk/nextjs", () => ({
+  useUser: () => identity,
+  useAuth: () => ({
+    isLoaded: identity.isLoaded,
+    isSignedIn: Boolean(identity.user),
+    userId: identity.user?.id,
+    sessionId: "library-session",
+  }),
+}));
+vi.mock("@/components/providers/workspace-provider", () => {
+  const current = () => ({
+    status: "ready",
+    actor: { id: "library-actor" },
+    selectedWorkspace: { id: "library-workspace", role: "owner" },
+    generation: 1,
+  });
+  return { useWorkspace: () => ({ ...current(), current }) };
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./ui", () => ({
   GuidoAvatar: () => null,

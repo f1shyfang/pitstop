@@ -17,13 +17,16 @@ const actorId = "10000000-0000-4000-8000-000000000002";
 const variantId = "10000000-0000-4000-8000-000000000003";
 const annotationRevisionId = "10000000-0000-4000-8000-000000000004";
 
-function service(canonicalInput: Record<string, unknown>) {
+function service(
+  canonicalInput: Record<string, unknown>,
+  authorizedSources: Record<string, unknown> = { media: [] },
+) {
   return createGenerationService({
     repository: {} as GenerationRepository,
     access: {
       resolveAndAuthorize: vi.fn(async () => ({
         canonicalInput,
-        authorizedSources: { media: [] },
+        authorizedSources,
       })),
       revalidateBeforeDispatch: vi.fn(async () => true),
     },
@@ -56,6 +59,109 @@ const request = {
 };
 
 describe("generation quote snapshot", () => {
+  it.each(["media", "sets"] as const)(
+    "rejects authorized video %s before a quote can be issued",
+    async (kind) => {
+      const media = [{ assetId: variantId, version: 2 }];
+      const sets = [
+        { setId: annotationRevisionId, version: 3, members: media },
+      ];
+      const sources = {
+        media: kind === "media" ? media : [],
+        sets: kind === "sets" ? sets : [],
+      };
+      const useCase = service(
+        {
+          operation: "video",
+          modeKey: "ai:video",
+          model: "replicate-video",
+          prompt: "Animate this reference",
+          options: {},
+        },
+        sources,
+      );
+      await expect(
+        useCase.prepareQuote({
+          tx: {} as CreativeTransaction,
+          workspaceId,
+          actorId,
+          request: {
+            ...request,
+            variantId: undefined,
+            annotationRevisionId: undefined,
+            operation: "video",
+            modeKey: "ai:video",
+            model: "replicate-video",
+            options: {},
+            ...sources,
+          },
+        }),
+      ).rejects.toThrow(/video.*references/i);
+    },
+  );
+
+  it("still prepares prompt-only video without substituting or dropping inputs", async () => {
+    const useCase = service(
+      {
+        operation: "video",
+        modeKey: "ai:video",
+        model: "replicate-video",
+        prompt: "A moving landscape",
+        options: {},
+      },
+      { media: [], sets: [] },
+    );
+    const prepared = await useCase.prepareQuote({
+      tx: {} as CreativeTransaction,
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        variantId: undefined,
+        annotationRevisionId: undefined,
+        operation: "video",
+        modeKey: "ai:video",
+        model: "replicate-video",
+        options: {},
+      },
+    });
+    expect(prepared.snapshot).toMatchObject({
+      operation: "video",
+      references: { media: [], sets: [] },
+    });
+  });
+
+  it("does not issue a new quote from an old prepared video snapshot but preserves an exact persisted quote readback", async () => {
+    const useCase = service({});
+    const prepared = {
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        operation: "video" as const,
+        modeKey: "ai:video" as const,
+      },
+      snapshot: {
+        operation: "video",
+        modeKey: "ai:video",
+        references: { media: [{ id: variantId, version: 2 }] },
+      },
+      inputHash: "a".repeat(64),
+      capabilityVersion: "old-cap",
+    };
+    await expect(
+      useCase.issueQuote(prepared, {} as CreativeTransaction),
+    ).rejects.toThrow(/video.*references/i);
+    const existingQuote = {
+      id: "original",
+      price: {},
+      expiresAt: "2027-01-01T00:00:00Z",
+    };
+    expect(
+      await useCase.issueQuote({ ...prepared, existingQuote }),
+    ).toMatchObject({ existingQuote });
+  });
+
   it("requires the access adapter to return the exact annotation revision for a selected variant", async () => {
     const useCase = service({
       operation: "image",
@@ -650,6 +756,7 @@ describe("Brand reference image dispatch", () => {
       outputUrls?: string[];
       outputCount?: number;
       executionState?: string;
+      terminalConfigured?: boolean;
     } = {},
   ) {
     const events: string[] = [];
@@ -725,7 +832,11 @@ describe("Brand reference image dispatch", () => {
       events.push("materialize-output");
       return { outputs: [] };
     });
+    const recordTerminalFailure = vi.fn(async () => ({
+      id: "never-dispatched-receipt",
+    }));
     const repository = {
+      recordTerminalFailure,
       getDueWork: vi.fn(async () => [
         {
           id: "work-reference-1",
@@ -772,6 +883,15 @@ describe("Brand reference image dispatch", () => {
         canPrepare,
         materialize: materializeReference,
       },
+      ...(options.terminalConfigured
+        ? {
+            terminalSettlement: {
+              assertHeld: vi.fn(),
+              capture: vi.fn(),
+              release: vi.fn(),
+            },
+          }
+        : {}),
       providerFor: () => ({
         id: "controlled",
         capabilities: () => [],
@@ -787,6 +907,7 @@ describe("Brand reference image dispatch", () => {
     return {
       events,
       job,
+      recordTerminalFailure,
       canPrepare,
       get,
       markProvider,
@@ -798,6 +919,103 @@ describe("Brand reference image dispatch", () => {
       verifyAndStore,
     };
   }
+
+  it.each(["media", "sets"] as const)(
+    "does not dispatch queued video with unsupported %s or reserve output",
+    async (kind) => {
+      const run = fixture();
+      run.job.operation = "video";
+      run.job.inputSnapshot = {
+        operation: "video",
+        modeKey: "ai:video",
+        model: "replicate-video",
+        prompt: "Animate the image",
+        options: {},
+        references: { [kind]: [{ assetId: variantId, version: 2 }] },
+      };
+      await run.runner.runBatch();
+      expect(run.submit).not.toHaveBeenCalled();
+      expect(run.reserve).not.toHaveBeenCalled();
+      expect(run.markProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
+
+  it("still dispatches prompt-only video without a source substitution", async () => {
+    const run = fixture();
+    run.job.operation = "video";
+    run.job.inputSnapshot = {
+      operation: "video",
+      modeKey: "ai:video",
+      model: "replicate-video",
+      prompt: "A moving landscape",
+      options: {},
+      references: { media: [], sets: [] },
+    };
+    await run.runner.runBatch();
+    expect(run.submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: "video",
+        prompt: "A moving landscape",
+        model: "replicate-video",
+      }),
+    );
+    expect(run.recordTerminalFailure).not.toHaveBeenCalled();
+    expect(run.markProvider).not.toHaveBeenCalledWith(
+      expect.objectContaining({ state: "failed_definitive" }),
+    );
+  });
+
+  it("records atomic never-dispatched proof for unsupported video inputs under terminal settlement", async () => {
+    const run = fixture({ terminalConfigured: true });
+    run.job.operation = "video";
+    run.job.inputSnapshot = {
+      operation: "video",
+      modeKey: "ai:video",
+      references: { sets: [{ id: variantId, version: 2 }] },
+    };
+    expect(await run.runner.runBatch()).toEqual({ claimed: 1, completed: 1 });
+    expect(run.recordTerminalFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: "VIDEO_REFERENCES_UNSUPPORTED",
+        evidence: expect.objectContaining({
+          receiptType: "never_dispatched",
+          workspaceId,
+          jobId: run.job.id,
+          claimFence: 1,
+          payload: expect.objectContaining({
+            preflightErrorCode: "VIDEO_REFERENCES_UNSUPPORTED",
+          }),
+        }),
+      }),
+    );
+    expect(run.submit).not.toHaveBeenCalled();
+    expect(run.reserve).not.toHaveBeenCalled();
+    expect(run.markProvider).not.toHaveBeenCalled();
+  });
+
+  it.each(["running", "reconciling", "submitting"])(
+    "keeps original %s video effects in readback rather than failing or submitting again",
+    async (executionState) => {
+      const run = fixture({ executionState });
+      run.job.operation = "video";
+      run.job.inputSnapshot = {
+        operation: "video",
+        modeKey: "ai:video",
+        model: "replicate-video",
+        prompt: "Original",
+        options: {},
+        references: { media: [{ assetId: variantId, version: 2 }] },
+      };
+      await run.runner.runBatch();
+      expect(run.get).toHaveBeenCalled();
+      expect(run.submit).not.toHaveBeenCalled();
+      expect(run.markProvider).not.toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
 
   it("materializes under the lease after one-image quota, revalidates, then passes only transient bytes", async () => {
     const run = fixture();
@@ -1161,6 +1379,55 @@ function approvalFixture(
 }
 
 describe("member generation approval and Billing reservation", () => {
+  it("rejects an old unsupported video quote before any new reservation or job", async () => {
+    const fixture = approvalFixture({
+      quote: {
+        operation: "video",
+        snapshot: {
+          operation: "video",
+          modeKey: "ai:video",
+          references: { media: [{ assetId: variantId, version: 2 }], sets: [] },
+        },
+      },
+    });
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "quote",
+        approved: true,
+        idempotencyKey: "video-approval",
+      }),
+    ).rejects.toThrow(/video.*references/i);
+    expect(fixture.reserveForApproval).not.toHaveBeenCalled();
+    expect(fixture.consumeQuoteAndEnqueue).not.toHaveBeenCalled();
+  });
+
+  it("returns an exact existing video approval receipt despite now-unsupported references", async () => {
+    const fixture = approvalFixture();
+    const input = {
+      tx: fixture.tx,
+      workspaceId,
+      actorId,
+      quoteId: "quote",
+      approved: true,
+      idempotencyKey: "video-approval",
+    };
+    const original = await fixture.useCase.approve(input);
+    fixture.quote.operation = "video";
+    fixture.quote.snapshot = {
+      operation: "video",
+      prompt: "canonical",
+      references: { media: [{ assetId: variantId, version: 2 }] },
+    } as typeof fixture.quote.snapshot;
+    expect(await fixture.useCase.approve(input)).toEqual({
+      ...original,
+      reused: true,
+    });
+    expect(fixture.reserveForApproval).toHaveBeenCalledTimes(1);
+  });
+
   it("reserves from the persisted quote and atomically enqueues the same reservation", async () => {
     const fixture = approvalFixture();
     const input = {

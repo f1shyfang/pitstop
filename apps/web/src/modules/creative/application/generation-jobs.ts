@@ -10,6 +10,10 @@ import type {
 import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
 import {
+  hasUnsupportedVideoReferences,
+  unsupportedVideoReferencesMessage,
+} from "../domain/video-reference-support";
+import {
   brandProviderInputFits,
   providerBrandContext,
 } from "../infrastructure/providers/brand-context";
@@ -839,6 +843,11 @@ export function createGenerationService(dependencies: {
           ...input,
           request: normalizedRequest,
         });
+        assertVideoReferencesSupported(
+          normalizedRequest.operation,
+          normalizedRequest.modeKey,
+          resolved.authorizedSources,
+        );
         const referenceImageAllowed =
           normalizedRequest.brandRef !== undefined &&
           canPrepareReferenceImage(dependencies.referenceImages, {
@@ -957,6 +966,11 @@ export function createGenerationService(dependencies: {
         ...input,
         request: normalizedRequest,
       });
+      assertVideoReferencesSupported(
+        normalizedRequest.operation,
+        normalizedRequest.modeKey,
+        resolved.authorizedSources,
+      );
       const referenceImageAllowed =
         normalizedRequest.brandRef !== undefined &&
         canPrepareReferenceImage(dependencies.referenceImages, {
@@ -1102,6 +1116,11 @@ export function createGenerationService(dependencies: {
             "Brand references changed before Billing quote issuance.",
           );
       }
+      assertVideoReferencesSupported(
+        prepared.request.operation,
+        prepared.request.modeKey,
+        prepared.snapshot.references,
+      );
       const quoteInput = {
         tx: transaction,
         workspaceId: prepared.workspaceId,
@@ -1336,6 +1355,11 @@ export function createGenerationService(dependencies: {
             reused: true,
           };
         }
+        assertVideoReferencesSupported(
+          quote.operation,
+          quote.snapshot.modeKey,
+          quote.snapshot.references,
+        );
         if (new Date(quote.expiresAt) <= now())
           throw new GenerationConflictError("Quote has expired.");
         if (!quote.billingQuoteId && !quote.pilotFunding)
@@ -1496,6 +1520,15 @@ export function createGenerationService(dependencies: {
       return dependencies.repository.cancelQueuedJob(input);
     },
   };
+}
+
+function assertVideoReferencesSupported(
+  operation: unknown,
+  modeKey: unknown,
+  sources: unknown,
+) {
+  if (hasUnsupportedVideoReferences(operation, modeKey, sources))
+    throw new GenerationUnavailableError(unsupportedVideoReferencesMessage);
 }
 
 /** Brand-selected media is unavailable until a provider has a reviewed materialization path. */
@@ -2125,6 +2158,17 @@ export function createGenerationRunner(dependencies: {
     }
     if (work.kind === "dispatch" || work.kind === "reconcile") {
       const firstSubmission = job.executionState === "queued";
+      if (
+        firstSubmission &&
+        hasUnsupportedVideoReferences(
+          job.operation,
+          job.inputSnapshot.modeKey,
+          job.inputSnapshot.references,
+        )
+      ) {
+        await failBeforeDispatch("VIDEO_REFERENCES_UNSUPPORTED");
+        return;
+      }
       const hasBrandMedia = snapshotHasBrandMedia(job.inputSnapshot);
       let referenceImageJob = false;
       if (firstSubmission && job.runnerAuthority === "reconciliation") {

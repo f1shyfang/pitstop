@@ -1,0 +1,8 @@
+{
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.test.tsx": "e1116b2b2a4d5ab4f843c0e48160a742e1062382ea86cc33123aeb6621ef22bc",
+  "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx": "fda5f8762d9132263b91d9ebeb15d746a8091fb2d495d1763979732112a3219c",
+  "apps/web/src/modules/performance/client/learning-comparison.tsx": "ef7580d110b860e25f8e841a0d040608edd0a7ac879058da01a57d5600e11e15",
+  "apps/web/src/modules/performance/domain/learning-comparison.ts": "86f3a85c52696c0a97fc1f619e53ccf599c4e704304ea018f8d42c8186c72152",
+  "apps/web/src/modules/performance/infrastructure/repository.ts": "b3ef7542e4dbcb2ea4b4cdbbf58e39136e30b6f524480c26087d78bb90519399",
+  "apps/web/src/modules/performance/presentation/learning-unique-winner.pglite.test.ts": "fe9d9f537d4147a10c1b56ff0bfca710a19e25fce4986162e450b0c12f67e32d"
+}

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { PATCH as patchWorkspacePreferences } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
-import { GET, POST } from "@/app/api/planning/[...segments]/route";
+import { GET, PATCH, POST } from "@/app/api/planning/[...segments]/route";
 import { POST as runJobs } from "@/app/api/planning/internal/run/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -272,6 +272,217 @@ it.skipIf(!url)(
       expect((await status.json()).data.state).toBe("cancelled");
       expect(await usage()).toEqual([{ used: "0", held: "99" }]);
       expect((await (await retry()).json()).data).toEqual(firstReceipt);
+      expect(remote).not.toHaveBeenCalled();
+    } finally {
+      runtime.db = null;
+      await fixture.close();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  },
+  120_000,
+);
+
+it.skipIf(!url)(
+  "walks workspace conversations across microseconds and replays the exact saved send",
+  async () => {
+    if (!url) throw Error("Explicit owned Planning database required.");
+    const fixture = await openResearchFixture(url);
+    runtime.db = fixture.db;
+    try {
+      vi.stubEnv("APP_ORIGIN", origin);
+      vi.stubEnv(
+        "PLANNING_CURSOR_SECRET",
+        "controlled-planning-cursor-01234567890123456789",
+      );
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+      const remote = vi.fn(async () => {
+        throw Error("No remote operation expected.");
+      });
+      vi.stubGlobal("fetch", remote);
+      const actor = randomUUID();
+      const workspace = randomUUID();
+      const other = randomUUID();
+      runtime.clerkId = `conversation-owner-${randomUUID()}`;
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${actor},${runtime.clerkId})`;
+        for (const id of [workspace, other]) {
+          await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${id},'Conversation workspace',${actor})`;
+          await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${id},${actor})`;
+        }
+      });
+      const read = (path: string, ws = workspace) =>
+        GET(
+          new Request(
+            `${origin}/api/planning/${path}${path.includes("?") ? "&" : "?"}workspaceId=${ws}`,
+          ),
+        );
+      const write = (
+        path: string,
+        body: unknown,
+        key = randomUUID(),
+        method: "POST" | "PATCH" = "POST",
+      ) =>
+        (method === "PATCH" ? PATCH : POST)(
+          new Request(
+            `${origin}/api/planning/${path}?workspaceId=${workspace}`,
+            {
+              method,
+              headers: {
+                origin,
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "Idempotency-Key": key,
+              },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      const createKey = randomUUID();
+      const create = () => write("threads", { title: "New chat" }, createKey);
+      const created = await create();
+      expect(created.status).toBe(200);
+      const first = (await created.json()).data;
+      expect(first).toMatchObject({
+        workspace_id: workspace,
+        version: 1,
+        title: "New chat",
+        changed: true,
+      });
+      expect((await (await create()).json()).data).toEqual({
+        ...first,
+        changed: false,
+      });
+      const path = `threads/${first.id}/messages`;
+      const key = randomUUID();
+      const body = { text: "What should we test?", intent: "campaign" };
+      const send = await write(path, body, key);
+      expect(send.status).toBe(202);
+      const result = (await send.json()).data;
+      expect(result).toMatchObject({
+        changed: true,
+        message: {
+          ...body,
+          workspace_id: workspace,
+          thread_id: first.id,
+          role: "user",
+          request_id: result.request.id,
+        },
+        request: { state: "unavailable" },
+      });
+      const replay = await write(path, body, key);
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toMatchObject({
+        changed: false,
+        message: {
+          ...body,
+          id: result.message.id,
+          workspace_id: workspace,
+          thread_id: first.id,
+          role: "user",
+          request_id: result.request.id,
+        },
+        request: { id: result.request.id },
+      });
+      expect(
+        (await write(path, { ...body, intent: "image" }, key)).status,
+      ).toBe(409);
+      expect(
+        (await write(path, { ...body, text: "😀".repeat(4096) })).status,
+      ).toBe(413);
+      const history = await read(path);
+      expect((await history.json()).data.items).toMatchObject([
+        { ...body, id: result.message.id, requestId: result.request.id },
+      ]);
+      expect((await read(path, other)).status).toBe(404);
+      const lookup = await read(`threads/${first.id}`);
+      const { version } = (await lookup.json()).data;
+      const rename = (title: string, command = randomUUID()) =>
+        write(
+          `threads/${first.id}`,
+          { title, expectedVersion: version },
+          command,
+          "PATCH",
+        );
+      const renameKey = randomUUID();
+      const saved = await rename("One saved question", renameKey);
+      expect(saved.status).toBe(200);
+      const renamed = (await saved.json()).data;
+      expect(renamed).toMatchObject({
+        id: first.id,
+        title: "One saved question",
+        version: version + 1,
+      });
+      expect(
+        (await (await rename("One saved question", renameKey)).json()).data,
+      ).toEqual(renamed);
+      expect((await rename("Obsolete edit")).status).toBe(409);
+      const ids = [first.id as string];
+      for (let i = 1; i < 6; i++) {
+        const response = await write("threads", { title: `Question ${i}` });
+        expect(response.status).toBe(200);
+        ids.push((await response.json()).data.id);
+      }
+      for (const [i, thread] of ids.entries()) {
+        const microseconds = [895, 893, 893, 892, 821, 811][i];
+        await fixture.client`UPDATE planning_threads SET created_at='2026-10-10T11:30:00.500Z'::timestamptz+
+          ${microseconds}::int * interval '1 microsecond'
+          WHERE workspace_id=${workspace} AND id=${thread}`;
+      }
+      const ordered = [
+        ids[0],
+        ...ids.slice(1, 3).sort().reverse(),
+        ...ids.slice(3),
+      ];
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < 3; i++) {
+        const link: string =
+          "threads?pageSize=2" +
+          (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
+        const response = await read(link);
+        expect(response.status).toBe(200);
+        const page = (await response.json()).data;
+        if (i === 0) {
+          expect(page.items[0].title).toBe("One saved question");
+          expect(page.items[0]).not.toHaveProperty("cursorCreatedAt");
+          expect(new Date(page.items[0].createdAt).toISOString()).toBe(
+            "2026-10-10T11:30:00.500Z",
+          );
+          const boundary = JSON.parse(
+            Buffer.from(page.nextCursor.split(".")[0], "base64url").toString(
+              "utf8",
+            ),
+          );
+          expect(boundary.createdAt).toBe("2026-10-10T11:30:00.500893Z");
+        }
+        const batch = page.items.map((row: { id: string }) => row.id);
+        expect(batch).toEqual(ordered.slice(i * 2, i * 2 + 2));
+        seen.push(...batch);
+        cursor = page.nextCursor;
+        if (i < 2) {
+          expect(cursor).toBeTruthy();
+          expect(
+            (
+              await read(
+                `threads?pageSize=2&cursor=${encodeURIComponent(String(cursor))}`,
+                other,
+              )
+            ).status,
+          ).toBe(422);
+        }
+      }
+      expect(cursor).toBeNull();
+      expect(seen).toEqual(ordered);
+      const member = randomUUID();
+      runtime.clerkId = `conversation-member-${randomUUID()}`;
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${member},${runtime.clerkId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspace},${member})`;
+      });
+      expect((await read(path)).status).toBe(200);
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspace} AND user_id=${member}`;
+      expect([403, 404]).toContain((await read(path)).status);
       expect(remote).not.toHaveBeenCalled();
     } finally {
       runtime.db = null;

@@ -1,0 +1,6 @@
+{
+  "apps/web/src/modules/brand/client/brand-client.test.tsx": "4eae8c3402b6a696abb744de225c338b9ee27c91cc9c302ff3096b7d14b44a4c",
+  "apps/web/src/modules/brand/client/brand-client.tsx": "ccd678fd7be6a7c7714c162b648cd763f4af01827e29376d641ed1d8cff96a82",
+  "apps/web/src/modules/brand/client/mutation-request.test.ts": "aa690f32e61a6cb8414aaa0966c654304284c9ea66eaf73942e965493f4a04c6",
+  "apps/web/src/modules/brand/client/mutation-request.ts": "1a684f5736514ffe3ab7010f43ce2200ce7d1fbb49a5fbb9799f3472f5c4d61f"
+}
