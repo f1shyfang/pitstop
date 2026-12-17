@@ -1416,6 +1416,91 @@ it("rechecks actual opportunity producer lifetimes without creating or activatin
   }
 });
 
+it.each(["customer", "trend"] as const)(
+  "filters %s history before105 newer opposite-kind rows and preserves exact safe continuation",
+  async (kind) => {
+    const f = await manualWorkspace();
+    try {
+      const source = await f.evidence(f.workspace);
+      const body = {
+        kind,
+        title: "Retained older interpretation",
+        body: "Private historical content",
+        sources: [{ evidenceId: source.id, revision: 1 }],
+        windowStart: "2026-01-01T00:00:00.000Z",
+        windowEnd: "2026-01-03T00:00:00.000Z",
+        limitations: "Bounded owner observations",
+      };
+      const old = await f.mutate("insights", f.workspace, "POST", body),
+        recent = await f.mutate("insights", f.workspace, "POST", {
+          ...body,
+          title: "Recent matching interpretation",
+        });
+      expect(old.status).toBe(201);
+      expect(recent.status).toBe(201);
+      const oldId = (await old.json()).data.id as string,
+        recentId = (await recent.json()).data.id as string;
+      await f.client.query(
+        "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=$2::uuid THEN interval '2 microseconds' ELSE interval '1 microsecond' END WHERE workspace_id=$1 AND id IN ($2::uuid,$3::uuid)",
+        [f.workspace, recentId, oldId],
+      );
+      await f.client.query(
+        "INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status,window_start,window_end,limitations) SELECT $1,$2,'Synthetic unrelated interpretation','Controlled history fixture','manual','draft','2026-01-01','2026-01-03','Bounded fixture' FROM generate_series(1,105)",
+        [f.workspace, kind === "customer" ? "trend" : "customer"],
+      );
+      const read = async (query: string) => {
+        const response = await f.handlers.insights(
+          new Request(`https://local.test/insights${query}`),
+          f.workspace,
+        );
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      expect(await read("")).toHaveLength(100);
+      const first = await read(`?view=${kind}&limit=1`);
+      expect(first.items.map((item: { id: string }) => item.id)).toEqual([
+        recentId,
+      ]);
+      expect(first.items[0]).not.toHaveProperty("cursorTime");
+      const second = await read(
+        `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+      );
+      expect(second.items.map((item: { id: string }) => item.id)).toEqual([
+        oldId,
+      ]);
+      expect(second.nextCursor).toBeNull();
+      await f.client.query(
+        "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE id=$1",
+        [oldId],
+      );
+      const due = await read(
+        `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+      );
+      expect(due.items[0]).toMatchObject({ id: oldId, expired: true });
+      expect(JSON.stringify(due)).not.toContain(body.body);
+      const key = randomUUID(),
+        archive = { action: "archive", expectedVersion: 1 };
+      expect(
+        (await f.mutate("insights", f.workspace, "PATCH", archive, oldId, key))
+          .status,
+      ).toBe(200);
+      expect(
+        (await f.mutate("insights", f.workspace, "PATCH", archive, oldId, key))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await read(
+            `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+          )
+        ).items,
+      ).toEqual([]);
+    } finally {
+      await f.client.close();
+    }
+  },
+);
+
 it.each(["ordinary", "stored-private-archive", "stored-private-redact"])(
   "preserves safe removal and archive receipt replay %s",
   async (state) => {

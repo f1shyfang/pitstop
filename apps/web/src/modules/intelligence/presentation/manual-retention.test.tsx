@@ -19,6 +19,7 @@ type Workspace = {
 };
 const h = vi.hoisted(() => ({
   request: vi.fn(),
+  transport: vi.fn(),
   privacy: true,
   manualTrends: false,
   workspace: {} as Workspace,
@@ -58,7 +59,24 @@ beforeEach(() => {
     current: () => h.workspace,
   };
   h.request.mockReset();
+  h.transport.mockReset();
+  // Preserve the parent's controlled transport assertions while adapting the
+  // real mounted insight collection query to its new page envelope.
   h.request.mockImplementation(async (path, init) => {
+    const history = !init?.method && path.includes("/insights?");
+    const value = await h.transport(history ? path.split("?")[0] : path, init);
+    if (history && Array.isArray(value))
+      return {
+        items: value.filter(
+          (item) =>
+            item.kind ===
+            new URL(path, "https://local.test").searchParams.get("view"),
+        ),
+        nextCursor: null,
+      };
+    return value;
+  });
+  h.transport.mockImplementation(async (path, init) => {
     if (path.endsWith("/capabilities"))
       return { research: { privacy: h.privacy, manualTrends: h.manualTrends } };
     if (init?.method) return insight;
@@ -114,7 +132,7 @@ it.each(["Refresh insights", "Correct evidence", "Refresh evidence"])(
       provider_version: null,
     };
     let due = false;
-    h.request.mockImplementation(async (path) => {
+    h.transport.mockImplementation(async (path) => {
       const row = due
         ? { ...full, excerpt: "", reference_url: null, expired: true }
         : full;
@@ -171,7 +189,7 @@ const expired = { ...healthy, excerpt: "", reference_url: null, expired: true };
 it("keeps an uncertain acceptance retry exact when the evidence panel learns of expiry", async () => {
   const writes: RequestInit[] = [];
   let due = false;
-  h.request.mockImplementation(async (path, init) => {
+  h.transport.mockImplementation(async (path, init) => {
     if (init?.method) {
       writes.push(init);
       if (writes.length === 1) throw Error("reply lost");
@@ -223,7 +241,7 @@ it.each(["older", "offline"])(
   "keeps a held citation result from reopening expired text after an %s reply",
   async (mode) => {
     let held: (() => void) | undefined;
-    h.request.mockImplementation(async (path) => {
+    h.transport.mockImplementation(async (path) => {
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };
       if (path.endsWith("/insights")) return [insight];
@@ -256,6 +274,161 @@ it.each(["older", "offline"])(
   },
 );
 
+it("retires unverified insight summaries when a sibling discovers source expiry before opening detail", async () => {
+  let due = false;
+  h.transport.mockImplementation(async (path) => {
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights"))
+      return [
+        due
+          ? {
+              ...insight,
+              title: "Expired insight",
+              body: "",
+              sources: [],
+              expired: true,
+            }
+          : insight,
+      ];
+    if (path.endsWith(`/insights/${insight.id}`)) return insight;
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      return due ? expired : healthy;
+    return { items: [healthy], nextCursor: null };
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  await screen.findByText(healthy.excerpt);
+  due = true;
+  await act(async () => click("Correct evidence"));
+  await screen.findByText("This source is no longer available for correction.");
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("retires an older-page snapshot on sibling expiry until a fresh scoped history fetch", async () => {
+  let due = false;
+  let releaseOlder!: (value: unknown) => void;
+  let releaseFresh: ((value: unknown) => void) | undefined;
+  const old = {
+    ...insight,
+    id: "33333333-3333-4333-8333-333333333333",
+    title: "Late private older summary",
+  };
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("No write expected");
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.includes("/insights?")) {
+      if (path.includes("cursor="))
+        return new Promise((resolve) => {
+          releaseOlder = resolve;
+        });
+      if (due)
+        return new Promise((resolve) => {
+          releaseFresh = resolve;
+        });
+      return { items: [insight], nextCursor: "old-cursor" };
+    }
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      return due ? expired : healthy;
+    return { items: [healthy], nextCursor: null };
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  await screen.findByText(healthy.excerpt);
+  click("Load older insights");
+  due = true;
+  await act(async () => click("Correct evidence"));
+  await screen.findByText("This source is no longer available for correction.");
+  expect(screen.queryByText(insight.title)).toBeNull();
+  await act(async () =>
+    releaseOlder({ items: [old], nextCursor: "next-old-cursor" }),
+  );
+  expect(screen.queryByText(old.title)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Load older insights" }),
+  ).toBeNull();
+  if (!releaseFresh) await act(async () => click("Refresh insights"));
+  if (!releaseFresh) throw Error("Expected fresh history read");
+  await act(async () =>
+    releaseFresh?.({
+      items: [
+        {
+          ...insight,
+          expired: true,
+          title: "Expired insight",
+          body: "",
+          sources: [],
+        },
+      ],
+      nextCursor: "fresh-cursor",
+    }),
+  );
+  await screen.findByText("Expired insight");
+  expect(
+    screen.getByRole("button", { name: "Load older insights" }),
+  ).toHaveProperty("disabled", false);
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("retains an unrelated healthy editor while a newly expired sibling source retires summaries", async () => {
+  const other = {
+    ...healthy,
+    id: "44444444-4444-4444-8444-444444444444",
+    excerpt: "Healthy independent source",
+  };
+  const separate = {
+    ...insight,
+    sources: [{ evidence_id: other.id, revision: other.current_revision }],
+  };
+  let due = false;
+  h.transport.mockImplementation(async (path) => {
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) return [separate];
+    if (path.endsWith(`/insights/${insight.id}`)) return separate;
+    if (path.endsWith(`/evidence/${other.id}`)) return other;
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      return due ? expired : healthy;
+    if (path.endsWith("/evidence")) return [due ? expired : healthy, other];
+    return { items: [healthy], nextCursor: null };
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  await screen.findByText(insight.body);
+  click("Edit insight");
+  await screen.findByLabelText("Insight body");
+  due = true;
+  await act(async () => click("Correct evidence"));
+  await screen.findByText("This source is no longer available for correction.");
+  expect(screen.getByLabelText("Insight body")).toHaveProperty(
+    "value",
+    insight.body,
+  );
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    insight.title,
+  );
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+// These parent regression fixtures see the actual scoped history query. Keep
+// their captured array snapshots, then expose the real page envelope after
+// transport settlement, including deliberately held old responses.
+function parentHistoryTransport(
+  implementation: (path: string, init?: RequestInit) => Promise<unknown>,
+) {
+  h.request.mockImplementation(async (path, init) => {
+    const value = await implementation(path, init);
+    return !init?.method && path.includes("/insights?") && Array.isArray(value)
+      ? { items: value, nextCursor: null }
+      : value;
+  });
+}
+
 it.each([
   "list only",
   "held first page",
@@ -269,10 +442,10 @@ it.each([
     let due = false;
     let reads = 0;
     let release: (() => void) | undefined;
-    h.request.mockImplementation(async (path) => {
+    parentHistoryTransport(async (path) => {
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };
-      if (path.endsWith("/insights")) {
+      if (path.includes("/insights?view=customer&limit=25")) {
         reads++;
         if (
           (reads === 1 && scenario === "held first page") ||
@@ -346,10 +519,10 @@ it.each(["Edit insight", "Refresh insights", "Open insight"] as const)(
     let due = false;
     let expiredRead = false;
     let release: (() => void) | undefined;
-    h.request.mockImplementation(async (path) => {
+    parentHistoryTransport(async (path) => {
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };
-      if (path.endsWith("/insights")) return [summary];
+      if (path.includes("/insights?view=customer&limit=25")) return [summary];
       if (path.endsWith("/insights/" + insight.id)) return record;
       if (path.endsWith("/evidence/" + healthy.id)) {
         if (due) expiredRead = true;
@@ -405,7 +578,7 @@ it.each(["evidence", "insight"] as const)(
     let expiredListRead = false;
     const waits: (() => void)[] = [];
     const { sources: _, ...summary } = insight;
-    h.request.mockImplementation(async (path) => {
+    parentHistoryTransport(async (path) => {
       if (path.endsWith("/capabilities")) {
         if (due)
           return new Promise((resolve) => {
@@ -413,7 +586,7 @@ it.each(["evidence", "insight"] as const)(
           });
         return { research: { privacy: true } };
       }
-      if (path.endsWith("/insights")) {
+      if (path.includes("/insights?view=customer&limit=25")) {
         if (due && panel === "insight") expiredListRead = true;
         return due
           ? [
@@ -470,13 +643,13 @@ it("does not restore an old list from command readback after a newly proved expi
   const { sources: _, ...summary } = insight;
   let held: (() => void) | undefined;
   let saved = false;
-  h.request.mockImplementation(async (path, init) => {
+  parentHistoryTransport(async (path, init) => {
     if (init?.method) {
       saved = true;
       return { id: insight.id };
     }
     if (path.endsWith("/capabilities")) return { research: { privacy: true } };
-    if (path.endsWith("/insights")) {
+    if (path.includes("/insights?view=customer&limit=25")) {
       if (saved)
         return new Promise((resolve) => {
           held = () => resolve([summary]);
@@ -512,6 +685,74 @@ it("does not restore an old list from command readback after a newly proved expi
   );
 });
 
+it("retires history continuation when its own citation picker discovers an unselected expired source", async () => {
+  h.request.mockImplementation(async (path) => {
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.includes("/insights?"))
+      return { items: [insight], nextCursor: "stale-picker-cursor" };
+    if (path.endsWith("/evidence")) return [expired];
+    return [];
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText(insight.title);
+  expect(
+    screen.getByRole("button", { name: "Load older insights" }),
+  ).toBeTruthy();
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  click("Close insight");
+  expect(
+    screen.queryByRole("button", { name: "Load older insights" }),
+  ).toBeNull();
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(h.request.mock.calls.some(([path]) => path.includes("cursor="))).toBe(
+    false,
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("does not restore a stale continuation from busy command readback after newly proved expiry", async () => {
+  const { sources: _, ...summary } = insight;
+  let saved = false;
+  let release!: (value: unknown) => void;
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      saved = true;
+      return { id: insight.id };
+    }
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.includes("/insights?")) {
+      if (saved)
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      return { items: [summary], nextCursor: "before-command-cursor" };
+    }
+    if (path.endsWith(`/insights/${insight.id}`)) return insight;
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      return saved ? expired : healthy;
+    return { items: [healthy], nextCursor: null };
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  click("Open insight");
+  await screen.findByText(insight.body);
+  click("Accept insight");
+  await act(async () => click("Confirm acceptance"));
+  if (!release) throw Error("Expected held command readback");
+  await act(async () => click("Correct evidence"));
+  await act(async () =>
+    release({ items: [summary], nextCursor: "stale-after-expiry-cursor" }),
+  );
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Load older insights" }),
+  ).toBeNull();
+  expect(h.request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    1,
+  );
+});
+
 it.each([
   "edit discovers expiry",
   "sibling discovers expiry",
@@ -530,7 +771,7 @@ it.each([
     let due = false;
     let held: (() => void) | undefined;
     let lists = 0;
-    h.request.mockImplementation(async (path, init) => {
+    h.transport.mockImplementation(async (path, init) => {
       if (init?.method) throw Error("Unexpected mutation");
       if (path.endsWith("/capabilities"))
         return { research: { privacy: true } };

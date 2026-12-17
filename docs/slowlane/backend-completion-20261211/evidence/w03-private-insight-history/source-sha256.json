@@ -1,0 +1,14 @@
+{
+  "apps/web/src/components/fastlane/extras.test.tsx": "d762a3e04576d4f9db876c2a58971b39b4a925e25d8cc69f45314cac05344f76",
+  "apps/web/src/modules/intelligence/application/insight-history.test.ts": "b1cb9985d5dfe62ebe9ec3c9a80095ccf9c7c31c1192d8e974df68b11c82c3a9",
+  "apps/web/src/modules/intelligence/application/insight-history.ts": "c2ed20f17e0c7903ad7c45b65a27bf1c4e6878b9b19bbac97a908efd4a8d9dc0",
+  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "0872f0c1226d96df63e4c158654514cc726ce41f28239728b44a2808e6f73b01",
+  "apps/web/src/modules/intelligence/infrastructure/insight-edit-citations.pglite.test.ts": "207d4490f9ccc969dbad8b2203d2459897c904f4ad230b489ade7acf84185069",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "8c487299c78a52cbaed6c1ed81d5e271e12509f2aee8e16aeb4be9240feb2533",
+  "apps/web/src/modules/intelligence/presentation/handlers.ts": "710f0876484859644716febf46b52b61a9c11dd62a99e3387889146b96e938a6",
+  "apps/web/src/modules/intelligence/presentation/http.ts": "dbc7a3eb070bf950b42dd0f0fe067d90b0d69b40506dab3ecc21c4dcc4bf7e02",
+  "apps/web/src/modules/intelligence/presentation/insight-history.test.ts": "58fe544af53ce8bc26044134884cbf639eb53b52b92c5cf4c3600bfc9c074a4a",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "9aeac95f7d817b19fa10a309aad9da3e07622dbe062bf7e61c697c55508987cd",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "eb55313d6f99aefb4d55c022d621b66bcdb1a8757080e7a80dfd085aeed90d0e",
+  "apps/web/src/modules/intelligence/presentation/manual-retention.test.tsx": "130427f69db91bded8b6f9d0c438a94c9089c702d522e750ad905664d2bc3454"
+}
