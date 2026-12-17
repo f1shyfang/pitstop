@@ -10,4 +10,6 @@ The [source manifest](evidence/w09-device-theme-recovery/source-sha256.json) cov
 
 The same ten mounted tests failed against the original app and passed after the fix. They include reload, both control surfaces, corrupt values, blocked reads, failed writes and recovery. The combined five-suite run passed 40 tests, plus route generation, TypeScript and scoped Biome. Independent review passed fifteen mounted checks including five additional controls for page changes, workspace transitions and preservation of device values.
 
+The first combined Home and Settings run found two setup failures. The success fixture returned a non-UUID and left its session marker in place. The upstream workspace creation change contains the fixture correction, a separate malformed-reply check and the failed logs. The integrated theme candidate `564dfa7236a3ac3b943a07ec28e4025ccacc6374` against `d567d44810f4a9fdae8ecafb7e069bc724bba6d2` passed route generation, TypeScript, scoped Biome and 161 checks in 12 files. This wider set emitted the same React `act` warnings as the workspace run. Counts overlap.
+
 These tests mount the actual React components using controlled storage, navigation and identity. They do not prove persistence on every browser or under changes to browser privacy settings.

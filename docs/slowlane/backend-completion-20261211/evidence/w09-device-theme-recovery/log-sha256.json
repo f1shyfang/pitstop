@@ -74,5 +74,21 @@
   "w09-theme-3b71-controls.log": {
     "raw": "6e0007824b98cb8d5ebccc4f4cf45543e5cc74a572b6a6fd2fe71d4c0128963d",
     "gzip": "3717410fe9600e21440c99dcdd535ecf06fa86bb200624e2971bb81a859c85ea"
+  },
+  "w09-theme-rechecked-biome.log": {
+    "raw": "1bf85449cf278140cfcf5e6211e4525cbe04faa998b30226ba0dc38614383d4a",
+    "gzip": "ce9df2a241549a1055b8c01aa87a37788ee0af6e1bf4e146733ce834e24f90d6"
+  },
+  "w09-theme-rechecked-portable.log": {
+    "raw": "2f1a0fa2febc3cff3af941b791496302903d870c55d85ab226dd1413ddd615f4",
+    "gzip": "0b23a9b354d02978ceaa245d371b2ce2162b69864de185980cc5fdac617a02f2"
+  },
+  "w09-theme-rechecked-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-theme-rechecked-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
   }
 }

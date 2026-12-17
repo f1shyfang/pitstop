@@ -1,5 +1,5 @@
 {
-  "apps/web/src/components/fastlane/app.tsx": "b36842322cb7becf6c48c7a666d1a3594d42d71475b4f79a36b1ec7f16f1cfee",
+  "apps/web/src/components/fastlane/app.tsx": "c596d1e8ae7e62db832770636845878e2b6407e85b78aee870a273ff0471e3bd",
   "apps/web/src/components/fastlane/device-theme.test.tsx": "838ad6de020953e4533aaaa58cfe23cdada8da12f1b98288a8bf0aba665ea766",
   "apps/web/src/components/fastlane/use-device-theme.ts": "c862aefce9faa81ab3d4735aac40cfca82242340d059aad90ef2bc1f55acbce4"
 }
