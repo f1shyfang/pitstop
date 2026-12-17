@@ -39,6 +39,14 @@ type Insight = {
   sampleCount?: number | null;
 };
 type InsightPage = { items: Insight[]; nextCursor: string | null };
+function historyKeyUnavailable(cause: unknown) {
+  return (
+    cause instanceof ApiError &&
+    cause.status === 503 &&
+    cause.code === "PROVIDER_UNAVAILABLE" &&
+    cause.fields?.history === "key_unavailable"
+  );
+}
 function insightPage(
   value: InsightPage,
   kind: "customer" | "trend",
@@ -435,10 +443,7 @@ function ManualInsights({
       if (
         !recentView &&
         rows.status === "rejected" &&
-        rows.reason instanceof ApiError &&
-        rows.reason.status === 503 &&
-        rows.reason.code === "PROVIDER_UNAVAILABLE" &&
-        rows.reason.fields?.history === "key_unavailable"
+        historyKeyUnavailable(rows.reason)
       )
         setHistoryKeyMissing(true);
       const ready =
@@ -598,6 +603,7 @@ function ManualInsights({
     if (
       !current() ||
       recentViewRef.current ||
+      historyKeyMissing ||
       (kind === "trend" && !trendsRef.current) ||
       !displayReady ||
       loading ||
@@ -674,13 +680,19 @@ function ManualInsights({
         current() &&
         sequence.current === attempt &&
         historyFlight.current === flight
-      )
+      ) {
+        if (historyKeyUnavailable(cause)) {
+          setHistoryKeyMissing(true);
+          setNextCursor(null);
+          return;
+        }
         setOlderError(
           cause instanceof ApiError &&
             [400, 409, 410, 422].includes(cause.status)
             ? "History continuation changed. Refresh insights to start again."
             : message(cause),
         );
+      }
     } finally {
       if (historyFlight.current === flight) {
         historyFlight.current = null;

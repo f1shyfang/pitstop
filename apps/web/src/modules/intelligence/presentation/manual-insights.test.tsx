@@ -2792,3 +2792,88 @@ it("only allows authoring after a configured history read proves the ordinary co
   expect(add()?.disabled).toBe(false);
   expect(enabled).toBe(false);
 });
+
+it.each([
+  "absent signing key",
+  "ordinary transport failure",
+  "typed refusal on first page",
+  "denied",
+  "recovered",
+] as const)(
+  "treats a proven missing command key consistently after %s",
+  async (scenario) => {
+    h.rawHistory = true;
+    h.privacy = false;
+    let missing = false;
+    const first = initialHistoryRows(insight);
+    const selected = { ...insight, id: first[0].id, title: first[0].title };
+    const normal = implementation();
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method) throw Error("Unexpected write");
+      if (path.includes("/insights?")) {
+        if (missing && scenario === "ordinary transport failure")
+          throw new ApiError("PROVIDER_UNAVAILABLE", "Unavailable.", 503);
+        if (missing && scenario === "denied")
+          throw new ApiError("FORBIDDEN", "Denied.", 403);
+        if (missing)
+          throw new ApiError(
+            "PROVIDER_UNAVAILABLE",
+            "Signing unavailable",
+            503,
+            { history: "key_unavailable" },
+          );
+        return { items: first, nextCursor: "older" };
+      }
+      if (path.endsWith("/insights/" + selected.id)) return selected;
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText(selected.title);
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Open insight" })[0],
+      );
+    });
+    expect(
+      screen.getByRole("button", { name: "Archive insight" }),
+    ).toHaveProperty("disabled", false);
+    missing = true;
+    await act(async () => {
+      click(
+        scenario === "typed refusal on first page"
+          ? "Refresh insights"
+          : "Load older insights",
+      );
+    });
+    const readRecent = () =>
+      screen.queryByRole("button", { name: "Read recent insights" });
+    const archive = () =>
+      screen.queryByRole("button", {
+        name: "Archive insight",
+      }) as HTMLButtonElement | null;
+    if (scenario === "recovered") {
+      expect(readRecent()).toBeTruthy();
+      expect(archive()).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /older insights/i }),
+      ).toBeNull();
+      missing = false;
+      await act(async () => {
+        click("Refresh insights");
+      });
+      expect(readRecent()).toBeNull();
+      expect(archive()?.disabled).toBe(false);
+    } else if (
+      scenario === "absent signing key" ||
+      scenario === "typed refusal on first page"
+    ) {
+      expect({
+        fallback: !!readRecent(),
+        write: !!archive() && !archive()?.disabled,
+      }).toEqual({ fallback: true, write: false });
+    } else {
+      expect(readRecent()).toBeNull();
+    }
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
