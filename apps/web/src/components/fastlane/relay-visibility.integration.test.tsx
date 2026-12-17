@@ -1249,3 +1249,134 @@ it("does not admit an older-page read while a newer full snapshot is pending", a
   );
   expect(p18Input().value).toBe("Keep after full read");
 });
+
+it.each([
+  "bootstrap failure after loss",
+  "bootstrap failure before send",
+  "changed session",
+  "changed role",
+  "long edit on live page",
+  "fresh edit on live page",
+  "held then interrupted",
+  "ordinary lost",
+] as const)("P18 scoped recovery remains usable after %s", async (scenario) => {
+  const started = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(started);
+  const writes: RequestInit[] = [];
+  let outage = false;
+  let changed = false;
+  let interrupt: (() => void) | undefined;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/identity/bootstrap") {
+      if (outage) throw Error("Temporarily offline");
+      if (changed && scenario === "changed role")
+        return bootstrap({ ...owner, role: "member" });
+    }
+    if (
+      path.includes(`/threads/${threadId}/messages`) &&
+      init?.method === "POST"
+    ) {
+      writes.push(init);
+      if (scenario === "held then interrupted" && writes.length === 1)
+        return new Promise((_, reject) => {
+          interrupt = () => reject(Error("Reply lost"));
+        });
+      throw Error("Reply lost");
+    }
+    return p18Base(path, init);
+  });
+  const view = render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  await screen.findByText("Current message");
+  fireEvent.change(p18Input(), { target: { value: p18Text } });
+  p18Tap("Attach saved media");
+  await screen.findByRole("button", { name: `Select ${p18Id} version 4` });
+  p18Tap(`Select ${p18Id} version 4`);
+  p18Tap("Done choosing media");
+  if (scenario.endsWith("on live page")) {
+    clock.mockReturnValue(
+      started + (scenario.startsWith("long") ? 900001 : 895000),
+    );
+    p18Tap("Workspace");
+    expect({
+      preserved: !!screen.queryByDisplayValue(p18Text),
+      attached: !!screen.queryByRole("button", {
+        name: `Remove ${p18Id} version 4`,
+      }),
+      writes: writes.length,
+    }).toEqual({ preserved: true, attached: true, writes: 0 });
+    return;
+  }
+  const sent = scenario !== "bootstrap failure before send";
+  if (sent)
+    await act(async () => {
+      fireEvent.keyDown(p18Input(), { key: "Enter" });
+    });
+  if (
+    scenario.startsWith("bootstrap failure") ||
+    scenario.startsWith("changed")
+  ) {
+    outage = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(screen.queryByDisplayValue(p18Text)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Retry exact send" }),
+    ).toBeNull();
+    await screen.findAllByText(/Workspace identity could not be loaded/);
+    outage = false;
+    changed = true;
+    if (scenario === "changed session") {
+      chatScope.session = "session-new";
+      view.rerender(
+        <WorkspaceProvider>
+          <Pitstop />
+        </WorkspaceProvider>,
+      );
+    } else {
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+      });
+    }
+  } else if (scenario === "held then interrupted") {
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await act(async () => {
+      interrupt?.();
+    });
+  }
+  await screen.findByText("Current message");
+  const shouldRecover = !scenario.startsWith("changed");
+  expect({
+    value: p18Input().value,
+    attached: !!screen.queryByRole("button", {
+      name: `Remove ${p18Id} version 4`,
+    }),
+    retry: !!screen.queryByRole("button", { name: "Retry exact send" }),
+    writes: writes.length,
+  }).toEqual({
+    value: shouldRecover ? p18Text : "",
+    attached: shouldRecover,
+    retry: sent && shouldRecover,
+    writes: sent ? 1 : 0,
+  });
+  if (sent && shouldRecover) {
+    const warns = !!screen.queryByText(
+      /duplicate|could not confirm|unconfirmed|previous send may have/i,
+    );
+    await act(async () => {
+      p18Tap("Retry exact send");
+    });
+    expect(writes).toHaveLength(2);
+    expect(writes[1].body).toBe(writes[0].body);
+    expect(new Headers(writes[1].headers).get("Idempotency-Key")).toBe(
+      new Headers(writes[0].headers).get("Idempotency-Key"),
+    );
+    expect(warns).toBe(true);
+  }
+});

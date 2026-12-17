@@ -119,6 +119,12 @@ function ScopedComposer({
   const recovery = useWorkspaceChatRecovery();
   const [recoveryEpoch] = useState(() => recovery?.epoch ?? 0);
   const [restored] = useState(() => recovery?.read());
+  const recoveryOwner = useRef({});
+  useLayoutEffect(() => {
+    const owner = recoveryOwner.current;
+    recovery?.attach(recoveryEpoch, owner);
+    return () => recovery?.detach(owner);
+  }, [recovery, recoveryEpoch]);
   const planningFetch = usePlanningFetch("resource-denied");
   const identity = useWorkspace();
   const router = useRouter();
@@ -425,6 +431,12 @@ function ScopedComposer({
       {saved && <Link href={`/home/planning/${saved}`}>Open saved chat</Link>}
       {pending && (
         <div className="composer-tools">
+          {!error && (
+            <p role="alert">
+              The earlier send is unconfirmed. Retry its exact command or check
+              chat history first; creating a new message may duplicate it.
+            </p>
+          )}
           {!expired && (
             <button
               type="button"

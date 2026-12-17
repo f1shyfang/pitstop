@@ -37,6 +37,7 @@ export class WorkspaceChatRecovery {
   private path = "";
   private verified = false;
   private entry: Entry | null = null;
+  private activeOwner: object | null = null;
   private revision = 0;
   private listeners = new Set<() => void>();
   enabled = false;
@@ -55,6 +56,7 @@ export class WorkspaceChatRecovery {
   }
   private reset() {
     this.entry = null;
+    this.activeOwner = null;
     this.epoch++;
     this.withdrawn = false;
   }
@@ -84,14 +86,15 @@ export class WorkspaceChatRecovery {
       !authReady ||
       identity.signOutPending ||
       identity.signOutFailure ||
-      identity.status === "signed_out" ||
-      identity.status === "error"
+      identity.status === "signed_out"
     ) {
       this.reset();
       this.authority = null;
       return;
     }
-    if (identity.status === "loading") {
+    // A transport error is not a membership decision. Keep the hidden entry
+    // until a fresh ready snapshot can verify the exact original authority.
+    if (identity.status === "loading" || identity.status === "error") {
       if (
         identity.actor &&
         identity.selectedWorkspace &&
@@ -117,7 +120,12 @@ export class WorkspaceChatRecovery {
       this.authority = authority;
     }
     this.verified = true;
-    if (this.entry && !this.entry.busy && this.entry.expires <= Date.now()) {
+    if (
+      this.entry &&
+      !this.activeOwner &&
+      !this.entry.busy &&
+      this.entry.expires <= Date.now()
+    ) {
       this.entry = null;
       this.withdrawn = true;
     }
@@ -129,6 +137,15 @@ export class WorkspaceChatRecovery {
       identity.selectedWorkspace?.role,
       identity.selectedWorkspace?.joinedAt,
     ]);
+  }
+  attach(epoch: number, owner: object) {
+    if (this.allowed(epoch)) this.activeOwner = owner;
+  }
+  detach(owner: object) {
+    if (this.activeOwner !== owner) return;
+    this.activeOwner = null;
+    if (this.entry && !this.entry.draft.pending && !this.entry.busy)
+      this.entry.expires = Date.now() + 900000;
   }
   allowed(epoch: number) {
     return this.verified && !this.withdrawn && epoch === this.epoch;
@@ -173,7 +190,7 @@ export class WorkspaceChatRecovery {
   ): ChatRecoveryTicket | null {
     if (!this.allowed(epoch) || this.entry?.busy) return null;
     const entry = {
-      draft: { ...draft, pending: command },
+      draft: { ...draft, pending: command, error: "" },
       busy: true,
       expires: command.started + 86400000,
     };
@@ -199,6 +216,7 @@ export class WorkspaceChatRecovery {
   }
   withdraw() {
     this.entry = null;
+    this.activeOwner = null;
     this.withdrawn = true;
     this.epoch++;
     this.emit();
