@@ -330,6 +330,12 @@ describe.skipIf(!databaseUrl)(
         version: 2,
       });
       expect(again).toEqual(receipt);
+      // Manual creation and proposal acceptance share a single HTTP creation
+      // key namespace. Neither command may replay the other one's response.
+      expect((await mounted("POST", "campaigns", {}, key)).status).toBe(409);
+      expect(
+        (await mounted("POST", "campaigns", { audienceId: a.id }, key)).status,
+      ).toBe(409);
       const campaign = `campaigns/${receipt.campaignId}`;
       expect(await data(mounted("GET", campaign))).toMatchObject({
         state: "draft",

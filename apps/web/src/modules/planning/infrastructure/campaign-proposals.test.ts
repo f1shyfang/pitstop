@@ -189,7 +189,12 @@ async function completed(
 }
 async function counts() {
   return (
-    await engine.query(
+    await engine.query<{
+      drafts: number;
+      receipts: number;
+      capacity: number;
+      audits: number;
+    }>(
       `SELECT (SELECT count(*)::int FROM planning_campaigns) drafts,(SELECT count(*)::int FROM planning_idempotency) receipts,(SELECT count(*)::int FROM test_capacity_effects) capacity,(SELECT count(*)::int FROM identity_audit_events) audits`,
     )
   ).rows[0];
@@ -514,7 +519,7 @@ it("keeps selected angle order, validates active references, and rolls back capa
   const decision = (await result.json()).data;
   expect(
     (
-      await engine.query(
+      await engine.query<{ angle_id: string }>(
         "SELECT angle_id FROM planning_campaign_angles WHERE campaign_id=$1 ORDER BY position",
         [decision.campaignId],
       )
@@ -631,4 +636,33 @@ it("rolls the decision, draft, receipt and capacity back if decision audit fails
     capacity: 1,
     audits: 2,
   });
+});
+
+it("stores the original campaign creation and proposal versions separately in the permanent HTTP receipt", async () => {
+  const source = await completed();
+  const key = randomUUID();
+  const response = await post(
+    `proposals/${source.proposal}/accept`,
+    { expectedVersion: 1 },
+    key,
+  );
+  expect(response.status).toBe(200);
+  const result = (await response.json()).data;
+  const rows = await engine.query(
+    "SELECT operation,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE key=$1",
+    [key],
+  );
+  expect(rows.rows).toEqual([
+    {
+      operation: "campaign.create",
+      permanent: true,
+      result: {
+        id: result.campaignId,
+        version: 1,
+        proposalId: source.proposal,
+        state: "accepted",
+        proposalVersion: 2,
+      },
+    },
+  ]);
 });

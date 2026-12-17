@@ -91,12 +91,24 @@ export type ProposalDecisionResult = {
   version: number;
   campaignId: string | null;
 };
-const receiptSchema = z.strictObject({
-  proposalId: uuid,
-  state: z.enum(["accepted", "rejected"]),
-  version: z.number().int().positive(),
-  campaignId: uuid.nullable(),
-});
+// The existing HTTP capacity contract checks the newly created campaign's
+// ID and initial version in the same transaction. The proposal has its own
+// version, which is the one the decision API returns.
+const receiptSchema = z.discriminatedUnion("state", [
+  z.strictObject({
+    state: z.literal("accepted"),
+    id: uuid,
+    version: z.literal(1),
+    proposalId: uuid,
+    proposalVersion: z.number().int().positive(),
+  }),
+  z.strictObject({
+    state: z.literal("rejected"),
+    proposalId: uuid,
+    version: z.number().int().positive(),
+    campaignId: z.null(),
+  }),
+]);
 function missing(): never {
   throw new PlanningError("NOT_FOUND", "Campaign proposal not found.", 404);
 }
@@ -181,13 +193,18 @@ export function campaignProposals(
     if (
       !parsed.success ||
       parsed.data.proposalId !== id ||
-      parsed.data.state !== (action === "accept" ? "accepted" : "rejected") ||
-      (action === "accept"
-        ? !parsed.data.campaignId
-        : parsed.data.campaignId !== null)
+      parsed.data.state !== (action === "accept" ? "accepted" : "rejected")
     )
       conflict("The earlier proposal receipt could not be verified.");
-    return parsed.data;
+    const stored = parsed.data;
+    return stored.state === "accepted"
+      ? {
+          proposalId: stored.proposalId,
+          state: stored.state,
+          version: stored.proposalVersion,
+          campaignId: stored.id,
+        }
+      : stored;
   }
   return {
     async detail(id: string) {
@@ -235,7 +252,8 @@ export function campaignProposals(
       command: { expectedVersion: number; reviewedDraft?: ProposalDraft },
       key: string,
     ): Promise<ProposalDecisionResult> {
-      const operation = `proposal.${action}`,
+      const operation =
+          action === "accept" ? "campaign.create" : "proposal.reject",
         digest = createHash("sha256")
           .update(
             canonicalJson({
@@ -278,7 +296,17 @@ export function campaignProposals(
             operation,
             key,
             digest,
-            JSON.stringify(result),
+            JSON.stringify(
+              result.state === "accepted"
+                ? {
+                    id: result.campaignId,
+                    version: 1,
+                    proposalId: result.proposalId,
+                    state: result.state,
+                    proposalVersion: result.version,
+                  }
+                : result,
+            ),
           ],
         );
         return result;
@@ -316,9 +344,9 @@ export function campaignProposals(
           : null;
         const {
           rows: [created],
-        } = await connection.query<{ id: string }>(
+        } = await connection.query<{ id: string; version: number }>(
           `INSERT INTO planning_campaigns(workspace_id,created_by,objective_text,objective_version,audience_id,audience_snapshot,current_step)
-     VALUES($1,$2,$3,NULL,$4,$5::text::jsonb,1) RETURNING id`,
+     VALUES($1,$2,$3,NULL,$4,$5::text::jsonb,1) RETURNING id,version`,
           [
             workspaceId,
             actorId,
@@ -331,7 +359,8 @@ export function campaignProposals(
             ),
           ],
         );
-        if (!created) throw Error("PROPOSAL_CAMPAIGN_INSERT_FAILED");
+        if (created?.version !== 1)
+          throw Error("PROPOSAL_CAMPAIGN_INSERT_FAILED");
         campaignId = created.id;
         const angles = selected.angleIds ?? [];
         if (angles.length) {
