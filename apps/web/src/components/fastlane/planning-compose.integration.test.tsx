@@ -477,7 +477,7 @@ const mediaId = "30000000-0000-4000-8000-000000000001";
 const readyMedia = {
   id: mediaId,
   version: 4,
-  status: "ready",
+  status: "ready" as const,
   context: "library",
   mediaType: "image",
   mimeType: "image/png",
