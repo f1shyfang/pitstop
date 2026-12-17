@@ -1034,3 +1034,298 @@ it.each(["removed", "changed", "malformed", "unchanged"])(
     expect(posts()).toHaveLength(1);
   },
 );
+
+it.each(["same", "changed", "removed", "read-failed", "both-failed"])(
+  "rechecks original marker on deliberate reconstructed retry after the proof read %s",
+  async (kind) => {
+    mode = "saved";
+    await mount((path, init) =>
+      path.endsWith("/variants") && init.method === "POST"
+        ? Promise.reject(Error("lost"))
+        : undefined,
+    );
+    await beginSlideEdit();
+    await click("Save as new variant");
+    await screen.findByRole("button", { name: "Retry earlier save" });
+    const key = sessionStorage.key(0);
+    if (!key) throw Error("Expected a recovery key");
+    const raw = sessionStorage.getItem(key);
+    if (!raw) throw Error("Expected a saved marker");
+    await refresh();
+    await screen.findByRole("button", { name: "Retry reconstructed save" });
+    if (kind === "removed") sessionStorage.removeItem(key);
+    if (["changed", "read-failed", "both-failed"].includes(kind))
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(raw),
+          creationId: id(61),
+          requestHash: "2".repeat(64),
+        }),
+      );
+    const current = sessionStorage.getItem(key);
+    const read = Storage.prototype.getItem,
+      write = Storage.prototype.setItem;
+    if (kind.endsWith("failed"))
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+        this: Storage,
+        k: string,
+      ) {
+        if (k === key)
+          throw new DOMException("Storage denied", "SecurityError");
+        return read.call(this, k);
+      });
+    if (kind === "both-failed")
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        k: string,
+        v: string,
+      ) {
+        if (k === key)
+          throw new DOMException("Storage denied", "SecurityError");
+        return write.call(this, k, v);
+      });
+    await click("Retry reconstructed save");
+    if (kind === "same") await waitFor(() => expect(posts()).toHaveLength(2));
+    else await screen.findByText(/Recovery data changed or is unreadable/);
+    vi.restoreAllMocks();
+    const count = posts().length,
+      preserved = sessionStorage.getItem(key) === current,
+      exact = count === 2 && posts()[1].init.body === posts()[0].init.body;
+    expect(preserved).toBe(true);
+    expect(count).toBe(kind === "same" ? 2 : 1);
+    if (kind === "same") expect(exact).toBe(true);
+  },
+);
+it.each([
+  "held-healthy-expired",
+  "held-quota-fresh",
+  "held-quota-expired",
+  "lost-quota-expired",
+])(
+  "keeps prior child ownership on focus across a delayed write %s",
+  async (kind) => {
+    mode = "saved";
+    const reply = deferred(),
+      write = Storage.prototype.setItem;
+    if (kind.includes("quota"))
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        k: string,
+        v: string,
+      ) {
+        if (k.startsWith("creative.saved-child.v1:"))
+          throw new DOMException("out of storage", "QuotaExceededError");
+        return write.call(this, k, v);
+      });
+    await mount((path, init) =>
+      path.endsWith("/variants") && init.method === "POST"
+        ? reply.promise
+        : undefined,
+    );
+    await beginSlideEdit();
+    await click("Save as new variant");
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const uncertain = kind.startsWith("lost");
+    if (uncertain) {
+      await act(async () => reply.reject(Error("lost")));
+      await screen.findByRole("button", { name: "Retry earlier save" });
+    }
+    if (kind.endsWith("expired")) expireSlideClock();
+    const readsBefore = calls.filter(
+      ({ path, init }) => path.endsWith("/variants") && init.method !== "POST",
+    ).length;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() =>
+      expect(
+        calls.filter(
+          ({ path, init }) =>
+            path.endsWith("/variants") && init.method !== "POST",
+        ).length,
+      ).toBeGreaterThan(readsBefore),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "Checking the saved parent before restoring slide edits.",
+        ),
+      ).toBeNull(),
+    );
+    const resume = screen.queryByRole("button", {
+      name: "Resume selected variant inputs",
+    }) as HTMLButtonElement | null;
+    const offered = !!resume && !resume.disabled;
+    if (offered) {
+      await beginSlideEdit();
+      if (
+        !(
+          screen.getByRole("button", {
+            name: "Save as new variant",
+          }) as HTMLButtonElement
+        ).disabled
+      )
+        await click("Save as new variant");
+      await act(async () => {});
+    }
+    const count = posts().length;
+    if (!uncertain) await act(async () => reply.reject(Error("lost")));
+    expect(count).toBe(1);
+  },
+);
+
+it("requires a fresh settled read and explicit separate-copy review after quota-backed payload expiry", async () => {
+  mode = "saved";
+  const nativeSet = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key: string,
+    value: string,
+  ) {
+    if (key.startsWith("creative.saved-child.v1:"))
+      throw new DOMException("quota", "QuotaExceededError");
+    return nativeSet.call(this, key, value);
+  });
+  await mount((path, init) =>
+    path.endsWith("/variants") && init.method === "POST"
+      ? Promise.reject(Error("lost"))
+      : undefined,
+  );
+  await beginSlideEdit();
+  await click("Save as new variant");
+  await screen.findByRole("button", { name: "Retry earlier save" });
+  const first = JSON.parse(String(posts()[0].init.body));
+  expireSlideClock();
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByText(
+    /earlier child save is unresolved and its local text is unavailable/,
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", {
+        name: "Start a new parent copy after review",
+      }),
+    ).toBeTruthy(),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+  ).toBeNull();
+  expect(posts()).toHaveLength(1);
+  fireEvent.click(
+    screen.getByRole("checkbox", {
+      name: /I reviewed the saved variants and understand another copy/,
+    }),
+  );
+  await click("Start a new parent copy after review");
+  expect(posts()).toHaveLength(1);
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  fireEvent.change(screen.getByLabelText("Slide 1 text"), {
+    target: { value: "Deliberate separate copy" },
+  });
+  await click("Save as new variant");
+  await waitFor(() => expect(posts()).toHaveLength(2));
+  expect(JSON.parse(String(posts()[1].init.body)).creationId).not.toBe(
+    first.creationId,
+  );
+});
+it("does not evict a quota-failed child fence while other unsent slide drafts use the bounded cache", async () => {
+  mode = "saved";
+  const nativeSet = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key: string,
+    value: string,
+  ) {
+    if (key.startsWith("creative.saved-child.v1:"))
+      throw new DOMException("quota", "QuotaExceededError");
+    return nativeSet.call(this, key, value);
+  });
+  const view = await mount((path, init) =>
+    path.endsWith("/variants") && init.method === "POST"
+      ? Promise.reject(Error("lost"))
+      : undefined,
+  );
+  await beginSlideEdit();
+  await click("Save as new variant");
+  await screen.findByRole("button", { name: "Retry earlier save" });
+  const first = variant;
+  for (let n = 0; n < 5; n++) {
+    variant = { ...originalVariant(), id: id(80 + n) };
+    view.rerender(tree());
+    await beginSlideEdit();
+  }
+  variant = first;
+  view.rerender(tree());
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await waitFor(() =>
+    expect(
+      screen.queryByText(
+        "Checking the saved parent before restoring slide edits.",
+      ),
+    ).toBeNull(),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Resume selected variant inputs" }),
+  ).toBeNull();
+  expect(posts()).toHaveLength(1);
+});
+
+it.each(["removed", "changed", "unreadable"])(
+  "checks the marker again after asynchronous fingerprinting: %s",
+  async (state) => {
+    mode = "saved";
+    await mount((path, init) =>
+      path.endsWith("/variants") && init.method === "POST"
+        ? Promise.reject(Error("lost"))
+        : undefined,
+    );
+    await beginSlideEdit();
+    await click("Save as new variant");
+    await screen.findByRole("button", { name: "Retry earlier save" });
+    const key = sessionStorage.key(0);
+    if (!key) throw Error("Missing marker");
+    const raw = sessionStorage.getItem(key);
+    if (!raw) throw Error("Missing receipt");
+    await refresh();
+    await screen.findByRole("button", { name: "Retry reconstructed save" });
+    const held = deferred<ArrayBuffer>();
+    let fingerprint: ArrayBuffer | undefined;
+    const realDigest = crypto.subtle.digest.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(
+      async (algorithm, data) => {
+        fingerprint = await realDigest(algorithm, data);
+        return held.promise;
+      },
+    );
+    await click("Retry reconstructed save");
+    await waitFor(() => expect(fingerprint).toBeDefined());
+    if (state === "removed") sessionStorage.removeItem(key);
+    if (state === "changed")
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(raw),
+          creationId: id(72),
+          requestHash: "e".repeat(64),
+        }),
+      );
+    const expected = sessionStorage.getItem(key),
+      realGet = Storage.prototype.getItem;
+    const spy =
+      state === "unreadable"
+        ? vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+            this: Storage,
+            name: string,
+          ) {
+            if (name === key) throw new DOMException("denied", "SecurityError");
+            return realGet.call(this, name);
+          })
+        : undefined;
+    if (!fingerprint) throw Error("Missing fingerprint");
+    await act(async () => held.resolve(fingerprint));
+    await screen.findByText(/Recovery data changed or is unreadable/);
+    spy?.mockRestore();
+    expect(posts()).toHaveLength(1);
+    expect(sessionStorage.getItem(key)).toBe(expected);
+  },
+);

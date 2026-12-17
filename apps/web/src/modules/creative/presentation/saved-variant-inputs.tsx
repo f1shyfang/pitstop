@@ -228,6 +228,7 @@ type ChildWrite = {
   submitted: Parsed;
   resetDraft: ResumeDraft;
   pending: boolean;
+  reconstructed?: boolean;
   readAfter: number;
   message?: string;
   childId?: string;
@@ -363,6 +364,65 @@ export class SavedVariantSession {
     } catch {
       this.unreadable.add(key);
       this.publish();
+    }
+  }
+  markerStored(key: string) {
+    return this.markerFrames.get(key)?.raw != null;
+  }
+  markerReadable(key: string) {
+    return (
+      !!this.markerFrames.get(key) &&
+      !this.unreadable.has(key) &&
+      !this.invalidMarkers.has(key)
+    );
+  }
+  adoptPageReceipt(
+    creativeId: string,
+    parentId: string,
+    receipt: VariantCreationReceipt,
+  ) {
+    if (!this.active) return false;
+    const key = JSON.stringify([creativeId, parentId]);
+    this.readMarker(creativeId, parentId, true);
+    if (!this.markerReadable(key)) return false;
+    const prior = this.recoveries.get(key);
+    if (
+      prior &&
+      (prior.creationId !== receipt.creationId ||
+        prior.requestHash !== receipt.requestHash)
+    )
+      return false;
+    this.recoveries.set(key, { ...receipt, creativeId, parentId });
+    this.publish();
+    return true;
+  }
+  exactRecoveryMarker(key: string, receipt: VariantCreationReceipt) {
+    const frame = this.markerFrames.get(key);
+    if (!this.active || !this.scope || !frame || frame.raw === null)
+      return false;
+    try {
+      const raw = sessionStorage.getItem(
+        this.storageKey(frame.creativeId, frame.parentId),
+      );
+      if (typeof raw !== "string" || raw !== frame.raw) {
+        this.readMarker(frame.creativeId, frame.parentId, true);
+        return false;
+      }
+      const parsed = recoverySchema.safeParse(JSON.parse(raw));
+      if (
+        !parsed.success ||
+        parsed.data.creativeId !== frame.creativeId ||
+        parsed.data.parentId !== frame.parentId ||
+        parsed.data.creationId !== receipt.creationId ||
+        parsed.data.requestHash !== receipt.requestHash
+      )
+        return false;
+      this.unreadable.delete(key);
+      return true;
+    } catch {
+      this.unreadable.add(key);
+      this.publish();
+      return false;
     }
   }
   private retainMarker(key: string, value: Recovery) {
@@ -578,10 +638,12 @@ export class SavedVariantSession {
     resetDraft: ResumeDraft,
     command: CreateVariant,
     receipt: VariantCreationReceipt,
+    reconstructed = false,
   ) {
     if (!this.active || this.writes.has(key)) return null;
+    if (reconstructed && !this.exactRecoveryMarker(key, receipt)) return null;
     this.readMarker(creativeId, parentId, true);
-    if (this.invalidMarkers.has(key)) return null;
+    if (this.invalidMarkers.has(key) || this.unreadable.has(key)) return null;
     const prior = this.recoveries.get(key);
     if (
       prior &&
@@ -600,9 +662,11 @@ export class SavedVariantSession {
       submitted,
       resetDraft,
       pending: true,
+      reconstructed,
       readAfter: this.reads,
     };
-    this.retainMarker(key, { ...receipt, creativeId, parentId });
+    if (!reconstructed)
+      this.retainMarker(key, { ...receipt, creativeId, parentId });
     this.writes.set(key, write);
     this.publish();
     return write;
@@ -766,8 +830,11 @@ function SavedInputs({
       language: variant.writingLanguage ?? null,
     },
   });
+  const [initialChildFence] = useState(
+    () => slideRecovery.write?.kind === "child",
+  );
   const [recoveryCheck, setRecoveryCheck] = useState(
-    recoveredSlides ? "checking" : "ready",
+    recoveredSlides || initialChildFence ? "checking" : "ready",
   );
   const [recoveryRead, setRecoveryRead] = useState(0);
   const [recoveryReadSucceeded, setRecoveryReadSucceeded] = useState(false);
@@ -874,7 +941,12 @@ function SavedInputs({
       draft.reconstruction.creationId
       ? session.resolved.get(writeKey)
       : undefined;
-  const blocked = Boolean(trackedWrite || recovery || invalidMarker);
+  const blocked = Boolean(
+    trackedWrite ||
+      recovery ||
+      invalidMarker ||
+      slideRecovery.write?.kind === "child",
+  );
   const busy =
     preparing ||
     (trackedWrite?.pending ?? false) ||
@@ -893,19 +965,41 @@ function SavedInputs({
   }, []);
   const current = () => alive.current && api.isCurrent?.() !== false;
   useEffect(() => {
+    const held = slideRecovery.currentWrite();
+    const found = session.resolved.get(writeKey);
+    if (
+      recoveryCheck !== "ready" ||
+      held?.kind !== "child" ||
+      held.busy ||
+      !held.receipt ||
+      found?.creationId !== held.receipt.creationId ||
+      found.requestHash !== held.receipt.requestHash
+    )
+      return;
+    if (held.childId) slideRecovery.acknowledge(held.receipt);
+    else if (draft.reconstruction?.creationId !== held.receipt.creationId)
+      changeDraft({ reconstruction: held.receipt });
+  });
+
+  useEffect(() => {
     if (
       creative.formatKey !== "slideshow" ||
       !draft.slideDraft ||
-      recoveryCheck !== "ready"
+      recoveryCheck !== "ready" ||
+      (initialChildFence && !recoveredSlides && !draft.separateCopy)
     )
       return;
     slideRecovery.put({ draft, proof: originalProof });
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: captured recovery is checked once per immutable parent or explicit read retry; current authority is checked on every result.
   useEffect(() => {
-    if (!recoveredSlides) return;
+    if (!recoveredSlides && !initialChildFence) return;
+    const heldAtRead = slideRecovery.currentWrite();
+    const busyAtRead = Boolean(heldAtRead?.busy);
     let valid = true;
     session.readMarker(creative.id, variant.id, true);
+    if (heldAtRead?.kind === "child" && heldAtRead.receipt)
+      session.adoptPageReceipt(creative.id, variant.id, heldAtRead.receipt);
     const ticket = session.readStarted();
     setRecoveryCheck("checking");
     setRecoveryReadSucceeded(false);
@@ -931,14 +1025,6 @@ function SavedInputs({
         const row = variants.find(
           (item) => item.id === variant.id && item.creativeId === creative.id,
         );
-        setRecoveryReadSucceeded(
-          Boolean(
-            row &&
-              row.lifecycle !== "archived" &&
-              detail.creative.id === creative.id &&
-              !detail.creative.archivedAt,
-          ),
-        );
         const proof = row
           ? stableInput({
               creative: {
@@ -957,31 +1043,47 @@ function SavedInputs({
             })
           : "";
         if (
-          proof !== recoveredSlides.proof ||
-          originalProof !== recoveredSlides.proof ||
+          proof !== (recoveredSlides?.proof ?? originalProof) ||
+          originalProof !== (recoveredSlides?.proof ?? originalProof) ||
           detail.creative.archivedAt ||
           row?.lifecycle === "archived"
         )
           throw Error("changed");
-        const held = slideRecovery.write;
+        const held = slideRecovery.currentWrite();
+        if (held !== heldAtRead)
+          throw Error("A newer child attempt replaced this readback.");
         const key = JSON.stringify([creative.id, variant.id]);
         // Re-read and compare before the shared reconciler can clear any receipt.
         session.readMarker(creative.id, variant.id, true);
+        if (
+          held?.kind === "child" &&
+          held.receipt &&
+          !session.adoptPageReceipt(creative.id, variant.id, held.receipt)
+        )
+          throw Error("recovery marker changed or unavailable");
+        const expectedMarkerLost = Boolean(
+          recoveredSlides &&
+            held?.kind === "child" &&
+            held.markerStored !== false &&
+            !session.markerStored(key),
+        );
         const currentMarker = session.recoveries.get(key);
         const receipt =
           held?.receipt ??
-          recoveredSlides.draft.reconstruction ??
+          recoveredSlides?.draft.reconstruction ??
           currentMarker;
         if (
           session.invalidMarkers.has(key) ||
-          session.recoveryWarning(key) ||
+          !session.markerReadable(key) ||
           (receipt &&
             currentMarker &&
             (currentMarker.creationId !== receipt.creationId ||
               currentMarker.requestHash !== receipt.requestHash))
         )
           throw Error("recovery marker changed or unavailable");
+        setRecoveryReadSucceeded(true);
         session.readCompleted(creative.id, ticket, variants);
+        if (busyAtRead || held?.busy) session.markerReviews.delete(key);
         const marker = session.recoveries.get(key);
         if (held?.kind === "child" && !receipt)
           throw Error("missing recovery proof");
@@ -1001,6 +1103,8 @@ function SavedInputs({
               item.creationReceipt.requestHash === receipt.requestHash,
           );
           if (!marker && !found) throw Error("recovery marker unavailable");
+          if (expectedMarkerLost && !found)
+            throw Error("recovery marker was removed");
           if (found)
             session.resolved.set(key, {
               ...receipt,
@@ -1010,7 +1114,9 @@ function SavedInputs({
             });
         }
         const next = {
-          ...recoveredSlides.draft,
+          ...(recoveredSlides?.draft ??
+            session.drafts.get(identity) ??
+            localDraft),
           ...(receipt
             ? {
                 reconstruction: {
@@ -1049,6 +1155,7 @@ function SavedInputs({
     identity,
     originalProof,
     recoveredSlides,
+    initialChildFence,
     recoveryRead,
   ]);
 
@@ -1062,7 +1169,7 @@ function SavedInputs({
         <Button onClick={onSaved}>Reload saved variants</Button>
       </section>
     );
-  if (recoveredSlides && recoveryCheck !== "ready")
+  if ((recoveredSlides || initialChildFence) && recoveryCheck !== "ready")
     return (
       <section aria-label="Recovered slide draft">
         <p role="alert">
@@ -1099,6 +1206,22 @@ function SavedInputs({
                     slideRecovery.write.busy),
               )}
               onClick={() => {
+                const held = slideRecovery.currentWrite();
+                if (held?.kind === "child") {
+                  const review = session.markerReviews.get(writeKey);
+                  const resolved = session.resolved.get(writeKey);
+                  if (
+                    !held.receipt ||
+                    held.busy ||
+                    !recoveryReadSucceeded ||
+                    !reviewRecoveryExit ||
+                    (!review &&
+                      resolved?.creationId !== held.receipt.creationId)
+                  )
+                    return;
+                  if (review && !session.reviewMarker(writeKey, review)) return;
+                  if (!slideRecovery.acknowledge(held.receipt)) return;
+                }
                 slideRecovery.clear();
                 session.drafts.delete(identity);
                 setDraft({
@@ -1114,7 +1237,7 @@ function SavedInputs({
             >
               Discard recovered slide edits
             </Button>
-            {recoveredSlides.draft.slideDraft?.composition.slides.map(
+            {recoveredSlides?.draft.slideDraft?.composition.slides.map(
               (slide, index) => (
                 <label key={slide.media.assetId}>
                   Recovered slide {index + 1} text
@@ -1142,6 +1265,12 @@ function SavedInputs({
   ];
   const requiredType = draftMediaType(creative.formatKey, creative.modeKey);
   const unavailable = creative.archivedAt || variant.lifecycle === "archived";
+  function claimChild(receipt: VariantCreationReceipt) {
+    if (!draft.slideDraft) return undefined;
+    if (!slideRecovery.put({ draft, proof: originalProof })) return undefined;
+    const claim = slideRecovery.hold("child", receipt);
+    return claim.admitted ? claim : undefined;
+  }
   async function save() {
     if (
       !parsed ||
@@ -1154,6 +1283,17 @@ function SavedInputs({
     )
       return;
     if (language === null) return;
+    if (
+      draft.slideDraft &&
+      slideRecovery.currentWrite()?.kind === "child" &&
+      !recovery &&
+      !draft.reconstruction
+    ) {
+      setError(
+        "An earlier child save is unresolved. Refresh its readback and review a separate copy before saving.",
+      );
+      return;
+    }
     if (
       draft.slideDraft &&
       (!slideDiscovery.supported || slideDraftProblem(draft.slideDraft))
@@ -1252,6 +1392,14 @@ function SavedInputs({
       pending.current = false;
       if (current()) setPreparing(false);
     }
+    const receipt = { creationId: command.creationId ?? "", requestHash };
+    const claim = claimChild(receipt);
+    if (draft.slideDraft && !claim) {
+      setError(
+        "Page recovery is unavailable or belongs to an earlier save. No request was sent.",
+      );
+      return;
+    }
     const write = session.begin(
       writeKey,
       creative.id,
@@ -1267,20 +1415,58 @@ function SavedInputs({
         slideDraft: originalSlideDraft,
       },
       command,
-      { creationId: command.creationId ?? "", requestHash },
+      receipt,
+      Boolean(draft.reconstruction || recovery),
     );
-    if (!write) return;
-    await send(write);
+    if (!write) {
+      claim?.abort();
+      setError(
+        "Recovery data changed or is unreadable. Reload saved variants before retrying; no request was sent.",
+      );
+      return;
+    }
+    claim?.recordMarker(session.exactRecoveryMarker(writeKey, receipt));
+    await send(write, claim);
   }
-  async function send(write: ChildWrite) {
+  async function send(
+    write: ChildWrite,
+    admitted?: ReturnType<typeof slideRecovery.hold>,
+  ) {
     if (
       !current() ||
-      slideRecovery.write?.busy ||
+      (!admitted && slideRecovery.currentWrite()?.busy) ||
       recoveryCheck !== "ready" ||
       pending.current ||
       (write.pending && session.writes.get(writeKey) !== write)
-    )
+    ) {
+      admitted?.abort();
       return;
+    }
+    if (
+      write.reconstructed &&
+      !session.exactRecoveryMarker(writeKey, write.receipt)
+    ) {
+      admitted?.abort();
+      session.settled(
+        writeKey,
+        write,
+        "Recovery data changed or is unreadable; no request was sent.",
+      );
+      setError(
+        "Recovery data changed or is unreadable. Reload saved variants before retrying; no request was sent.",
+      );
+      return;
+    }
+    const slideTransport = admitted ?? claimChild(write.receipt);
+    if (draft.slideDraft && !slideTransport) {
+      setError(
+        "Page recovery is unavailable or belongs to an earlier save. No request was sent.",
+      );
+      return;
+    }
+    slideTransport?.recordMarker(
+      session.exactRecoveryMarker(writeKey, write.receipt),
+    );
     pending.current = true;
     write.pending = true;
     write.readAfter = session.readWatermark();
@@ -1291,13 +1477,17 @@ function SavedInputs({
     setError("");
     // Publish the existing exact command without rotating its body or identity.
     session.changed();
-    const slideTransport = draft.slideDraft
-      ? slideRecovery.hold("child", write.receipt)
-      : undefined;
     let acknowledgedChild: string | undefined;
     try {
       // A child variant is the sole mutation: no parent title, original input,
       // quote, annotation, accounting, generation or dispatch is overwritten.
+      if (
+        write.reconstructed &&
+        !session.exactRecoveryMarker(writeKey, write.receipt)
+      )
+        throw Error(
+          "Recovery data changed or is unreadable; no request was sent.",
+        );
       const result = await api.request<{
         variant: {
           id: string;
@@ -1375,6 +1565,20 @@ function SavedInputs({
           saved variants and review any earlier child before starting another
           copy.
         </p>
+      )}
+      {slideRecovery.write?.kind === "child" && (
+        <section aria-label="Page child recovery">
+          {!recoveredSlides && initialChildFence && (
+            <p role="alert">
+              The earlier child save is unresolved and its local text is
+              unavailable. Read saved variants and review before creating a
+              separate copy.
+            </p>
+          )}
+          <Button onClick={() => setRecoveryRead((value) => value + 1)}>
+            Refresh earlier child readback
+          </Button>
+        </section>
       )}
       <h3>Saved variant inputs</h3>
       <p>
@@ -1790,6 +1994,7 @@ function SavedInputs({
                       trackedWrite.readback.ticket > trackedWrite.readAfter &&
                       session.reviewOutcome(writeKey, trackedWrite)
                     ) {
+                      slideRecovery.acknowledge(trackedWrite.receipt);
                       setError("");
                       setReviewedRead(null);
                     }
@@ -1864,7 +2069,7 @@ function SavedInputs({
                   return;
                 // This review ends the prior child attempt for this parent.
                 if (slideRecovery.write?.kind === "child")
-                  slideRecovery.acknowledge();
+                  slideRecovery.acknowledge(recovery ?? resolvedReconstruction);
                 changeDraft({
                   editing,
                   reconstruction: undefined,

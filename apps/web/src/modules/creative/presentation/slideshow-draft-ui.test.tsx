@@ -32,6 +32,8 @@ const h = vi.hoisted(() => ({
   fresh: true,
   generation: 1,
   recoveryEpoch: 0,
+  recoveryAllowed: true as boolean | undefined,
+  rejectHold: false,
   sessionId: "slide-session",
   actorId: "slide-actor",
   workspaceId: "ae000000-0000-4000-8000-000000000001",
@@ -75,11 +77,10 @@ vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
     return {
       key: JSON.stringify(owner),
       journey,
-      // Builder admission needs controlled page authority. Standalone saved
-      // controls keep their original session-only fixture; real refresh authority
-      // is exercised separately with the mounted WorkspaceProvider.
+      // Explicit controlled authority for admission in standalone component
+      // controls; real identity and refresh use the mounted provider suite.
       authorized: () =>
-        journey.startsWith("slide-draft:builder:") &&
+        h.recoveryAllowed === true &&
         h.fresh &&
         h.actorId === owner.actorId &&
         h.workspaceId === owner.workspaceId &&
@@ -88,6 +89,30 @@ vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
     };
   },
 }));
+vi.mock("./slide-refresh-recovery", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("./slide-refresh-recovery")>();
+  return {
+    ...original,
+    useSlideRecovery<T>(journey: string) {
+      const recovery = original.useSlideRecovery<T>(journey);
+      return {
+        ...recovery,
+        hold: (...args: Parameters<typeof recovery.hold>) =>
+          h.rejectHold
+            ? {
+                admitted: false,
+                parentKnown: vi.fn(),
+                variantSent: vi.fn(),
+                finish: vi.fn(),
+                abort: vi.fn(),
+                recordMarker: vi.fn(),
+              }
+            : recovery.hold(...args),
+      };
+    },
+  };
+});
 vi.mock("@/components/fastlane/app", () => ({
   UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => (
     <input
@@ -165,6 +190,8 @@ const saved = () => ({
 beforeEach(() => {
   sessionStorage.clear();
   h.recoveryEpoch++;
+  h.recoveryAllowed = true;
+  h.rejectHold = false;
   h.supported = true;
   h.fresh = true;
   h.generation = 1;
@@ -218,6 +245,17 @@ beforeEach(() => {
       return { workspace: { language: "English", version: 1 } };
     if (path.endsWith("/creatives"))
       return { creative: { ...creative, version: 1 } };
+    if (path.endsWith(`/creatives/${creative.id}`))
+      return { creative: { ...creative, version: 1 } };
+    if (path.endsWith("/variants") && init?.method !== "POST") {
+      const { draftInput, ...variant } = saved();
+      return {
+        variants: [
+          { ...variant, input: draftInput },
+          { ...variant, id: id(9), input: draftInput },
+        ],
+      };
+    }
     if (path.endsWith("/variants") && init?.method === "POST") {
       const command = createVariantSchema.parse(JSON.parse(String(init.body)));
       const writingLanguage = command.languagePreference
@@ -1266,3 +1304,48 @@ it.each([
     expect(dirtySlides()).toBe(!accepted);
   },
 );
+
+it.each([false, undefined])(
+  "refuses typed child admission when page authority is %s",
+  async (authority) => {
+    h.recoveryAllowed = authority;
+    const notify = vi.fn(),
+      onSaved = vi.fn();
+    render(
+      <SavedVariantInputs
+        api={api}
+        creative={creative}
+        variant={saved()}
+        notify={notify}
+        onSaved={onSaved}
+      />,
+    );
+    click("Resume selected variant inputs");
+    await screen.findByLabelText("Slide 1 text");
+    click("Save as new variant");
+    await screen.findByText(/Page recovery is unavailable/);
+    expect(writes()).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+  },
+);
+
+it("refuses typed child dispatch without an admitted hold and creates no false receipt", async () => {
+  h.rejectHold = true;
+  render(
+    <SavedVariantInputs
+      api={api}
+      creative={creative}
+      variant={saved()}
+      notify={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+  click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  click("Save as new variant");
+  await screen.findByText(/Page recovery is unavailable/);
+  expect(writes()).toHaveLength(0);
+  expect(sessionStorage.length).toBe(0);
+});

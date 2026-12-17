@@ -10,6 +10,7 @@ type HeldWrite = {
   kind: "initial" | "child";
   busy: boolean;
   receipt?: VariantCreationReceipt;
+  markerStored?: boolean;
   childId?: string;
   phase?: "parent" | "variant";
   parentId?: string;
@@ -52,12 +53,9 @@ function read(scope: BrandRecoveryScope): Entry | null {
       entries.delete(key);
       continue;
     }
-    if (
-      entry.expiresAt <= Date.now() &&
-      !(entry.write?.kind === "initial" && entry.write.busy)
-    ) {
+    if (entry.expiresAt <= Date.now() && !entry.write?.busy) {
       rememberUnavailable(key, entry.scope);
-      if (entry.write?.kind === "initial") entry.value = undefined;
+      if (entry.write) entry.value = undefined;
       else entries.delete(key);
     }
   }
@@ -81,18 +79,13 @@ export function useSlideRecovery<T>(journey: string) {
     scope.authorized()
       ? current.current
       : null;
-  const active = () => {
-    const entry = owned();
-    return entry && (entry.expiresAt > Date.now() || entry.write?.busy)
-      ? entry
-      : null;
-  };
   return {
     restored,
     denied: Boolean(initial?.denied),
     unavailable: unavailable.has(slot(scope)),
     write: owned()?.write,
     hasInitialWrite: () => owned()?.write?.kind === "initial",
+    currentWrite: () => owned()?.write,
     authorized: scope.authorized,
     put(value: T) {
       if (!scope.authorized() || current.current?.denied) return false;
@@ -101,9 +94,7 @@ export function useSlideRecovery<T>(journey: string) {
         // A stale mounted owner must not replace a newer entry at this slot.
         if (entries.has(slot(scope))) return false;
         if (entries.size >= 4) {
-          const victim = [...entries].find(
-            ([, candidate]) => candidate.write?.kind !== "initial",
-          );
+          const victim = [...entries].find(([, candidate]) => !candidate.write);
           if (!victim) return false;
           rememberUnavailable(victim[0], victim[1].scope);
           entries.delete(victim[0]);
@@ -129,7 +120,7 @@ export function useSlideRecovery<T>(journey: string) {
     clear() {
       const entry = owned();
       if (entry) {
-        if (entry.write?.kind === "initial") {
+        if (entry.write) {
           // Discarding local text cannot authorize another unkeyed write.
           entry.value = undefined;
           entry.expiresAt = Date.now();
@@ -143,14 +134,27 @@ export function useSlideRecovery<T>(journey: string) {
       }
     },
     hold(kind: HeldWrite["kind"], receipt?: VariantCreationReceipt) {
-      const entry = kind === "initial" ? owned() : active();
+      const entry = owned();
       const refused = {
         admitted: false,
         parentKnown(_id: string) {},
         variantSent() {},
         finish(_id?: string) {},
+        abort() {},
+        recordMarker(_stored: boolean) {},
       };
-      if (!entry || (kind === "initial" && entry.write)) return refused;
+      const previous = entry?.write;
+      if (
+        !entry ||
+        (previous &&
+          (kind !== "child" ||
+            previous.kind !== "child" ||
+            previous.busy ||
+            !receipt ||
+            previous.receipt?.creationId !== receipt.creationId ||
+            previous.receipt.requestHash !== receipt.requestHash))
+      )
+        return refused;
       const write: HeldWrite = {
         kind,
         receipt,
@@ -169,12 +173,21 @@ export function useSlideRecovery<T>(journey: string) {
         variantSent() {
           if (owns() && kind === "initial") write.phase = "variant";
         },
+        abort() {
+          if (owns()) {
+            entry.write = previous;
+            emit();
+          }
+        },
+        recordMarker(stored: boolean) {
+          if (owns()) write.markerStored = stored;
+        },
         finish(childId?: string) {
           if (!owns()) return;
           write.busy = false;
           write.childId = childId;
+          entry.expiresAt = Date.now() + 15 * 60 * 1000;
           if (kind === "initial") {
-            entry.expiresAt = Date.now() + 15 * 60 * 1000;
             if (write.phase === "parent" && write.parentId)
               entry.write = undefined;
           }
@@ -182,12 +195,20 @@ export function useSlideRecovery<T>(journey: string) {
         },
       };
     },
-    acknowledge() {
+    acknowledge(receipt?: VariantCreationReceipt) {
       const entry = owned();
-      if (entry) {
-        entry.write = undefined;
-        emit();
-      }
+      if (!entry) return false;
+      if (
+        entry.write?.kind === "child" &&
+        (entry.write.busy ||
+          !receipt ||
+          entry.write.receipt?.creationId !== receipt.creationId ||
+          entry.write.receipt.requestHash !== receipt.requestHash)
+      )
+        return false;
+      entry.write = undefined;
+      emit();
+      return true;
     },
   };
 }
