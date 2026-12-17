@@ -734,3 +734,98 @@ it("keeps a legacy saved Wall of Text prompt and script unchanged", () => {
     script: "  old script\r\n  ",
   });
 });
+
+it.each(["same default", "new default", "override", "reviewed"] as const)(
+  "keeps a rejected static writing language blocked until deliberate review or override with %s",
+  async (scenario) => {
+    const { ApiError } = await import("@/lib/client/api-fetch");
+    await start();
+    const original = currentTransport();
+    let version = 1;
+    h.request.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/preferences"))
+        return {
+          workspace: {
+            language: version === 1 ? "English" : "French",
+            version,
+          },
+        };
+      if (
+        path.endsWith("/variants") &&
+        init?.method === "POST" &&
+        writes().length === 1
+      )
+        throw new ApiError(
+          "CONFLICT",
+          "Workspace writing language changed.",
+          409,
+        );
+      return original(path, init);
+    });
+    await click("Save static text draft");
+    await screen.findByRole("button", { name: "Reload writing language" });
+    expect(JSON.parse(String(writes()[0][1].body)).languagePreference).toEqual({
+      language: "en",
+      version: 1,
+    });
+    const text = "Newer text after rejected default";
+    fireEvent.change(screen.getByLabelText("Text on image"), {
+      target: { value: text },
+    });
+    const save = () =>
+      screen.getByRole("button", { name: "Save static text draft" });
+    const review = () =>
+      screen.queryByRole("button", {
+        name: "Use reviewed current writing language",
+      });
+    expect(save()).toHaveProperty("disabled", true);
+    if (scenario !== "same default") version = 2;
+    if (scenario === "same default" || scenario === "new default") {
+      cleanup();
+      h.generation++;
+      render(view());
+      await screen.findByText(/Recovered static draft/);
+      await waitFor(() =>
+        expect(screen.getByLabelText("Text on image")).toHaveProperty(
+          "disabled",
+          false,
+        ),
+      );
+      expect(screen.getByLabelText("Text on image")).toHaveProperty(
+        "value",
+        text,
+      );
+      await click("Save static text draft");
+      expect(writes()).toHaveLength(1);
+      expect(save()).toHaveProperty("disabled", true);
+      if (scenario === "same default") expect(review()).toBeNull();
+      return;
+    }
+    await click("Reload writing language");
+    await screen.findByRole("button", {
+      name: "Use reviewed current writing language",
+    });
+    if (scenario === "override") {
+      fireEvent.change(screen.getByLabelText("Static draft language"), {
+        target: { value: "de" },
+      });
+      expect(review()).toBeNull();
+    } else {
+      expect(save()).toHaveProperty("disabled", true);
+      await click("Use reviewed current writing language");
+    }
+    await click("Save static text draft");
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    const command = JSON.parse(String(writes()[1][1].body));
+    expect(command.input.staticTextComposition.text).toBe(text);
+    if (scenario === "override") {
+      expect(command.language).toBe("de");
+      expect(command).not.toHaveProperty("languagePreference");
+    } else {
+      expect(command.languagePreference).toEqual({
+        language: "fr",
+        version: 2,
+      });
+    }
+  },
+);

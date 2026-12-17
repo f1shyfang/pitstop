@@ -15,7 +15,10 @@ import {
   staticTextProblem,
   useStaticTextDiscovery,
 } from "./static-text-editor";
-import { useDraftWritingLanguage } from "./use-draft-writing-language";
+import {
+  type RejectedDefault,
+  useDraftWritingLanguage,
+} from "./use-draft-writing-language";
 
 type Creative = {
   id: string;
@@ -31,6 +34,7 @@ export type StaticTextRecovery = {
   composition: StaticTextComposition;
   title: string;
   language: string;
+  rejectedDefault?: RejectedDefault | null;
   creative: Creative | null;
   variant: Variant | null;
   savedSignature: string;
@@ -106,14 +110,7 @@ export function StaticTextBuilder({
     [reviewed, setReviewed] = useState(false);
   const reviewedWrite = useRef<ReturnType<Recovery["currentWrite"]>>(undefined);
   const discovery = useStaticTextDiscovery(bound, "static-builder", true),
-    language = useDraftWritingLanguage(bound, true);
-  const restoredLanguage = useRef(false);
-  useEffect(() => {
-    if (restored && !restoredLanguage.current) {
-      restoredLanguage.current = true;
-      language.choose(restored.language);
-    }
-  }, [restored, language.choose]);
+    language = useDraftWritingLanguage(bound, true, restored);
   const signature = canonicalCreationJson({
     title: title.trim(),
     composition,
@@ -126,6 +123,7 @@ export function StaticTextBuilder({
     composition,
     title,
     language: language.choice,
+    rejectedDefault: language.rejectedDefault(),
     creative,
     variant,
     savedSignature,
@@ -549,9 +547,14 @@ export function StaticTextBuilder({
           Reload writing language
         </Button>
       )}
-      {language.review === "confirm" && (
+      {language.choice === "workspace" && language.review === "confirm" && (
         <Button
-          disabled={locked || language.loading}
+          disabled={
+            locked ||
+            language.loading ||
+            !language.preference?.language ||
+            Boolean(language.error)
+          }
           onClick={language.confirm}
         >
           Use reviewed current writing language
