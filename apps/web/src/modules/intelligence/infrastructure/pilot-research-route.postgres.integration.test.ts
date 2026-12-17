@@ -1449,10 +1449,13 @@ native(
         removeKey,
       );
       expect(removed.response.status).toBe(200);
-      expect(removed.envelope.data).toMatchObject({
+      const removal = {
+        id: sourceId,
         redacted: true,
         localComplete: true,
-      });
+        pendingDestinations: ["planning"],
+      };
+      expect(removed.envelope.data).toEqual(removal);
       const removedSnapshot = await manualContentSnapshot();
       const replay = await manualEvidence(
         "DELETE",
@@ -1461,7 +1464,12 @@ native(
         removeKey,
       );
       expect(replay.response.status).toBe(200);
-      expect(replay.envelope.data).toEqual(removed.envelope.data);
+      // Replays also identify the content-free archival receipt.
+      expect(replay.envelope.data).toEqual({
+        ...removal,
+        version: 3,
+        outcome: "archived",
+      });
       expect((await manualEvidence("GET", sourceId)).response.status).toBe(404);
       expect((await manualInsight("GET", insightId)).response.status).toBe(404);
       expect(
