@@ -10,6 +10,10 @@ registerAuditActions("performance", {
     targetType: "performance_decision",
     metadata: { to: { kind: "enum", values: ["dismissed", "handed_off"] } },
   },
+  "decision.resumed": {
+    targetType: "performance_decision",
+    metadata: { replayed: { kind: "boolean" } },
+  },
   "conversion.imported": {
     targetType: "performance_source",
     metadata: { accepted: { kind: "integer", min: 0, max: 100 } },

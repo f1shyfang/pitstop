@@ -1,0 +1,10 @@
+{
+  "apps/web/src/modules/publishing/application/placement-editor-contract.ts": "200dae0b819c1c6cf26b36e12a7157d37c42f0f35614dc5262c707b49dd3e6e0",
+  "apps/web/src/modules/publishing/application/scheduling.test.ts": "aab9ee2c6e656074f5f8ec58b45eea4e1c64962d9226e4d3cbb137e0be639175",
+  "apps/web/src/modules/publishing/application/scheduling.ts": "24c60c03ddc8c2120ffb302a0bf26e2e2ed18d1d3de339254aed7f39fcf7f025",
+  "apps/web/src/modules/publishing/client/placement-editor.test.tsx": "c0444cf6cbae52d23cd3a0b179f3c4854fa24ccc003e53edac1982b5c64d7f23",
+  "apps/web/src/modules/publishing/client/placement-editor.tsx": "08a55c98d9b1c0def93dd8856883fc54f854594be9215e31efed49d84b8ff9f3",
+  "apps/web/src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts": "db89df207507bfffb5317addd0e767dc5efc48db83253732fffe1f238c6786e7",
+  "apps/web/src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts": "d99401f9b730060f557510ee07acc9465bc3d3937dfee2a13423a308a9105f76",
+  "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts": "8e0942281e030622febb652ce0513ebc6f24bccf293b767847b7bf8ad22d3cd8"
+}

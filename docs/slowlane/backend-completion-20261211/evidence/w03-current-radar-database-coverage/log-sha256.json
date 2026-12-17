@@ -1,0 +1,66 @@
+{
+  "w03-bound-legacy-3c30aa34.log": {
+    "raw": "337189a77c3b14aa7a4e609a64ce6796b318659e195ea84bed8a81d595ef9429",
+    "gzip": "74070d3775d96e0ed25c4273736e8a5c8293fe5245cea3769d728ce27dccfa8b"
+  },
+  "w03-bound-legacy-dc4325a6.log": {
+    "raw": "1e4f4fcfc8141a78628c6b41fdd0046e0ad651fbea5fd3b7326288fc33bcafaf",
+    "gzip": "ead800764abd50644b93f3abadecf1cc4df48615bbda00cbcfca8c75ab4bd562"
+  },
+  "w03-current-bound-first45.log": {
+    "raw": "aa24f1847b321dbc1c9e173e0ca7bfca1faa7ca6e2b8c58d0d63cb4d9e536087",
+    "gzip": "23070d817f2d74ab46b9f6fd1b097a85e6ef4ab29fb69be0228760a8143dd805"
+  },
+  "w03-current-bound-second45.log": {
+    "raw": "0f15ff082bcbf0faf2f89e9b1495239f46f198554f365d77729ef8f0e9968638",
+    "gzip": "b34b754ff601907808dc96c9177f55db484e76fe8ec54529eb4636cb7502d626"
+  },
+  "w03-current-controller-actionlint.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w03-current-controller-first45.log": {
+    "raw": "125c8ca89057a6d57933c65d01f6f98ff948ae6aa39dafad635b9e610b8a6557",
+    "gzip": "2aa93013123dd83b9d8e3ebadd3a95c6ba94566891dfde722a0eccfbd358dd4f"
+  },
+  "w03-current-controller-second45.log": {
+    "raw": "83c0cbea3ec1c53de044ac4d238ab61c1b53658362babc731f68bd3aa6ddc800",
+    "gzip": "3d3777f6b1ea818483f9edc4ffa5dbab391e7d282a71eacb9a6c67315fb3e850"
+  },
+  "w03-current-fixtures-45-biome.log": {
+    "raw": "c604cc4f3a108e7fc28ab6882e067d992ec6665e202965d4e3754552c51a29af",
+    "gzip": "97d0b4beaa46bc1b417324e24e3051919f6590820f6f3ff826a2858d613d6936"
+  },
+  "w03-current-fixtures-45-portable.log": {
+    "raw": "ebac3a53b90c827346c188b05ec4eb8b324e645b77363065677ffb0f91022a22",
+    "gzip": "294e199313b30a31b6bda8630d1790bf56cab30f1cae2a304c5b93658d3da35b"
+  },
+  "w03-current-fixtures-45-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w03-current-fixtures-45-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w03-current-registered-45.log": {
+    "raw": "14f1ec15b148911a636461a6e75fbf9d4bb86678d55eb4e7712a1ad13f91170d",
+    "gzip": "9e6a95ea2ecec2dc659fd845aadbb70acf9c4ae4101c65f7a0936b9991af7caa"
+  },
+  "w03-current-regression-45.log": {
+    "raw": "50101b4a403860f329215ea37c7d475168e37d19e45db3e0981a9cd496c28db9",
+    "gzip": "ebec8c13beb3b7fbfa9deeeea897cc931978a35d6fef196d43389c1e3c3bb6a8"
+  },
+  "w03-privacy-legacy-0004-main171.log": {
+    "raw": "8626ad4f26cdcdb33d3d0a848db4c4fbf56fb3a30f8c855146a5607f4e741510",
+    "gzip": "7677f853fbbd1926e21ccd1f0d0ca76342c821f2b6bebcae1b6d605f72c1f4a9"
+  },
+  "w03-privacy-legacy-0004-probe.log": {
+    "raw": "3c195660ba2005d7c3c16e33db880d8ab39aaa15fa95b97900f7464657e10f30",
+    "gzip": "2ee0acac28f1e272e7809f1a2e94c78c3d1579322d4e96c9d62530197cb54ece"
+  },
+  "w03-0e8e-independent-static.log": {
+    "raw": "a21bf99a9e7d09c0ca3b19b0ef4442a2132b6f68939751329dee43748f7ac5da",
+    "gzip": "429a5e4bc8abffd426f9a7f95ed9fc0511e6eede470ba7b63944ea76e6376239"
+  }
+}

@@ -58,6 +58,7 @@ import {
 import type { IntelligenceErasurePort } from "../application/erasure";
 import type { AppTxExecutor } from "./drizzle-repository";
 import { createIntelligenceErasurePort } from "./erasure-repository";
+import { columnsForRegisteredPrefix } from "./observation-prefix.test-fixture";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 function report(...args: unknown[]) {
@@ -315,7 +316,15 @@ export async function openResearchFixture(
         retained: [],
       }),
     );
-    const actualErasure = createIntelligenceErasurePort();
+    let columns = await columnsForRegisteredPrefix(
+      client,
+      namespace,
+      selectedLength,
+    );
+    const actualErasure = createIntelligenceErasurePort(
+      undefined,
+      () => columns.evidencePeriod,
+    );
     async function pre0047Compatibility(tx: AppTxExecutor) {
       const raw = await tx.execute<{
         coverage: boolean;
@@ -360,7 +369,12 @@ export async function openResearchFixture(
         return actualErasure.recordEvidenceErasure(tx, workspaceId, input);
       },
     };
-    const repo = new IntelligenceRepository(async () => {
+    class PrefixRepository extends IntelligenceRepository {
+      protected override get observations() {
+        return columns;
+      }
+    }
+    const repo = new PrefixRepository(async () => {
       throw new Error("supplied tx only");
     }, erasure);
     const verifier = createIntelligencePilotResearchEvidenceVerifier();
@@ -550,6 +564,16 @@ export async function openResearchFixture(
       await tx.execute(
         sql`INSERT INTO intelligence_research_finalities(workspace_id,job_id,child_ordinal,terminal_id,terminal_kind,dispatch_id,adapter_protocol,producer_version,reconciliation_epoch,outcome_hash) VALUES(${workspaceId}::uuid,${f.job}::uuid,0,${finality.terminal_id}::uuid,${finality.terminal_kind},${dispatch}::uuid,'tavily-source/v1',1,0,${h.hash})`,
       );
+      await persistAggregate(tx, owner, f, capture, revision);
+    }
+    async function persistAggregate(
+      tx: AppTx,
+      owner: Awaited<ReturnType<typeof ownerFixture>>,
+      f: Awaited<ReturnType<typeof reserve>>,
+      capture: boolean,
+      revision: string,
+    ) {
+      const { workspaceId } = owner;
       const aggregate = {
         workspace_id: workspaceId,
         job_id: f.job,
@@ -630,6 +654,11 @@ export async function openResearchFixture(
         migrationsFolder: folder,
         migrationsSchema: namespace,
       });
+      columns = await columnsForRegisteredPrefix(
+        client,
+        namespace,
+        targetLength,
+      );
     }
     return {
       client,
@@ -643,6 +672,7 @@ export async function openResearchFixture(
       persistPrepared,
       authorize,
       persistTerminal,
+      persistAggregate,
       terminal,
       verifier,
       runtime,

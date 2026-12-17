@@ -60,24 +60,10 @@ export type PlanningRecommendationAcknowledgment = {
   replayed: boolean;
 };
 
-/**
- * Performance calls this after its own authorization decision. Planning checks
- * that genuine actor again under the same workspace fence, then writes the draft,
- * receipt, and audit event through the exact supplied AppTx.
- */
-export async function acceptRecommendation(
-  tx: AppTx,
-  context: WorkspaceContext,
+function prepareRecommendation(
+  actorId: string,
   command: PlanningRecommendationCommand,
-): Promise<PlanningRecommendationAcknowledgment> {
-  const workspaceId = context.workspaceId;
-  const actorId = context.actor.userId;
-  const verifiedContext = await requireWorkspaceInTransaction(
-    tx,
-    context.actor,
-    workspaceId,
-    "member",
-  );
+) {
   const normalized = normalizePayload(command.payload);
   const requestKey = requireUuid(command.requestKey, "requestKey");
   if (!/^[a-f0-9]{64}$/iu.test(command.evidenceHash))
@@ -107,6 +93,54 @@ export async function acceptRecommendation(
       }),
     )
     .digest("hex");
+  return { normalized, requestKey, inputHash };
+}
+
+// Read-only recovery must use the same normalized identity as acceptance.
+export function matchesRecommendationReceipt(
+  actorId: string,
+  command: PlanningRecommendationCommand,
+  receipt: Record<string, unknown>,
+): boolean {
+  try {
+    const { normalized, requestKey, inputHash } = prepareRecommendation(
+      actorId,
+      command,
+    );
+    return (
+      receipt.request_key === requestKey &&
+      receipt.recommendation_id === normalized.recommendationId &&
+      receipt.source_version === normalized.sourceVersion &&
+      receipt.input_hash === inputHash
+    );
+  } catch (error) {
+    if (error instanceof PlanningError) return false;
+    throw error;
+  }
+}
+
+/**
+ * Performance calls this after its own authorization decision. Planning checks
+ * that genuine actor again under the same workspace fence, then writes the draft,
+ * receipt, and audit event through the exact supplied AppTx.
+ */
+export async function acceptRecommendation(
+  tx: AppTx,
+  context: WorkspaceContext,
+  command: PlanningRecommendationCommand,
+): Promise<PlanningRecommendationAcknowledgment> {
+  const workspaceId = context.workspaceId;
+  const actorId = context.actor.userId;
+  const verifiedContext = await requireWorkspaceInTransaction(
+    tx,
+    context.actor,
+    workspaceId,
+    "member",
+  );
+  const { normalized, requestKey, inputHash } = prepareRecommendation(
+    actorId,
+    command,
+  );
   const connection = createPlanningSqlConnection((statement) =>
     tx.execute(statement),
   );

@@ -70,6 +70,206 @@ native("genuine OAuth accounts bounded tenant pagination", () => {
     );
     return { response, body: await response.json() };
   }
+  it("checks the selected connected account before saving an owner approval preference", async () => {
+    const f = await owner();
+    const first = await paginationConnect(f, transport, "review-a");
+    const second = await paginationConnect(f, transport, "review-b");
+    const { GET, PATCH } = await import(
+      "@/app/api/planning/[...segments]/route"
+    );
+    const url = (path: string) =>
+      `${paginationOrigin}/api/planning/${path}?workspaceId=${f.workspaceId}`;
+    const list = () => GET(new Request(url("relay-policy-accounts")));
+    const patch = (body: unknown, key = randomUUID(), place = "youtube") =>
+      PATCH(
+        new Request(url(`relay-policies/${place}`), {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "sec-fetch-site": "same-origin",
+            origin: paginationOrigin,
+            "idempotency-key": key,
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const originalCalls = transport.calls();
+    const res = await list();
+    expect(res.status, await res.clone().text()).toBe(200);
+    const { data } = await res.json();
+    type Account = {
+      id: string;
+      version: string;
+      place: string;
+      label: string;
+    };
+    const items: Account[] = data.items;
+    expect(items).toHaveLength(2);
+    expect(items.map((item) => item.id).sort()).toEqual(
+      [first.accountId, second.accountId].sort(),
+    );
+    const [a, b] = items;
+    expect(a.label).toBe(b.label);
+    expect(a.place).toBe("youtube");
+    expect(a.version).not.toBe(b.version);
+    const key = randomUUID();
+    const body = {
+      expectedVersion: 0,
+      enabled: true,
+      dailyLimit: 3,
+      account: { id: a.id, version: a.version },
+    };
+    expect(
+      (await patch({ ...body, account: { id: b.id, version: a.version } }))
+        .status,
+    ).toBe(409);
+    expect((await patch(body, randomUUID(), "warmed_tiktok")).status).toBe(503);
+    const both = await Promise.all([patch(body, key), patch(body, key)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const confirmed = (await both[0].json()).data;
+    expect((await both[1].json()).data).toEqual(confirmed);
+    expect(confirmed).toMatchObject({
+      place: "youtube",
+      version: 1,
+      enabled: true,
+      dailyLimit: 3,
+    });
+    const changed = { ...body, account: { id: b.id, version: b.version } };
+    expect((await patch(changed, key)).status).toBe(409);
+    expect((await patch(changed)).status).toBe(409);
+    const member = await h.ownerFixture();
+    await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${member.actor.userId})`;
+    bound.clerkUserId = member.actor.clerkUserId;
+    expect((await list()).status).toBe(403);
+    expect((await patch(body, key)).status).toBe(403);
+    bound.clerkUserId = f.actor.clerkUserId;
+    expect(transport.calls()).toBe(originalCalls);
+    await paginationDisconnect(h, f, a.id);
+    const afterDisconnect = transport.calls();
+    expect((await (await list()).json()).data.items).toEqual([b]);
+    expect(
+      (await patch({ ...body, expectedVersion: 1, dailyLimit: 4 })).status,
+    ).toBe(422);
+    expect((await (await patch(body, key)).json()).data).toEqual(confirmed);
+    const [totals] = await h.client`SELECT
+      (select count(*)::int FROM planning_relay_policies WHERE workspace_id=${f.workspaceId}) as saved,
+      (select count(*)::int FROM identity_audit_events WHERE workspace_id=${f.workspaceId} AND action='planning.relay_policy.updated') AS audits,
+      (select count(*)::int FROM publishing_policies WHERE workspace_id=${f.workspaceId}) AS policies,
+      (select count(*)::int FROM publishing_placements WHERE workspace_id=${f.workspaceId}) AS placements`;
+    expect(totals).toEqual({ saved: 1, audits: 1, policies: 0, placements: 0 });
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
+    expect(
+      (await patch({ expectedVersion: 1, enabled: false, dailyLimit: 3 }))
+        .status,
+    ).toBe(200);
+    expect(transport.calls()).toBe(afterDisconnect);
+  }, 120000);
+  it("serializes a member's platform request and limits saved-only readback to the original member", async () => {
+    const f = await h.ownerFixture(),
+      member = await h.ownerFixture();
+    await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${member.actor.userId})`;
+    bound.clerkUserId = member.actor.clerkUserId;
+    const { GET, POST } = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/requests/route"
+    );
+    const requestUrl = (id: string) =>
+      paginationOrigin + "/api/publishing/workspaces/" + id + "/requests";
+    const read = async (workspaceId: string = f.workspaceId) =>
+      GET(new Request(requestUrl(workspaceId)));
+    const command = {
+      platform: "other",
+      otherName: "Community channel",
+      details: "Only for this workspace",
+      commandKey: randomUUID(),
+    };
+    const save = async (body = command) =>
+      POST(
+        new Request(requestUrl(f.workspaceId), {
+          method: "POST",
+          headers: {
+            origin: paginationOrigin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const [first, second] = await Promise.all([save(), save()]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    const receipt = (await first.json()).data;
+    expect(receipt).toEqual({
+      saved: true,
+      sent: false,
+      id: expect.any(String),
+      commandKey: command.commandKey,
+    });
+    expect((await second.json()).data).toEqual(receipt);
+    const history = await read();
+    expect(history.headers.get("cache-control")).toContain("no-store");
+    expect((await history.json()).data).toEqual({
+      items: [
+        {
+          id: receipt.id,
+          platform: "other",
+          createdAt: expect.any(String),
+          sent: false,
+        },
+      ],
+    });
+    expect((await (await read(member.workspaceId)).json()).data).toEqual({
+      items: [],
+    });
+    expect(
+      (await save({ ...command, otherName: "Another channel" })).status,
+    ).toBe(409);
+
+    const shared = { ...command, commandKey: randomUUID() };
+    const contenders = [
+      shared,
+      { ...shared, details: "A different description" },
+    ];
+    const responses = await Promise.all(contenders.map(save));
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = responses.findIndex((r) => r.ok);
+    expect((await (await save(contenders[winner])).json()).data).toEqual(
+      (await responses[winner].json()).data,
+    );
+
+    bound.clerkUserId = f.actor.clerkUserId;
+    expect((await (await read()).json()).data).toEqual({ items: [] });
+    expect((await save()).status).toBe(409);
+    await h.client`DELETE FROM identity_memberships WHERE workspace_id=${f.workspaceId} AND user_id=${member.actor.userId}`;
+    bound.clerkUserId = member.actor.clerkUserId;
+    expect((await save()).status).toBe(404);
+    expect((await read()).status).toBe(404);
+    const [effects] = await h.client`SELECT
+      (SELECT count(*)::int FROM publishing_platform_requests WHERE workspace_id=${f.workspaceId}) AS requests,
+      (SELECT count(*)::int FROM publishing_commands WHERE workspace_id=${f.workspaceId}) AS receipts,
+      (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${f.workspaceId} AND action='publishing.platform.requested') AS audits,
+      (SELECT count(*)::int FROM publishing_accounts WHERE workspace_id=${f.workspaceId}) AS accounts,
+      (SELECT count(*)::int FROM publishing_jobs WHERE workspace_id=${f.workspaceId}) AS jobs`;
+    expect(effects).toEqual({
+      requests: 2,
+      receipts: 2,
+      audits: 2,
+      accounts: 0,
+      jobs: 0,
+    });
+    const rows =
+      await h.client`SELECT p.details,c.response->>'otherName' AS name,a.metadata FROM publishing_platform_requests p
+      JOIN publishing_commands c ON c.workspace_id=p.workspace_id AND c.response->>'id'=p.id::text
+      JOIN identity_audit_events a ON a.workspace_id=p.workspace_id AND a.target_id=p.id::text AND a.actor_user_id=p.requested_by AND a.action='publishing.platform.requested'
+      WHERE p.workspace_id=${f.workspaceId} AND p.requested_by=${member.actor.userId}`;
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.details).sort()).toEqual(
+      [command.details, contenders[winner].details].sort(),
+    );
+    for (const row of rows) {
+      expect(row.name).toBe(command.otherName);
+      expect(row.metadata).toEqual({ platform: "other" });
+    }
+    expect(transport.calls()).toBe(0);
+  }, 30000);
   it("honors limit1 after two genuine captured account producers", async () => {
     const f = await owner();
     const first = await paginationConnect(

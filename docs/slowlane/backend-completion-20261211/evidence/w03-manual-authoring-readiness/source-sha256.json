@@ -1,0 +1,10 @@
+{
+  "apps/web/src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts": "7533fa4ea6bb6c798eb545cf263f74fdb2807c5ca7c7ee97b9bd33709673e733",
+  "apps/web/src/modules/intelligence/infrastructure/content-retention.test-fixture.ts": "f910453fff03fb7257906d8e2a169184b95990b31cd02806ac5a3038529be5f6",
+  "apps/web/src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts": "b6528e2de2f7a6579972cd7c53b3703853a0aedf9e0a57290fd323789a18351c",
+  "apps/web/src/modules/intelligence/infrastructure/insight-edit-citations.pglite.test.ts": "378d4488d6effd1fc049d0b8c4a2c79a781f79d81fa7495a34bb4ba4e760f06b",
+  "apps/web/src/modules/intelligence/infrastructure/manual-authoring.test-fixture.ts": "0ed02602c96af37ed11824d35c10220ea0cad6daad5ca3c2f239a03cd1f850b0",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "1cf23b443c5b3f102a51f16a74a45154928bf1ae8e95b047003a4b689d3d4ee4",
+  "apps/web/src/modules/intelligence/presentation/handlers.ts": "f73045cfa7b3ae30234d4c4592c874f055f93cf7b90a20180def6b70cdbba933",
+  "apps/web/src/modules/intelligence/presentation/manual-authoring-readiness.test.ts": "fc5f2b724637d8bb22950db85e1ad1e9e078f5fdc810d967b5fc465a1ea489ca"
+}
