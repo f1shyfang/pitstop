@@ -46,7 +46,9 @@ export async function apiFetch<T>(
   }
   return envelope.data;
 }
-export function useWorkspaceApi() {
+export function useWorkspaceApi(
+  denial?: "resource-denied" | "resource-missing",
+) {
   const workspace = useWorkspace();
   const scope = [
     workspace.actor?.id ?? "",
@@ -126,8 +128,12 @@ export function useWorkspaceApi() {
         if (error instanceof ApiError) {
           const current = workspace.current();
           if (error.status === 401) current.clear();
-          else if (error.status === 403 || error.status === 404)
-            void current.refresh();
+          else if (error.status === 403 || error.status === 404) {
+            const recheck =
+              denial === "resource-denied" ||
+              (denial === "resource-missing" && error.status === 404);
+            void current.refresh(recheck ? "resource-denied" : undefined);
+          }
         }
         throw error;
       } finally {
@@ -135,7 +141,7 @@ export function useWorkspaceApi() {
         external?.removeEventListener("abort", abort);
       }
     },
-    [requestScope, workspace],
+    [requestScope, workspace, denial],
   );
   return { request };
 }

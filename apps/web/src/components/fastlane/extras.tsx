@@ -8,6 +8,7 @@ import {
   RadarClient,
 } from "@/modules/intelligence/presentation/client";
 import { ManualEvidenceClient } from "@/modules/intelligence/presentation/manual-evidence";
+import { ManualExpiryScope } from "@/modules/intelligence/presentation/manual-expiry";
 import { ManualInsightsClient } from "@/modules/intelligence/presentation/manual-insights";
 import { PublicSourceResearchClient } from "@/modules/intelligence/presentation/public-source-research";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
@@ -106,26 +107,28 @@ export function Extras({
           onFindings={() => setFindingsGeneration((value) => value + 1)}
           evidencePending={pendingEvidenceScope === audienceScope}
         />
-        <ManualEvidenceClient
-          invalidation={sourceInvalidation}
-          onChanged={(id) => {
-            setEvidenceGeneration((value) => value + 1);
-            setRedactedEvidence(id ? { scope: audienceScope, id } : null);
-          }}
-          onPendingChange={(pending) =>
-            setPendingEvidenceScope(pending ? audienceScope : null)
-          }
-        />
-        <ManualInsightsClient
-          onRedacted={() => setSourceInvalidation((value) => value + 1)}
-          evidenceGeneration={evidenceGeneration + findingsGeneration}
-          evidencePending={pendingEvidenceScope === audienceScope}
-          redactedEvidenceId={
-            redactedEvidence?.scope === audienceScope
-              ? redactedEvidence.id
-              : undefined
-          }
-        />
+        <ManualExpiryScope key={audienceScope}>
+          <ManualEvidenceClient
+            invalidation={sourceInvalidation}
+            onChanged={(id) => {
+              setEvidenceGeneration((value) => value + 1);
+              setRedactedEvidence(id ? { scope: audienceScope, id } : null);
+            }}
+            onPendingChange={(pending) =>
+              setPendingEvidenceScope(pending ? audienceScope : null)
+            }
+          />
+          <ManualInsightsClient
+            onRedacted={() => setSourceInvalidation((value) => value + 1)}
+            evidenceGeneration={evidenceGeneration + findingsGeneration}
+            evidencePending={pendingEvidenceScope === audienceScope}
+            redactedEvidenceId={
+              redactedEvidence?.scope === audienceScope
+                ? redactedEvidence.id
+                : undefined
+            }
+          />
+        </ManualExpiryScope>
         {modal && (
           <Modal
             title="Your competitors"

@@ -197,6 +197,7 @@ export class PlanningSettingsRepository {
     dailyLimit: number;
     expectedVersion: number;
     idempotencyKey: string;
+    account?: { id: string; version: string; verify: () => Promise<void> };
   }): Promise<{ policy: RelayPolicyRow; replayed: boolean }> {
     const operation = `relay-policy.${input.place}.patch`;
     const digest = createHash("sha256")
@@ -206,6 +207,14 @@ export class PlanningSettingsRepository {
           enabled: input.enabled,
           dailyLimit: input.dailyLimit,
           expectedVersion: input.expectedVersion,
+          ...(input.account
+            ? {
+                account: {
+                  id: input.account.id,
+                  version: input.account.version,
+                },
+              }
+            : {}),
         }),
       )
       .digest("hex");
@@ -237,6 +246,15 @@ export class PlanningSettingsRepository {
         "The earlier Guido policy save is still being reconciled.",
         409,
       );
+    }
+    if (input.enabled) {
+      if (!input.account)
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "Check a current Publishing account before enabling this preference.",
+          503,
+        );
+      await input.account.verify();
     }
     if (input.expectedVersion === 0) {
       const inserted = await this.connection.query<RelayPolicyRow>(
