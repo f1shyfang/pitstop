@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
+import { pilotConnectionDisconnectSchema } from "../application/pilot-connection-contract";
 import type { PilotOAuthRecoveryItem } from "../application/pilot-oauth-recovery-contract";
 import type { AccountListPage, AccountSummary } from "../contracts";
 import { ConnectionRecoveryList } from "./connection-recovery-list";
-
 import {
   candidatePage,
   clearConnectionReturn,
@@ -17,8 +18,37 @@ import {
   selectedReceipt,
   startReceipt,
 } from "./oauth-selection-recovery";
+import { PlatformRequestForm } from "./platform-request-form";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
+
+const disconnectReceiptSchema = z.object({
+  accountId: z.uuid(),
+  localAccessRevoked: z.literal(true),
+  providerRevocation: z.enum(["confirmed", "unknown", "not_available"]),
+  replayed: z.boolean(),
+});
+const accountReadbackSchema = z.object({
+  id: z.uuid(),
+  revision: pilotConnectionDisconnectSchema.shape.expectedAccountRevision,
+  provider: z.enum(["youtube", "tiktok", "instagram", "linkedin"]),
+  status: z.enum(["connected", "reconnect_required", "disabled"]),
+});
+type DisconnectIntent = {
+  token: object;
+  accountId: string;
+  revision: string;
+  provider: AccountSummary["provider"];
+  displayName: string;
+  body: string;
+  phase: "pending" | "uncertain" | "acknowledged" | "refused";
+  minimumRead: number;
+  read: "unverified" | "reading" | "partial" | "missing" | "observed";
+  observed?: z.infer<typeof accountReadbackSchema>;
+  // Retain the revision and status floor when transient reads or retries reset observed.
+  verified?: z.infer<typeof accountReadbackSchema>;
+  receipt?: z.infer<typeof disconnectReceiptSchema>;
+};
 
 export function ConnectionsClient({
   notify,
@@ -87,15 +117,107 @@ function ScopedConnectionsClient({
     "loading",
   );
   const [requestOpen, setRequestOpen] = useState(false);
-  const [platform, setPlatform] = useState("other");
-  const [details, setDetails] = useState("");
-  const [saving, setSaving] = useState(false);
   const [connectingProvider, setConnectingProvider] = useState<string | null>(
     null,
   );
-  const [disconnectingAccount, setDisconnectingAccount] = useState<
-    string | null
-  >(null);
+  const disconnects = useRef(new Map<string, DisconnectIntent>());
+  const [disconnectItems, setDisconnectItems] = useState<DisconnectIntent[]>(
+    [],
+  );
+  const accountReadSequence = useRef(0);
+  const accountVerified = (account: AccountSummary) => {
+    if (!accountReadbackSchema.safeParse(account).success) return false;
+    const intent = disconnects.current.get(account.id);
+    return (
+      !intent ||
+      (intent.phase !== "pending" &&
+        intent.read === "observed" &&
+        intent.observed?.revision === account.revision &&
+        intent.observed.status === account.status &&
+        intent.observed.provider === account.provider)
+    );
+  };
+  const beginAccountRead = useCallback((reset: boolean) => {
+    const sequence = ++accountReadSequence.current;
+    if (reset) {
+      for (const [id, intent] of disconnects.current) {
+        if (intent.phase !== "pending")
+          disconnects.current.set(id, {
+            ...intent,
+            read: "reading",
+            observed: undefined,
+          });
+      }
+      setDisconnectItems([...disconnects.current.values()]);
+    }
+    return sequence;
+  }, []);
+  const observeAccounts = useCallback(
+    (page: AccountListPage, sequence: number, reset: boolean) => {
+      for (const [id, intent] of disconnects.current) {
+        if (intent.phase === "pending" || sequence < intent.minimumRead)
+          continue;
+        const rows = page.items.filter((item) => item.id === id);
+        const row = rows[0];
+        if (row) {
+          const checked = accountReadbackSchema.safeParse(row);
+          const valid =
+            checked.success &&
+            checked.data.provider === intent.provider &&
+            rows.every((item) => {
+              const duplicate = accountReadbackSchema.safeParse(item);
+              return (
+                duplicate.success &&
+                duplicate.data.provider === checked.data.provider &&
+                duplicate.data.revision === checked.data.revision &&
+                duplicate.data.status === checked.data.status
+              );
+            }) &&
+            BigInt(checked.data.revision) >=
+              BigInt(intent.revision) +
+                (intent.phase === "acknowledged" ? BigInt(1) : BigInt(0)) &&
+            (intent.phase !== "acknowledged" ||
+              BigInt(checked.data.revision) !==
+                BigInt(intent.revision) + BigInt(1) ||
+              checked.data.status === "disabled") &&
+            (!intent.verified ||
+              BigInt(checked.data.revision) >
+                BigInt(intent.verified.revision) ||
+              (checked.data.revision === intent.verified.revision &&
+                checked.data.status === intent.verified.status));
+          disconnects.current.set(id, {
+            ...intent,
+            read: valid ? "observed" : "unverified",
+            observed: valid && checked.success ? checked.data : undefined,
+            verified: valid && checked.success ? checked.data : intent.verified,
+          });
+        } else if (reset || intent.read !== "observed") {
+          disconnects.current.set(id, {
+            ...intent,
+            read: page.nextCursor ? "partial" : "missing",
+            observed: undefined,
+          });
+        }
+      }
+      setDisconnectItems([...disconnects.current.values()]);
+    },
+    [],
+  );
+  const failAccountRead = useCallback((sequence: number) => {
+    for (const [id, intent] of disconnects.current) {
+      if (
+        intent.phase !== "pending" &&
+        sequence >= intent.minimumRead &&
+        intent.read !== "observed"
+      )
+        disconnects.current.set(id, {
+          ...intent,
+          read: "unverified",
+          observed: undefined,
+        });
+    }
+    setDisconnectItems([...disconnects.current.values()]);
+  }, []);
   const [oauthCandidates, setOAuthCandidates] =
     useState<OAuthCandidates | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState("");
@@ -139,6 +261,7 @@ function ScopedConnectionsClient({
   const load = useCallback(async () => {
     if (!current()) return;
     const version = ++loadVersion.current;
+    const readSequence = beginAccountRead(true);
     pageController.current?.abort();
     const controller = new AbortController();
     pageController.current = controller;
@@ -183,26 +306,37 @@ function ScopedConnectionsClient({
         controller.signal.aborted
       )
         return;
-      setAccounts(page.items);
+      observeAccounts(page, readSequence, true);
+      setAccounts([
+        ...new Map(page.items.map((item) => [item.id, item])).values(),
+      ]);
       setNextCursor(page.nextCursor);
       setStatus("ready");
-    } catch (error) {
+    } catch {
       if (
         !current() ||
         version !== loadVersion.current ||
-        controller.signal.aborted ||
-        (error instanceof Error && error.name === "AbortError")
+        controller.signal.aborted
       )
         return;
+      failAccountRead(readSequence);
       setStatus("error");
       return;
     }
-  }, [current, owner, request]);
+  }, [
+    current,
+    owner,
+    request,
+    beginAccountRead,
+    observeAccounts,
+    failAccountRead,
+  ]);
   const loadMore = async () => {
     if (!current() || !nextCursor || moreBusy.current || status !== "ready")
       return;
     const cursor = nextCursor;
     const version = loadVersion.current;
+    const readSequence = beginAccountRead(false);
     const controller = new AbortController();
     pageController.current = controller;
     moreBusy.current = true;
@@ -219,20 +353,21 @@ function ScopedConnectionsClient({
         controller.signal.aborted
       )
         return;
+      observeAccounts(page, readSequence, false);
       setAccounts((previous) => [
         ...new Map(
           [...previous, ...page.items].map((item) => [item.id, item]),
         ).values(),
       ]);
       setNextCursor(page.nextCursor);
-    } catch (error) {
+    } catch {
       if (
         !current() ||
         version !== loadVersion.current ||
-        controller.signal.aborted ||
-        (error instanceof Error && error.name === "AbortError")
+        controller.signal.aborted
       )
         return;
+      failAccountRead(readSequence);
       setPageError(true);
     } finally {
       if (
@@ -299,7 +434,8 @@ function ScopedConnectionsClient({
       !current() ||
       intentRef.current ||
       oauthGuard.current.busy ||
-      connectingProvider !== null
+      connectingProvider !== null ||
+      (account !== undefined && !accountVerified(account))
     )
       return;
     oauthGuard.current.busy = true;
@@ -484,33 +620,113 @@ function ScopedConnectionsClient({
       if (current()) setSelectionIntent(intentRef.current);
     }
   };
+  const sendDisconnect = async (intent: DisconnectIntent) => {
+    if (
+      !owner ||
+      !current() ||
+      disconnects.current.get(intent.accountId)?.token !== intent.token ||
+      disconnects.current.get(intent.accountId)?.phase === "pending"
+    )
+      return;
+    const update = (next: DisconnectIntent) => {
+      if (
+        !current() ||
+        disconnects.current.get(intent.accountId)?.token !== intent.token
+      )
+        return;
+      disconnects.current.set(intent.accountId, next);
+      setDisconnectItems([...disconnects.current.values()]);
+    };
+    update({
+      ...intent,
+      phase: "pending",
+      read: "unverified",
+      observed: undefined,
+    });
+    try {
+      const receipt = disconnectReceiptSchema.parse(
+        await request<unknown>(
+          `/api/publishing/workspaces/:workspaceId/accounts/${encodeURIComponent(intent.accountId)}/connection`,
+          { method: "DELETE", body: intent.body },
+        ),
+      );
+      if (
+        !current() ||
+        disconnects.current.get(intent.accountId)?.token !== intent.token
+      )
+        return;
+      if (receipt.accountId !== intent.accountId)
+        throw Error("Disconnect receipt did not match the account");
+      update({
+        ...intent,
+        phase: "acknowledged",
+        receipt,
+        minimumRead: accountReadSequence.current + 1,
+        read: "unverified",
+        observed: undefined,
+      });
+      notify(
+        "The original disconnect completed. Checking current account status.",
+      );
+      await load();
+    } catch (error) {
+      if (
+        !current() ||
+        disconnects.current.get(intent.accountId)?.token !== intent.token
+      )
+        return;
+      const status =
+        error && typeof error === "object" && "status" in error
+          ? Number(error.status)
+          : 0;
+      const refused = status >= 400 && status < 500 && status !== 408;
+      update({
+        ...intent,
+        phase: refused ? "refused" : "uncertain",
+        minimumRead: accountReadSequence.current + 1,
+        read: "unverified",
+        observed: undefined,
+      });
+      notify(
+        refused
+          ? "Disconnect was refused. Check current accounts before another action."
+          : "The disconnect outcome is uncertain. Retry the original command or check current accounts.",
+      );
+    }
+  };
   const disconnect = async (account: AccountSummary) => {
-    if (!owner || !current()) return;
-    setDisconnectingAccount(account.id);
+    if (!owner || !current() || !accountVerified(account)) return;
+    const displayed = accountReadbackSchema.safeParse(account);
+    if (!displayed.success) return;
+    const prior = disconnects.current.get(account.id);
+    if (
+      prior &&
+      (prior.phase === "pending" ||
+        prior.phase === "uncertain" ||
+        prior.read !== "observed" ||
+        prior.observed?.revision !== account.revision)
+    )
+      return;
     const identity = `disconnect:${account.id}:${account.revision}`;
     const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
     commandKeys.current.set(identity, key);
-    try {
-      await request(
-        `/api/publishing/workspaces/:workspaceId/accounts/${encodeURIComponent(account.id)}/connection`,
-        {
-          method: "DELETE",
-          body: JSON.stringify({
-            requestKey: key,
-            expectedAccountRevision: account.revision,
-          }),
-        },
-      );
-      if (!current()) return;
-      notify("Social account disconnected.");
-      await load();
-    } catch (error) {
-      if (!current() || (error instanceof Error && error.name === "AbortError"))
-        return;
-      notify("Social account could not be disconnected.");
-    } finally {
-      if (current()) setDisconnectingAccount(null);
-    }
+    const intent: DisconnectIntent = {
+      token: {},
+      accountId: account.id,
+      revision: account.revision,
+      provider: account.provider,
+      displayName: account.displayName,
+      body: JSON.stringify({
+        requestKey: key,
+        expectedAccountRevision: account.revision,
+      }),
+      phase: "uncertain",
+      verified: prior?.verified ?? displayed.data,
+      minimumRead: accountReadSequence.current + 1,
+      read: "unverified",
+    };
+    disconnects.current.set(account.id, intent);
+    await sendDisconnect(intent);
   };
   const recover = async () => {
     if (!current() || !owner || !openingReviewed || !opening?.snapshotSequence)
@@ -543,27 +759,6 @@ function ScopedConnectionsClient({
       );
     } finally {
       if (current()) setRecovering(false);
-    }
-  };
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!current()) return;
-    setSaving(true);
-    try {
-      await request("/api/publishing/workspaces/:workspaceId/requests", {
-        method: "POST",
-        body: JSON.stringify({ platform, details }),
-      });
-      if (!current()) return;
-      notify("Platform request saved.");
-      setDetails("");
-      setRequestOpen(false);
-    } catch (error) {
-      if (!current() || (error instanceof Error && error.name === "AbortError"))
-        return;
-      notify("Platform request could not be saved. Try again.");
-    } finally {
-      if (current()) setSaving(false);
     }
   };
   return (
@@ -622,6 +817,58 @@ function ScopedConnectionsClient({
             await load();
           }}
         />
+        {disconnectItems.length > 0 && (
+          <section aria-label="Disconnect recovery" className="section-space">
+            <h3>Disconnect readback</h3>
+            <button
+              type="button"
+              disabled={status === "loading"}
+              onClick={() => void load()}
+            >
+              Refresh current accounts
+            </button>
+            {disconnectItems.map((intent) => (
+              <article key={intent.accountId}>
+                <h4>{intent.displayName}</h4>
+                <p>Original account revision {intent.revision}.</p>
+                <p>
+                  {intent.phase === "pending"
+                    ? "Sending the original disconnect command…"
+                    : intent.phase === "uncertain"
+                      ? "The disconnect outcome is uncertain. Retry the original command or check current accounts."
+                      : intent.phase === "refused"
+                        ? "The disconnect command was refused. Check current accounts before another action."
+                        : intent.receipt?.replayed
+                          ? "The original disconnect receipt was replayed."
+                          : "The original disconnect completed."}
+                </p>
+                {intent.phase === "uncertain" && (
+                  <button
+                    type="button"
+                    onClick={() => void sendDisconnect(intent)}
+                  >
+                    Retry original disconnect
+                  </button>
+                )}
+                <p>
+                  {intent.read === "reading"
+                    ? "Reading current account status…"
+                    : intent.read === "partial"
+                      ? "This account is not in the loaded results. Load more accounts to check its current status."
+                      : intent.read === "missing"
+                        ? "This account is absent from the complete current list. Its status is unverified."
+                        : intent.read === "observed" && intent.observed
+                          ? intent.observed.status === "disabled"
+                            ? `Current account is disconnected at revision ${intent.observed.revision}.`
+                            : intent.observed.status === "connected"
+                              ? `Current account is connected at revision ${intent.observed.revision}. Review this row before another disconnect.`
+                              : `Current account requires reconnection at revision ${intent.observed.revision}.`
+                          : "Current account status is unverified."}
+                </p>
+              </article>
+            ))}
+          </section>
+        )}
         {openingUnavailable && (
           <p className="inline-notice" role="status">
             Connection capacity is unavailable. Review your workspace's pilot
@@ -683,7 +930,7 @@ function ScopedConnectionsClient({
             </button>
           </div>
         )}
-        {status === "ready" && accounts.length === 0 && (
+        {status === "ready" && accounts.length === 0 && nextCursor === null && (
           <p className="muted">
             No social accounts connected to this workspace yet.
           </p>
@@ -716,14 +963,29 @@ function ScopedConnectionsClient({
                         : "No connected accounts"}
                   </p>
                   {owned.map((account) => {
+                    const disconnectIntent = disconnects.current.get(
+                      account.id,
+                    );
+                    const verifiedRow = accountVerified(account);
+                    const disconnectBlocked =
+                      !verifiedRow ||
+                      (!!disconnectIntent &&
+                        (disconnectIntent.phase === "pending" ||
+                          disconnectIntent.phase === "uncertain" ||
+                          disconnectIntent.read !== "observed" ||
+                          disconnectIntent.observed?.revision !==
+                            account.revision));
                     const unavailable = account.capabilities.find(
                       (item) => !item.available,
                     );
                     return (
                       <p className="muted" key={account.id}>
                         {account.handle ? `${account.handle} · ` : ""}
-                        {account.displayName} · {account.status}
-                        {unavailable
+                        {account.displayName} ·{" "}
+                        {verifiedRow
+                          ? account.status
+                          : "Current status unverified"}
+                        {verifiedRow && unavailable
                           ? ` · ${unavailable.reason.replaceAll("_", " ")}`
                           : ""}
                         {owner && (
@@ -733,7 +995,8 @@ function ScopedConnectionsClient({
                             disabled={
                               connectingProvider !== null ||
                               selectionIntent !== null ||
-                              recoveryWriting
+                              recoveryWriting ||
+                              !verifiedRow
                             }
                             onClick={() =>
                               void connect(account.provider, account)
@@ -748,10 +1011,10 @@ function ScopedConnectionsClient({
                           <button
                             type="button"
                             className="button compact"
-                            disabled={disconnectingAccount === account.id}
+                            disabled={disconnectBlocked}
                             onClick={() => void disconnect(account)}
                           >
-                            {disconnectingAccount === account.id
+                            {disconnectIntent?.phase === "pending"
                               ? "Disconnecting…"
                               : "Disconnect"}
                           </button>
@@ -1002,41 +1265,11 @@ function ScopedConnectionsClient({
             </button>
           </section>
         )}
-        {requestOpen && (
-          <form onSubmit={submit} className="section-space">
-            <label>
-              Platform
-              <select
-                value={platform}
-                onChange={(event) => setPlatform(event.target.value)}
-              >
-                {["tiktok", "instagram", "youtube", "linkedin", "other"].map(
-                  (value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label>
-              What do you need?
-              <textarea
-                required
-                maxLength={1000}
-                value={details}
-                onChange={(event) => setDetails(event.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="button dark"
-              disabled={saving || details.trim().length === 0}
-            >
-              {saving ? "Saving…" : "Save request"}
-            </button>
-          </form>
-        )}
+        <PlatformRequestForm
+          open={requestOpen}
+          current={current}
+          notify={notify}
+        />
       </section>
       <section className="surface section-space">
         <h2 className="label">Your website</h2>
