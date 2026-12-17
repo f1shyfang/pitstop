@@ -1311,8 +1311,10 @@ function ManualInsights({
       )}
       {!privacy && (
         <p className="muted">
-          Private insight authoring and acceptance are currently unavailable.
-          Existing insights remain readable and owners can archive them.
+          Private insight authoring and acceptance are currently unavailable.{" "}
+          {readOnly
+            ? "Archiving requires signed history."
+            : "Existing insights remain readable and owners can archive them."}
         </p>
       )}
       {loading && <p role="status">Loading insights…</p>}
@@ -1393,8 +1395,10 @@ function ManualInsights({
           <h3>{detail.expired ? "Expired insight" : detail.title}</h3>
           {detail.expired ? (
             <p>
-              Insight retention expired. Content is unavailable. Archiving
-              remains available.
+              Insight retention expired. Content is unavailable.
+              {owner && !readOnly && detail.status !== "archived"
+                ? " Archiving remains available."
+                : null}
             </p>
           ) : (
             <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
@@ -1410,8 +1414,7 @@ function ManualInsights({
             !trendsSupported && (
               <p role="status">
                 Observation detail support is unavailable. Refresh insights
-                before editing or accepting this enriched customer record. It
-                remains readable and can be archived.
+                before editing or accepting this enriched customer record.
               </p>
             )}
           {detail.kind === "customer" &&

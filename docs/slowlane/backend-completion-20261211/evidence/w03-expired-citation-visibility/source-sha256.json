@@ -6,6 +6,7 @@
   "apps/web/src/modules/intelligence/infrastructure/content-retention-visibility.ts": "89652c3a14dd948e966e6d34f415df2101d53eba310d75ca45a76c941602a999",
   "apps/web/src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts": "f729c7b26176630163aeb0b2fa6daa1606734acb9c4e46834fb39b481ef75e70",
   "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "eded936b26dd7fd40f81ba4c06d2b03f28b99bfc6b9f712471be25d1e6478cd2",
+  "apps/web/src/modules/intelligence/infrastructure/evidence-source-class.test.ts": "33709aa852b2c235f88d909dcbee2ae083c4be3e61da3ca5e0030b2403969138",
   "apps/web/src/modules/intelligence/infrastructure/insight-edit-citations.pglite.test.ts": "25c2d9072342a4b099f257d9e3ee3489cdd0a54b9efc09da0e28ce5a08a380af",
   "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "9634e2d776a00cfb079dfdb5df832ce596c407063e6650897c563d994a8e39c7",
   "apps/web/src/modules/intelligence/presentation/content-retention.test.ts": "3952496c54b5993366da2c28cca23efc1fdf7a35d2b9fd68b2a54fa8d9a21e22",
