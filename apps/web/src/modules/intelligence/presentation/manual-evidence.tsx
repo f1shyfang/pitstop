@@ -27,6 +27,7 @@ type Evidence = {
   origin: string;
   sourceClass: string | null;
   excerpt: string;
+  expired?: boolean;
   reference_url: string | null;
   observed_at: string | null;
   captured_at: string;
@@ -92,6 +93,7 @@ const manual = (item: Evidence) =>
   ["manual_customer", "trend_source"].includes(item.kind) &&
   item.origin === "manual";
 const correctable = (item: Evidence) =>
+  !item.expired &&
   manual(item) &&
   (item.kind === "trend_source"
     ? item.sourceClass === "manual_observation"
@@ -253,6 +255,14 @@ function ManualEvidence({
         try {
           const page = historyPage(evidence.value, historyKind);
           setItems(page.items);
+          setEditor((current) =>
+            current?.evidence &&
+            page.items.some(
+              (item) => item.id === current.evidence?.id && item.expired,
+            )
+              ? null
+              : current,
+          );
           setNextCursor(page.nextCursor);
         } catch (cause) {
           setReadError(message(cause));
@@ -453,6 +463,7 @@ function ManualEvidence({
     onPendingChange?.(true);
     try {
       const result = await requestRef.current<{
+        expired?: boolean;
         localComplete?: boolean;
         pendingDestinations?: string[];
       }>(command.path, {
@@ -478,7 +489,12 @@ function ManualEvidence({
               : "Removed locally. No downstream updates are pending."
             : "Redaction was received. Refresh to check the current evidence.",
         );
-      } else setNotice("Evidence saved.");
+      } else
+        setNotice(
+          result.expired === true
+            ? "Earlier evidence command recorded. Content retention has expired."
+            : "Evidence saved.",
+        );
       onChanged?.(
         command.method === "DELETE" && result.localComplete === true
           ? command.path.split("/").at(-1)
@@ -495,6 +511,31 @@ function ManualEvidence({
         cause.status < 500
       ) {
         setPending(null);
+        if (
+          cause.status === 409 &&
+          cause.code === "CONFLICT" &&
+          cause.fields?.content === "expired"
+        ) {
+          // A current refusal is authoritative even when an earlier list GET
+          // remains in flight. Preserve no visible source text from that read.
+          sequence.current++;
+          historyFlight.current = null;
+          selection.current = null;
+          setLoading(false);
+          setLoadingOlder(false);
+          setItems([]);
+          setNextCursor(null);
+          setEditor(null);
+          setCloseReview(false);
+          setConflicted(false);
+          setError("");
+          setNotice(
+            "Evidence retention expired. Refresh evidence for content-free removal.",
+          );
+          onChanged?.();
+          onPendingChange?.(false);
+          return;
+        }
         if (cause.fields?.receipt === "redacted") {
           setItems([]);
           setEditor(null);
@@ -736,7 +777,14 @@ function ManualEvidence({
         const href = referenceLink(item.reference_url);
         return (
           <article className="surface section-space" key={item.id}>
-            <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
+            {item.expired ? (
+              <p>
+                Evidence retention expired. Content is unavailable. Removal
+                remains available.
+              </p>
+            ) : (
+              <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
+            )}
             <p className="muted">
               {item.kind === "trend_source"
                 ? "Unverified manual trend observation"
@@ -808,7 +856,9 @@ function ManualEvidence({
               )}
               <article aria-label="Evidence selected for redaction">
                 <p style={{ whiteSpace: "pre-wrap" }}>
-                  {editor.evidence?.excerpt}
+                  {editor.evidence?.expired
+                    ? "Evidence retention expired. Content is unavailable. Removal remains available."
+                    : editor.evidence?.excerpt}
                 </p>
                 <p>Evidence {editor.evidence?.id}</p>
                 <p>

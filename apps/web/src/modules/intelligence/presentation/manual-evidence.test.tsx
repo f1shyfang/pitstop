@@ -1308,3 +1308,95 @@ it("asks before dismissing dirty enriched customer observation details", async (
   click("Keep editing customer evidence");
   expect(screen.getByDisplayValue("Unsaved customer limits")).toBeTruthy();
 });
+
+it("keeps due evidence visible only for deliberate current-version removal", async () => {
+  h.privacy = false;
+  const expired = { ...row, expired: true, excerpt: "", reference_url: null };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method === "DELETE"
+      ? { localComplete: true, pendingDestinations: [] }
+      : path.endsWith(`/${row.id}`)
+        ? expired
+        : [expired],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(
+    "Evidence retention expired. Content is unavailable. Removal remains available.",
+  );
+  expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
+  expect(screen.queryByText("Private observation")).toBeNull();
+  click("Redact evidence");
+  await screen.findByRole("button", { name: "Confirm redaction" });
+  click("Confirm redaction");
+  await screen.findByText(/Removed locally/);
+  const write = h.transport.mock.calls.find(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(JSON.parse(write?.[1].body)).toEqual({ expectedVersion: 1 });
+});
+it("checks current expiry before opening a correction from a previously healthy list", async () => {
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/${row.id}`)
+      ? { ...row, excerpt: "", reference_url: null, expired: true }
+      : [row],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByRole("alert");
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("clears a previously open correction when refreshed history reports expiry without changing the version", async () => {
+  let due = false;
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/${row.id}`)
+      ? row
+      : [
+          {
+            ...row,
+            ...(due ? { expired: true, excerpt: "", reference_url: null } : {}),
+          },
+        ],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Evidence excerpt");
+  due = true;
+  click("Refresh evidence");
+  await screen.findByText(/Evidence retention expired/);
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("clears known expired correction content and fences an older held same-scope history read", async () => {
+  let finish!: (value: unknown) => void;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method)
+      throw new ApiError("CONFLICT", "Content expired", 409, {
+        content: "expired",
+      });
+    if (path.endsWith(`/${row.id}`)) return row;
+    if (path.includes("cursor="))
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    return { items: [row], nextCursor: "older-cursor" };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Evidence excerpt");
+  click("Load older evidence");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "An edited observation" },
+  });
+  click("Save evidence");
+  await screen.findByText(/Evidence retention expired. Refresh evidence/);
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  await act(async () => finish({ items: [row], nextCursor: null }));
+  expect(screen.queryByText(row.excerpt)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
+});

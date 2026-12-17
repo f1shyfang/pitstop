@@ -966,6 +966,220 @@ native(
       expect(fetcher).not.toHaveBeenCalled();
     });
 
+    it("withholds due manual content before cleanup while preserving content-free exact removal and replay", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const body = {
+        excerpt: `Private due source ${randomUUID()}`,
+        referenceUrl: "https://example.test/private-due",
+      };
+      const evidenceKey = randomUUID();
+      const source = await manualEvidence("POST", undefined, body, evidenceKey);
+      expect(source.response.status).toBe(201);
+      const id = String(source.envelope.data.id);
+      const insightBody = {
+        kind: "customer",
+        title: "Private due interpretation",
+        body: "Private derived content",
+        sources: [{ evidenceId: id, revision: 1 }],
+      };
+      const insightKey = randomUUID();
+      const insight = await manualInsight(
+        "POST",
+        undefined,
+        insightBody,
+        insightKey,
+      );
+      expect(insight.response.status).toBe(201);
+      const insightId = String(insight.envelope.data.id);
+      await h.client`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${owner.workspaceId} AND evidence_id=${id}`;
+      const beforeReads = await manualContentSnapshot();
+      const detail = await manualEvidence("GET", id);
+      expect(detail.response.status).toBe(200);
+      expect(detail.envelope.data).toMatchObject({
+        id,
+        version: 1,
+        current_revision: 1,
+        expired: true,
+      });
+      for (const read of [
+        detail,
+        await manualEvidence("GET"),
+        await manualHistory("manual"),
+        await manualEvidence("POST", undefined, body, evidenceKey),
+      ]) {
+        expect(JSON.stringify(read.envelope)).not.toContain(body.excerpt);
+        expect(JSON.stringify(read.envelope)).not.toContain(body.referenceUrl);
+      }
+      const derived = await manualInsight("GET", insightId);
+      expect(derived.envelope.data).toMatchObject({
+        id: insightId,
+        version: 1,
+        expired: true,
+      });
+      for (const read of [
+        derived,
+        await manualInsight("GET"),
+        await manualInsight("POST", undefined, insightBody, insightKey),
+      ]) {
+        expect(JSON.stringify(read.envelope)).not.toContain(insightBody.title);
+        expect(JSON.stringify(read.envelope)).not.toContain(insightBody.body);
+      }
+      expect(await manualContentSnapshot()).toEqual(beforeReads);
+      routeState.manualPrivacyReady = false;
+      const archiveKey = randomUUID();
+      expect(
+        (
+          await manualInsight(
+            "PATCH",
+            insightId,
+            { action: "archive", expectedVersion: 1 },
+            archiveKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      expect(
+        (
+          await manualInsight(
+            "PATCH",
+            insightId,
+            { action: "archive", expectedVersion: 1 },
+            archiveKey,
+          )
+        ).response.status,
+      ).toBe(200);
+      expect(
+        (await manualEvidence("DELETE", id, { expectedVersion: 2 })).response
+          .status,
+      ).toBe(409);
+      const removeKey = randomUUID();
+      const removed = await manualEvidence(
+        "DELETE",
+        id,
+        { expectedVersion: 1 },
+        removeKey,
+      );
+      expect(removed.envelope.data).toMatchObject({
+        redacted: true,
+        localComplete: true,
+      });
+      expect(
+        (await manualEvidence("DELETE", id, { expectedVersion: 1 }, removeKey))
+          .response.status,
+      ).toBe(200);
+      expect((await manualEvidence("GET", id)).response.status).toBe(404);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("refuses fresh insight use and evidence renewal when the original retained capture or insight lifetime is due", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const source = await manualEvidence("POST", undefined, {
+        excerpt: `Original retention source ${randomUUID()}`,
+      });
+      const evidenceId = String(source.envelope.data.id);
+      const insightBody = {
+        kind: "customer",
+        title: "Current interpretation",
+        body: "Current private claim",
+        sources: [{ evidenceId, revision: 1 }],
+      };
+      const created = await manualInsight("POST", undefined, insightBody);
+      const insightId = String(created.envelope.data.id);
+      // A genuine correction cannot renew the oldest retained capture.
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            expectedVersion: 1,
+            excerpt: "Fresh corrected source",
+          })
+        ).response.status,
+      ).toBe(200);
+      await h.client`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${owner.workspaceId} AND evidence_id=${evidenceId} AND revision=1`;
+      const before = await manualContentSnapshot();
+      expect(
+        (
+          await manualInsight("POST", undefined, {
+            ...insightBody,
+            sources: [{ evidenceId, revision: 2 }],
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "edit",
+            expectedVersion: 1,
+            title: "Renewed",
+            body: "Renewed claim",
+            sources: [{ evidenceId, revision: 2 }],
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualInsight("PATCH", insightId, {
+            action: "accept",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualEvidence("PATCH", evidenceId, {
+            expectedVersion: 2,
+            excerpt: "Forbidden lifetime renewal",
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualContentSnapshot()).toEqual(before);
+      const healthy = await manualEvidence("POST", undefined, {
+        excerpt: `Healthy independent source ${randomUUID()}`,
+      });
+      const healthyBody = {
+        ...insightBody,
+        sources: [
+          { evidenceId: String(healthy.envelope.data.id), revision: 1 },
+        ],
+      };
+      const old = await manualInsight("POST", undefined, healthyBody);
+      const oldId = String(old.envelope.data.id);
+      await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${owner.workspaceId} AND id=${oldId}`;
+      const oldBefore = await manualContentSnapshot();
+      expect(
+        (
+          await manualInsight("PATCH", oldId, {
+            action: "accept",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(
+        (
+          await manualInsight("PATCH", oldId, {
+            title: healthyBody.title,
+            body: healthyBody.body,
+            sources: healthyBody.sources,
+            action: "edit",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(409);
+      expect(await manualContentSnapshot()).toEqual(oldBefore);
+      const current = await manualInsight("POST", undefined, healthyBody);
+      expect(
+        (
+          await manualInsight("PATCH", String(current.envelope.data.id), {
+            action: "accept",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(200);
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     const trendWindow = {
       windowStart: "2026-01-01T00:00:00.000Z",
       windowEnd: "2026-01-07T23:59:59.000Z",
