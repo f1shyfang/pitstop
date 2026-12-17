@@ -248,6 +248,9 @@ function parentMaterial(row: CampaignDetail, group: ParentGroup) {
 
 export function PaidAdvertisingSettings() {
   const { request } = useWorkspaceApi();
+  // A missing receipt can mean the original command is still in flight.
+  // Recheck membership without unmounting an unchanged owner's draft.
+  const { request: readCreationReceipt } = useWorkspaceApi("resource-missing");
   const workspace = useWorkspace();
   const auth = useAuth();
   const accountScopeKey = JSON.stringify({
@@ -487,6 +490,7 @@ export function PaidAdvertisingSettings() {
       detail?.lifecycle === "draft" &&
       (!detail.cancellationState || detail.cancellationState === "none"),
     request,
+    readCreationReceipt,
     readCurrent: async (minimum: number) => reloadDetail(minimum, true),
     onStatus: setMessage,
     onCurrentVerified: async () =>

@@ -100,6 +100,7 @@ type Props = {
   campaignId: string | null;
   canCreate: boolean;
   request: <T>(path: string, init?: RequestInit) => Promise<T>;
+  readCreationReceipt: <T>(path: string, init?: RequestInit) => Promise<T>;
   readCurrent: (minimum: number) => Promise<unknown>;
   onStatus: (message: string) => void;
   onCurrentVerified: () => boolean | undefined | Promise<boolean | undefined>;
@@ -526,7 +527,7 @@ export function useChildCreateRecovery(props: Props) {
       const marker = frame.marker;
       if (!marker) return;
       const read = () =>
-        live.current.request<unknown>(childCreationPath(marker), {
+        live.current.readCreationReceipt<unknown>(childCreationPath(marker), {
           headers: { "Idempotency-Key": marker.requestKey },
         });
       try {
