@@ -24,6 +24,7 @@ import {
   workspaceCreateWithTimeout,
   workspaceNameHash,
 } from "./workspace-create-recovery";
+import { WorkspaceRename } from "./workspace-rename";
 
 function InfoRow({
   title,
@@ -224,29 +225,7 @@ export function IdentityWorkspaces({
   initialCreating?: boolean;
 }) {
   const identity = useWorkspace();
-  const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
   const actorId = identity.actor?.id ?? null;
-  const scopeKey = JSON.stringify([
-    actorId,
-    identity.generation,
-    selectedWorkspaceId,
-  ]);
-  const { request } = useWorkspaceApi();
-  const [editingScope, setEditingScope] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [detail, setDetail] = useState<{
-    scopeKey: string;
-    name: string;
-    version: number;
-  } | null>(null);
-  const currentDetail = detail?.scopeKey === scopeKey ? detail : null;
-  const [detailReady, setDetailReady] = useState<string | null>(null);
-  const detailsReady =
-    identity.status === "ready" &&
-    detailReady === scopeKey &&
-    currentDetail !== null;
-  const editing = detailsReady && editingScope === scopeKey;
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(initialCreating);
   const [newName, setNewName] = useState("");
@@ -354,113 +333,6 @@ export function IdentityWorkspaces({
     identity.generation,
     createAuth.sessionId,
   ]);
-  useEffect(() => {
-    setDetail(null);
-    setDetailReady(null);
-    setEditingScope(null);
-    setBusy(false);
-    setError("");
-    if (!selectedWorkspaceId || !actorId || identity.status !== "ready") return;
-    const expectedScope = scopeKey;
-    const getCurrentIdentity = identity.current;
-    const isCurrentScope = () => {
-      const current = getCurrentIdentity();
-      return (
-        current.status === "ready" &&
-        current.actor?.id === actorId &&
-        current.generation === identity.generation &&
-        current.selectedWorkspace?.id === selectedWorkspaceId
-      );
-    };
-    const controller = new AbortController();
-    let live = true;
-    request<{ workspace: { name: string }; version: number }>(path(""), {
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!live || !isCurrentScope()) return;
-        if (
-          typeof result.workspace?.name !== "string" ||
-          !Number.isSafeInteger(result.version) ||
-          result.version < 1
-        ) {
-          setError("Workspace details could not be loaded.");
-          return;
-        }
-        setDetail({
-          scopeKey: expectedScope,
-          name: result.workspace.name,
-          version: result.version,
-        });
-        setDetailReady(expectedScope);
-      })
-      .catch((cause) => {
-        if (live && isCurrentScope() && (cause as Error)?.name !== "AbortError")
-          setError(messageOf(cause));
-      });
-    return () => {
-      live = false;
-      controller.abort();
-    };
-  }, [
-    actorId,
-    identity.current,
-    identity.generation,
-    identity.status,
-    request,
-    scopeKey,
-    selectedWorkspaceId,
-  ]);
-  const save = async () => {
-    const current = identity.current();
-    if (
-      !currentDetail ||
-      !detailsReady ||
-      editingScope !== scopeKey ||
-      !selectedWorkspaceId ||
-      !actorId ||
-      identity.selectedWorkspace?.role !== "owner" ||
-      current.status !== "ready" ||
-      current.actor?.id !== actorId ||
-      current.generation !== identity.generation ||
-      current.selectedWorkspace?.id !== selectedWorkspaceId ||
-      !name.trim()
-    )
-      return;
-    setBusy(true);
-    setError("");
-    try {
-      await request<{ version: number }>(path(""), {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: name.trim(),
-          version: currentDetail.version,
-        }),
-      });
-      const afterSave = identity.current();
-      if (
-        afterSave.status !== "ready" ||
-        afterSave.actor?.id !== actorId ||
-        afterSave.generation !== identity.generation ||
-        afterSave.selectedWorkspace?.id !== selectedWorkspaceId
-      )
-        return;
-      await identity.refresh();
-      setEditingScope(null);
-      notify("Workspace name saved.");
-    } catch (cause) {
-      const failedIn = identity.current();
-      if (
-        failedIn.actor?.id === actorId &&
-        failedIn.generation === identity.generation &&
-        failedIn.selectedWorkspace?.id === selectedWorkspaceId &&
-        (cause as Error)?.name !== "AbortError"
-      )
-        setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
   const recoveryFrame = creationRecovery?.frame;
   const recoveredCreation =
     !!recoveryFrame?.marker && !pendingCreateIntent.current;
@@ -865,58 +737,7 @@ export function IdentityWorkspaces({
           />
         )}
       </section>
-      {identity.selectedWorkspace && (
-        <section className="surface section-space">
-          <h2 className="label">Workspace details</h2>
-          <InfoRow
-            title={
-              editing
-                ? name
-                : (currentDetail?.name ?? identity.selectedWorkspace.name)
-            }
-            description={
-              identity.selectedWorkspace.role === "owner"
-                ? "Only the owner can rename this workspace."
-                : "Only the workspace owner can rename it."
-            }
-          >
-            {identity.selectedWorkspace.role === "owner" && (
-              <Button
-                disabled={!detailsReady || busy}
-                onClick={() => {
-                  if (!detailsReady || !currentDetail) return;
-                  setName(currentDetail.name);
-                  setEditingScope(scopeKey);
-                }}
-              >
-                Rename
-              </Button>
-            )}
-          </InfoRow>
-          {editing && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save();
-              }}
-            >
-              <label>
-                Workspace name
-                <input
-                  value={name}
-                  maxLength={80}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </label>
-              <Button type="submit" className="dark" disabled={busy}>
-                Save name
-              </Button>
-              <Button onClick={() => setEditingScope(null)}>Cancel</Button>
-            </form>
-          )}
-        </section>
-      )}
+      <WorkspaceRename notify={notify} />
       <section className="surface section-space">
         <h2 className="label">Create a workspace</h2>
         <p>A new workspace starts with you as its owner.</p>

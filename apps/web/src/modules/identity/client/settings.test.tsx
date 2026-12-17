@@ -287,7 +287,14 @@ describe("IdentityWorkspaces rename detail readiness", () => {
       version: 7,
     });
 
-    await act(async () => requests[1].resolve(jsonResponse({ version: 8 })));
+    await act(async () =>
+      requests[1].resolve(
+        jsonResponse({
+          workspace: { id: "workspace-a", name: "Typed workspace name" },
+          version: 8,
+        }),
+      ),
+    );
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith("Workspace name saved."),
     );
@@ -1341,4 +1348,324 @@ it("discards a late fingerprint failure after actor replacement", async () => {
   await act(async () => fail(Error("Old fingerprint failed")));
   expect(screen.queryByText("Old fingerprint failed")).toBeNull();
   expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
+});
+
+describe("Workspace rename recovery", () => {
+  it("retries an initial detail failure before enabling rename", async () => {
+    const requests = mockFetch();
+    render(<IdentityWorkspaces notify={vi.fn()} />);
+    await act(async () => requests[0].resolve(jsonResponse(null, 500)));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry workspace details" }),
+    );
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await act(async () =>
+      requests[1].resolve(
+        jsonResponse({ workspace: { name: "Current name" }, version: 4 }),
+      ),
+    );
+    fireEvent.click(getRenameButton());
+    expect(
+      screen.getByRole("textbox", { name: "Workspace name" }),
+    ).toHaveProperty("value", "Current name");
+  });
+  it.each([409, 500])(
+    "retains failed-save edits and explicitly reloads/reviews after %s",
+    async (status) => {
+      const requests = mockFetch();
+      render(<IdentityWorkspaces notify={vi.fn()} />);
+      await act(async () =>
+        requests[0].resolve(
+          jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+        ),
+      );
+      fireEvent.click(getRenameButton());
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+        { target: { value: "My unsaved name" } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      await waitFor(() => expect(requests).toHaveLength(2));
+      await act(async () => requests[1].resolve(jsonResponse(null, status)));
+      expect(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+      ).toHaveProperty("value", "My unsaved name");
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Reload current workspace name",
+        }),
+      );
+      await waitFor(() => expect(requests).toHaveLength(3));
+      await act(async () =>
+        requests[2].resolve(
+          jsonResponse({
+            workspace: { name: "Another owner edit" },
+            version: 8,
+          }),
+        ),
+      );
+      expect(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+      ).toHaveProperty("value", "My unsaved name");
+      expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Use current version for this draft",
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      await waitFor(() => expect(requests).toHaveLength(4));
+      expect(JSON.parse(requests[3].body ?? "null")).toEqual({
+        name: "My unsaved name",
+        version: 8,
+      });
+      await act(async () =>
+        requests[3].resolve(
+          jsonResponse({ workspace: { name: "My unsaved name" }, version: 9 }),
+        ),
+      );
+    },
+  );
+  it("keeps the dirty editor through a failed reload and requires a new successful read before review", async () => {
+    const requests = mockFetch();
+    render(<IdentityWorkspaces notify={vi.fn()} />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+      ),
+    );
+    fireEvent.click(getRenameButton());
+    fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
+      target: { value: "Staged" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await act(async () => requests[1].resolve(jsonResponse(null, 409)));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current workspace name" }),
+    );
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await act(async () => requests[2].resolve(jsonResponse(null, 500)));
+    expect(
+      screen.getByRole("textbox", { name: "Workspace name" }),
+    ).toHaveProperty("value", "Staged");
+    expect(
+      screen.queryByRole("button", {
+        name: "Use current version for this draft",
+      }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current workspace name" }),
+    );
+    await waitFor(() => expect(requests).toHaveLength(4));
+    await act(async () =>
+      requests[3].resolve(
+        jsonResponse({ workspace: { name: "Other" }, version: 8 }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(getRenameButton());
+    expect(
+      screen.getByRole("textbox", { name: "Workspace name" }),
+    ).toHaveProperty("value", "Other");
+    expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
+  });
+  it.each(["session", "role", "signout", "workspace"])(
+    "does not apply a late save after %s departure and return",
+    async (change) => {
+      const requests = mockFetch(),
+        notify = vi.fn(),
+        view = render(<IdentityWorkspaces notify={notify} />);
+      await act(async () =>
+        requests[0].resolve(
+          jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+        ),
+      );
+      fireEvent.click(getRenameButton());
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+        { target: { value: "Old intent" } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      await waitFor(() => expect(requests).toHaveLength(2));
+      if (change === "session")
+        workspaceContext.auth = {
+          ...workspaceContext.auth,
+          sessionId: "session-b",
+        };
+      else if (change === "role")
+        activeWorkspace = makeWorkspace({
+          generation: 2,
+          selectedWorkspace: {
+            ...workspaceRow("workspace-a", "Summary workspace name"),
+            role: "member",
+          },
+        });
+      else if (change === "signout")
+        activeWorkspace = makeWorkspace({
+          status: "signed_out",
+          actor: null,
+          selectedWorkspace: null,
+          workspaces: [],
+          generation: 2,
+        });
+      else
+        activeWorkspace = makeWorkspace({
+          generation: 2,
+          selectedWorkspace: workspaceRow("workspace-b", "Other workspace"),
+        });
+      view.rerender(<IdentityWorkspaces notify={notify} />);
+      workspaceContext.auth = {
+        ...workspaceContext.auth,
+        sessionId: "session-a",
+      };
+      activeWorkspace = makeWorkspace({ generation: 3 });
+      view.rerender(<IdentityWorkspaces notify={notify} />);
+      await act(async () =>
+        requests[1].resolve(
+          jsonResponse({
+            workspace: { id: "workspace-a", name: "Old intent" },
+            version: 8,
+          }),
+        ),
+      );
+      expect(notify).not.toHaveBeenCalled();
+      expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+      expect(screen.queryByDisplayValue("Old intent")).toBeNull();
+    },
+  );
+  it.each([" ", "a".repeat(81), "bad\u0000name"])(
+    "blocks invalid rename %s without a PATCH",
+    async (value) => {
+      const requests = mockFetch();
+      render(<IdentityWorkspaces notify={vi.fn()} />);
+      await act(async () =>
+        requests[0].resolve(
+          jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+        ),
+      );
+      fireEvent.click(getRenameButton());
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+        { target: { value } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(0);
+      expect(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+      ).toHaveProperty("value", value);
+    },
+  );
+  it("honors current read role loss without offering a rename", async () => {
+    const requests = mockFetch();
+    render(<IdentityWorkspaces notify={vi.fn()} />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Initial", role: "member" },
+          version: 7,
+        }),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+    expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(0);
+  });
+  it("requires read and review after cancelling an unconfirmed save", async () => {
+    const requests = mockFetch();
+    render(<IdentityWorkspaces notify={vi.fn()} />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+      ),
+    );
+    fireEvent.click(getRenameButton());
+    fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
+      target: { value: "Unconfirmed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await act(async () => requests[1].reject(new Error("Lost response")));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(getRenameButton()).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("textbox", { name: "Workspace name" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload workspace details" }),
+    );
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await act(async () =>
+      requests[2].resolve(
+        jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+      ),
+    );
+    fireEvent.click(getRenameButton());
+    fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
+      target: { value: "Reviewed different name" },
+    });
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      screen.getByText(/earlier save is unconfirmed and may still finish/),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Use current version for this draft",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
+  });
+  it.each(["id", "name", "version"])(
+    "keeps an unverified %s acknowledgement unresolved",
+    async (mismatch) => {
+      const requests = mockFetch(),
+        notify = vi.fn();
+      render(<IdentityWorkspaces notify={notify} />);
+      await act(async () =>
+        requests[0].resolve(
+          jsonResponse({ workspace: { name: "Initial" }, version: 7 }),
+        ),
+      );
+      fireEvent.click(getRenameButton());
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+        { target: { value: "Target" } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+      await waitFor(() => expect(requests).toHaveLength(2));
+      await act(async () =>
+        requests[1].resolve(
+          jsonResponse({
+            workspace: {
+              id: mismatch === "id" ? "workspace-b" : "workspace-a",
+              name: mismatch === "name" ? "Different" : "Target",
+            },
+            version: mismatch === "version" ? 9 : 8,
+          }),
+        ),
+      );
+      expect(
+        screen.getByRole("textbox", { name: "Workspace name" }),
+      ).toHaveProperty("value", "Target");
+      expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Save name" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+    },
+  );
 });
