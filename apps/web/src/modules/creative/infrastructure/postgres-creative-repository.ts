@@ -70,6 +70,7 @@ type CreativeRow = {
   origin: Record<string, unknown>;
   version: number;
   created_at: Date | string;
+  created_at_exact?: string;
   updated_at?: Date | string;
   latest_job_id?: string | null;
   latest_execution_state?: string | null;
@@ -256,7 +257,9 @@ export function createPostgresCreativeRepository(): CreativeRepository {
 
     async listCreatives(tx, principal, query) {
       const rows = await tx.unsafe<CreativeRow>(
-        `SELECT ${creativeSelect} FROM creative_creatives c ${latestJobJoin}
+        `SELECT ${creativeSelect},
+                to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_exact
+           FROM creative_creatives c ${latestJobJoin}
           WHERE c.workspace_id = $1 AND c.archived_at IS NULL
             AND ($2::text IS NULL OR c.title ILIKE '%' || $2 || '%')
             AND ($3::text IS NULL OR c.format_key=$3)
@@ -279,11 +282,15 @@ export function createPostgresCreativeRepository(): CreativeRepository {
       );
       const hasMore = rows.length > query.limit;
       const creatives = rows.slice(0, query.limit).map(toCreative);
-      const last = creatives.at(-1);
+      const last = rows[Math.min(rows.length, query.limit) - 1];
+      if (hasMore && !last?.created_at_exact)
+        throw new Error("The Creative list boundary could not be read.");
       return {
         creatives,
         nextCursor:
-          hasMore && last ? { createdAt: last.createdAt, id: last.id } : null,
+          hasMore && last?.created_at_exact
+            ? { createdAt: last.created_at_exact, id: last.id }
+            : null,
       };
     },
 
