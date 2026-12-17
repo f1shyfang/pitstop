@@ -258,5 +258,25 @@
   "w09-threads-prelim-165.log": {
     "raw": "626acc8df5e46ffc1381f96dcab0d1590daf7c5fafb426b5bbddd93b48d3f826",
     "gzip": "0654777d7d2c5b04aae7ec40c0d94714e98c821303fe07ce8f53794c81097df3"
+  },
+  "w09-shell-restore-joined-biome.log": {
+    "raw": "e8e29aaf99088333af9bdbbbd3a081d5d2f46b4fe201f08154cb4cafd8705270",
+    "gzip": "d46525376015485b55a30988b23293c867bfc54faf7256e53183fd3e64bac49f"
+  },
+  "w09-shell-restore-joined-portable.log": {
+    "raw": "a6c9fae8d1ea6879425629668c0654fc6df0490fa14b5c64858aeba230a5ed51",
+    "gzip": "69573c9b6db699160bce0f5a9184e06394fc627459f547e969961bd26af66af9"
+  },
+  "w09-shell-restore-joined-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-shell-restore-joined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-shell-restore-joined44.log": {
+    "raw": "06f6243ba010c7962e13b097ae088c67ddf2c1126eff91dad40f64bcd51f9739",
+    "gzip": "890b1af3a02a68a50eda1edc34570e06f6cb4717cff9c3532a2afd9c535dfee3"
   }
 }
