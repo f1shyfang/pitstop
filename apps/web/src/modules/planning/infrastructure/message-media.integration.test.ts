@@ -420,3 +420,84 @@ it("keeps a plain message independent and rejects reusing its key with media", a
   expect((await page())[0]).not.toHaveProperty("media");
   expect(await proof()).toMatchObject({ messages: 1, links: 0, receipts: 1 });
 });
+
+it("paginates whole messages before looking up repeated assets and distinct versions", async () => {
+  const refs = await Promise.all(Array.from({ length: 10 }, () => ready()));
+  const first = refs[0];
+  const current = refs.map((ref, index) =>
+    index === 0 ? { ...ref, version: 4 } : ref,
+  );
+  for (let n = 1; n <= 52; n++) {
+    if (n === 4)
+      await engine.query("UPDATE creative_media SET version=4 WHERE id=$1", [
+        first.id,
+      ]);
+    const response = await send({
+      ...submission(n < 4 ? refs : current),
+      text: `Page row ${n}`,
+    });
+    expect(response.status, await response.clone().text()).toBe(202);
+  }
+  const last = await page();
+  expect(last).toHaveLength(50);
+  expect(last[0].text).toBe("Page row 3");
+  expect(last.at(-1).text).toBe("Page row 52");
+  const after = await page("&afterSequence=1");
+  expect(after).toHaveLength(50);
+  expect(after[0].text).toBe("Page row 2");
+  expect(after.at(-1).text).toBe("Page row 51");
+  const before = await page("&beforeSequence=3");
+  expect(before).toHaveLength(2);
+  for (const entry of [...before, ...after, ...last]) {
+    expect(entry.media).toHaveLength(10);
+    const stale = Number(entry.sequence) < 4;
+    expect(entry.media[0]).toMatchObject(
+      stale
+        ? { ...first, status: "unavailable" }
+        : { ...first, version: 4, status: "ready" },
+    );
+    expect(entry.media.slice(1).map((ref: { id: string }) => ref.id)).toEqual(
+      refs.slice(1).map(({ id }) => id),
+    );
+    if (stale)
+      expect(Object.keys(entry.media[0]).sort()).toEqual([
+        "id",
+        "status",
+        "version",
+      ]);
+  }
+  expect(await proof()).toMatchObject({
+    messages: 52,
+    links: 520,
+    requests: 52,
+    receipts: 52,
+    attempts: 0,
+    audits: 52,
+  });
+}, 60000);
+
+it("rolls back links, receipt, sequence and request when the ordinary audit cannot be stored", async () => {
+  const pair = await ready(),
+    key = randomUUID();
+  await engine.exec(`CREATE FUNCTION reject_media_audit() RETURNS trigger AS $$
+ BEGIN
+ IF NEW.action='planning.message.created' THEN RAISE EXCEPTION 'private-audit-cannot-commit'; END IF;
+ RETURN NEW;
+ END; $$ LANGUAGE plpgsql;
+ CREATE TRIGGER reject_media_audit BEFORE INSERT ON identity_audit_events FOR EACH ROW EXECUTE FUNCTION reject_media_audit();`);
+  const before = await proof();
+  const failed = await send(submission([pair]), key);
+  expect(failed.status).toBeGreaterThanOrEqual(500);
+  expect(await failed.text()).not.toMatch(
+    /private-audit-cannot-commit|private-original|Keep this arrangement/,
+  );
+  expect(await proof()).toEqual(before);
+  await engine.exec("DROP TRIGGER reject_media_audit ON identity_audit_events");
+  expect((await send(submission([pair]), key)).status).toBe(202);
+  expect(await proof()).toMatchObject({
+    messages: 1,
+    links: 1,
+    receipts: 1,
+    audits: 1,
+  });
+});
