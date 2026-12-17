@@ -418,5 +418,220 @@ describe.skipIf(!databaseUrl)(
         receipts: 1,
       });
     });
+
+    it("commits only one decision during a competing accept and reject", async () => {
+      const p = await produce();
+      const keys = [randomUUID(), randomUUID()];
+      const requests = [p.accept, p.reject];
+      const decide = (i: number) =>
+        mounted("POST", requests[i], expected, keys[i]);
+      const results = await Promise.all([decide(0), decide(1)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = results.findIndex((r) => r.status === 200);
+      const count = winner === 0 ? 1 : 0;
+      const decision = results[winner].body.data;
+      expect(decision.state).toBe(winner === 0 ? "accepted" : "rejected");
+      expect((await decide(winner)).body.data).toEqual(decision);
+      expect((await decide(1 - winner)).status).toBe(409);
+      expect(await counts(keys[winner])).toEqual({
+        ...none,
+        decisions: 1,
+        receipts: 1,
+        campaigns: count,
+        creations: count,
+      });
+      expect((await counts(keys[1 - winner])).receipts).toBe(0);
+    });
+
+    it("keeps a proposal available if the final audit fails and uses the released slot on retry", async () => {
+      if (!fixture) throw Error("Missing proposal fixture");
+      const p = await produce();
+      const initial =
+        await fixture.client`INSERT INTO planning_campaigns(workspace_id,created_by)
+        SELECT ${workspaceId}::uuid,${actorId}::uuid FROM generate_series(1,10) RETURNING id`;
+      expect(await enrollDefault()).toMatchObject({
+        remaining: "0",
+        mutationBindingReady: true,
+      });
+      const key = randomUUID();
+      const decide = () => mounted("POST", p.accept, expected, key);
+      const unchanged = async (usage: string) => {
+        expect(await counts(key)).toEqual({ ...none, campaigns: 10 });
+        expect(await planningUsage()).toEqual({ used: usage, held: "0" });
+        expect(await data(mounted("GET", p.path))).toMatchObject({
+          state: "proposed",
+          version: 1,
+          acceptedCampaignId: null,
+        });
+      };
+      expect((await decide()).status).toBe(429);
+      await unchanged("10");
+      await data(
+        mounted("POST", `campaigns/${initial[0].id}/archive`, expected),
+      );
+      await fixture.client`ALTER TABLE identity_audit_events ADD CONSTRAINT fixture_block_decision CHECK (target_type <> 'proposal')`;
+      expect((await decide()).status).toBe(503);
+      await unchanged("9");
+      await fixture.client`ALTER TABLE identity_audit_events DROP CONSTRAINT fixture_block_decision`;
+      expect((await decide()).status).toBe(200);
+      expect(await planningUsage()).toEqual({ used: "10", held: "0" });
+      expect(await counts(key)).toEqual({
+        ...none,
+        campaigns: 11,
+        decisions: 1,
+        receipts: 1,
+        creations: 1,
+      });
+    });
+
+    it("requires the original actor and a current membership even on a saved command", async () => {
+      if (!fixture) throw Error("Missing proposal fixture");
+      const owner = bound.clerkUserId;
+      const member = randomUUID(),
+        clerk = `proposal-member-${member}`;
+      await fixture.client`INSERT INTO users(id,clerk_user_id) VALUES(${member},${clerk})`;
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${member})`;
+      bound.clerkUserId = clerk;
+      const p = await produce();
+      const key = randomUUID();
+      const accept = () => mounted("POST", p.accept, expected, key);
+      bound.clerkUserId = owner;
+      expect((await mounted("GET", p.path)).status).toBe(404);
+      expect((await accept()).status).toBe(404);
+      const history = await mounted("GET", p.messages);
+      expect([200, 404]).toContain(history.status);
+      expect(JSON.stringify(history.body)).not.toContain(p.id);
+      expect(await counts(key)).toEqual(none);
+      bound.clerkUserId = clerk;
+      const receipt = await accept();
+      expect(receipt.status, JSON.stringify(receipt.body)).toBe(200);
+      expect((await accept()).body.data).toEqual(receipt.body.data);
+      const before = await counts(key);
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${member}`;
+      expect([403, 404]).toContain((await mounted("GET", p.path)).status);
+      const denied = await accept();
+      expect([403, 404]).toContain(denied.status);
+      expect(JSON.stringify(denied.body)).not.toContain(
+        receipt.body.data.campaignId,
+      );
+      expect(await counts(key)).toEqual(before);
+    });
+
+    it("refuses stale, mismatched and foreign references without consuming the proposal or a slot", async () => {
+      if (!fixture) throw Error("Missing proposal fixture");
+      const a = await data(mounted("POST", "audiences", { label: "Builders" }));
+      const b = await data(
+        mounted("POST", "audiences", { label: "Musicians" }),
+      );
+      const angle = await data(
+        mounted("POST", "angles", {
+          audienceId: a.id,
+          name: "Craft",
+          description: "How the work happens",
+        }),
+      );
+      const p = await produce({ audienceId: a.id, angleIds: [angle.id] });
+      const key = randomUUID();
+      const other = randomUUID();
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${other},'Other workspace',${actorId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${other},${actorId})`;
+      });
+      const foreign = await data(
+        mounted("POST", "audiences", { label: "Other" }, randomUUID(), {
+          workspaceId: other,
+        }),
+      );
+      expect(
+        (
+          await mounted("GET", p.path, undefined, randomUUID(), {
+            workspaceId: other,
+          })
+        ).status,
+      ).toBe(404);
+      const accept = (reviewedDraft?: object) =>
+        mounted("POST", p.accept, { ...expected, reviewedDraft }, key);
+      expect((await accept({ audienceId: foreign.id })).status).toBe(404);
+      expect(
+        (await accept({ audienceId: b.id, angleIds: [angle.id] })).status,
+      ).toBe(409);
+      expect(
+        (await accept({ audienceId: a.id, angleIds: [angle.id, angle.id] }))
+          .status,
+      ).toBe(422);
+      await data(
+        mounted("POST", `angles/${angle.id}/archive`, {
+          expectedVersion: angle.version,
+        }),
+      );
+      expect((await accept()).status).toBe(409);
+      expect(await counts(key)).toEqual(none);
+      const ok = await accept({ objectiveText: "Keep only the revised goal" });
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      expect(
+        await fixture.client`SELECT objective_text,audience_id FROM planning_campaigns WHERE id=${ok.body.data.campaignId}`,
+      ).toEqual([
+        { objective_text: "Keep only the revised goal", audience_id: null },
+      ]);
+      expect(await counts(key)).toEqual({
+        ...none,
+        campaigns: 1,
+        decisions: 1,
+        creations: 1,
+        receipts: 1,
+      });
+    });
+
+    it("withdraws the pointer, private detail and decisions when delivery or source proof no longer matches", async () => {
+      if (!fixture) throw Error("Missing proposal fixture");
+      const p = await produce();
+      const key = randomUUID();
+      const unavailable = async () => {
+        const history = await data(mounted("GET", p.messages));
+        expect(history.items).toHaveLength(2);
+        expect(history.items[1]).not.toHaveProperty("proposalId");
+        expect((await mounted("GET", p.path)).status).toBe(404);
+        expect((await mounted("POST", p.accept, expected, key)).status).toBe(
+          404,
+        );
+        expect((await mounted("POST", p.reject, expected, key)).status).toBe(
+          404,
+        );
+        expect(await counts(key)).toEqual(none);
+      };
+      const available = async () =>
+        expect(await data(mounted("GET", p.path))).toMatchObject({
+          draft: p.draft,
+          state: "proposed",
+        });
+      await available();
+      const sql = fixture.client;
+      await sql`UPDATE planning_billing_settlement_outbox SET units=units+1 WHERE workspace_id=${workspaceId} AND request_id=${p.requestId} AND action='capture'`;
+      await unavailable();
+      await sql`UPDATE planning_billing_settlement_outbox SET units=units-1 WHERE workspace_id=${workspaceId} AND request_id=${p.requestId} AND action='capture'`;
+      await available();
+      await sql`UPDATE planning_messages SET text='Mismatched answer' WHERE id=${p.messageId}`;
+      await unavailable();
+      await sql`UPDATE planning_messages SET text=${p.text} WHERE id=${p.messageId}`;
+      await available();
+      const [duplicate] =
+        await sql`INSERT INTO planning_proposals(workspace_id,thread_id,request_id,message_id,draft_payload,created_by)
+        SELECT workspace_id,thread_id,request_id,message_id,draft_payload,created_by FROM planning_proposals WHERE id=${p.id} RETURNING id`;
+      await unavailable();
+      expect(
+        (
+          await mounted(
+            "POST",
+            `proposals/${duplicate.id}/accept`,
+            expected,
+            key,
+          )
+        ).status,
+      ).toBe(404);
+      await sql`DELETE FROM planning_proposals WHERE id=${duplicate.id}`;
+      await available();
+      await sql`UPDATE planning_proposals SET draft_payload='{"objectiveText":"Different draft"}'::jsonb WHERE id=${p.id}`;
+      await unavailable();
+    });
   },
 );
