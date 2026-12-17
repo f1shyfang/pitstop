@@ -194,5 +194,53 @@
   "w08-10ef-independent-ui-scope-source.log": {
     "raw": "7fdb059f475ff2c0f5de2f812a2a2857115872e2b7c10a36805eb3fc971eec84",
     "gzip": "09d9d2969e8a91739ad5813c7289b49196fa56edbbda50672f062dc11c290e1a"
+  },
+  "w08-config-joined46-biome.log": {
+    "raw": "dd92100fba81c6e83f0b01820fb19841dd18c92b2b0cb1b9be1c0fa612d5cd8e",
+    "gzip": "1314a84bcb6ca2a1f1dea401981d952ac42fd6eed4f24759146843aaa0d68172"
+  },
+  "w08-config-joined46-native.log": {
+    "raw": "dc2144d081448367a71ed48381eb5684b6ae680abbe3d1651a13d0d100c855d8",
+    "gzip": "9c865bc6c5845450bfe54c0bbbcbf1e55e26d7b1217faea546a03c6b523d8a35"
+  },
+  "w08-config-joined46-portable.log": {
+    "raw": "4fc9302a2380972e127657d16682a51d677d6929fb05eb97213b4216f4777a12",
+    "gzip": "886b1d2d9fa249aff719455ca08251fc6fe302332834a3393aaa64a1ff96ab19"
+  },
+  "w08-config-joined46-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w08-config-joined46-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w08-config-shell-all-biome.log": {
+    "raw": "28ce1b9ce2d39e1090809e245146fae10d13da3fe721d043ee70e1522de1dae6",
+    "gzip": "4a6a43b9140297fe18c3ae66c5e806ca0c1763f6d02ad5818228041f4a32883a"
+  },
+  "w08-config-shell-all-portable.log": {
+    "raw": "801cb7a264d41e3293e2e79d8b9be915fd490639be9b6aa6ef1d67ee343a808e",
+    "gzip": "1c20c71c49b9ab2dc281890f57073c20da4c38126ca85fb69772644e0c91800b"
+  },
+  "w08-config-shell-all-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w08-config-shell-all-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w08-config-shell-format.log": {
+    "raw": "d63abf61fefff45943afaf4d8080a7690a6a14f6d3ca4bf4e7dcc2cac96215cf",
+    "gzip": "4fdc6386f47cb92f2dc638bee5de65c935b3df6405c61bda3dd122d148924ed9"
+  },
+  "w08-config-shell-green.log": {
+    "raw": "5ff07a2d775f9dd6acdec958c70d2f69cfe2f4a192bd295bc1a40d61d0d6f7b1",
+    "gzip": "884882104d92729eb710c61d3f8afb646673ebc4d8e9dd2258c39816d9a0855f"
+  },
+  "w08-config-shell-red.log": {
+    "raw": "2846e5ca9abdca73c7ab734d12b255472fc5cdba0860777af01193e567f9f254",
+    "gzip": "33dcdb349a9cca8bddebfd57e79bb93d47812ac47a4b579be2e10b2beb220126"
   }
 }
