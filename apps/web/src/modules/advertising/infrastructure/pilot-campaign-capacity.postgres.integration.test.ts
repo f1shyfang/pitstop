@@ -491,7 +491,7 @@ describe.skipIf(!databaseUrl)(
       expect(await detail(campaign)).toEqual(saved);
       expect(
         await h.client`SELECT action,target_id FROM identity_audit_events WHERE workspace_id=${workspaceId}
-        AND action IN ('advertising.adset.updated','advertising.ad.updated') ORDER BY action`,
+        AND action IN ('advertising.adset.updated','advertising.ad.updated') ORDER BY action COLLATE "C"`,
       ).toEqual([
         { action: "advertising.ad.updated", target_id: adId },
         { action: "advertising.adset.updated", target_id: setId },
