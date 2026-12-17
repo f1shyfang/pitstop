@@ -1,0 +1,26 @@
+# Recovering a saved Planning conversation
+
+Planning-P16 and P17 share two recovery problems. A saved question can be the only message when its request fails or is cancelled. A successful answer can also arrive after a chat history read has started. The client now reads the authorized request state and ordered messages separately.
+
+## Cancellation and access
+
+An acknowledgement can leave a request pending, running or unresolved. The UI reports cancellation only after the server returns a terminal cancellation. A lost response keeps the original cancellation key in memory for a deliberate retry, including when the question moves outside the most recent page. Neither a refresh nor a retry of cancellation submits another generation. The key is scoped to the current thread and session. A full reload or scope change uses authoritative reads and does not retain that in-memory key.
+
+A forbidden or missing resource triggers a workspace membership check. For thread history and request status, the provider keeps the current screen when that check confirms the same identity, membership, workspace and role. This prevents an automatic reload from requesting the same unavailable record repeatedly. A later denial during a check causes a follow-up read. Replacement sessions, sign-out and current membership changes still invalidate the prior view.
+
+A denied request hides its answer, stale status and cancellation controls. Returning through earlier pages, a failed recheck, a lower version or a conflicting response cannot restore them. A fresh authorized result can. Losing access to the chat itself withdraws the contents. Ordinary read failures can be retried without resending a message.
+
+## Ordering
+
+The client reads again from a successful question when the answer is absent, even if newer messages are visible. It uses the server cursor for filtered pages and offers a continuation. It merges by message ID in sequence order. An earlier poll cannot swallow a success that committed during the read. A later full history response causes a current-authority read for missing answers, without restoring filtered text from an older snapshot. A same-scope parent render preserves the draft and pending cancellation.
+
+## Evidence
+
+The [seven source hashes](evidence/w09-relay-request-recovery/source-sha256.json) cover `fdb193f5c17f737eda3f417b1d1bbc826d0bf8a7` against `b1c3a05e4f9557f74cb8f54a96f7e926b0df9253`. The [log index](evidence/w09-relay-request-recovery/log-sha256.json) preserves the initial cancellation failures, type and formatting errors, independent probes, their reproductions, fixes and final runs.
+
+- The first implementation reported a 202 as finished. Further checks reproduced a hidden history error, overlapping message and status reads, repeated permission checks, stale access, lost text and cancellation keys, and pagination across denied or restored answers. The earlier independent run passed 24 mounted checks with controlled identity and network responses.
+- Route generation, TypeScript and scoped Biome passed. The updated 17-suite run passed 178 tests. One PostgreSQL-only case was skipped without its isolated selector. The separate store run passed all twelve tests, including the two-client lease case against its historical test schema. The existing personal chat library focus fixture emits a timer warning under JSDOM. Its trace is included.
+- Integrating the workspace entry point exposed one extra read after a 403. A standalone rerun passed, but two controlled tests reproduced a queued timer after a denied read or cancellation. The panel now blocks those ticks synchronously. Both tests passed after the fix. Independent review passed 42 checks including repeated controls. The integrated shell run passed 200 tests in 17 suites. The shell logs document the reproduction and are separate from the seven source hashes.
+- Both Pilot PostgreSQL suites passed using the 44-entry journal. The isolated checks returned the shared allocation to zero extra sessions and zero private schemas.
+
+This change covers the saved-thread UI and access recovery. It does not enable Relay execution, alter settlement, attach files, create a new sharing path or establish live browser or provider behavior.

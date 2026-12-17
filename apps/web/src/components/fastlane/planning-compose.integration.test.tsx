@@ -1,0 +1,473 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { Composer } from "./app";
+
+const route = vi.hoisted(() => ({
+  session: "session-a",
+  path: "/home",
+  replace: vi.fn(),
+  actor: "actor-a",
+  workspace: "workspace-a",
+  generation: 1,
+  role: "owner",
+  currentGeneration: 1,
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => route.path,
+  useRouter: () => ({ replace: route.replace }),
+}));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: route.session,
+  }),
+}));
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => {
+    const value = {
+      status: "ready",
+      actor: { id: route.actor },
+      selectedWorkspace: { id: route.workspace, role: route.role },
+      generation: route.generation,
+      refresh: vi.fn(),
+      clear: vi.fn(),
+    };
+    return {
+      ...value,
+      current: () => ({ ...value, generation: route.currentGeneration }),
+    };
+  },
+}));
+vi.mock("@/modules/billing/client/PilotUsage", () => ({
+  PilotAccountStatus: () => null,
+}));
+vi.mock("@/modules/performance/client/HomeSummary", () => ({
+  HomeSummary: () => null,
+}));
+vi.mock("./brand", () => ({ Brand: () => null }));
+vi.mock("./extras", () => ({ Extras: () => null }));
+vi.mock("./settings", () => ({ Settings: () => null }));
+vi.mock("./strategy", () => ({ Strategy: () => null }));
+vi.mock("./studio", () => ({ Studio: () => null }));
+
+const id = "10000000-0000-4000-8000-000000000002";
+const thread = {
+  id,
+  workspace_id: "workspace-a",
+  title: "New chat",
+  version: 1,
+  changed: true,
+};
+const post = (data: unknown) => Response.json({ data }, { status: 202 });
+const message = (text = "First", intent = "general") => ({
+  changed: true,
+  message: {
+    id: "10000000-0000-4000-8000-000000000003",
+    role: "user",
+    text,
+    intent,
+    workspace_id: "workspace-a",
+    thread_id: id,
+    sequence: "1",
+    request_id: "10000000-0000-4000-8000-000000000004",
+  },
+  request: {
+    id: "10000000-0000-4000-8000-000000000004",
+    state: "unavailable",
+    error_code: "RUNNER_UNAVAILABLE",
+  },
+});
+const createPath = "/api/planning/threads?workspaceId=workspace-a";
+const sendPath = `/api/planning/threads/${id}/messages?workspaceId=workspace-a`;
+const api = vi.fn<typeof fetch>();
+const key = (i: number) =>
+  new Headers(api.mock.calls[i]?.[1]?.headers).get("Idempotency-Key");
+const input = () =>
+  screen.getByRole("textbox", { name: "Message Guido" }) as HTMLTextAreaElement;
+const type = (value: string) =>
+  fireEvent.change(input(), { target: { value } });
+const tap = (name: string) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const enter = () => fireEvent.keyDown(input(), { key: "Enter" });
+const retry = () =>
+  screen.findByRole("button", { name: "Retry exact send" }, { timeout: 500 });
+function start(text = "First") {
+  vi.stubGlobal("fetch", api);
+  const view = render(<Composer large />);
+  type(text);
+  return view;
+}
+afterEach(() => {
+  cleanup();
+  api.mockReset();
+  route.replace.mockReset();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Object.assign(route, {
+    session: "session-a",
+    path: "/home",
+    actor: "actor-a",
+    workspace: "workspace-a",
+    role: "owner",
+    generation: 1,
+    currentGeneration: 1,
+  });
+});
+it.each(["😀".repeat(4096), '"'.repeat(9000)])(
+  "checks the encoded body before creating a chat (%#)",
+  async (text) => {
+    api.mockResolvedValueOnce(post(thread));
+    start(text);
+    enter();
+    await screen.findByText(/16 KiB/);
+    expect(api).not.toHaveBeenCalled();
+    expect(input().value).toBe(text);
+    expect(input().disabled).toBe(false);
+  },
+);
+it("separates a lost thread reply from a lost message reply and accepts a saved unavailable result", async () => {
+  api
+    .mockRejectedValueOnce(Error("Connection closed"))
+    .mockResolvedValueOnce(post({ ...thread, changed: false }))
+    .mockRejectedValueOnce(Error("Reply lost"))
+    .mockResolvedValueOnce(
+      post({ ...message("First", "campaign"), changed: false }),
+    );
+  start(" First ");
+  tap("Campaign");
+  enter();
+  fireEvent.click(await retry());
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+  expect(route.replace).not.toHaveBeenCalled();
+  fireEvent.click(await retry());
+  await waitFor(() =>
+    expect(route.replace).toHaveBeenCalledWith(`/home/planning/${id}`),
+  );
+  expect(api.mock.calls.map(([path]) => path)).toEqual([
+    createPath,
+    createPath,
+    sendPath,
+    sendPath,
+  ]);
+  expect(key(0)).toBeTruthy();
+  expect(key(2)).toBeTruthy();
+  expect(key(1)).toBe(key(0));
+  expect(key(3)).toBe(key(2));
+  expect(key(2)).not.toBe(key(1));
+  expect(api.mock.calls[2][1]?.body).toBe(
+    JSON.stringify({ text: "First", intent: "campaign" }),
+  );
+  expect(api.mock.calls[3][1]?.body).toBe(api.mock.calls[2][1]?.body);
+});
+it("guards IME, Shift+Enter and duplicate submits and freezes the submitted intent while waiting", async () => {
+  const held = Promise.withResolvers<Response>();
+  api
+    .mockReturnValueOnce(held.promise)
+    .mockResolvedValueOnce(post(message("First", "campaign")));
+  start();
+  tap("Campaign");
+  fireEvent.keyDown(input(), { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+  expect(api).not.toHaveBeenCalled();
+  enter();
+  enter();
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(input().disabled).toBe(true);
+  for (const name of [
+    "Campaign",
+    "Image",
+    "Remove campaign intent",
+    "Video",
+    "Script",
+  ]) {
+    expect(
+      (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  }
+  await act(async () => held.resolve(post(thread)));
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(route.replace).toHaveBeenCalledOnce();
+});
+it("requires a deliberate new command to edit an uncertain message and preserves the verified thread", async () => {
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockRejectedValueOnce(Error("Reply lost"))
+    .mockResolvedValueOnce(post(message("Changed", "script")));
+  start();
+  enter();
+  await retry();
+  expect(input().value).toBe("First");
+  expect(input().disabled).toBe(true);
+  enter();
+  expect(api).toHaveBeenCalledTimes(2);
+  tap("Edit as a new message");
+  type("Changed");
+  tap("Script");
+  enter();
+  await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+  expect(api.mock.calls.map(([path]) => path)).toEqual([
+    createPath,
+    sendPath,
+    sendPath,
+  ]);
+  expect(key(2)).not.toBe(key(1));
+});
+it("lets a rejected request be corrected with a fresh command", async () => {
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "INVALID_INPUT", message: "Shorten it." } },
+        { status: 422 },
+      ),
+    )
+    .mockResolvedValueOnce(post(message("Second")));
+  start();
+  tap("Send");
+  await screen.findByText("Shorten it.");
+  expect(input().value).toBe("First");
+  expect(input().disabled).toBe(false);
+  type("Second");
+  tap("Send");
+  await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+  expect(key(2)).not.toBe(key(1));
+  expect(api.mock.calls[2][0]).toBe(sendPath);
+});
+it.each([
+  "session",
+  "path",
+  "actor",
+  "workspace",
+  "generation",
+  "role",
+  "unmount",
+  "current",
+] as const)("drops a late thread receipt after %s changes", async (change) => {
+  const held = Promise.withResolvers<Response>();
+  api.mockReturnValueOnce(held.promise).mockResolvedValueOnce(post(message()));
+  const view = start();
+  enter();
+  if (change === "unmount") view.unmount();
+  else if (change === "current") route.currentGeneration++;
+  else {
+    if (change === "generation") route.currentGeneration = ++route.generation;
+    else route[change] = "replacement";
+    view.rerender(<Composer large />);
+    expect(input().value).toBe("");
+  }
+  await act(async () => held.resolve(post(thread)));
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(route.replace).not.toHaveBeenCalled();
+});
+it("drops a late confirmed send after a session change", async () => {
+  const held = Promise.withResolvers<Response>();
+  api.mockResolvedValueOnce(post(thread)).mockReturnValueOnce(held.promise);
+  const view = start();
+  enter();
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+  route.session = "session-b";
+  view.rerender(<Composer large />);
+  type("Other");
+  await act(async () => held.resolve(post(message())));
+  expect(input().value).toBe("Other");
+  expect(route.replace).not.toHaveBeenCalled();
+});
+it.each([
+  { ...thread, workspace_id: "other" },
+  { ...thread, id: "../wrong" },
+  { id },
+])("refuses misbound creation receipts (%#)", async (value) => {
+  api.mockResolvedValueOnce(post(value)).mockResolvedValueOnce(post(message()));
+  start();
+  enter();
+  await retry();
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(route.replace).not.toHaveBeenCalled();
+});
+it.each([
+  "text",
+  "intent",
+  "workspace_id",
+  "request_id",
+  "thread_id",
+  "role",
+] as const)(
+  "keeps the original command until the server confirms the exact %s",
+  async (field) => {
+    const wrong = message();
+    wrong.message[field] = "other";
+    api
+      .mockResolvedValueOnce(post(thread))
+      .mockResolvedValueOnce(post(wrong))
+      .mockResolvedValueOnce(post(message()));
+    start();
+    enter();
+    fireEvent.click(await retry());
+    await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+    expect(key(2)).toBe(key(1));
+  },
+);
+it("does not replay beyond the ordinary 24 hour receipt window", async () => {
+  const now = Date.now();
+  const time = vi.spyOn(Date, "now").mockReturnValue(now);
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockRejectedValueOnce(Error("Lost reply"));
+  start();
+  enter();
+  const button = await retry();
+  time.mockReturnValue(now + 86_400_000);
+  fireEvent.click(button);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/retry window/i)).toBeTruthy();
+});
+it("accepts a body of exactly 16 KiB and routes to the returned thread", async () => {
+  const text = "é".repeat(8176);
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ text, intent: "general" }),
+  ).length;
+  const exact = text + "x".repeat(16384 - bytes);
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockResolvedValueOnce(post(message(exact)));
+  start(exact);
+  enter();
+  await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+  expect(
+    new TextEncoder().encode(String(api.mock.calls[1][1]?.body)).length,
+  ).toBe(16384);
+});
+it("does not let a failed history refresh convert a saved message into a resend", async () => {
+  api.mockResolvedValueOnce(post(message()));
+  vi.stubGlobal("fetch", api);
+  render(
+    <Composer
+      threadId={id}
+      onAccepted={async () => {
+        throw Error("History error");
+      }}
+    />,
+  );
+  type("First");
+  enter();
+  await screen.findByText(/Message saved/);
+  expect(input().value).toBe("");
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Retry exact send" })).toBeNull();
+  expect(route.replace).not.toHaveBeenCalled();
+});
+it("never turns a rejected retry into an automatic new submission", async () => {
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockRejectedValueOnce(Error("Lost response"))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "RATE_LIMITED", message: "Wait." } },
+        { status: 429 },
+      ),
+    )
+    .mockResolvedValueOnce(post({ ...message(), changed: false }));
+  start();
+  enter();
+  fireEvent.click(await retry());
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Retry exact send",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  expect(input().disabled).toBe(true);
+  tap("Retry exact send");
+  await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+  expect(key(3)).toBe(key(2));
+  expect(key(2)).toBe(key(1));
+});
+it("fences navigation after awaiting the accepted callback", async () => {
+  const callback = Promise.withResolvers<void>();
+  const accepted = vi.fn(() => callback.promise);
+  api
+    .mockResolvedValueOnce(post(thread))
+    .mockResolvedValueOnce(post(message()));
+  vi.stubGlobal("fetch", api);
+  const view = render(<Composer large onAccepted={accepted} />);
+  type("First");
+  enter();
+  await waitFor(() => expect(accepted).toHaveBeenCalledOnce());
+  view.unmount();
+  await act(async () => callback.resolve());
+  expect(route.replace).not.toHaveBeenCalled();
+});
+
+it.each([403, 404, 422, 429])(
+  "unlocks a first denied message (%i) after recovering thread creation",
+  async (status) => {
+    api
+      .mockRejectedValueOnce(Error("Lost thread reply"))
+      .mockResolvedValueOnce(post({ ...thread, changed: false }))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: status === 429 ? "RATE_LIMITED" : "INVALID_INPUT",
+              message: "Please try later.",
+            },
+          },
+          { status },
+        ),
+      )
+      .mockResolvedValueOnce(post(message("Another day")));
+    start();
+    enter();
+    fireEvent.click(await retry());
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("Please try later.")).toBeTruthy();
+    expect(input().disabled).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: "Retry exact send" }),
+    ).toBeNull();
+    type("Another day");
+    enter();
+    await waitFor(() => expect(route.replace).toHaveBeenCalledOnce());
+    expect(api.mock.calls.map(([path]) => path)).toEqual([
+      createPath,
+      createPath,
+      sendPath,
+      sendPath,
+    ]);
+    expect(key(1)).toBe(key(0));
+    expect(key(3)).not.toBe(key(2));
+  },
+);
+it("rechecks an existing thread after a lost reply without discarding the exact key", async () => {
+  const refresh = vi.fn(async () => {});
+  api
+    .mockRejectedValueOnce(Error("Lost send"))
+    .mockResolvedValueOnce(post({ ...message(), changed: false }));
+  vi.stubGlobal("fetch", api);
+  render(<Composer threadId={id} onAccepted={refresh} />);
+  type("First");
+  enter();
+  await retry();
+  expect(screen.queryByRole("link", { name: "Review saved chat" })).toBeNull();
+  tap("Review saved chat");
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(input().value).toBe("First");
+  expect(api).toHaveBeenCalledTimes(1);
+  tap("Retry exact send");
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  expect(key(1)).toBe(key(0));
+  expect(input().value).toBe("");
+});

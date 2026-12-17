@@ -1676,17 +1676,27 @@ export class PlanningPostgresRepository {
   async listThreads(
     workspaceId: string,
     limit = 25,
-    cursor: { createdAt: Date; id: string } | null = null,
-  ): Promise<
-    Array<{ id: string; title: string; version: number; createdAt: Date }>
-  > {
+    cursor: { createdAt: string; id: string } | null = null,
+  ) {
+    // A Date loses PostgreSQL microseconds. Keep the wire date for display,
+    // but sign an exact boundary, including when two rows share an instant.
     const result = await this.connection.query<{
       id: string;
       title: string;
       version: number;
       created_at: Date;
+      cursor_created_at: string;
     }>(
-      "SELECT id,title,version,created_at FROM planning_threads WHERE workspace_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2,$3::uuid)) ORDER BY created_at DESC,id DESC LIMIT $4",
+      `SELECT id,title,version,created_at,
+        to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
+       FROM planning_threads
+       WHERE workspace_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<(
+          COALESCE((
+            SELECT anchor.created_at FROM planning_threads anchor
+            WHERE anchor.workspace_id=$1 AND anchor.id=$3::uuid
+              AND date_trunc('milliseconds',anchor.created_at)=$2::timestamptz
+          ),$2::timestamptz),$3::uuid))
+       ORDER BY created_at DESC,id DESC LIMIT $4`,
       [
         workspaceId,
         cursor?.createdAt ?? null,
@@ -1699,6 +1709,7 @@ export class PlanningPostgresRepository {
       title: row.title,
       version: row.version,
       createdAt: row.created_at,
+      cursorCreatedAt: row.cursor_created_at,
     }));
   }
 
