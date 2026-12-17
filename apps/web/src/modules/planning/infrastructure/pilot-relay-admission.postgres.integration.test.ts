@@ -6,6 +6,7 @@ import { POST as runJobs } from "@/app/api/planning/internal/run/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   beginPilotEnrollmentInTransaction,
   PILOT_POLICY_HASH,
@@ -19,6 +20,7 @@ import {
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
 import { openResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { createPlanningRelayRuntime } from "./relay-runtime";
 
 const runtime = vi.hoisted(() => ({ db: null as AppDb | null, clerkId: "" }));
 vi.mock("@clerk/nextjs/server", () => ({
@@ -281,4 +283,218 @@ it.skipIf(!url)(
     }
   },
   120_000,
+);
+
+it.skipIf(!url)(
+  "preserves UUID-only history on upgrade and keeps exact media out of every text execution",
+  async () => {
+    if (!url) throw new Error("Explicit owned Planning database required.");
+    const fixture = await openResearchFixture(url, 46);
+    const { client } = fixture;
+    runtime.db = fixture.db;
+    try {
+      const { workspaceId, actor } = await fixture.ownerFixture();
+      const other = await fixture.ownerFixture();
+      runtime.clerkId = actor.clerkUserId;
+      vi.stubEnv("APP_ORIGIN", origin);
+      vi.stubEnv(
+        "PLANNING_CURSOR_SECRET",
+        "controlled-guido-session-secret-0123456789",
+      );
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_URL",
+        "https://owned-guido-gateway.invalid",
+      );
+      vi.stubEnv("PLANNING_RELAY_GATEWAY_MODEL", "controlled-model");
+      vi.stubEnv(
+        "PLANNING_RELAY_GATEWAY_TOKEN",
+        "controlled-guido-gateway-token-0123456789",
+      );
+      vi.stubEnv("INTERNAL_JOB_TOKEN", token);
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "true");
+      const remote = vi.fn(async () => {
+        throw Error("No external calls allowed.");
+      });
+      vi.stubGlobal("fetch", remote);
+      const endpoint = (path: string) =>
+        `${origin}/api/planning/${path}?workspaceId=${workspaceId}`;
+      const route = (path: string, body: unknown, key: string = randomUUID()) =>
+        POST(
+          new Request(endpoint(path), {
+            method: "POST",
+            headers: {
+              origin,
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "Idempotency-Key": key,
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+      const create = await route("threads", {
+        title: "Versioned workspace media",
+      });
+      expect(create.status, await create.clone().text()).toBe(200);
+      const threadId = (await create.json()).data.id;
+      const messages = `threads/${threadId}/messages`;
+      const id = randomUUID(),
+        foreign = randomUUID();
+      for (const [mediaId, workspace, author] of [
+        [id, workspaceId, actor.userId],
+        [foreign, other.workspaceId, other.actor.userId],
+      ]) {
+        await client`INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,context,declared_bytes,byte_size,mime,checksum_sha256,status,upload_state,quota_state,expires_at,version,width,height)
+      VALUES(${mediaId},${workspace},${author},${`private-media/${mediaId}`},'private-object','library',128,128,'image/png',repeat('a',64),'ready','complete','committed',now(),3,40,80)`;
+      }
+      const legacyId = randomUUID(),
+        legacyRequest = randomUUID();
+      await client`INSERT INTO planning_requests(id,workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash)
+      VALUES(${legacyRequest},${workspaceId},${actor.userId},${actor.userId},'chat',${threadId},'pending',jsonb_build_object('intent','general','messageId',${legacyId}::text),repeat('c',64))`;
+      await client`INSERT INTO planning_messages(id,workspace_id,thread_id,sequence,role,text,intent,request_id,created_by)
+      VALUES(${legacyId},${workspaceId},${threadId},1,'user','Legacy private attachment','general',${legacyRequest},${actor.userId})`;
+      await client`INSERT INTO planning_message_media(workspace_id,message_id,media_id,position)
+      VALUES(${workspaceId},${legacyId},${id},0)`;
+      await client`UPDATE planning_threads SET next_sequence=2 WHERE id=${threadId}`;
+      await fixture.upgrade();
+      const dispatch = createPlanningRelayRuntime(
+        serviceCapabilityForCli("planning.jobs.run"),
+      );
+      expect(await dispatch.database.listCandidates(20)).toHaveLength(0);
+      const legacyPage = await GET(new Request(endpoint(messages)));
+      expect(legacyPage.status).toBe(200);
+      expect((await legacyPage.json()).data.items[0].media).toEqual([
+        { id, version: null, status: "unavailable" },
+      ]);
+      await expect(
+        client`UPDATE planning_message_media SET media_version=3 WHERE message_id=${legacyId}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(client`INSERT INTO planning_message_media(workspace_id,message_id,media_id,position)
+      VALUES(${workspaceId},${legacyId},${randomUUID()},1)`).rejects.toMatchObject(
+        { code: "23514" },
+      );
+      const allowance = () =>
+        client`SELECT meter,held::text,used::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} ORDER BY meter`;
+      const before = await allowance();
+      const ref = { id, version: 3 };
+      const body = {
+        intent: "general",
+        text: "Follow private attachment",
+        mediaRefs: [ref],
+      };
+      const key = randomUUID();
+      const denied = await route(
+        messages,
+        { ...body, mediaRefs: [ref, { id: foreign, version: 3 }] },
+        key,
+      );
+      expect(denied.status, await denied.clone().text()).toBe(409);
+      expect(await denied.text()).not.toContain(foreign);
+      const results = await Promise.all([
+        route(messages, body, key),
+        route(messages, body, key),
+      ]);
+      for (const response of results)
+        expect(response.status, await response.clone().text()).toBe(202);
+      const rows = await Promise.all(
+        results.map(async (response) => (await response.json()).data),
+      );
+      expect(rows.map((row) => row.changed).sort()).toEqual([false, true]);
+      const saved = rows[0];
+      expect(saved.request).toMatchObject({
+        state: "unavailable",
+        error_code: "MEDIA_CONTEXT_UNAVAILABLE",
+      });
+      expect(rows[1].request.id).toBe(saved.request.id);
+      expect(rows[1].message.id).toBe(saved.message.id);
+      expect(
+        (await route(messages, { ...body, text: "Revised attachment" }, key))
+          .status,
+      ).toBe(409);
+      expect(
+        (await route(messages, { text: body.text, intent: body.intent }, key))
+          .status,
+      ).toBe(409);
+      const status = await GET(
+        new Request(endpoint(`requests/${saved.request.id}`)),
+      );
+      expect(status.status, await status.clone().text()).toBe(200);
+      expect((await status.json()).data).toMatchObject({
+        state: "unavailable",
+        canRetry: false,
+        canCancel: false,
+        attempts: [],
+      });
+      for (const action of ["retry", "cancel"]) {
+        const blocked = await route(
+          `requests/${saved.request.id}/${action}`,
+          {},
+        );
+        expect(blocked.status, await blocked.clone().text()).toBe(409);
+      }
+      expect(
+        await client`SELECT pilot_protocol,pilot_operation_id,pilot_request_digest,pilot_request_key FROM planning_requests WHERE id=${saved.request.id}`,
+      ).toEqual([
+        {
+          pilot_protocol: null,
+          pilot_operation_id: null,
+          pilot_request_key: null,
+          pilot_request_digest: null,
+        },
+      ]);
+      expect(
+        await client`SELECT id FROM planning_pilot_relay_operations WHERE workspace_id=${workspaceId}`,
+      ).toHaveLength(0);
+      expect(
+        await client`SELECT id FROM identity_audit_events WHERE workspace_id=${workspaceId} AND action='planning.message.created'`,
+      ).toHaveLength(1);
+      expect(
+        await client`SELECT next_sequence::int FROM planning_threads WHERE id=${threadId}`,
+      ).toEqual([{ next_sequence: 3 }]);
+      await expect(
+        client`UPDATE planning_message_media SET position=2 WHERE message_id=${saved.message.id}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        client`UPDATE planning_message_media SET media_version=null WHERE message_id=${saved.message.id}`,
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(client`INSERT INTO planning_message_media(workspace_id,message_id,media_id,media_version,position)
+      VALUES(${workspaceId},${saved.message.id},${foreign},3,1)`).rejects.toMatchObject(
+        { code: "23514" },
+      );
+      expect(await allowance()).toEqual(before);
+      const funded = await route(messages, {
+        text: "Use only text",
+        intent: "general",
+      });
+      expect(funded.status, await funded.clone().text()).toBe(202);
+      const fundedData = (await funded.json()).data;
+      expect(fundedData.request.state).toBe("pending");
+      const [original] =
+        await client`SELECT prompt_text,history_message_ids FROM planning_pilot_relay_operations WHERE request_id=${fundedData.request.id}`;
+      expect(original.history_message_ids).toEqual([]);
+      expect(original.prompt_text).not.toMatch(/private attachment/i);
+      await client`DELETE FROM creative_media WHERE workspace_id=${workspaceId} AND id=${id}`;
+      const replay = await route(messages, body, key);
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toMatchObject({
+        changed: false,
+        message: {
+          id: saved.message.id,
+          media: [{ ...ref, status: "unavailable" }],
+        },
+      });
+      runtime.clerkId = other.actor.clerkUserId;
+      expect([403, 404]).toContain((await route(messages, body, key)).status);
+      expect([403, 404]).toContain(
+        (await GET(new Request(endpoint(messages)))).status,
+      );
+      expect(remote).not.toHaveBeenCalled();
+    } finally {
+      runtime.db = null;
+      await fixture.close();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  },
+  120000,
 );

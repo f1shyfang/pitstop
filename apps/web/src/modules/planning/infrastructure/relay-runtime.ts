@@ -11,6 +11,7 @@ import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastru
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import type { PlanningBillingPort } from "../application/relay-worker";
 import { toSqlConnection } from "./identity-runtime";
+import { requestHasMedia } from "./message-media-sql";
 import type {
   ObservedRelayJobCandidate,
   PlanningRelayDatabase,
@@ -105,6 +106,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
       const result = await getDb().execute(
         candidateKind === "pending_dispatch"
           ? sql`${shared} AND r.state='pending' AND r.cancel_requested_at IS NULL
+                AND NOT ${sql.raw(requestHasMedia)}
                 AND r.next_attempt_at<=clock_timestamp()
                 ORDER BY r.next_attempt_at,r.created_at,r.id LIMIT ${bounded}`
           : candidateKind === "expired_execution"
@@ -193,6 +195,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
         const classPredicate =
           candidate.candidateClass === "pending_dispatch"
             ? sql`r.state='pending' AND r.next_attempt_at<=clock_timestamp()
+                  AND NOT ${sql.raw(requestHasMedia)}
                   AND r.cancel_requested_at IS NULL`
             : candidate.candidateClass === "expired_execution"
               ? sql`r.state='running' AND r.lease_expires_at<=clock_timestamp()

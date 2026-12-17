@@ -508,6 +508,44 @@ export async function readEligibleCreativeAssets<TUsage extends string>(
 }
 
 /** Transaction-bound readiness, version, policy, and immutable manifest engine. */
+/**
+ * Non-locking, ordered readback for a page of already linked versions. A
+ * missing or ineligible version must not hide eligible siblings or disclose
+ * the current version, private storage coordinates, or integrity metadata.
+ */
+export async function inspectCreativeAssetRequirements(
+  transaction: AppTx,
+  workspaceId: WorkspaceId,
+  assets: readonly {
+    assetId: string;
+    expectedVersion: string;
+    constraints: CreativeAssetConstraint;
+  }[],
+) {
+  if (assets.length > 50)
+    throw new RangeError("Media inspection accepts at most 50 assets.");
+  const ids = [...new Set(assets.map(({ assetId }) => assetId))];
+  const rows = await selectRows(transaction, workspaceId, ids, false);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return assets.map(({ assetId, expectedVersion, constraints }) => {
+    const row = byId.get(assetId);
+    if (
+      !row ||
+      row.workspace_id !== workspaceId ||
+      !rowSatisfies(row, expectedVersion, constraints) ||
+      row.mime === null
+    )
+      return null;
+    return {
+      context: row.context,
+      mimeType: row.mime,
+      measuredBytes: Number(row.byte_size),
+      width: row.width,
+      height: row.height,
+    };
+  });
+}
+
 export function createCreativeAssetPort(): CreativeAssetPort {
   return {
     async withReadyAssets<T, TUsage extends string = string>(

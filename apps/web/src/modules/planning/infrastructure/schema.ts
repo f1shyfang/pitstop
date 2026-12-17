@@ -687,6 +687,7 @@ export const planningMessageMedia = pgTable(
     messageId: uuid("message_id").notNull(),
     mediaId: uuid("media_id").notNull(),
     position: integer("position").notNull(),
+    mediaVersion: integer("media_version"),
   },
   (t): ParityExtraConfig[] => [
     parityForeignKey({
@@ -703,6 +704,10 @@ export const planningMessageMedia = pgTable(
     parityCheck(
       "planning_message_media_position_check",
       paritySql.raw('"position" >= 0 AND "position" <= 9'),
+    ),
+    parityCheck(
+      "planning_message_media_version_check",
+      paritySql.raw("media_version IS NULL OR media_version > 0"),
     ),
     parityUnique(
       "planning_message_media_workspace_id_message_id_position_key",

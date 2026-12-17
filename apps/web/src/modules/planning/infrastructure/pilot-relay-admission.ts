@@ -100,9 +100,14 @@ export async function preparePilotRelayAdmission(
       Array.from(
         await tx.execute(sql`
       SELECT id,role,text FROM (
-        SELECT id,role,text,sequence FROM planning_messages
-        WHERE workspace_id=${workspaceId}::uuid AND thread_id=${input.threadId}::uuid
+        SELECT id,role,text,sequence FROM planning_messages m
+        WHERE m.workspace_id=${workspaceId}::uuid AND thread_id=${input.threadId}::uuid
           AND sequence<${input.beforeSequence}::bigint AND role IN ('user','assistant')
+          AND NOT EXISTS (SELECT 1 FROM planning_message_media l
+            WHERE l.workspace_id=m.workspace_id AND l.message_id=m.id)
+          AND NOT EXISTS (SELECT 1 FROM planning_requests r
+            WHERE r.workspace_id=m.workspace_id AND r.id=m.request_id
+              AND (r.input ? 'mediaRefs' OR r.error_code='MEDIA_CONTEXT_UNAVAILABLE'))
         ORDER BY sequence DESC LIMIT 20
       ) earlier ORDER BY sequence
     `),

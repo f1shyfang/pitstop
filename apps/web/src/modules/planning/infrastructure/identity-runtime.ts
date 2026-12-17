@@ -41,6 +41,7 @@ import {
   type PlanningResearchResolver,
 } from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
+import { prepareMessageMedia, withMessageMedia } from "./message-media";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -130,6 +131,8 @@ export function createPlanningIdentityPorts(
         path.startsWith("threads/") &&
         path.endsWith("/messages") &&
         body.intent === "general" &&
+        body.mediaRefs === undefined &&
+        body.mediaIds === undefined &&
         (body.datasetQuery !== undefined || pilotRelayAdmissionEnabled());
       const mutationRole =
         path.endsWith("/approve") ||
@@ -1621,7 +1624,12 @@ export function createPlanningIdentityPorts(
             workspaceId,
             page.items,
           );
-          return { data: { ...page, items } };
+          return {
+            data: {
+              ...page,
+              items: await withMessageMedia(tx, context.workspaceId, items),
+            },
+          };
         }
         if (
           path.startsWith("threads/") &&
@@ -1632,6 +1640,7 @@ export function createPlanningIdentityPorts(
             "text",
             "intent",
             "mediaIds",
+            "mediaRefs",
             "brandRef",
             "datasetQuery",
           ]);
@@ -1643,6 +1652,7 @@ export function createPlanningIdentityPorts(
               "Message must contain text.",
               422,
             );
+          const media = prepareMessageMedia(tx, context.workspaceId, body);
           if (body.mediaIds !== undefined)
             throw new PlanningError(
               "DEPENDENCY_UNAVAILABLE",
@@ -1688,10 +1698,11 @@ export function createPlanningIdentityPorts(
             body.brandRef === undefined
               ? undefined
               : parseCurrentBrandKitReference(body.brandRef);
-          const threadId = pilotSend ? rawThreadId.toLowerCase() : rawThreadId;
+          const threadId = rawThreadId.toLowerCase();
           const key = requireKey(command.idempotencyKey);
           const result = await repo.appendMessage({
             workspaceId,
+            media,
             actorId: actor.userId,
             threadId,
             text,
@@ -1739,6 +1750,12 @@ export function createPlanningIdentityPorts(
               messageId,
               { intent },
             );
+          if (media) {
+            const [message] = await withMessageMedia(tx, context.workspaceId, [
+              result.message,
+            ]);
+            return { data: { ...result, message }, status: 202 };
+          }
           return { data: result, status: 202 };
         }
         if (path.startsWith("threads/") && command.method === "PATCH") {

@@ -736,6 +736,124 @@ export const advertisingAds = pgTable(
   ],
 );
 
+// Only the original command digest and identifiers survive later child edits.
+// The two child references are deferred in SQL so a receipt can precede the
+// insert it authorizes in the same transaction.
+export const advertisingChildCreateReceipts = pgTable(
+  "advertising_child_create_receipts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    operation: varchar("operation", { length: 16 }).notNull(),
+    requestKey: varchar("request_key", { length: 128 }).notNull(),
+    commandHash: varchar("command_hash", { length: 64 }).notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    adSetId: uuid("ad_set_id").notNull(),
+    adId: uuid("ad_id"),
+    expectedRevision: bigint("expected_revision", { mode: "number" }).notNull(),
+    campaignRevisionAfterCreate: bigint("campaign_revision_after_create", {
+      mode: "number",
+    }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(paritySql.raw("clock_timestamp()")),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "advertising_child_create_receipts_pkey",
+      columns: [t.workspaceId, t.actorId, t.operation, t.requestKey],
+    }),
+    parityUnique("advertising_child_create_audit_uq").on(t.auditId),
+    parityUnique("advertising_child_create_revision_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.expectedRevision,
+    ),
+    parityUnique("advertising_child_create_ad_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.adSetId,
+      t.adId,
+    ),
+    parityUniqueIndex("advertising_child_create_set_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("campaign_id"),
+        paritySql.raw("ad_set_id"),
+      )
+      .where(paritySql.raw("ad_id IS NULL")),
+    parityForeignKey({
+      name: "advertising_child_create_actor_fk",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_child_create_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_child_create_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_child_create_set_fk",
+      columns: [t.workspaceId, t.campaignId, t.adSetId],
+      foreignColumns: [
+        advertisingAdSets.workspaceId,
+        advertisingAdSets.campaignId,
+        advertisingAdSets.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_child_create_ad_fk",
+      columns: [t.workspaceId, t.campaignId, t.adSetId, t.adId],
+      foreignColumns: [
+        advertisingAds.workspaceId,
+        advertisingAds.campaignId,
+        advertisingAds.adSetId,
+        advertisingAds.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_child_create_key_ck",
+      paritySql.raw(`((request_key COLLATE "C") ~ '^[!-~]{16,128}$') IS TRUE`),
+    ),
+    parityCheck(
+      "advertising_child_create_hash_ck",
+      paritySql.raw(`((command_hash COLLATE "C") ~ '^[0-9a-f]{64}$') IS TRUE`),
+    ),
+    parityCheck(
+      "advertising_child_create_operation_ck",
+      paritySql.raw(
+        "((operation = 'adset.create' AND ad_id IS NULL) OR (operation = 'ad.create' AND ad_id IS NOT NULL)) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "advertising_child_create_revision_ck",
+      paritySql.raw(
+        "(expected_revision BETWEEN 1 AND 8999999999999999 AND campaign_revision_after_create = expected_revision + 1) IS TRUE",
+      ),
+    ),
+  ],
+);
+
 export const advertisingReviews = pgTable(
   "advertising_reviews",
   {
