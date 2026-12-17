@@ -821,3 +821,140 @@ describe("authenticated Publishing snapshot calendar GET", () => {
     });
   });
 });
+
+it("filters publication state before the 100-row cutoff and retains bounded current-state continuation", async () => {
+  for (let index = 1; index <= 100; index++)
+    await seedPlacement({
+      id: `41000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      state: "scheduled",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T01:00:00.000000Z" }],
+    });
+  const first = "42000000-0000-4000-8000-000000000001",
+    second = "42000000-0000-4000-8000-000000000002";
+  for (const id of [first, second])
+    await seedPlacement({
+      id,
+      state: "failed",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T02:00:00.000001Z" }],
+    });
+  const before = await countUnchangedDomainRows();
+  const base =
+    "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC";
+  const legacy = await withOutboundBlocked(() =>
+    calendarRoute(request(workspaceId, `${base}&limit=100`)),
+  );
+  const old = await responseData(legacy);
+  expect(legacy.status).toBe(200);
+  expect(old.data?.items).toHaveLength(100);
+  expect(old.data).not.toHaveProperty("state");
+  expect(old.data?.items.every((item) => item.state === "scheduled")).toBe(
+    true,
+  );
+  const response = await withOutboundBlocked(() =>
+    calendarRoute(request(workspaceId, `${base}&limit=1&state=failed`)),
+  );
+  expect(response.status).toBe(200);
+  const initial = await responseData(response);
+  expect(initial.data).toMatchObject({
+    state: "failed",
+    items: [{ placementId: first, state: "failed" }],
+  });
+  expect(initial.data?.nextCursor).toBeTruthy();
+  for (const suffix of ["state=scheduled&", ""]) {
+    const wrong = await calendarRoute(
+      request(
+        workspaceId,
+        `${base}&${suffix}cursor=${encodeURIComponent(initial.data?.nextCursor ?? "")}`,
+      ),
+    );
+    expect(wrong.status).toBe(400);
+  }
+  const next = await withOutboundBlocked(() =>
+    calendarRoute(
+      request(
+        workspaceId,
+        `${base}&limit=1&state=failed&cursor=${encodeURIComponent(initial.data?.nextCursor ?? "")}`,
+      ),
+    ),
+  );
+  expect(next.status).toBe(200);
+  expect((await responseData(next)).data).toMatchObject({
+    items: [{ placementId: second, state: "failed" }],
+    nextCursor: null,
+  });
+  expect(await countUnchangedDomainRows()).toEqual(before);
+});
+it("reads each existing state from current dated snapshots and rejects invalid or cross-filter reads without effects", async () => {
+  const states = [
+    "draft",
+    "scheduled",
+    "dispatching",
+    "processing",
+    "awaiting_user_action",
+    "published",
+    "blocked",
+    "failed",
+    "outcome_unknown",
+    "cancelled",
+  ];
+  for (const [index, state] of states.entries())
+    await seedPlacement({
+      id: `43000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      state,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T01:00:00.000001Z" }],
+    });
+  await seedPlacement({
+    id: "44000000-0000-4000-8000-000000000001",
+    state: "draft",
+  });
+  const before = await countUnchangedDomainRows();
+  const base =
+    "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC";
+  for (const state of states) {
+    const response = await withOutboundBlocked(() =>
+      calendarRoute(request(workspaceId, `${base}&state=${state}`)),
+    );
+    expect(response.status).toBe(200);
+    const value = (await responseData(response)).data;
+    expect(value).toMatchObject({ state, items: [{ state }] });
+    expect(value?.items).toHaveLength(1);
+  }
+  for (const suffix of [
+    "state=all",
+    "state=ready",
+    "state=",
+    "state=failed&state=failed",
+    "state=failed&state=scheduled",
+  ]) {
+    expect(
+      (await calendarRoute(request(workspaceId, `${base}&${suffix}`))).status,
+    ).toBe(400);
+  }
+  const first = await responseData(
+    await calendarRoute(request(workspaceId, `${base}&limit=1`)),
+  );
+  expect(first.data?.nextCursor).toBeTruthy();
+  expect(
+    (
+      await calendarRoute(
+        request(
+          workspaceId,
+          `${base}&state=failed&cursor=${encodeURIComponent(first.data?.nextCursor ?? "")}`,
+        ),
+      )
+    ).status,
+  ).toBe(400);
+  fixture.clerkUserId = "clerk-outsider";
+  expect(
+    (await calendarRoute(request(workspaceId, `${base}&state=failed`))).status,
+  ).toBe(404);
+  fixture.clerkUserId = "clerk-member";
+  expect(
+    (await calendarRoute(request(workspaceId, `${base}&state=failed`))).status,
+  ).toBe(200);
+  fixture.clerkUserId = null;
+  expect(
+    (await calendarRoute(request(workspaceId, `${base}&state=failed`))).status,
+  ).toBe(401);
+  expect(await countUnchangedDomainRows()).toEqual(before);
+});

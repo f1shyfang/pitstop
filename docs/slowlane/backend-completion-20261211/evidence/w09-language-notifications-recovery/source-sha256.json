@@ -1,0 +1,5 @@
+{
+  "apps/web/src/modules/identity/client/settings-preferences-state.tsx": "de96b86e9b624b83d1d05086af096553fe9df7fdd91d1a52bd1f059d193b467a",
+  "apps/web/src/modules/identity/client/settings-preferences.test.tsx": "84b81c16e308da47a216fe3ef2c85b69678006ef9c4ae3a4f14e92c8592bf4e9",
+  "apps/web/src/modules/identity/client/settings.tsx": "88cf03ccc83ad539138f7cc3af7c33ba14c9a038768af4bca3a40bf058fe41f8"
+}

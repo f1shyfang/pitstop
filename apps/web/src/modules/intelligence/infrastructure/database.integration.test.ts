@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import {
+  requireWorkspaceInTransaction,
+  withWorkspaceMutationInDb,
+} from "@/lib/auth/workspace";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
+import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "@/modules/identity/application/pilot-recovery";
 import { createResearchWorker } from "../application/research-worker";
 import { createIntelligenceHandlers } from "../presentation/handlers";
 import {
@@ -11,9 +16,19 @@ import {
   IntelligenceRepository,
 } from "./drizzle-repository";
 
+import { openResearchFixture } from "./pilot-research-protocol.test-fixture";
+import { getIntelligenceRuntime } from "./runtime";
+
 const connectionString = process.env.TEST_DATABASE_URL;
 const verified = process.env.INTELLIGENCE_TEST_DATABASE_CONFIRMED === "1";
 const enabled = Boolean(connectionString && verified);
+if (
+  process.env.PILOT_RESEARCH_NATIVE_REQUIRED === "true" &&
+  (!enabled ||
+    connectionString !== process.env.PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL)
+)
+  throw new Error("confirmed_research_fixture_required");
+
 describe.skipIf(!enabled)(
   "intelligence PostgreSQL migration constraints",
   () => {
@@ -26,22 +41,61 @@ describe.skipIf(!enabled)(
         target.username === "neondb_owner"
       )
         throw new Error("refusing_production_like_test_database");
-      const sql = postgres(connectionString, { max: 1, prepare: false });
+      const fixture = await openResearchFixture(connectionString);
+      const { client: sql, db } = fixture;
       try {
         const suffix = randomUUID().replaceAll("-", "");
         const schema = `intelligence_test_${suffix}`;
         await sql`CREATE SCHEMA ${sql(schema)}`;
         try {
-          await sql`SET search_path TO ${sql(schema)}`;
-          await sql.unsafe(
-            "CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE identity_workspaces(id uuid PRIMARY KEY)",
-          );
+          // The minimal 0004 payload must reject a competitor without a
+          // workspace. Pin SET LOCAL and the failure to one pooled connection.
           const migration = await readFile(
             resolve(process.cwd(), "drizzle/0004_intelligence.sql"),
             "utf8",
           );
-          await sql.unsafe(migration);
-          const db = drizzle(sql);
+          await expect(
+            sql.begin(async (isolated) => {
+              await isolated`SET LOCAL search_path TO ${sql(schema)}`;
+              await isolated.unsafe(
+                "CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE identity_workspaces(id uuid PRIMARY KEY)",
+              );
+              await isolated.unsafe(migration);
+              await isolated`INSERT INTO intelligence_competitors(workspace_id,name) VALUES (${randomUUID()},'Orphan')`;
+            }),
+          ).rejects.toMatchObject({
+            code: "23503",
+            constraint_name: "intelligence_competitor_workspace_fk",
+          });
+          // Exercise current commands on the entire registered schema.
+          const owner = await fixture.ownerFixture();
+          const workspaceA = owner.workspaceId;
+          const workspaceB = (await fixture.ownerFixture()).workspaceId;
+          await sql`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceB},${owner.actor.userId})`;
+          await db.transaction(async (tx) => {
+            const current = await requireWorkspaceInTransaction(
+              tx,
+              owner.actor as Actor,
+              workspaceA,
+              "owner",
+            );
+            const result =
+              await getPilotStorageComposition().pilot.recoverPilotCompetitorCapacityInTransaction(
+                tx,
+                current,
+                {
+                  operationId: randomUUID(),
+                  disclosureVersion:
+                    PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+                },
+              );
+            expect(result.delivery).toBe("accepted");
+          });
+          vi.stubEnv("APP_ORIGIN", "https://local.test");
+          const runtime = getIntelligenceRuntime();
+          if (!runtime) throw new Error("missing_intelligence_runtime");
+          // This suite drives the legacy billing adapter with controlled
+          // reservations and provider results, plus explicit manual readiness.
           const billingEvents: string[] = [];
           let billableDecision = true;
           let researchConfigRevision = "1";
@@ -49,23 +103,23 @@ describe.skipIf(!enabled)(
             db.transaction((tx) => run(tx as unknown as AppTxExecutor)),
           );
           const handlers = createIntelligenceHandlers({
-            requireActor: async () => ({
-              userId: "10000000-0000-4000-8000-000000000001",
-              clerkUserId: "test-member",
-              sessionId: "test-session",
-            }),
+            requireActor: async () => owner.actor,
             withWorkspace: async (actor, workspaceId, required, work) =>
-              db.transaction(async (tx) => {
-                return work(
-                  {
-                    workspaceId,
-                    userId: actor.userId,
-                    role: required === "owner" ? "owner" : "member",
-                  },
-                  tx as unknown as AppTxExecutor,
-                );
-              }),
-            guardMutation: () => {},
+              withWorkspaceMutationInDb(
+                db,
+                actor as Actor,
+                workspaceId,
+                required,
+                (tx, current) =>
+                  work(
+                    { workspaceId, userId: actor.userId, role: current.role },
+                    tx as unknown as AppTxExecutor,
+                    current,
+                  ),
+              ),
+            withPilotOwnerCapacity: runtime.withPilotOwnerCapacity,
+            appendAuditReturningId: runtime.appendAuditReturningId,
+            guardMutation: runtime.guardMutation,
             repository,
             researchConfigRevision: () => researchConfigRevision,
             billing: {
@@ -93,16 +147,12 @@ describe.skipIf(!enabled)(
               analysisReady: false,
               workerReady: true,
               billingReady: true,
-              privacyReady: false,
+              privacyReady: true,
               maxCompetitors: 10,
             },
             queueJob: (tx, input) => repository.queueResearchJob(tx, input),
-            appendAudit: async () => {},
+            appendAudit: runtime.appendAudit,
           });
-          const workspaceA = randomUUID();
-          const workspaceB = randomUUID();
-          await sql`INSERT INTO users(id) VALUES ('10000000-0000-4000-8000-000000000001')`;
-          await sql`INSERT INTO identity_workspaces(id) VALUES (${workspaceA}),(${workspaceB})`;
           const post = (workspaceId: string, key: string, body: unknown) =>
             handlers.createCompetitor(
               new Request(
@@ -401,7 +451,7 @@ describe.skipIf(!enabled)(
               repository.queueResearchJob(tx as unknown as AppTxExecutor, {
                 id: jobId,
                 workspaceId: workspaceA,
-                requestedBy: "10000000-0000-4000-8000-000000000001",
+                requestedBy: owner.actor.userId,
                 type: "competitor_ads",
                 provider: "meta_ad_library",
                 configRevision: "test-v1",
@@ -1089,14 +1139,14 @@ describe.skipIf(!enabled)(
           await sql`
             INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
             VALUES
-              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredCommittedKey},'old-digest','committed',${JSON.stringify({ id: researchEvidence.id })}::jsonb,now()-interval '1 minute'),
-              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredScrubbedKey},NULL,'scrubbed',NULL,now()-interval '1 minute')
+              (${workspaceA},${owner.actor.userId},'competitor.create',${expiredCommittedKey},'old-digest','committed',${JSON.stringify({ id: researchEvidence.id })}::jsonb,now()-interval '1 minute'),
+              (${workspaceA},${owner.actor.userId},'competitor.create',${expiredScrubbedKey},NULL,'scrubbed',NULL,now()-interval '1 minute')
           `;
           await sql`
             INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id)
             VALUES
-              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredCommittedKey},${researchEvidence.id}),
-              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredScrubbedKey},${researchEvidence.id})
+              (${workspaceA},${owner.actor.userId},'competitor.create',${expiredCommittedKey},${researchEvidence.id}),
+              (${workspaceA},${owner.actor.userId},'competitor.create',${expiredScrubbedKey},${researchEvidence.id})
           `;
           const expiredCommittedReuse = await post(
             workspaceA,
@@ -1112,17 +1162,56 @@ describe.skipIf(!enabled)(
               name: "Reused scrubbed receipt key",
             },
           );
-          expect(expiredCommittedReuse.status).toBe(201);
-          expect(expiredScrubbedReuse.status).toBe(201);
-          const oldAssociations =
-            await sql`select key from intelligence_receipt_sources where workspace_id=${workspaceA} and key in (${expiredCommittedKey},${expiredScrubbedKey})`;
-          expect(oldAssociations).toHaveLength(0);
+          // Pilot capacity looks up these owner bindings even after expiry.
+          // Never manufacture fresh capacity or detach their old source proof.
+          expect(expiredCommittedReuse.status).toBe(503);
+          expect(expiredScrubbedReuse.status).toBe(409);
+          expect(
+            await sql`SELECT id FROM intelligence_competitors WHERE workspace_id=${workspaceA} AND name IN ('Reused committed receipt key','Reused scrubbed receipt key')`,
+          ).toHaveLength(0);
+          expect(
+            await sql`SELECT state, request_digest FROM billing_pilot_capacity_request_bindings WHERE workspace_id=${workspaceA} AND actor_id=${owner.actor.userId} AND domain_operation='intelligence.competitor.create' AND request_key IN (${expiredCommittedKey},${expiredScrubbedKey})`,
+          ).toEqual([{ state: "scrubbed", request_digest: null }]);
+
+          // Ordinary manual receipts do expire. Reusing a key must replace its
+          // sources independently of the same key on a capacity operation.
+          for (const key of [expiredCommittedKey, expiredScrubbedKey]) {
+            await sql`
+              INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+              SELECT workspace_id,actor_id,'evidence.create',key,input_digest,state,result,expires_at
+              FROM intelligence_mutation_receipts
+              WHERE workspace_id=${workspaceA} AND actor_id=${owner.actor.userId} AND operation='competitor.create' AND key=${key}
+            `;
+            await sql`INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id)
+              VALUES (${workspaceA},${owner.actor.userId},'evidence.create',${key},${researchEvidence.id})`;
+            const created = await mutate(
+              "POST",
+              key,
+              {
+                excerpt: `New evidence for ${key}`,
+                referenceUrl: "https://example.test/replacement",
+              },
+              "evidence",
+            );
+            expect(created.status).toBe(201);
+            const freshId = (await created.json()).data.id;
+            expect(freshId).not.toBe(researchEvidence.id);
+            expect(
+              await sql`SELECT operation,evidence_id FROM intelligence_receipt_sources WHERE workspace_id=${workspaceA} AND actor_id=${owner.actor.userId} AND key=${key} ORDER BY operation`,
+            ).toEqual([
+              {
+                operation: "competitor.create",
+                evidence_id: researchEvidence.id,
+              },
+              { operation: "evidence.create", evidence_id: freshId },
+            ]);
+          }
         } finally {
           await sql`DROP SCHEMA ${sql(schema)} CASCADE`;
         }
       } finally {
-        await sql.end();
+        await fixture.close();
       }
-    });
+    }, 120000);
   },
 );

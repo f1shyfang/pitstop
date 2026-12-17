@@ -26,7 +26,7 @@ export type WorkspaceState = {
   preferenceVersion: number;
   generation: number;
   selectWorkspace(id: string): Promise<void>;
-  refresh(): Promise<void>;
+  refresh(reason?: "resource-denied"): Promise<void>;
   clear(): void;
   signOut(): Promise<void>;
   signOutFailure: boolean;
@@ -168,6 +168,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const activeOperation = useRef<{
     subject: string;
     controller: AbortController;
+    needsAccessCheck?: boolean;
   } | null>(null);
   const mounted = useRef(true);
   const isMounted = useCallback(() => mounted.current, []);
@@ -224,6 +225,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const signOut = useCallback(async () => {
+    // Retry only with a live Clerk session, even when workspace content is cleared.
+    if (!bindingIsCurrent(authBinding.epoch, authBinding.subject)) return;
     if (signOutInFlight.current) return;
     signOutInFlight.current = true;
     const attempt = ++signOutAttempt.current;
@@ -247,22 +250,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setSignOutPending(false);
       }
     }
-  }, [clear, clerk, isMounted, sessionTuple]);
+  }, [
+    authBinding.epoch,
+    authBinding.subject,
+    bindingIsCurrent,
+    clear,
+    clerk,
+    isMounted,
+    sessionTuple,
+  ]);
 
   useEffect(() => {
-    if (
-      !clerkUserId ||
-      !clerkSessionId ||
-      !signOutLockedSession.current ||
-      signOutLockedSession.current === sessionTuple
-    )
-      return;
-    signOutLockedSession.current = null;
+    if (!signOutLockedSession.current) return;
+    const signedOut =
+      !authBinding.ready && authBinding.unavailableStatus === "signed_out";
+    const replacement =
+      authBinding.ready && signOutLockedSession.current !== sessionTuple;
+    if (!signedOut && !replacement) return;
+    // Pause through transient loading. Only a new active session can unlock
+    // workspace bootstrap for a different subject.
+    if (replacement) signOutLockedSession.current = null;
     signOutAttempt.current += 1;
     signOutInFlight.current = false;
     setSignOutFailure(false);
     setSignOutPending(false);
-  }, [clerkSessionId, clerkUserId, sessionTuple]);
+  }, [authBinding.ready, authBinding.unavailableStatus, sessionTuple]);
+
+  const locked =
+    authBinding.ready && signOutLockedSession.current === sessionTuple;
+  const maskedStatus = locked
+    ? "signed_out"
+    : authBinding.ready
+      ? "loading"
+      : authBinding.unavailableStatus;
 
   const updatePreferenceVersion = useCallback(
     (version: number) => {
@@ -281,100 +301,134 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [authBinding.epoch, authBinding.subject, bindingIsCurrent, write],
   );
 
-  const refresh = useCallback(async () => {
-    if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
-      return;
-    if (signOutLockedSession.current === sessionTuple) return;
-    const live = authBindingRef.current;
-    if (!live?.ready) return;
+  const refresh = useCallback(
+    async function refreshWorkspace(reason?: "resource-denied"): Promise<void> {
+      if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
+        return;
+      if (signOutLockedSession.current === sessionTuple) return;
+      const live = authBindingRef.current;
+      if (!live?.ready) return;
+      const previous = stateRef.current;
+      // A restricted chat resource may return 404 to a current member. Check
+      // membership without remounting that same resource and asking again.
+      const recheck =
+        reason === "resource-denied" &&
+        previous.status === "ready" &&
+        previous.authEpoch === authBinding.epoch &&
+        previous.actor &&
+        previous.selectedWorkspace;
+      if (recheck && activeOperation.current) {
+        // A denial may refer to a newer membership than the in-flight read.
+        activeOperation.current.needsAccessCheck = true;
+        return;
+      }
+      let sameMembership = false;
 
-    if (activeOperation.current) activeOperation.current.controller.abort();
-    const controller = new AbortController();
-    activeOperation.current = { subject: authBinding.subject, controller };
-    const token = fence.current.begin(authBinding.subject);
-    const operation = ++operationSequence.current;
-    const previous = stateRef.current;
-    const loading: InternalSnapshot = {
-      status: "loading",
-      actor: null,
-      workspaces: [],
-      selectedWorkspace: null,
-      preferenceVersion:
-        previous.authEpoch === authBinding.epoch
-          ? previous.preferenceVersion
-          : 1,
-      generation: allocateGeneration(),
-      authEpoch: authBinding.epoch,
-    };
-    write(loading);
+      if (activeOperation.current) activeOperation.current.controller.abort();
+      const controller = new AbortController();
+      activeOperation.current = { subject: authBinding.subject, controller };
+      const token = fence.current.begin(authBinding.subject);
+      const operation = ++operationSequence.current;
+      if (!recheck)
+        write({
+          status: "loading",
+          actor: null,
+          workspaces: [],
+          selectedWorkspace: null,
+          preferenceVersion:
+            previous.authEpoch === authBinding.epoch
+              ? previous.preferenceVersion
+              : 1,
+          generation: allocateGeneration(),
+          authEpoch: authBinding.epoch,
+        });
 
-    const stillCurrent = () =>
-      bindingIsCurrent(authBinding.epoch, authBinding.subject, true) &&
-      fence.current.isCurrent(token) &&
-      operationSequence.current === operation &&
-      activeOperation.current?.controller === controller &&
-      !controller.signal.aborted;
+      const stillCurrent = () =>
+        bindingIsCurrent(authBinding.epoch, authBinding.subject, true) &&
+        fence.current.isCurrent(token) &&
+        operationSequence.current === operation &&
+        activeOperation.current?.controller === controller &&
+        !controller.signal.aborted;
 
-    try {
-      const data = await apiFetch<BootstrapDto>("/api/identity/bootstrap", {
-        method: "POST",
-        body: "{}",
-        signal: controller.signal,
-      });
-      if (!stillCurrent()) return;
-
-      const rows = [...data.workspaces];
-      let cursor = data.nextWorkspaceCursor;
-      while (cursor) {
-        if (!stillCurrent()) return;
-        const page = await apiFetch<{
-          items: WorkspaceSummary[];
-          nextCursor: string | null;
-        }>(`/api/identity/workspaces?cursor=${encodeURIComponent(cursor)}`, {
+      try {
+        const data = await apiFetch<BootstrapDto>("/api/identity/bootstrap", {
+          method: "POST",
+          body: "{}",
           signal: controller.signal,
         });
         if (!stillCurrent()) return;
-        for (const row of page.items)
-          if (!rows.some((item) => item.id === row.id)) rows.push(row);
-        cursor = page.nextCursor;
-      }
-      if (!stillCurrent()) return;
 
-      const selected =
-        rows.find((item) => item.id === data.selectedWorkspaceId) ?? null;
-      const ready: InternalSnapshot = {
-        status: "ready",
-        actor: data.actor,
-        workspaces: rows,
-        selectedWorkspace: selected,
-        preferenceVersion: data.preferenceVersion,
-        generation: allocateGeneration(),
-        authEpoch: authBinding.epoch,
-      };
-      write(ready);
-    } catch {
-      if (!stillCurrent()) return;
-      write({
-        status: "error",
-        actor: null,
-        workspaces: [],
-        selectedWorkspace: null,
-        preferenceVersion: 1,
-        generation: allocateGeneration(),
-        authEpoch: authBinding.epoch,
-      });
-    } finally {
-      if (activeOperation.current?.controller === controller)
-        activeOperation.current = null;
-    }
-  }, [
-    allocateGeneration,
-    authBinding.epoch,
-    authBinding.subject,
-    bindingIsCurrent,
-    sessionTuple,
-    write,
-  ]);
+        const rows = [...data.workspaces];
+        let cursor = data.nextWorkspaceCursor;
+        while (cursor) {
+          if (!stillCurrent()) return;
+          const page = await apiFetch<{
+            items: WorkspaceSummary[];
+            nextCursor: string | null;
+          }>(`/api/identity/workspaces?cursor=${encodeURIComponent(cursor)}`, {
+            signal: controller.signal,
+          });
+          if (!stillCurrent()) return;
+          for (const row of page.items)
+            if (!rows.some((item) => item.id === row.id)) rows.push(row);
+          cursor = page.nextCursor;
+        }
+        if (!stillCurrent()) return;
+
+        const selected =
+          rows.find((item) => item.id === data.selectedWorkspaceId) ?? null;
+        if (
+          recheck &&
+          selected &&
+          data.actor.id === previous.actor?.id &&
+          selected.id === recheck.id &&
+          selected.role === recheck.role &&
+          selected.joinedAt === recheck.joinedAt
+        ) {
+          sameMembership = true;
+          return;
+        }
+        const ready: InternalSnapshot = {
+          status: "ready",
+          actor: data.actor,
+          workspaces: rows,
+          selectedWorkspace: selected,
+          preferenceVersion: data.preferenceVersion,
+          generation: allocateGeneration(),
+          authEpoch: authBinding.epoch,
+        };
+        write(ready);
+      } catch {
+        if (!stillCurrent()) return;
+        write({
+          status: "error",
+          actor: null,
+          workspaces: [],
+          selectedWorkspace: null,
+          preferenceVersion: 1,
+          generation: allocateGeneration(),
+          authEpoch: authBinding.epoch,
+        });
+      } finally {
+        if (activeOperation.current?.controller === controller) {
+          const repeat =
+            sameMembership &&
+            activeOperation.current.needsAccessCheck &&
+            stillCurrent();
+          activeOperation.current = null;
+          if (repeat) void refreshWorkspace("resource-denied");
+        }
+      }
+    },
+    [
+      allocateGeneration,
+      authBinding.epoch,
+      authBinding.subject,
+      bindingIsCurrent,
+      sessionTuple,
+      write,
+    ],
+  );
 
   const selectWorkspace = useCallback(
     async (id: string) => {
@@ -484,10 +538,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const visibleSnapshot = useMemo<InternalSnapshot>(() => {
     const matchesBinding = state.authEpoch === authBinding.epoch;
-    if (matchesBinding && authBinding.ready)
+    if (matchesBinding && authBinding.ready && !locked)
       return { ...state, generation: generation.current };
     return {
-      status: authBinding.ready ? "loading" : authBinding.unavailableStatus,
+      status: maskedStatus,
       actor: null,
       workspaces: [],
       selectedWorkspace: null,
@@ -495,7 +549,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       generation: generation.current,
       authEpoch: authBinding.epoch,
     };
-  }, [authBinding, state]);
+  }, [authBinding, locked, maskedStatus, state]);
 
   const current = (): WorkspaceState => {
     const live = authBindingRef.current;
@@ -506,13 +560,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isMounted();
     const snapshot = stateRef.current;
     const mayExpose =
-      ownsBinding && live.ready && snapshot.authEpoch === authBinding.epoch;
+      ownsBinding &&
+      live.ready &&
+      signOutLockedSession.current !== sessionTuple &&
+      snapshot.authEpoch === authBinding.epoch;
     const currentSnapshot: InternalSnapshot = mayExpose
       ? { ...snapshot, generation: generation.current }
       : {
           status: ownsBinding
             ? live.ready
-              ? "loading"
+              ? signOutLockedSession.current === sessionTuple
+                ? "signed_out"
+                : "loading"
               : live.unavailableStatus
             : "loading",
           actor: null,
@@ -528,8 +587,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       refresh,
       clear,
       signOut,
-      signOutFailure,
-      signOutPending,
+      signOutFailure: ownsBinding && locked && signOutFailure,
+      signOutPending: ownsBinding && locked && signOutPending,
       updatePreferenceVersion,
       current,
     };
@@ -541,8 +600,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     refresh,
     clear,
     signOut,
-    signOutFailure,
-    signOutPending,
+    signOutFailure: locked && signOutFailure,
+    signOutPending: locked && signOutPending,
     updatePreferenceVersion,
     current,
   };

@@ -367,3 +367,92 @@ describe("Publishing calendar timezone projection", () => {
     );
   });
 });
+
+it("accepts one exact publication state without changing unfiltered query shape", () => {
+  expect(query({ state: "failed" })).toMatchObject({ state: "failed" });
+  expect(query()).not.toHaveProperty("state");
+});
+it.each([
+  "draft",
+  "scheduled",
+  "dispatching",
+  "processing",
+  "awaiting_user_action",
+  "published",
+  "blocked",
+  "failed",
+  "outcome_unknown",
+  "cancelled",
+])("accepts exact existing publication state %s", (state) => {
+  expect(query({ state })).toHaveProperty("state", state);
+});
+it.each([
+  "",
+  "all",
+  "ready",
+  "Failed",
+  "failed ",
+  " failed",
+  "scheduled,failed",
+  "published\u0000",
+  "unavailable",
+])("rejects unsupported publication filter %j", (state) =>
+  expectValidation(() => query({ state })),
+);
+it("rejects duplicate state parameters even when equal", () => {
+  const params = new URLSearchParams({
+    from: "2026-10-01T00:00:00Z",
+    to: "2026-10-02T00:00:00Z",
+    timezone: "UTC",
+  });
+  params.append("state", "failed");
+  params.append("state", "failed");
+  expectValidation(() => parsePublishingCalendarQuery(params, workspaceId));
+});
+it("binds a filtered continuation to its exact publication state and preserves unfiltered wire bytes", () => {
+  const scope = query({ state: "failed", preferenceVersion: "7" });
+  const selected = { placementId, scheduledAt: "2026-10-01T01:00:00.000001Z" };
+  const cursor = encodePublishingCalendarCursor(scope, selected);
+  expect(parsePublishingCalendarCursor(cursor, scope)).toEqual(selected);
+  expectValidation(() =>
+    parsePublishingCalendarCursor(
+      cursor,
+      query({ state: "scheduled", preferenceVersion: "7" }),
+    ),
+  );
+  expectValidation(() =>
+    parsePublishingCalendarCursor(cursor, query({ preferenceVersion: "7" })),
+  );
+  expectValidation(() =>
+    parsePublishingCalendarCursor(
+      cursor,
+      query({ state: "failed", preferenceVersion: "8" }),
+    ),
+  );
+  expectValidation(() =>
+    parsePublishingCalendarCursor(cursor, { ...scope, workspaceId: "foreign" }),
+  );
+  expectValidation(() =>
+    parsePublishingCalendarCursor(cursor, {
+      ...scope,
+      timeZone: "Australia/Sydney",
+    }),
+  );
+  const legacy = query();
+  const old = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      workspaceId,
+      from: legacy.from,
+      to: legacy.to,
+      timeZone: legacy.timeZone,
+      scheduledAt: selected.scheduledAt,
+      placementId,
+    }),
+  ).toString("base64url");
+  expect(encodePublishingCalendarCursor(legacy, selected)).toBe(old);
+  expect(parsePublishingCalendarCursor(old, legacy)).toEqual(selected);
+  expectValidation(() =>
+    parsePublishingCalendarCursor(old, query({ state: "failed" })),
+  );
+});

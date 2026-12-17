@@ -7,17 +7,19 @@ export const publishingModes = [
 ] as const;
 
 export type PublishingMode = (typeof publishingModes)[number];
-export type PublicationState =
-  | "draft"
-  | "scheduled"
-  | "dispatching"
-  | "processing"
-  | "awaiting_user_action"
-  | "published"
-  | "blocked"
-  | "failed"
-  | "outcome_unknown"
-  | "cancelled";
+export const publicationStates = [
+  "draft",
+  "scheduled",
+  "dispatching",
+  "processing",
+  "awaiting_user_action",
+  "published",
+  "blocked",
+  "failed",
+  "outcome_unknown",
+  "cancelled",
+] as const;
+export type PublicationState = (typeof publicationStates)[number];
 export type Audience = "public" | "private" | "unknown" | "inbox_user_choice";
 
 export type PlacementSnapshot = Readonly<{
@@ -102,6 +104,7 @@ export type PublishingCalendarItem = Readonly<{
 }>;
 
 export type PublishingCalendarPage = Readonly<{
+  state?: PublicationState;
   workspaceId: string;
   from: string;
   to: string;

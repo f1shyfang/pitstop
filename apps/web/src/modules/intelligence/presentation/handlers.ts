@@ -21,6 +21,18 @@ import {
   requestDigest,
 } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
+import {
+  parseInsightHistoryQuery,
+  readInsightHistory,
+} from "../application/insight-history";
+import {
+  parseManualHistoryQuery,
+  readManualEvidenceHistory,
+} from "../application/manual-evidence-history";
+import {
+  competitorCommandSchema,
+  reviewedCompetitorVersions,
+} from "../application/pilot-research-plan";
 import type { TrustedWorkspace } from "../application/ports";
 import {
   canonicalScope,
@@ -91,6 +103,10 @@ export interface IntelligencePilotSourceRuntime {
     jobId: string,
   ): Promise<unknown | null>;
 }
+export interface IntelligencePilotCompetitorRuntime
+  extends Omit<IntelligencePilotSourceRuntime, "capabilities"> {
+  capabilities(): { available: boolean; unavailableReasons: string[] };
+}
 export interface IntelligenceRuntime {
   requireActor(request: Request): Promise<IntelligenceActor>;
   withWorkspace<T>(
@@ -113,6 +129,7 @@ export interface IntelligenceRuntime {
   opportunityReadiness?: OpportunityReadiness;
   repository: IntelligenceRepository;
   pilotSources?: IntelligencePilotSourceRuntime;
+  pilotCompetitors?: IntelligencePilotCompetitorRuntime;
   /** Null until the shared Billing service defines research reservation semantics. */
   billing?: IntelligenceBillingPort | null;
   researchConfigRevision?(type: ResearchType): string;
@@ -221,16 +238,48 @@ const opportunityPatch = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-const evidenceInput = z
-  .object({
-    excerpt: z.string().trim().min(1).max(10_000),
-    referenceUrl: z.string().max(2048).nullable().optional(),
-    observedAt: z.string().datetime().nullable().optional(),
-  })
-  .strict();
-const evidencePatch = evidenceInput
-  .extend({ expectedVersion: z.number().int().positive() })
-  .strict();
+const observedBoundary = z.iso
+  .datetime()
+  .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)
+  .refine((value) => !value.startsWith("0000-"))
+  .nullish();
+// Validate before trimming. Preserve normal line breaks and tabs, but reject
+// other controls and unpaired surrogates that cannot round-trip through storage.
+const manualText = z
+  .string()
+  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\t\r\n]/gu, "")));
+const observationText = manualText.trim().min(1).max(2000).nullish();
+const period = {
+  windowStart: observedBoundary,
+  windowEnd: observedBoundary,
+  limitations: observationText,
+};
+const evidenceContent = z.strictObject({
+  excerpt: manualText.trim().min(1).max(10_000),
+  referenceUrl: z
+    .string()
+    .max(2048)
+    .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value))
+    .nullish(),
+  observedAt: z
+    .string()
+    .datetime()
+    .refine((value) => !value.startsWith("0000-"))
+    .nullish(),
+  ...period,
+});
+const evidenceInput = evidenceContent.extend({
+  kind: z.enum(["manual_customer", "trend_source"]).optional(),
+  sourceClass: z.enum(["manual_review", "manual_observation"]).optional(),
+});
+const evidencePatch = evidenceContent.extend({
+  expectedVersion: z.number().int().positive(),
+});
+const hypothesisDetails = {
+  ...period,
+  method: observationText,
+  sampleCount: z.number().int().min(1).max(1_000_000).nullish(),
+};
 const insightSource = z
   .object({
     evidenceId: z.string().uuid(),
@@ -240,9 +289,10 @@ const insightSource = z
 const insightInput = z
   .object({
     kind: z.enum(["customer", "trend"]),
-    title: z.string().trim().min(1).max(200),
-    body: z.string().trim().min(1).max(10_000),
+    title: manualText.trim().min(1).max(200),
+    body: manualText.trim().min(1).max(10_000),
     sources: z.array(insightSource).min(1).max(100),
+    ...hypothesisDetails,
   })
   .strict();
 const insightPatch = z.discriminatedUnion("action", [
@@ -262,9 +312,10 @@ const insightPatch = z.discriminatedUnion("action", [
     .object({
       action: z.literal("edit"),
       expectedVersion: z.number().int().positive(),
-      title: z.string().trim().min(1).max(200),
-      body: z.string().trim().min(1).max(10_000),
+      title: manualText.trim().min(1).max(200),
+      body: manualText.trim().min(1).max(10_000),
       sources: z.array(insightSource).min(1).max(100),
+      ...hypothesisDetails,
     })
     .strict(),
 ]);
@@ -278,9 +329,31 @@ const researchInput = z
       "trends",
     ]),
     competitorIds: z.array(z.string().uuid()).max(10).optional(),
+    expectedVersions: reviewedCompetitorVersions.optional(),
     query: z.string().trim().min(3).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.expectedVersions === undefined ||
+      competitorCommandSchema.safeParse(value).success,
+  );
+
+function radarContinuation(request: Request) {
+  const params = new URL(request.url).searchParams;
+  if (!params.size || (params.size === 1 && params.get("page") === "1")) return;
+  const jobId = params.get("jobId"),
+    page = params.get("page");
+  if (
+    params.size !== 2 ||
+    !jobId ||
+    !z.uuid().safeParse(jobId).success ||
+    !page ||
+    !/^(?:[1-9]|10)$/u.test(page)
+  )
+    throw new IntelligenceError("validation", "invalid_radar_page");
+  return { jobId: jobId.toLowerCase(), page: Number(page) };
+}
 
 function requestId(request: Request) {
   return (
@@ -522,7 +595,12 @@ export function createIntelligenceHandlers(
                 unavailableReasons: ["pilot_research_unavailable"],
               },
             },
+            competitorAds: runtime?.pilotCompetitors?.capabilities() ?? {
+              available: false,
+              unavailableReasons: ["pilot_research_unavailable"],
+            },
             privateClaimSharing: false,
+            manualTrends: true,
             meta: runtime?.config.metaReady ?? false,
             tavily: runtime?.config.tavilyReady ?? false,
             analysis: runtime?.config.analysisReady ?? false,
@@ -561,11 +639,14 @@ export function createIntelligenceHandlers(
             ? repo.radarSnapshot(
                 tx,
                 ctx.workspaceId,
-                Boolean(
-                  runtime?.config.metaReady &&
-                    runtime.config.billingReady &&
-                    runtime.config.workerReady,
-                ),
+                runtime?.pilotCompetitors
+                  ? runtime.pilotCompetitors.capabilities().available
+                  : Boolean(
+                      runtime?.config.metaReady &&
+                        runtime.config.billingReady &&
+                        runtime.config.workerReady,
+                    ),
+                radarContinuation(request),
               )
             : null,
       );
@@ -612,13 +693,14 @@ export function createIntelligenceHandlers(
             if (!z.uuid().safeParse(jobId).success)
               throw new IntelligenceError("validation", "invalid_research_job");
             const key = idempotencyKey(request);
-            if (runtime.pilotSources && current) {
+            const pilot = runtime.pilotCompetitors ?? runtime.pilotSources;
+            if (pilot && current) {
               if (!/^[\x21-\x7e]{16,128}$/u.test(key))
                 throw new IntelligenceError(
                   "validation",
                   "invalid_idempotency_key",
                 );
-              const result = await runtime.pilotSources.requestCancellation(
+              const result = await pilot.requestCancellation(
                 tx,
                 current,
                 jobId,
@@ -687,6 +769,24 @@ export function createIntelligenceHandlers(
               "unavailable",
               "intelligence_composition_incomplete",
             );
+          if (command.expectedVersions && !runtime.pilotCompetitors)
+            throw new IntelligenceError(
+              "unavailable",
+              "research_admission_unavailable",
+            );
+          if (runtime.pilotCompetitors && command.type === "competitor_ads") {
+            if (!current)
+              throw new IntelligenceError(
+                "unavailable",
+                "pilot_owner_unavailable",
+              );
+            return runtime.pilotCompetitors.admit(
+              tx,
+              current,
+              command,
+              idempotencyKey(request),
+            );
+          }
           if (
             runtime.pilotSources &&
             (command.type === "customer_sources" ||
@@ -996,14 +1096,17 @@ export function createIntelligenceHandlers(
             body: { competitorId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
-              const { cancelledResearchJobIds, ...result } =
-                await repo.patchCompetitor(
-                  innerTx,
-                  ctx.workspaceId,
-                  competitorId,
-                  expectedVersion,
-                  patch,
-                );
+              const {
+                cancelledResearchJobIds = [],
+                cancellationRequestedJobIds = [],
+                ...result
+              } = await repo.patchCompetitor(
+                innerTx,
+                ctx.workspaceId,
+                competitorId,
+                expectedVersion,
+                patch,
+              );
               for (const jobId of cancelledResearchJobIds)
                 await runtime.appendAudit(innerTx, {
                   workspaceId: ctx.workspaceId,
@@ -1012,6 +1115,15 @@ export function createIntelligenceHandlers(
                   targetType: "research_job",
                   targetId: jobId,
                   outcome: "cancelled",
+                });
+              for (const jobId of cancellationRequestedJobIds)
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "research.cancel_requested",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  outcome: "requested",
                 });
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
@@ -1146,7 +1258,7 @@ export function createIntelligenceHandlers(
               competitorId,
               body.expectedVersion,
             );
-            for (const jobId of result.cancelledResearchJobIds)
+            for (const jobId of result.cancelledResearchJobIds ?? [])
               await runtime.appendAudit(tx, {
                 workspaceId: ctx.workspaceId,
                 actorUserId: actor.userId,
@@ -1154,6 +1266,15 @@ export function createIntelligenceHandlers(
                 targetType: "research_job",
                 targetId: jobId,
                 outcome: "cancelled",
+              });
+            for (const jobId of result.cancellationRequestedJobIds ?? [])
+              await runtime.appendAudit(tx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "research.cancel_requested",
+                targetType: "research_job",
+                targetId: jobId,
+                outcome: "requested",
               });
             const actualAuditId = await appendAuditReturningId(tx, {
               workspaceId: ctx.workspaceId,
@@ -1297,8 +1418,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "member",
-          async (ctx, tx) => {
+          async (ctx, tx, actor) => {
             await repo?.lockWorkspace(ctx.workspaceId, tx);
+            const query = parseManualHistoryQuery(
+              new URL(request.url).searchParams,
+            );
+            if (evidenceId && query)
+              throw new IntelligenceError(
+                "validation",
+                "invalid_manual_history",
+              );
+            if (query) {
+              if (!repo)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "intelligence_composition_incomplete",
+                );
+              return readManualEvidenceHistory({
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                secret: runtime?.idempotencySecret,
+                query,
+                read: (page) =>
+                  repo.listManualEvidenceHistory(tx, ctx.workspaceId, page),
+              });
+            }
             return repo
               ? evidenceId
                 ? repo.getEvidence(tx, ctx.workspaceId, evidenceId)
@@ -1337,6 +1481,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1402,6 +1547,7 @@ export function createIntelligenceHandlers(
               body: { evidenceId, ...input },
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.correctManualEvidence(
                   innerTx,
                   ctx.workspaceId,
@@ -1493,7 +1639,8 @@ export function createIntelligenceHandlers(
               },
               saveSources: async (innerTx, receiptKey, sources) =>
                 repo.saveReceiptSources(innerTx, receiptKey, sources),
-              replay: async (_innerTx, metadata) => metadata,
+              replay: async (_innerTx, metadata) =>
+                removalReceipt(evidenceId, metadata),
             });
             const pendingDestinations =
               await repo.pendingEvidenceInvalidationDestinations(
@@ -1519,8 +1666,31 @@ export function createIntelligenceHandlers(
           request,
           workspaceId,
           "member",
-          async (ctx, tx) => {
+          async (ctx, tx, actor) => {
             await repo?.lockWorkspace(ctx.workspaceId, tx);
+            const query = parseInsightHistoryQuery(
+              new URL(request.url).searchParams,
+            );
+            if (insightId && query)
+              throw new IntelligenceError(
+                "validation",
+                "invalid_insight_history",
+              );
+            if (query) {
+              if (!repo)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "intelligence_composition_incomplete",
+                );
+              return readInsightHistory({
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                secret: runtime?.idempotencySecret,
+                query,
+                read: (page) =>
+                  repo.listInsightHistory(tx, ctx.workspaceId, page),
+              });
+            }
             return repo
               ? insightId
                 ? repo.getInsight(tx, ctx.workspaceId, insightId)
@@ -1558,6 +1728,7 @@ export function createIntelligenceHandlers(
               body: input,
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
+                requireManualAuthoringReady(runtime);
                 const saved = await repo.createManualInsight(
                   innerTx,
                   ctx.workspaceId,
@@ -1612,10 +1783,11 @@ export function createIntelligenceHandlers(
               "intelligence_composition_incomplete",
             );
           const key = idempotencyKey(request);
-          const { action, expectedVersion, ...fields } = input;
+          const command = input;
+          const { action, expectedVersion } = command;
           const sources =
-            "sources" in fields
-              ? fields.sources.map((source) => source.evidenceId)
+            action === "edit"
+              ? command.sources.map((source) => source.evidenceId)
               : [];
           return executeIdempotently({
             store: createReceiptStore(repo, tx),
@@ -1628,6 +1800,7 @@ export function createIntelligenceHandlers(
             body: { insightId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
+              if (action !== "archive") requireManualAuthoringReady(runtime);
               const saved =
                 action === "accept"
                   ? await repo.acceptInsight(
@@ -1648,14 +1821,7 @@ export function createIntelligenceHandlers(
                         ctx.workspaceId,
                         insightId,
                         expectedVersion,
-                        fields as {
-                          title: string;
-                          body: string;
-                          sources: Array<{
-                            evidenceId: string;
-                            revision: number;
-                          }>;
-                        },
+                        command,
                       );
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
@@ -1684,13 +1850,41 @@ export function createIntelligenceHandlers(
               repo.saveReceiptSources(innerTx, receiptKey, sourceIds),
             replay: async (innerTx, metadata) =>
               action === "archive"
-                ? metadata
+                ? removalReceipt(insightId, metadata)
                 : repo.getInsight(innerTx, ctx.workspaceId, insightId),
           });
         },
       );
     },
   };
+}
+
+// A matching digest proves the command. Old receipt JSON need not follow
+// the current write-time allowlist, so never spread it into a response.
+function removalReceipt(
+  id: string,
+  metadata: Record<string, unknown>,
+): Record<string, unknown> {
+  const version = metadata.version;
+  if (
+    metadata.id !== id ||
+    metadata.outcome !== "archived" ||
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new IntelligenceError("conflict", "idempotency_key_reused");
+  return { id, version, outcome: "archived" };
+}
+
+/** Only fresh manual content/acceptance needs readiness. Ordinary receipt
+ * replay, scoped reads and content removal remain independent. */
+function requireManualAuthoringReady(runtime: IntelligenceRuntime) {
+  if (runtime.config?.privacyReady !== true)
+    throw new IntelligenceError(
+      "unavailable",
+      "manual_authoring_privacy_unavailable",
+    );
 }
 
 function repoTransaction(repo: IntelligenceRepository, tx: AppTxExecutor) {

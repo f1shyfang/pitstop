@@ -634,3 +634,257 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
     }
   });
 });
+
+describe("Planning suggested angles through the mounted handlers", () => {
+  const createKey = "11111111-1111-4111-8111-111111111111";
+  const acceptKey = "22222222-2222-4222-8222-222222222222";
+  const resultId = "33333333-3333-4333-8333-333333333333";
+  const read = (path: string) =>
+    new Request(
+      `https://app.test/api/planning/${path}${path.includes("?") ? "&" : "?"}workspaceId=${workspaceId}`,
+    );
+  const submit = (id = audienceId, key = createKey) =>
+    mutationRequest("angle-suggestions", "POST", key, { audienceId: id });
+  async function setup() {
+    const runtime = await configureRuntime();
+    // This isolated PGlite test begins at 0005. Add only the later nullable
+    // projection columns used by the current request reader.
+    await runtime.db.exec(`ALTER TABLE planning_requests
+      ADD COLUMN pilot_protocol text, ADD COLUMN pilot_operation_id uuid,
+      ADD COLUMN brand_snapshot jsonb, ADD COLUMN brand_snapshot_hash text,
+      ADD COLUMN brand_knowledge_revision int;
+      ALTER TABLE planning_request_attempts ADD COLUMN brand_snapshot_hash text,
+      ADD COLUMN brand_knowledge_revision int;`);
+    return runtime;
+  }
+  it("persists and reloads an unavailable suggestion without creating a job or a charge", async () => {
+    const { db, handler } = await setup();
+    try {
+      await db.query(
+        "INSERT INTO planning_objectives(workspace_id,text,created_by) VALUES ($1,'Private workspace goal',$2)",
+        [workspaceId, actorId],
+      );
+      const made = await handler(submit());
+      expect(made.status).toBe(202);
+      const status = (await made.json()).data;
+      expect(status).toMatchObject({
+        kind: "angle_suggestion",
+        audienceId,
+        state: "unavailable",
+        errorCode: "BILLING_UNAVAILABLE",
+        resultId: null,
+        canRetry: false,
+        canCancel: false,
+      });
+      expect(JSON.stringify(status)).not.toContain("Private workspace goal");
+      const exact = await handler(submit());
+      expect(exact.status).toBe(202);
+      expect((await exact.json()).data).toEqual(status);
+      expect((await handler(submit(angleId))).status).toBe(409);
+      expect(
+        (
+          await handler(
+            mutationRequest("angle-suggestions", "POST", acceptKey, {
+              audienceId,
+              suggestions: [],
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      const history = await handler(
+        read(`angle-suggestions?audienceId=${audienceId}`),
+      );
+      expect(history.status).toBe(200);
+      expect((await history.json()).data.items).toEqual([status]);
+      expect(
+        (await (await handler(read(`requests/${status.id}`))).json()).data,
+      ).toEqual(status);
+      expect(
+        (
+          await db.query(
+            "SELECT actor_id,audience_id,context_versions,pilot_protocol FROM planning_requests",
+          )
+        ).rows,
+      ).toEqual([
+        expect.objectContaining({
+          actor_id: actorId,
+          audience_id: audienceId,
+          pilot_protocol: null,
+          context_versions: expect.objectContaining({
+            audience: 1,
+            objective: 1,
+          }),
+        }),
+      ]);
+      expect(
+        (await db.query("SELECT * FROM planning_request_attempts")).rows,
+      ).toHaveLength(0);
+      expect(
+        (await db.query("SELECT * FROM planning_billing_settlement_outbox"))
+          .rows,
+      ).toHaveLength(0);
+      expect(
+        (await db.query("SELECT action FROM test_planning_audit")).rows,
+      ).toEqual([{ action: "planning.angle_suggestion.requested" }]);
+      runtimeHarness.failAudit = true;
+      expect((await handler(submit(audienceId, acceptKey))).status).toBe(500);
+      expect(
+        (await db.query("SELECT id FROM planning_requests")).rows,
+      ).toHaveLength(1);
+      expect(
+        (await db.query("SELECT id FROM planning_idempotency")).rows,
+      ).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("checks the producer proof and commits the chosen, ordered indices only once", async () => {
+    const { db, handler } = await setup();
+    try {
+      const requestId = (await (await handler(submit())).json()).data
+        .id as string;
+      const attemptId = "55555555-5555-4555-8555-555555555555";
+      const suggestions = Array.from({ length: 5 }, (_, i) => ({
+        name: `Suggestion ${i}`,
+        description: `Description ${i}`,
+      }));
+      // Use the real scoped request and hash. This isolated historical
+      // completion is synthetic. Only native cases drive the worker and store.
+      await db.query(
+        "UPDATE planning_requests SET state='succeeded', error_code=NULL, provider_operation_id='test-operation' WHERE id=$1",
+        [requestId],
+      );
+      await db.query(
+        `INSERT INTO planning_suggestion_results(id,workspace_id,request_id,suggestions,adapter_id,model_id)
+        VALUES($1,$2,$3,$4::jsonb,'test-adapter','test-model')`,
+        [resultId, workspaceId, requestId, JSON.stringify(suggestions)],
+      );
+      const get = () => handler(read(`suggestion-results/${resultId}`));
+      const accept = (indices: unknown, key = acceptKey) =>
+        handler(
+          mutationRequest(
+            `suggestion-results/${resultId}/accept`,
+            "POST",
+            key,
+            { indices },
+          ),
+        );
+      expect((await get()).status).toBe(404);
+      expect((await accept([2, 0])).status).toBe(404);
+      await db.query(
+        `INSERT INTO planning_request_attempts(id,workspace_id,request_id,ordinal,lease_token,phase,dispatch_marked_at,completed_at,remote_operation_id,billing_reservation_id,settlement_state,delivery_reference,billable_units,validated_output,ended_at)
+        VALUES ($1,$2,$3,1,gen_random_uuid(),'completed',now(),now(),'test-operation','controlled-reservation','capture_pending','controlled-delivery',1,$4::jsonb,now())`,
+        [
+          attemptId,
+          workspaceId,
+          requestId,
+          JSON.stringify({ kind: "angle_suggestion", suggestions }),
+        ],
+      );
+      expect((await get()).status).toBe(404);
+      await db.query(
+        `INSERT INTO planning_billing_settlement_outbox(workspace_id,request_id,attempt_id,reservation_id,action,delivery_reference,units,idempotency_key)
+        VALUES ($1,$2,$3,'controlled-reservation','capture','controlled-delivery',1,'controlled-key')`,
+        [workspaceId, requestId, attemptId],
+      );
+      await db.query("UPDATE planning_suggestion_results SET adapter_id=$1", [
+        "\t\n",
+      ]);
+      expect.soft((await get()).status).toBe(404);
+      await db.query(
+        "UPDATE planning_suggestion_results SET adapter_id='test-adapter'",
+      );
+      await db.query(
+        "UPDATE planning_requests SET audience_id=$1 WHERE id=$2",
+        [angleId, requestId],
+      );
+      expect.soft((await get()).status).toBe(404);
+      expect
+        .soft(
+          (await (await handler(read(`requests/${requestId}`))).json()).data
+            .resultId,
+        )
+        .toBeNull();
+      expect.soft((await accept([1], resultId)).status).toBe(404);
+      await db.query(
+        "UPDATE planning_requests SET audience_id=$1 WHERE id=$2",
+        [audienceId, requestId],
+      );
+      const initial = await get();
+      expect(initial.status).toBe(200);
+      expect((await initial.json()).data.suggestions).toEqual(
+        suggestions.map((suggestion, index) => ({
+          ...suggestion,
+          index,
+          acceptedAngle: null,
+        })),
+      );
+      for (const invalid of [[], [0, 0], [1, 5], [1, -1], [0.5], ["0"], null])
+        expect((await accept(invalid)).status).toBe(422);
+      const saved = await accept([2, 0]);
+      expect(saved.status).toBe(200);
+      const result = (await saved.json()).data;
+      expect(result).toMatchObject({ resultId, audienceId });
+      expect(result.angleIds).toHaveLength(2);
+      expect((await (await accept([2, 0])).json()).data).toEqual(result);
+      expect((await accept([0, 2])).status).toBe(409);
+      const next = (await (await accept([0, 2, 3], createKey)).json()).data;
+      expect(next.angleIds.slice(0, 2)).toEqual([...result.angleIds].reverse());
+      const rows = (
+        await db.query(
+          "SELECT name,provenance,request_id FROM planning_angles ORDER BY name",
+        )
+      ).rows;
+      expect(rows).toEqual(
+        [0, 2, 3].map((i) => ({
+          name: suggestions[i].name,
+          provenance: "provider",
+          request_id: requestId,
+        })),
+      );
+      // Editing a saved angle to another suggestion's exact text must not
+      // collapse two distinct indices onto the same saved angle ID.
+      expect(
+        (
+          await handler(
+            mutationRequest(
+              `angles/${result.angleIds[0]}`,
+              "PATCH",
+              attemptId,
+              {
+                expectedVersion: 1,
+                name: suggestions[1].name,
+                description: suggestions[1].description,
+              },
+            ),
+          )
+        ).status,
+      ).toBe(200);
+      expect((await accept([2, 1], requestId)).status).toBe(409);
+      await db.query(
+        "UPDATE planning_angles SET archived_at=now() WHERE id=$1",
+        [result.angleIds[0]],
+      );
+      const current = (await (await get()).json()).data;
+      expect(current.suggestions[2].acceptedAngle).toMatchObject({
+        id: result.angleIds[0],
+        active: false,
+      });
+      expect((await (await accept([2, 0], resultId)).json()).data).toEqual(
+        result,
+      );
+      await db.query(
+        "UPDATE planning_suggestion_results SET suggestions='[]'::jsonb",
+      );
+      expect((await get()).status).toBe(404);
+      expect((await accept([4], attemptId)).status).toBe(404);
+      expect(
+        (await db.query("SELECT angle_id FROM planning_suggestion_acceptances"))
+          .rows,
+      ).toHaveLength(3);
+    } finally {
+      await db.close();
+    }
+  });
+});

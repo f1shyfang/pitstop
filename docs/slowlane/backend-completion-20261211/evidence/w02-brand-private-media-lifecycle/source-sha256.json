@@ -1,0 +1,8 @@
+{
+  ".cursor/skills/verify-slowlane/features/brand.md": "b5c094dbf1b05d98bbc99e103221dbfb3c2d56f514814d504009205da3dfef9b",
+  ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs": "d8dc2e3b5d4fdaabd5d4dd5f5d5a60156e919fe9776cdfa6e7c2f78ac5431160",
+  ".cursor/skills/verify-slowlane/scripts/brand.mjs": "c0cf8429d714c7b3b54afb5c29f018b90702aa2629764befa6f576e2d84c98c9",
+  "apps/web/src/modules/creative/infrastructure/media/brand-media-bytes.test-fixture.ts": "1d752300288fef932551b0039fd62f80ff989100aaa42bd570fdc12ce547d5c7",
+  "apps/web/src/modules/creative/infrastructure/media/brand-media-bytes.test.ts": "a82f94d48f9d77d0e9d8df4af6986d8a842b2e6af704cef43abff88e4a35794b",
+  "apps/web/src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts": "ed31d1c7cc9945df21091a20861762f19ba81966cc2120ec153d0c5e246377ff"
+}

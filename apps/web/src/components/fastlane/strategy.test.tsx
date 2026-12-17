@@ -44,6 +44,37 @@ const {
   };
 });
 
+const researchHarness = vi.hoisted(() => ({ enabled: false, role: "owner" }));
+vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/modules/planning/presentation/campaign-research-panel")
+  >("@/modules/planning/presentation/campaign-research-panel");
+  return {
+    CampaignResearchPanel: (
+      props: Parameters<typeof actual.CampaignResearchPanel>[0],
+    ) =>
+      researchHarness.enabled ? (
+        <actual.CampaignResearchPanel {...props} />
+      ) : null,
+  };
+});
+beforeEach(() => {
+  researchHarness.enabled = false;
+  researchHarness.role = "owner";
+});
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, sessionId: "session-a" }),
+}));
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => ({
+    status: "ready",
+    actor: { id: "actor-a" },
+    generation: getGeneration(),
+    selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
+  }),
+}));
+
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: nextIdempotencyKey,
   usePlanningFetch: () => planningFetch,
@@ -701,6 +732,7 @@ describe("Planner angle pagination", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
+    sessionStorage.clear();
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
@@ -754,13 +786,611 @@ describe("Planner angle pagination", () => {
     return new URL(path, "http://localhost");
   }
 
+  it("mounts verified suggestion acceptance without saving or replacing dirty campaign angle choices", async () => {
+    const aid = "10000000-0000-4000-8000-000000000001",
+      rid = "10000000-0000-4000-8000-000000000002",
+      resultId = "10000000-0000-4000-8000-000000000003",
+      acceptedId = "20000000-0000-4000-8000-000000000001";
+    const request = {
+      id: rid,
+      kind: "angle_suggestion",
+      audienceId: aid,
+      state: "succeeded",
+      version: 1,
+      attempt: 1,
+      errorCode: null,
+      resultId,
+      canRetry: false,
+      canCancel: false,
+      createdAt: "2026-12-17T00:00:00Z",
+    };
+    let accepted = false;
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/accept")) {
+          accepted = true;
+          return { resultId, audienceId: aid, angleIds: [acceptedId] };
+        }
+        if (path === campaignPath)
+          return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+        if (path === "/api/planning/audiences")
+          return { items: [{ ...audienceA, id: aid }] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return {
+            items: [
+              angle("existing-a", "Selected existing"),
+              angle("existing-b", "Dirty selected"),
+            ],
+            nextCursor: null,
+          };
+        if (path.startsWith("/api/planning/angle-suggestions?"))
+          return { items: [request] };
+        if (path === `/api/planning/requests/${rid}`) return request;
+        if (path === `/api/planning/suggestion-results/${resultId}`)
+          return {
+            id: resultId,
+            requestId: rid,
+            audienceId: aid,
+            adapterId: "Controlled provenance",
+            modelId: "Controlled model",
+            suggestions: Array.from({ length: 5 }, (_, index) => ({
+              index,
+              name: `Suggestion ${index}`,
+              description: `Description ${index}`,
+              acceptedAngle:
+                accepted && index === 0
+                  ? {
+                      ...angle(acceptedId, "Accepted current angle"),
+                      provenance: "provider",
+                    }
+                  : null,
+            })),
+          };
+        throw Error(
+          `Unexpected mounted suggestion path ${path} ${init?.method}`,
+        );
+      },
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /Dirty selected/ }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Angle name" }), {
+      target: { value: "Unsaved manual angle" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open angle request" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Read verified suggestions" }),
+    );
+    fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected angles" }),
+    );
+    const offered = await screen.findByRole("checkbox", {
+      name: /Accepted current angle/,
+    });
+    expect(offered).toHaveProperty("checked", false);
+    expect(
+      screen.getByRole("checkbox", { name: /Selected existing/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("checkbox", { name: /Dirty selected/ }),
+    ).toHaveProperty("checked", true);
+    expect(screen.getByDisplayValue("Unsaved manual angle")).toBeTruthy();
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method),
+    ).toHaveLength(1);
+    const row = offered.closest(".info-row");
+    expect(row).not.toBeNull();
+    expect(
+      within(row as HTMLElement).getByRole("button", { name: "Edit angle" }),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    "delayedFirstPage",
+    "staleArchive",
+    "heldRefresh",
+    "heldRefreshEdit",
+  ])(
+    "preserves existing angle pages and fresh accepted lifecycle for %s",
+    async (mode) => {
+      const aid = "10000000-0000-4000-8000-000000000001",
+        rid = "10000000-0000-4000-8000-000000000002",
+        resultId = "10000000-0000-4000-8000-000000000003",
+        acceptedId = "20000000-0000-4000-8000-000000000001";
+      const request = {
+        id: rid,
+        kind: "angle_suggestion",
+        audienceId: aid,
+        state: "succeeded",
+        version: 1,
+        attempt: 1,
+        errorCode: null,
+        resultId,
+        canRetry: false,
+        canCancel: false,
+        createdAt: "2026-12-17T00:00:00Z",
+      };
+      let accepted = false;
+      const held = deferred<{
+          items: ReturnType<typeof angle>[];
+          nextCursor: string;
+        }>(),
+        firstPage = {
+          items: [
+            angle("existing-a", "Selected existing"),
+            angle("existing-b", "Other choice"),
+          ],
+          nextCursor: "cursor-a",
+        };
+      const heldResult = deferred<unknown>();
+      let resultReads = 0;
+      let capturedResult: unknown;
+      let page = 0,
+        archived = false,
+        edited = false;
+      const current = () => ({
+        ...angle(
+          acceptedId,
+          edited ? "Edited accepted angle" : "Accepted current angle",
+        ),
+        version: archived || edited ? 2 : 1,
+        provenance: "provider",
+        active: !archived,
+        audienceId: aid,
+      });
+      planningFetch.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (
+            path === `/api/planning/angles/${acceptedId}` &&
+            init?.method === "PATCH"
+          ) {
+            edited = true;
+            return current();
+          }
+          if (path.endsWith("/accept")) {
+            accepted = true;
+            return { resultId, audienceId: aid, angleIds: [acceptedId] };
+          }
+          if (path.endsWith("/archive")) {
+            archived = true;
+            return current();
+          }
+          if (path === campaignPath)
+            return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+          if (path === "/api/planning/audiences")
+            return { items: [{ ...audienceA, id: aid }] };
+          if (path === "/api/planning/objective")
+            return { text: "Goal", version: 1 };
+          if (path.startsWith("/api/planning/angles?")) {
+            page++;
+            if (page === 1 && mode === "delayedFirstPage") return held.promise;
+            return { ...firstPage, items: firstPage.items };
+          }
+          if (path.startsWith("/api/planning/angle-suggestions?"))
+            return { items: [request] };
+          if (path === `/api/planning/requests/${rid}`) return request;
+          if (path === `/api/planning/suggestion-results/${resultId}`) {
+            const value = {
+              id: resultId,
+              requestId: rid,
+              audienceId: aid,
+              adapterId: "test",
+              modelId: "angle",
+              suggestions: Array.from({ length: 5 }, (_, index) => ({
+                index,
+                name: `Suggestion ${index}`,
+                description: `Description ${index}`,
+                acceptedAngle: accepted && index === 0 ? current() : null,
+              })),
+            };
+            resultReads++;
+            if (mode.startsWith("heldRefresh") && resultReads === 3) {
+              capturedResult = value;
+              return heldResult.promise;
+            }
+            return value;
+          }
+          throw Error(`unexpected request ${path}`);
+        },
+      );
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      const click = async (name: string) => {
+        fireEvent.click(await screen.findByRole("button", { name }));
+      };
+      await click("Open angle request");
+      await click("Read verified suggestions");
+      fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+      const acceptButton = screen.getByRole("button", {
+        name: "Accept selected angles",
+      });
+      expect(acceptButton).toHaveProperty("disabled", false);
+      fireEvent.click(acceptButton);
+      const offered = await screen.findByRole("checkbox", {
+        name: /Accepted current angle/,
+      });
+      if (mode === "delayedFirstPage") {
+        await act(async () => held.resolve(firstPage));
+        const selected = screen.queryByRole("checkbox", {
+          name: /Selected existing/,
+        });
+        const more = screen.queryByRole("button", { name: "Load more angles" });
+
+        expect(selected).toHaveProperty("checked", true);
+        expect(more).toBeTruthy();
+        expect(page).toBe(1);
+      } else {
+        if (mode.startsWith("heldRefresh")) {
+          await click("Refresh accepted angles in the angle list");
+          await waitFor(() => expect(resultReads).toBe(3));
+        }
+        if (mode === "heldRefreshEdit") {
+          fireEvent.click(
+            within(offered.closest(".info-row") as HTMLElement).getByRole(
+              "button",
+              { name: "Edit angle" },
+            ),
+          );
+          const editor = screen.getByRole("form", {
+            name: "Edit angle Accepted current angle",
+          });
+          fireEvent.change(
+            within(editor).getByRole("textbox", { name: "Angle name" }),
+            { target: { value: "Edited accepted angle" } },
+          );
+          fireEvent.submit(editor);
+          await waitFor(() => expect(page).toBe(2));
+          await screen.findByRole("checkbox", {
+            name: /Edited accepted angle/,
+          });
+          await act(async () => heldResult.resolve(capturedResult));
+          expect(
+            screen.getByRole("checkbox", { name: /Edited accepted angle/ }),
+          ).toHaveProperty("disabled", false);
+          expect(
+            screen.queryByRole("checkbox", { name: /Accepted current angle/ }),
+          ).toBeNull();
+          return;
+        }
+        fireEvent.click(
+          within(offered.closest(".info-row") as HTMLElement).getByRole(
+            "button",
+            {
+              name: "Archive angle",
+            },
+          ),
+        );
+        await click("Confirm archive");
+        await waitFor(() => expect(page).toBe(2));
+        await act(async () => {});
+        const first = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+        expect(!first || first.hasAttribute("disabled")).toBe(true);
+
+        if (mode === "heldRefresh")
+          await act(async () => heldResult.resolve(capturedResult));
+        else await click("Refresh accepted angles in the angle list");
+        await act(async () => {});
+        expect(resultReads).toBe(3);
+        const resumed = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+
+        expect(!resumed || resumed.hasAttribute("disabled")).toBe(true);
+      }
+    },
+  );
   function hasListItemContaining(value: string) {
     return screen
       .getAllByRole("listitem")
       .some((item) => item.textContent?.includes(value));
   }
 
-  function prepareReview() {
+  it("reads retained research and offers explicit owner recovery in the mounted planner", async () => {
+    researchHarness.enabled = true;
+    planningFetch.mockImplementation((path: string) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === `${campaignPath}/research`)
+        return Promise.resolve({
+          campaignId: "campaign-1",
+          campaignVersion: 1,
+          researchEpoch: 4,
+          use: {
+            version: 4,
+            opportunityId: "opportunity",
+            opportunityVersion: 2,
+            insightId: "insight",
+            insightVersion: 3,
+            audienceId: audienceA.id,
+            audienceVersion: 1,
+            state: "stale",
+            available: false,
+          },
+        });
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?"))
+        return Promise.resolve({ items: [], nextCursor: null });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Research use is stale.");
+    fireEvent.click(screen.getByRole("button", { name: "Detach research" }));
+    await screen.findByRole("dialog", {
+      name: "Detach research from this campaign?",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Keep research" }));
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+
+  it("preserves mounted unsaved angle input and resumes campaign saves with the confirmed detached version", async () => {
+    researchHarness.enabled = true;
+    let saved = campaign();
+    let selectedUse: Record<string, unknown> | null = {
+      version: 1,
+      opportunityId: "opportunity",
+      opportunityVersion: 1,
+      insightId: "insight",
+      insightVersion: 1,
+      audienceId: audienceA.id,
+      audienceVersion: 1,
+      state: "revoked",
+      available: false,
+    };
+    const patches: Record<string, unknown>[] = [];
+    const heldDetach = deferred<unknown>();
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === campaignPath) {
+          if (init?.method === "PATCH") {
+            const body = JSON.parse(String(init.body));
+            patches.push(body);
+            saved = { ...saved, ...body, version: saved.version + 1 };
+          }
+          return saved;
+        }
+        if (path === `${campaignPath}/research`) {
+          if (init?.method === "POST") {
+            selectedUse = null;
+            saved = { ...saved, version: saved.version + 1 };
+            return heldDetach.promise;
+          }
+          return {
+            campaignId: saved.id,
+            campaignVersion: saved.version,
+            researchEpoch: selectedUse ? 1 : 2,
+            use: selectedUse,
+          };
+        }
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return { items: [], nextCursor: null };
+        throw new Error(`Unexpected request ${path}`);
+      },
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Research use is revoked.");
+    const name = screen.getByLabelText("Angle name");
+    fireEvent.change(name, { target: { value: "Unsaved angle" } });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Detach research",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh research" }));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Refresh research",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    expect((name as HTMLInputElement).value).toBe("Unsaved angle");
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Detach research" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm detach" }));
+    await screen.findByText(/A research detach is unresolved/);
+    fireEvent.click(screen.getByRole("button", { name: /2.*Where it runs/ }));
+    expect(patches).toHaveLength(0);
+    await act(async () =>
+      heldDetach.resolve({
+        campaignId: saved.id,
+        campaignVersion: saved.version,
+        researchEpoch: 2,
+        use: null,
+      }),
+    );
+    await screen.findByText("No research link is selected.");
+    await screen.findByText(/Research detached/);
+    fireEvent.click(screen.getByRole("button", { name: /2.*Where it runs/ }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]?.expectedVersion).toBe(2);
+  });
+
+  function mountResearch(current: {
+    state: "review" | "draft";
+    reason?: string;
+    member?: boolean;
+    heldAngle?: Promise<unknown>;
+  }) {
+    researchHarness.enabled = true;
+    researchHarness.role = current.member ? "member" : "owner";
+    const reviewing = current.state === "review";
+    const saved = campaign({
+      state: current.state,
+      currentStep: current.heldAngle ? 1 : 5,
+      version: current.reason === "staleBrief" ? 3 : 2,
+      reviewBriefId: reviewing ? "brief-1" : null,
+    });
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === campaignPath) return saved;
+        if (path === `${campaignPath}/research`) {
+          if (current.reason === "failed")
+            throw Error("Initial research read failed.");
+          return {
+            campaignId: saved.id,
+            campaignVersion: current.reason === "changed" ? 3 : saved.version,
+            researchEpoch: 1,
+            use: ["stale", "revoked", "unavailable"].includes(
+              current.reason ?? "",
+            )
+              ? {
+                  version: 1,
+                  opportunityId: "opportunity",
+                  opportunityVersion: 1,
+                  insightId: "insight",
+                  insightVersion: 1,
+                  audienceId: audienceA.id,
+                  audienceVersion: 1,
+                  state:
+                    current.reason === "unavailable"
+                      ? "current"
+                      : current.reason,
+                  available: false,
+                }
+              : null,
+          };
+        }
+        if (path === "/api/planning/briefs/brief-1") {
+          if (current.reason === "noBrief") throw Error("Brief read failed.");
+          return {
+            id: "brief-1",
+            campaignId: saved.id,
+            revision: 1,
+            sourceCampaignVersion: 1,
+            schemaVersion: 1,
+            snapshot: {
+              objective: { text: "Frozen goal", version: 1 },
+              audience: audienceA,
+              angles: [],
+              accounts: [],
+              channel: "paid",
+              format: "video",
+              pace: "normal",
+              spokenCaptions: false,
+            },
+          };
+        }
+        if (path === `${campaignPath}/approve`)
+          return { campaign: { ...saved, state: "approved", version: 3 } };
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return { items: [], nextCursor: null };
+        if (path === "/api/planning/angles" && init?.method === "POST")
+          return current.heldAngle;
+        throw Error(`Unexpected planner request ${path}`);
+      },
+    );
+    return render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+  }
+  it.each([
+    "stale",
+    "revoked",
+    "unavailable",
+    "changed",
+    "failed",
+    "noBrief",
+    "staleBrief",
+    "member",
+  ])("withholds approval with %s research or authority", async (reason) => {
+    mountResearch({ state: "review", reason, member: reason === "member" });
+    await screen.findByText(
+      reason === "noBrief" ? "Brief read failed." : /Immutable brief revision/,
+    );
+    const approve = screen.getByRole("button", { name: "Approve brief" });
+    expect(approve).toHaveProperty("disabled", true);
+    fireEvent.click(approve);
+    expect(
+      planningFetch.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+    expect(screen.getByRole("button", { name: "Revise" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+  it("allows the owner to approve a matching brief with current no-link readback", async () => {
+    mountResearch({ state: "review" });
+    await screen.findByText(/Immutable brief revision/);
+    await screen.findByText("No research link is selected.");
+    fireEvent.click(screen.getByRole("button", { name: "Approve brief" }));
+    await screen.findByText("Brief approved");
+    expect(
+      planningFetch.mock.calls.filter(
+        ([path]) => path === `${campaignPath}/approve`,
+      ),
+    ).toHaveLength(1);
+  });
+  it("withholds the save and review sequence when research is revoked", async () => {
+    mountResearch({ state: "draft", reason: "revoked" });
+    await screen.findByText("Research use is revoked.");
+    const submit = screen.getByRole("button", {
+      name: "Submit brief for review",
+    });
+    expect(submit).toHaveProperty("disabled", true);
+    fireEvent.click(submit);
+    expect(planningFetch.mock.calls.some(([, init]) => init?.method)).toBe(
+      false,
+    );
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+  it("keeps same-audience readback locked until a pending angle creation finishes", async () => {
+    const held = deferred<unknown>();
+    mountResearch({
+      state: "draft",
+      reason: "failed",
+      heldAngle: held.promise,
+    });
+    await screen.findByText("Initial research read failed.");
+    const name = screen.getByLabelText("Angle name");
+    fireEvent.change(name, { target: { value: "Saving this angle" } });
+    const add = screen.getByRole("button", { name: "Add angle" });
+    fireEvent.click(add);
+    const reload = screen.getByRole("button", {
+      name: "Reload current campaign",
+    });
+    expect(reload).toHaveProperty("disabled", true);
+    expect(name).toHaveProperty("disabled", true);
+    fireEvent.click(reload);
+    fireEvent.click(add);
+    expect(
+      planningFetch.mock.calls.filter(
+        ([path]) => path === "/api/planning/angles",
+      ),
+    ).toHaveLength(1);
+    await act(async () => held.resolve({ id: "added" }));
+    await waitFor(() => expect(reload).toHaveProperty("disabled", false));
+    expect(name).toHaveProperty("disabled", false);
+    expect(name).toHaveProperty("value", "");
+  });
+
+  function prepareReview(afterSave?: Promise<unknown>) {
+    researchHarness.enabled = true;
     workspaceRequest.mockReset();
     workspaceRequest.mockResolvedValue({
       workspaceId: "workspace-1",
@@ -769,6 +1399,15 @@ describe("Planner angle pagination", () => {
     const writes: RequestInit[] = [];
     let version = 1;
     planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === `${campaignPath}/research`) {
+        if (version > 1 && afterSave) return afterSave;
+        return Promise.resolve({
+          campaignId: "campaign-1",
+          campaignVersion: version,
+          researchEpoch: 0,
+          use: null,
+        });
+      }
       if (path === campaignPath) {
         if (init?.method === "PATCH") version += 1;
         return Promise.resolve(campaign({ version, currentStep: 5 }));
@@ -789,6 +1428,55 @@ describe("Planner angle pagination", () => {
     return writes;
   }
 
+  it.each(["current", "failed", "newer", "revoked"])(
+    "waits for the post-save research result before review when %s",
+    async (outcome) => {
+      const fresh = deferred<unknown>();
+      const writes = prepareReview(fresh.promise);
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      await screen.findByText("No research link is selected.");
+      const submit = screen.getByRole("button", {
+        name: "Submit brief for review",
+      });
+      await act(async () => fireEvent.click(submit));
+      await waitFor(() => expect(workspaceRequest).toHaveBeenCalledTimes(1));
+      expect(writes).toHaveLength(0);
+      await act(async () => {
+        if (outcome === "failed")
+          fresh.reject(new Error("New research read failed."));
+        else
+          fresh.resolve({
+            campaignId: "campaign-1",
+            campaignVersion: outcome === "newer" ? 3 : 2,
+            researchEpoch: 0,
+            use:
+              outcome === "revoked"
+                ? {
+                    version: 1,
+                    opportunityId: "o",
+                    opportunityVersion: 1,
+                    insightId: "i",
+                    insightVersion: 1,
+                    audienceId: audienceA.id,
+                    audienceVersion: 1,
+                    state: "revoked",
+                    available: false,
+                  }
+                : null,
+          });
+      });
+      expect(writes).toHaveLength(outcome === "current" ? 1 : 0);
+      expect(
+        planningFetch.mock.calls.filter(
+          ([path]) => path === `${campaignPath}/research`,
+        ),
+      ).toHaveLength(2);
+      expect(screen.queryByText("Loading research use…")).toBeNull();
+    },
+  );
+
   it.each([0, 9])(
     "submits the current Brand revision %i with the saved campaign version",
     async (revision) => {
@@ -800,6 +1488,7 @@ describe("Planner angle pagination", () => {
       render(
         <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
       );
+      await screen.findByText("No research link is selected.");
       fireEvent.click(
         await screen.findByRole("button", { name: "Submit brief for review" }),
       );
@@ -821,6 +1510,7 @@ describe("Planner angle pagination", () => {
       new Error("Brand kit temporarily unavailable."),
     );
     render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("No research link is selected.");
     const submit = await screen.findByRole("button", {
       name: "Submit brief for review",
     });
@@ -853,6 +1543,7 @@ describe("Planner angle pagination", () => {
       render(
         <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
       );
+      await screen.findByText("No research link is selected.");
       fireEvent.click(
         await screen.findByRole("button", { name: "Submit brief for review" }),
       );
@@ -870,6 +1561,7 @@ describe("Planner angle pagination", () => {
     const view = render(
       <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
     );
+    await screen.findByText("No research link is selected.");
     const submit = await screen.findByRole("button", {
       name: "Submit brief for review",
     });
