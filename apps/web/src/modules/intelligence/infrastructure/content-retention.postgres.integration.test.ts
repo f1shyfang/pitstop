@@ -16,6 +16,7 @@ import {
   originalFinancialProof,
   sourceOperation,
 } from "./erasure-suppression.test-fixture";
+import { withManualAuthoring } from "./manual-authoring.test-fixture";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -180,12 +181,27 @@ native("bounded content expiry and proof-aware ordinary receipts", () => {
     expect(after.map((r) => r.excerpt)).toEqual([null, null]);
     expect(providerCalls).toBe(0);
   }, 60000);
-  it("expires independent insight by created_at despite a fresh accept and preserves its fresh cited evidence", async () => {
+  it("refuses an already expired draft before recording acceptance", async () => {
     const f = await independentInsightFixture(h);
     await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
+    await expect(
+      authorized(h, f.owner, (tx) =>
+        h.repo.acceptInsight(executor(tx), f.workspaceId, f.insightId, 1),
+      ),
+    ).rejects.toThrow("content_retention_due");
+    const [unchanged] =
+      await h.client`SELECT version,status FROM intelligence_insights WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
+    expect(unchanged).toMatchObject({ version: 1, status: "draft" });
+    expect(providerCalls).toBe(0);
+  }, 60000);
+  it("expires independent insight by created_at despite a fresh accept and preserves its fresh cited evidence", async () => {
+    const f = await independentInsightFixture(h);
     await authorized(h, f.owner, (tx) =>
       h.repo.acceptInsight(executor(tx), f.workspaceId, f.insightId, 1),
     );
+    // Simulate crossing the boundary after acceptance. Its recent update
+    // must not postpone removal of the older content.
+    await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
     await worker();
     const [after] =
       await h.client`SELECT title,body FROM intelligence_insights WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
@@ -611,26 +627,28 @@ native("bounded content expiry and proof-aware ordinary receipts", () => {
       "@/app/api/intelligence/workspaces/[workspaceId]/insights/route"
     );
     const key = randomUUID();
-    const result = await POST(
-      new Request(
-        `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/insights`,
-        {
-          method: "POST",
-          headers: {
-            origin: "http://127.0.0.1:1",
-            "sec-fetch-site": "same-origin",
-            "content-type": "application/json",
-            "idempotency-key": key,
+    const result = await withManualAuthoring(() =>
+      POST(
+        new Request(
+          `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/insights`,
+          {
+            method: "POST",
+            headers: {
+              origin: "http://127.0.0.1:1",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify({
+              kind: "customer",
+              title: "Original independent text",
+              body: "Original independent body",
+              sources: [{ evidenceId: f.evidenceId, revision: 1 }],
+            }),
           },
-          body: JSON.stringify({
-            kind: "customer",
-            title: "Original independent text",
-            body: "Original independent body",
-            sources: [{ evidenceId: f.evidenceId, revision: 1 }],
-          }),
-        },
+        ),
+        { params: Promise.resolve({ workspaceId: f.workspaceId }) },
       ),
-      { params: Promise.resolve({ workspaceId: f.workspaceId }) },
     );
     const body = await result.json();
     expect(result.status, JSON.stringify(body)).toBeLessThan(300);

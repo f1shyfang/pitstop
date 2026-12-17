@@ -68,8 +68,11 @@ export function Brand({
     </>
   );
 }
-export function Competitors({ notify }: { notify: (s: string) => void }) {
-  return <CompetitorClient notify={notify} />;
+export function Competitors(props: {
+  notify: (s: string) => void;
+  onEditingChange?: (open: boolean) => void;
+}) {
+  return <CompetitorClient {...props} />;
 }
 function MediaUpload({
   kind,

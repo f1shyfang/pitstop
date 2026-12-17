@@ -223,6 +223,12 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     await client.exec(
       "ALTER TABLE intelligence_research_jobs ADD COLUMN accounting_protocol text NOT NULL DEFAULT 'legacy'",
     );
+    // Minimal cancellation handoff only. Actual operation, child and grant
+    // constraints are exercised together by the native execution suite.
+    await client.exec(`
+      CREATE TABLE intelligence_pilot_research_operations(workspace_id uuid,job_id uuid,final_revision_id uuid,cancel_requested_at timestamptz,PRIMARY KEY(workspace_id,job_id));
+      CREATE TABLE intelligence_research_children(workspace_id uuid,job_id uuid,target_kind text,competitor_id uuid);
+    `);
     // Exact canonical Intelligence DDL dependencies of the real producer. This
     // legacy worker fixture intentionally does not install Planning/accounting
     // birth guards: its marked pilot rows only test protocol isolation. Native
@@ -255,6 +261,15 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
         resolve(
           process.cwd(),
           "drizzle/0047_intelligence_erasure_suppression.sql",
+        ),
+        "utf8",
+      ),
+    );
+    await client.exec(
+      await readFile(
+        resolve(
+          process.cwd(),
+          "drizzle/0059_private_research_observations.sql",
         ),
         "utf8",
       ),
@@ -562,8 +577,14 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
       expect(toFailure(failure, "controlled-request").status).toBe(status);
     }
   });
-  it("competitor privacy invalidation still reaches pilot-marked jobs", async () => {
+  it("competitor invalidation requests original Pilot settlement without deciding it", async () => {
     const pilot = await markedPilot();
+    await db.execute(
+      sql`INSERT INTO intelligence_pilot_research_operations(workspace_id,job_id) VALUES(${pilot.workspaceId}::uuid,${pilot.jobId}::uuid)`,
+    );
+    await db.execute(
+      sql`INSERT INTO intelligence_research_children VALUES(${pilot.workspaceId}::uuid,${pilot.jobId}::uuid,'competitor',${pilot.competitorId}::uuid)`,
+    );
     const result = await db.transaction((tx) =>
       repository.archiveCompetitor(
         tx as never,
@@ -572,12 +593,19 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
         1,
       ),
     );
-    expect(result.cancelledResearchJobIds).toEqual([pilot.jobId]);
+    expect(result.cancelledResearchJobIds).toEqual([]);
+    expect(result.cancellationRequestedJobIds).toEqual([pilot.jobId]);
     expect(await researchJob(pilot.jobId)).toMatchObject({
-      state: "cancelled",
-      safe_reason: "inputs_changed",
-      billing_state: "unknown",
+      state: "queued",
+      safe_reason: null,
+      billing_state: "reserved",
     });
+    const [intent] = rows<{ requested: boolean }>(
+      await db.execute(
+        sql`SELECT cancel_requested_at IS NOT NULL AS requested FROM intelligence_pilot_research_operations WHERE workspace_id=${pilot.workspaceId}::uuid AND job_id=${pilot.jobId}::uuid`,
+      ),
+    );
+    expect(intent.requested).toBe(true);
   });
 
   it("persists zero-result output as succeeded with unknown settlement and no financial calls", async () => {

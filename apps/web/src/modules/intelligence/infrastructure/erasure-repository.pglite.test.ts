@@ -26,7 +26,7 @@ const known: ErasureContent = {
 };
 beforeAll(async () => {
   await client.exec(`CREATE TABLE intelligence_evidence(workspace_id uuid,id uuid,version int,redacted_at timestamptz,provider text,provider_version text,external_id text,PRIMARY KEY(workspace_id,id));
- CREATE TABLE intelligence_evidence_revisions(workspace_id uuid,evidence_id uuid,revision int,provider text,provider_version text,external_id text,excerpt text,reference_url text,payload jsonb);
+ CREATE TABLE intelligence_evidence_revisions(workspace_id uuid,evidence_id uuid,revision int,provider text,provider_version text,external_id text,excerpt text,reference_url text,payload jsonb,window_start timestamptz,window_end timestamptz,limitations text);
  CREATE TABLE intelligence_evidence_erasures(workspace_id uuid,evidence_id uuid,key_id text,protocol text,reason text,created_at timestamptz DEFAULT now(),PRIMARY KEY(workspace_id,evidence_id));
  CREATE TABLE intelligence_erasure_tombstones(workspace_id uuid,evidence_id uuid,key_id text,token_kind text,provider text,provider_version text,digest text,created_at timestamptz DEFAULT now());`);
 });
