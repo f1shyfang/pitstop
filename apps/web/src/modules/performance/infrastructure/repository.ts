@@ -20,6 +20,12 @@ import {
   type PlanningHandoffPort,
 } from "../domain/contracts";
 import { cumulativeBoundaryDelta } from "../domain/cumulative";
+import {
+  type CandidateExclusion,
+  type ComparisonIssue,
+  minimumEngagements,
+  minimumImpressions,
+} from "../domain/learning-comparison";
 import { assertImportTime, parseBigintString } from "../domain/validation";
 import {
   consentJobQueryBudget,
@@ -34,6 +40,11 @@ import {
   withPerformanceTx,
 } from "./database";
 import { createDefaultMetricsRuntime } from "./metrics-runtime";
+import {
+  pendingDraftReview,
+  pendingReceipts,
+  planningDraftCommand,
+} from "./planning-handoff-review";
 import "./audit-registration";
 import type { ProviderPage } from "./provider-adapter";
 
@@ -1289,7 +1300,7 @@ export async function syncStatus(context: PerformanceActorContext, id: string) {
     context.transaction,
     (
       sql,
-    ) => sql`SELECT id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
+    ) => sql`SELECT id,source_id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
     FROM performance_sync_runs WHERE workspace_id=${context.workspaceId} AND id=${id}`,
   );
   if (!rows.length)
@@ -2591,31 +2602,57 @@ function rankLearningCandidates(
   dimension: string,
   window: LearningWindow,
 ) {
-  type Candidate = { impressions: bigint; engagements: bigint };
+  type Candidate = {
+    impressions: bigint;
+    engagements: bigint;
+    missingImpressions: boolean;
+    missingEngagements: boolean;
+  };
   type Interval = { start: number; end: number };
   const byCandidate = new Map<string, Candidate>();
   const definitions = new Map<string, string>();
-  const partitions = new Map<string, Map<string, Interval[]>>();
+  const partitions = new Map<
+    string,
+    { candidate: Candidate; metrics: Map<string, Interval[]> }
+  >();
   const supports = new Map<string, Set<string>>();
-  let comparable = true;
+  const issues = new Set<ComparisonIssue>();
+  function incomplete(candidate: Candidate, metric: string) {
+    if (metric === "impressions") candidate.missingImpressions = true;
+    else candidate.missingEngagements = true;
+  }
   for (const row of rows) {
     const dimensions = row.dimensions as Record<string, string | null>;
     const id = dimensions[dimension],
       metric = String(row.metric),
       definition = String(row.definition_version);
-    if (
-      !id ||
-      row.observation_kind !== "interval" ||
-      !["impressions", "likes", "comments"].includes(metric)
-    ) {
-      comparable = false;
+    if (!id || !["impressions", "likes", "comments"].includes(metric)) {
+      issues.add("partitions");
+      continue;
+    }
+    const candidate = byCandidate.get(id) ?? {
+      impressions: BigInt(0),
+      engagements: BigInt(0),
+      missingImpressions: false,
+      missingEngagements: false,
+    };
+    byCandidate.set(id, candidate);
+    const key = JSON.stringify([row.source_id, hash(dimensions)]);
+    const partition = partitions.get(key) ?? {
+      candidate,
+      metrics: new Map<string, Interval[]>(),
+    };
+    partitions.set(key, partition);
+    // A cumulative-only candidate still belongs in the explanation, but
+    // cannot contribute an interval value or disappear from the comparison.
+    if (row.observation_kind !== "interval") {
+      issues.add("intervals");
+      incomplete(candidate, metric);
       continue;
     }
     if (definitions.has(metric) && definitions.get(metric) !== definition)
-      comparable = false;
+      issues.add("definitions");
     definitions.set(metric, definition);
-    // Each source and full dimension tuple must support the comparison on its
-    // own. A component cannot fill a gap in a different source or cohort.
     const support = supports.get(id) ?? new Set<string>();
     const otherDimensions = Object.keys(dimensions)
       .filter((key) => key !== dimension)
@@ -2623,24 +2660,16 @@ function rankLearningCandidates(
       .map((key) => [key, dimensions[key]]);
     support.add(JSON.stringify([row.source_id, otherDimensions]));
     supports.set(id, support);
-    const key = JSON.stringify([row.source_id, hash(dimensions)]);
-    const partition = partitions.get(key) ?? new Map<string, Interval[]>();
-    const intervals = partition.get(metric) ?? [];
+    const intervals = partition.metrics.get(metric) ?? [];
     intervals.push({
       start: performanceDate(row.interval_start).getTime(),
       end: performanceDate(row.interval_end).getTime(),
     });
-    partition.set(metric, intervals);
-    partitions.set(key, partition);
-    const candidate = byCandidate.get(id) ?? {
-      impressions: BigInt(0),
-      engagements: BigInt(0),
-    };
-    if (row.value === null) comparable = false;
+    partition.metrics.set(metric, intervals);
+    if (row.value === null) incomplete(candidate, metric);
     else if (metric === "impressions")
       candidate.impressions += performanceBigInt(row.value);
     else candidate.engagements += performanceBigInt(row.value);
-    byCandidate.set(id, candidate);
   }
   // A complete series for one candidate cannot stand in for another cohort.
   const [reference, ...rest] = supports.values();
@@ -2649,30 +2678,44 @@ function rankLearningCandidates(
       support.size !== reference.size ||
       [...support].some((key) => !reference.has(key))
     )
-      comparable = false;
+      issues.add("partitions");
   }
-  for (const partition of partitions.values()) {
-    if (partition.size !== 3) comparable = false;
-    for (const intervals of partition.values()) {
+  for (const { candidate, metrics } of partitions.values()) {
+    for (const metric of ["impressions", "likes", "comments"]) {
+      const intervals = metrics.get(metric);
+      if (!intervals) {
+        incomplete(candidate, metric);
+        continue;
+      }
       let cursor = window.from.getTime();
       for (const { start, end } of intervals.sort(
         (a, b) => a.start - b.start,
       )) {
-        if (start !== cursor || end <= start) comparable = false;
+        if (start !== cursor || end <= start) {
+          issues.add("intervals");
+          incomplete(candidate, metric);
+        }
         cursor = end;
       }
-      if (cursor !== window.to.getTime()) comparable = false;
+      if (cursor !== window.to.getTime()) {
+        issues.add("intervals");
+        incomplete(candidate, metric);
+      }
     }
   }
-  const candidates = [...byCandidate].map(([id, value]) => ({ id, ...value }));
-  if (
-    !comparable ||
-    candidates.length < 2 ||
-    candidates.some(
-      (c) => c.impressions < BigInt(1000) || c.engagements < BigInt(20),
-    )
-  )
-    return { candidates, winner: null };
+  const candidates = [...byCandidate].map(([id, value]) => {
+    const exclusions: CandidateExclusion[] = [];
+    if (value.missingImpressions) exclusions.push("missing_impressions");
+    else if (value.impressions < BigInt(minimumImpressions))
+      exclusions.push("low_impressions");
+    if (value.missingEngagements) exclusions.push("missing_engagements");
+    else if (value.engagements < BigInt(minimumEngagements))
+      exclusions.push("low_engagements");
+    return { id, ...value, exclusions };
+  });
+  if (candidates.length < 2) issues.add("too_few");
+  if (issues.size || candidates.some((c) => c.exclusions.length))
+    return { candidates, issues, winner: null };
   // Compare fractions exactly. A tie below a unique leader is harmless.
   const [first, second] = [...candidates].sort((a, b) => {
     const left = a.engagements * b.impressions,
@@ -2684,7 +2727,8 @@ function rankLearningCandidates(
     second.engagements * first.impressions
       ? first
       : null;
-  return { candidates, winner };
+  if (!winner) issues.add("tie");
+  return { candidates, issues, winner };
 }
 
 async function learningSources(
@@ -2863,16 +2907,17 @@ export async function computeLearning(
       sourceIds,
       [input],
     );
-    const { candidates, winner: leader } = rankLearningCandidates(
-      selectedRows,
-      input.dimension,
-      input,
-    );
+    const {
+      candidates,
+      issues,
+      winner: leader,
+    } = rankLearningCandidates(selectedRows, input.dimension, input);
     const winner =
       leader &&
       coveredLearning(selectedRows, input, coverage, new Date(Date.now()))
         ? leader
         : null;
+    if (leader && !winner) issues.add("coverage");
     const ready = winner !== null;
     const evidenceIds = [
       ...new Set(selectedRows.map((row) => String(row.id))),
@@ -2890,11 +2935,25 @@ export async function computeLearning(
       platform: input.platform,
       dimension: input.dimension,
       dimensionColumn: input.dimension,
-      candidates: candidates.map(({ id, impressions, engagements }) => ({
-        id,
-        impressions: impressions.toString(),
-        engagements: engagements.toString(),
-      })),
+      comparison: {
+        unmappedRows: rows.length - selectedRows.length,
+        issues: [...issues],
+      },
+      candidates: candidates.map(
+        ({
+          id,
+          impressions,
+          engagements,
+          missingImpressions,
+          missingEngagements,
+          exclusions,
+        }) => ({
+          id,
+          impressions: missingImpressions ? null : impressions.toString(),
+          engagements: missingEngagements ? null : engagements.toString(),
+          exclusions,
+        }),
+      ),
       winner: winner?.id ?? null,
       label: "heuristic; not causal or statistical proof",
     };
@@ -2930,7 +2989,9 @@ export async function listLearnings(context: PerformanceActorContext) {
 export async function listDecisions(context: PerformanceActorContext) {
   return withPerformanceTx(context.transaction, async (sql) => {
     const rows =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.computed_at AS learning_computed_at,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,l.computed_at AS learning_computed_at,l.evidence_revision_ids,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error,c.id AS planning_campaign_id,
+        d.actor_id,o.id AS outbox_id,o.payload,o.request_key,o.evidence_hash AS outbox_hash,o.authorization_version,o.attempts,
+        extract(epoch FROM o.lease_until)::text AS lease_boundary,o.lease_until <= clock_timestamp() AS lease_expired
       FROM performance_decisions d
       LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
       LEFT JOIN planning_recommendation_receipts r ON r.workspace_id=d.workspace_id
@@ -2947,11 +3008,32 @@ export async function listDecisions(context: PerformanceActorContext) {
       evidence_revision_ids: row.evidence_revision_ids,
     }));
     const project = await learningReadProjection(sql, context, learnings);
+    const receipts = await pendingReceipts(
+      sql,
+      context.workspaceId,
+      rows
+        .filter(
+          (row) =>
+            row.state === "accepted" &&
+            (row.handoff_status === "queued" ||
+              row.handoff_status === "running"),
+        )
+        .map((row) => String(row.id)),
+    );
     return rows.map((row, index) => {
       const {
         evidence_revision_ids,
         learning_computed_at,
         planning_campaign_id,
+        actor_id,
+        outbox_id,
+        payload,
+        request_key,
+        outbox_hash,
+        authorization_version,
+        attempts,
+        lease_boundary,
+        lease_expired,
         ...dto
       } = row;
       dto.learning_status = project(learnings[index]);
@@ -2965,6 +3047,27 @@ export async function listDecisions(context: PerformanceActorContext) {
             ? planning_campaign_id
             : null,
       };
+      if (
+        dto.state === "accepted" &&
+        dto.learning_status === "ready" &&
+        (row.handoff_status === "queued" || row.handoff_status === "running")
+      ) {
+        const command = planningDraftCommand(
+          String(row.id),
+          String(row.evidence_hash),
+          row.learning_query as Parameters<typeof planningDraftCommand>[2],
+          context.membershipVersion,
+        );
+        const handoffRecovery = pendingDraftReview(
+          context,
+          Number(row.version),
+          actor_id,
+          command,
+          row,
+          receipts.get(command.requestKey),
+        );
+        return { ...dto, ...destination, handoffRecovery };
+      }
       return { ...dto, ...destination };
     });
   });
@@ -2995,8 +3098,9 @@ export async function transitionDecision(
   context: PerformanceActorContext,
   decisionId: string,
   expectedVersion: number,
-  nextState: "accepted" | "dismissed",
+  nextState: "accepted" | "dismissed" | "resume",
   planningHandoff?: PlanningHandoffPort,
+  expectedReview?: string,
 ): Promise<Record<string, unknown> & PerformancePlanningDestination> {
   return withPerformanceTx(context.transaction, async (sql) => {
     const [evidence] =
@@ -3008,19 +3112,20 @@ export async function transitionDecision(
     const evidenceIds = (evidence.evidence_revision_ids as string[]) ?? [];
     const evidencePlatform = learningPlatform(evidence);
     const sources =
-      nextState === "accepted" && evidencePlatform
+      nextState !== "dismissed" && evidencePlatform
         ? await learningSources(sql, context, [evidencePlatform])
         : [];
     const window = learningWindow(evidence);
     const [decision] =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,l.status AS learning_status,l.evidence_hash,l.canonical_query,l.computed_at,l.evidence_revision_ids
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,d.actor_id,l.status AS learning_status,l.evidence_hash,l.canonical_query,l.computed_at,l.evidence_revision_ids
       FROM performance_decisions d JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
       WHERE d.workspace_id=${context.workspaceId} AND d.id=${decisionId} FOR UPDATE OF d,l`;
     if (!decision)
       throw new PerformanceError("NOT_FOUND", "Decision not found", 404);
     if (Number(decision.version) !== expectedVersion)
       throw new PerformanceError("CONFLICT", "Decision version changed", 409);
-    if (decision.state !== "proposed")
+    const recovering = nextState === "resume";
+    if (decision.state !== (recovering ? "accepted" : "proposed"))
       throw new PerformanceError(
         "CONFLICT",
         "Decision is already terminal",
@@ -3074,47 +3179,89 @@ export async function transitionDecision(
         "Identity workspace context is unavailable for Planning acceptance",
         503,
       );
-    const query = decision.canonical_query as {
-      platform?: string;
-      dimension?: string;
-      winner?: string | null;
-    };
-    const platform = query.platform ?? "the selected platform";
-    const dimension = query.dimension ?? "the selected dimension";
-    const winner = query.winner ?? "the leading segment";
-    const payload = {
-      recommendationId: decisionId,
-      sourceVersion: String(decision.evidence_hash),
-      draft: {
-        objectiveText: `Review whether ${winner} merits a test on ${platform}, based on observed ${dimension} performance. This is directional evidence, not causal proof.`,
-      },
-    };
-    const requestKey = decisionId;
-    const command = {
-      requestKey,
-      payload,
-      evidenceHash: String(decision.evidence_hash),
-      authorizationVersion: context.membershipVersion,
-    };
+    const command = planningDraftCommand(
+      decisionId,
+      String(decision.evidence_hash),
+      decision.canonical_query as Parameters<typeof planningDraftCommand>[2],
+      context.membershipVersion,
+    );
+    const { requestKey, payload } = command;
+    if (recovering) {
+      const [pending] =
+        await sql`SELECT id AS outbox_id,status AS handoff_status,acknowledgment_id,
+        request_key,payload,evidence_hash AS outbox_hash,authorization_version,attempts,
+        extract(epoch FROM lease_until)::text AS lease_boundary,lease_until <= clock_timestamp() AS lease_expired
+        FROM performance_handoff_outbox WHERE workspace_id=${context.workspaceId} AND decision_id=${decisionId}
+        FOR UPDATE`;
+      const receipts = await pendingReceipts(sql, context.workspaceId, [
+        decisionId,
+      ]);
+      const reviewed =
+        pending &&
+        pendingDraftReview(
+          context,
+          expectedVersion,
+          decision.actor_id,
+          command,
+          pending,
+          receipts.get(decisionId),
+        );
+      if (
+        !context.permissions.has("performance:write") ||
+        !reviewed ||
+        learningExpired(decision.computed_at) ||
+        reviewed.review !== expectedReview
+      )
+        throw new PerformanceError(
+          "CONFLICT",
+          "The pending handoff changed. Review its current status.",
+          409,
+        );
+    }
     const ack = await planningHandoff.acceptRecommendation({
       transaction: context.transaction,
       context: context.workspaceContext,
       command,
     });
+    if (recovering && learningExpired(decision.computed_at))
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence expired during recovery.",
+        409,
+      );
     const [row] =
       await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()
       WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
-    await sql`INSERT INTO performance_handoff_outbox(workspace_id,decision_id,request_key,payload,evidence_hash,authorization_version,status,acknowledgment_id)
+    if (recovering) {
+      // This outbox is locked until the Planning effect, receipt, decision
+      // and audit commit together. A live worker lease is never displaced.
+      const [updated] = await sql`UPDATE performance_handoff_outbox
+        SET status='acknowledged',acknowledgment_id=${ack.acknowledgmentId},lease_until=NULL,sanitized_error=NULL,updated_at=clock_timestamp()
+        WHERE workspace_id=${context.workspaceId} AND decision_id=${decisionId}
+          AND ((status='queued' AND lease_until IS NULL) OR (status='running' AND lease_until<=clock_timestamp()))
+          AND acknowledgment_id IS NULL RETURNING id`;
+      if (!updated)
+        throw new PerformanceError(
+          "CONFLICT",
+          "The pending handoff changed.",
+          409,
+        );
+    } else
+      await sql`INSERT INTO performance_handoff_outbox(workspace_id,decision_id,request_key,payload,evidence_hash,authorization_version,status,acknowledgment_id)
       VALUES(${context.workspaceId},${decisionId},${requestKey},${sql.json(payload)},${decision.evidence_hash},${context.membershipVersion},'acknowledged',${ack.acknowledgmentId})`;
     if (context.transaction)
       await appendAudit(context.transaction as AppTx, {
         workspaceId: workspaceId(context.workspaceId),
         actorUserId: userId(context.actorId),
         actorKind: "user",
-        action: "performance.decision.transitioned",
+        action: recovering
+          ? "performance.decision.resumed"
+          : "performance.decision.transitioned",
         targetType: "performance_decision",
         targetId: decisionId,
-        metadata: { to: "handed_off" },
+        metadata: recovering
+          ? { replayed: ack.replayed }
+          : { to: "handed_off" },
       });
     // Resolve the real receipt in the same AppTx. Acknowledgment IDs identify
     // receipts, and legacy unmatched acknowledgments never become draft IDs.
@@ -3133,6 +3280,12 @@ export async function transitionDecision(
           ? destinationRow.planning_campaign_id
           : null,
     };
+    if (recovering && !destination.planningCampaignId)
+      throw new PerformanceError(
+        "CONFLICT",
+        "The Planning receipt could not be verified.",
+        409,
+      );
     return {
       ...row,
       ...destination,

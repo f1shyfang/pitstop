@@ -43,11 +43,16 @@ const routes: Array<{
     path: /^campaigns\/[^/]+\/research$/u,
     capability: "planning.approve",
   },
+  {
+    method: "GET",
+    path: /^relay-policy-accounts$/u,
+    capability: "planning.approve",
+  },
   { method: "GET", path: /^objective$/u, capability: "planning.read" },
   { method: "PATCH", path: /^objective$/u, capability: "planning.edit" },
   {
     method: "GET",
-    path: /^(accounts|audiences|angles|campaigns|threads|calendar|review-queue|preferences|relay-policies)$/u,
+    path: /^(accounts|audiences|angles|angle-suggestions|campaigns|threads|calendar|review-queue|preferences|relay-policies)$/u,
     capability: "planning.read",
   },
   {

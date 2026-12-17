@@ -1,7 +1,8 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   type FormEvent,
   type ReactNode,
@@ -23,21 +24,20 @@ import {
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { Brand } from "./brand";
-import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
+import { ChatThread, PersonalGuido } from "./chat";
 
 import { Extras } from "./extras";
+import { Composer } from "./planning-composer";
+import {
+  type RelayRequestStatus,
+  RelayRequestStatusPanel,
+} from "./relay-request-status";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import {
-  Button,
-  GuidoAvatar,
-  Icon,
-  Logo,
-  Modal,
-  PageHeader,
-  useStored,
-} from "./ui";
+import { Button, GuidoAvatar, Icon, Logo, Modal, PageHeader } from "./ui";
+import { useDeviceTheme } from "./use-device-theme";
+import { WorkspaceChats } from "./workspace-chats";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -50,17 +50,9 @@ const toastScope = (state: WorkspaceState) =>
 export default function Pitstop() {
   const path = usePathname();
   const identity = useWorkspace();
-  const [dark, setDark] = useStored("dark", false);
+  const { dark, setDark, warning: themeWarning } = useDeviceTheme();
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
-  const [storedChatTitle, setChatTitle] = useStored(
-    "chatTitle",
-    "Welcome to the new Pitstop",
-  );
-  const chatTitle =
-    storedChatTitle === "Welcome to the new Fastlane"
-      ? "Welcome to the new Pitstop"
-      : storedChatTitle;
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
@@ -224,49 +216,9 @@ export default function Pitstop() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Recent chats</span>
-          <RecentChats workspace={workspace} />
-          <Link href="/home/welcome">
-            <span>
-              {chatTitle.length > 16
-                ? `${chatTitle.slice(0, 16)}...`
-                : chatTitle}{" "}
-              <time className="matrix">10:11p</time>
-            </span>
-            <p>Hi Michael, I&apos;m Guido. Wel...</p>
-          </Link>
-          <button
-            className="recent-more"
-            type="button"
-            aria-label="More for Welcome to the new Pitstop"
-            onClick={() => setMenu(menu === "thread" ? "" : "thread")}
-          >
-            ···
-          </button>
-          {menu === "thread" && (
-            <div className="popover">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenu("");
-                  navigator.clipboard
-                    ?.writeText(`${window.location.origin}/home/welcome`)
-                    .then(
-                      () => notify("Chat link copied"),
-                      () =>
-                        notify(
-                          "Unable to copy. Open the chat to copy its address.",
-                        ),
-                    );
-                }}
-              >
-                Copy chat link
-              </button>
-              <button type="button" onClick={() => setMenu("rename")}>
-                Rename
-              </button>
-            </div>
-          )}
+          <span className="label">Chats</span>
+          <Link href="/home">View workspace chats</Link>
+          <Link href="/home/personal">Personal Guido and post library</Link>
         </div>
         <div className="sidebar-bottom">
           <Link
@@ -316,14 +268,24 @@ export default function Pitstop() {
         {identity.status === "ready" &&
         identity.actor &&
         identity.selectedWorkspace ? (
-          <WorkspaceContent
-            key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
-            path={path}
-            workspace={identity.selectedWorkspace.name}
-            dark={dark}
-            setDark={setDark}
-            notify={notify}
-          />
+          <>
+            {themeWarning && (home || path === "/settings") && (
+              <div className="inline-notice inline wrap">
+                <span role="status">{themeWarning.message}</span>
+                <Button onClick={themeWarning.retry}>
+                  {themeWarning.action}
+                </Button>
+              </div>
+            )}
+            <WorkspaceContent
+              key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
+              path={path}
+              workspace={identity.selectedWorkspace.name}
+              dark={dark}
+              setDark={setDark}
+              notify={notify}
+            />
+          </>
         ) : identity.status === "ready" &&
           identity.actor &&
           path === "/home/new" ? (
@@ -410,26 +372,6 @@ export default function Pitstop() {
           </button>
         </div>
       )}
-      {menu === "rename" && (
-        <Modal title="Rename chat" onClose={() => setMenu("")}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setChatTitle(String(new FormData(e.currentTarget).get("title")));
-              notify("Chat renamed locally");
-              setMenu("");
-            }}
-          >
-            <label>
-              Chat name
-              <input name="title" defaultValue={chatTitle} required />
-            </label>
-            <Button type="submit" className="dark">
-              Save
-            </Button>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }
@@ -448,7 +390,19 @@ function WorkspaceContent({
 }) {
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
-  if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
+  const auth = useAuth();
+  const identity = useWorkspace();
+  if (home)
+    return auth.isLoaded && auth.isSignedIn && auth.sessionId ? (
+      <Home
+        key={JSON.stringify([auth.sessionId, identity.selectedWorkspace?.role])}
+        workspace={workspace}
+        dark={dark}
+        setDark={setDark}
+      />
+    ) : null;
+  if (path === "/home/new") return <Thread threadId={null} />;
+  if (path === "/home/personal") return <PersonalGuido workspace={workspace} />;
   if (path.startsWith("/home/planning/"))
     return (
       <Thread
@@ -458,7 +412,16 @@ function WorkspaceContent({
       />
     );
   if (thread)
-    return <ChatThread id={path.split("/")[2]} workspace={workspace} />;
+    return (
+      <>
+        <p className="muted">
+          Personal Guido history uses the older named collection “{workspace}”
+          and is separate from workspace Planning chats.
+        </p>
+        <Link href="/home/personal">Open personal Guido and post library</Link>
+        <ChatThread id={path.split("/")[2]} workspace={workspace} />
+      </>
+    );
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
@@ -509,33 +472,19 @@ function Home({
   dark: boolean;
   setDark: (v: boolean) => void;
 }) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const generationRef = useRef(generation);
+  const planningFetch = usePlanningFetch("resource-denied");
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const [goal, setGoal] = useState("");
-  const [threads, setThreads] = useState<
-    Array<{ id: string; title: string; updatedAt?: string }>
-  >([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [goalError, setGoalError] = useState("");
-  const [threadsError, setThreadsError] = useState("");
   const [queueError, setQueueError] = useState("");
   useEffect(() => {
     let active = true;
-    if (generationRef.current !== generation) {
-      generationRef.current = generation;
-      setGoal("");
-      setThreads([]);
-      setReviewCount(null);
-      setGoalError("");
-      setThreadsError("");
-      setQueueError("");
-    }
     void Promise.allSettled([
-      planningFetch<{ text: string } | null>("/api/planning/objective"),
-      planningFetch<{ items: typeof threads }>("/api/planning/threads"),
-      planningFetch<{ items: unknown[] }>("/api/planning/review-queue"),
-    ]).then(([objective, threadPage, queue]) => {
+      currentFetch.current<{ text: string } | null>("/api/planning/objective"),
+      currentFetch.current<{ items: unknown[] }>("/api/planning/review-queue"),
+    ]).then(([objective, queue]) => {
       if (!active) return;
       if (objective.status === "fulfilled") {
         setGoal(objective.value?.text ?? "");
@@ -543,13 +492,6 @@ function Home({
       } else
         setGoalError(
           errorMessage(objective.reason, "Workspace goal could not load."),
-        );
-      if (threadPage.status === "fulfilled") {
-        setThreads(threadPage.value.items);
-        setThreadsError("");
-      } else
-        setThreadsError(
-          errorMessage(threadPage.reason, "Recent chats could not load."),
         );
       if (queue.status === "fulfilled") {
         setReviewCount(queue.value.items.length);
@@ -562,7 +504,7 @@ function Home({
     return () => {
       active = false;
     };
-  }, [generation, planningFetch]);
+  }, []);
   return (
     <>
       <header className="home-header">
@@ -615,30 +557,9 @@ function Home({
         </section>
         <HomeSummary />
       </div>
-      <section className="surface section-space">
-        <div className="inline">
-          <h2 className="label">Recent chats</h2>
-          <Button href="/home/new">New chat</Button>
-        </div>
-        {threadsError ? (
-          <p role="status">Recent chats unavailable: {threadsError}</p>
-        ) : threads.length ? (
-          threads.slice(0, 8).map((item) => (
-            <Link
-              className="info-row"
-              href={`/home/planning/${item.id}`}
-              key={item.id}
-            >
-              <strong>{item.title}</strong>
-              <Icon name="chevron" size={18} />
-            </Link>
-          ))
-        ) : (
-          <p>No workspace chats yet.</p>
-        )}
-      </section>
+      <WorkspaceChats />
       <div className="home-composer">
-        <RelayComposer workspace={workspace} />
+        <Composer large />
       </div>
     </>
   );
@@ -739,281 +660,345 @@ export function PaceDial() {
     </svg>
   );
 }
-export function Composer({
-  large = false,
-  threadId: initialThreadId = null,
-  onAccepted,
-}: {
-  large?: boolean;
-  threadId?: string | null;
-  onAccepted?: () => void | Promise<void>;
-}) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const router = useRouter();
-  const [intent, setIntent] = useState<
-    "general" | "campaign" | "image" | "video" | "script"
-  >("general");
-  const [message, setMessage] = useState("");
-  const [threadId, setThreadId] = useState(initialThreadId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const threadKey = useRef(idempotencyKey());
-  const messageKey = useRef(idempotencyKey());
-  const resetScope = useRef({ generation, threadId: initialThreadId });
-  useEffect(() => {
-    if (
-      resetScope.current.generation === generation &&
-      resetScope.current.threadId === initialThreadId
-    )
-      return;
-    resetScope.current = { generation, threadId: initialThreadId };
-    setThreadId(initialThreadId);
-    setMessage("");
-    setError("");
-    setBusy(false);
-    threadKey.current = idempotencyKey();
-    messageKey.current = idempotencyKey();
-  }, [initialThreadId, generation]);
-  const send = async () => {
-    const text = message.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      let target = threadId;
-      if (!target) {
-        const thread = await planningFetch<{ id: string }>(
-          "/api/planning/threads",
-          {
-            method: "POST",
-            headers: { "Idempotency-Key": threadKey.current },
-            body: JSON.stringify({ title: "New chat" }),
-          },
-        );
-        target = thread.id;
-        setThreadId(target);
-        threadKey.current = idempotencyKey();
-      }
-      await planningFetch(`/api/planning/threads/${target}/messages`, {
-        method: "POST",
-        headers: { "Idempotency-Key": messageKey.current },
-        body: JSON.stringify({ text, intent }),
-      });
-      setMessage("");
-      messageKey.current = idempotencyKey();
-      await onAccepted?.();
-      if (!initialThreadId) router.replace(`/home/planning/${target}`);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Message could not be saved. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const selectIntent = (name: string) => {
-    const next = name.toLowerCase();
-    setIntent(intent === next ? "general" : (next as typeof intent));
-  };
-  return (
-    <div className={`composer ${large ? "large" : ""}`}>
-      {intent !== "general" && (
-        <span className="tool-chip">
-          • {intent.charAt(0).toUpperCase() + intent.slice(1)}
-          <button
-            aria-label={`Remove ${intent} intent`}
-            type="button"
-            onClick={() => setIntent("general")}
-          >
-            ×
-          </button>
-        </span>
-      )}
-      <div className="message-input">
-        <textarea
-          aria-label="Message Guido"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          rows={large ? 3 : 1}
-          maxLength={16000}
-          placeholder={
-            large
-              ? "Write a message for Guido"
-              : "Ask Guido about your strategy or campaign"
-          }
-        />
-        {!large && (
-          <button
-            type="button"
-            className="icon-button"
-            disabled={!message.trim() || busy}
-            onClick={() => void send()}
-            aria-label="Send"
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-      <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
-      </p>
-      {error && (
-        <p role="alert" className="inline-notice">
-          {error}
-        </p>
-      )}
-      <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
-        {["Image", "Video", "Script", "Campaign"].map((name) => (
-          <button
-            className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}
-            type="button"
-            key={name}
-            aria-pressed={intent === name.toLowerCase()}
-            onClick={() => selectIntent(name)}
-          >
-            <i />
-            {name}
-          </button>
-        ))}
-        {large ? (
-          <button
-            disabled={!message.trim() || busy}
-            className="send-label"
-            type="button"
-            onClick={() => void send()}
-          >
-            {busy ? "Saving…" : "Send"}
-          </button>
-        ) : (
-          <span className="keyboard-hint">
-            <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new
-            line
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+export { Composer };
 
+type ThreadMessage = {
+  id: string;
+  sequence: number;
+  role: "user" | "assistant";
+  text: string;
+  intent: string;
+  requestId?: string;
+  requestState?: string;
+  errorCode?: string;
+};
 function Thread({ threadId }: { threadId: string | null }) {
-  const planningFetch = usePlanningFetch();
+  const planningFetch = usePlanningFetch("resource-denied");
+  // A context render can replace the client without changing the conversation.
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const { generation } = usePlanningWorkspace();
+  const identity = useWorkspace();
+  const auth = useAuth();
+  const threadScope = JSON.stringify([
+    identity.status,
+    identity.actor?.id,
+    identity.selectedWorkspace?.id,
+    generation,
+    identity.selectedWorkspace?.role,
+    auth.sessionId,
+    auth.isLoaded,
+    auth.isSignedIn,
+    threadId,
+  ]);
+  const sessionReady = Boolean(
+    auth.isLoaded && auth.isSignedIn && auth.sessionId,
+  );
+  const liveThreadScope = useRef(threadScope);
+  liveThreadScope.current = threadScope;
+  const threadMounted = useRef(false);
+  const threadReadEpoch = useRef(0);
+  const requestStatuses = useRef({
+    scope: threadScope,
+    rows: new Map<string, RelayRequestStatus>(),
+    pendingKeys: new Map<string, string>(),
+  });
+  if (requestStatuses.current.scope !== threadScope)
+    requestStatuses.current = {
+      scope: threadScope,
+      rows: new Map(),
+      pendingKeys: new Map(),
+    };
+  const [loadedScope, setLoadedScope] = useState("");
   const [title, setTitle] = useState("New chat");
   const [version, setVersion] = useState(1);
-  const [messages, setMessages] = useState<
-    Array<{
-      id: string;
-      sequence: number;
-      role: "user" | "assistant";
-      text: string;
-      intent: string;
-      requestId?: string;
-      requestState?: string;
-      errorCode?: string;
-    }>
-  >([]);
+  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const liveIdentity = useRef(identity);
+  liveIdentity.current = identity;
+  const currentThread = useCallback(() => {
+    const captured = liveIdentity.current,
+      current = captured.current();
+    return (
+      threadMounted.current &&
+      sessionReady &&
+      liveThreadScope.current === threadScope &&
+      current.status === "ready" &&
+      current.actor?.id === captured.actor?.id &&
+      current.selectedWorkspace?.id === captured.selectedWorkspace?.id &&
+      current.generation === captured.generation &&
+      current.selectedWorkspace?.role === captured.selectedWorkspace?.role
+    );
+  }, [threadScope, sessionReady]);
+  const mergeRequestStates = useCallback(
+    (items: ThreadMessage[]) =>
+      items.map((item) => {
+        const status =
+          item.requestId && requestStatuses.current.scope === threadScope
+            ? requestStatuses.current.rows.get(item.requestId)
+            : undefined;
+        return status
+          ? {
+              ...item,
+              requestState: status.state,
+              errorCode: status.errorCode ?? undefined,
+            }
+          : item;
+      }),
+    [threadScope],
+  );
+  const visibleMessages = loadedScope === threadScope ? messages : [];
   const [error, setError] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nextBeforeSequence, setNextBeforeSequence] = useState<number | null>(
     null,
   );
-  const generationRef = useRef(generation);
+  const [historyError, setHistoryError] = useState<{
+    scope: string;
+    message: string;
+  } | null>(null);
+  const [blockedRequests, setBlockedRequests] = useState(new Set<string>());
+  const [newMessageError, setNewMessageError] = useState("");
+  const [moreNewMessages, setMoreNewMessages] = useState(false);
+  useEffect(() => {
+    threadMounted.current = true;
+    return () => {
+      threadMounted.current = false;
+      threadReadEpoch.current++;
+    };
+  }, []);
+  const withdrawOnDenial = useCallback(
+    (cause: unknown) => {
+      if (
+        typeof cause !== "object" ||
+        !cause ||
+        !("status" in cause) ||
+        ![401, 403, 404].includes(Number(cause.status))
+      )
+        return false;
+      threadReadEpoch.current++;
+      requestStatuses.current.rows.clear();
+      setLoadedScope("");
+      setMessages([]);
+      setRenameOpen(false);
+      setNextBeforeSequence(null);
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history is unavailable."),
+      });
+      return true;
+    },
+    [threadScope],
+  );
+  const messagePoll = useRef({
+    owner: "",
+    pending: false,
+    followUpAfter: null as number | null,
+    cursor: null as number | null,
+  });
+  const refreshNewMessages = useCallback(
+    async (answerAfter?: number) => {
+      if (!threadId || !currentThread()) return;
+      const epoch = threadReadEpoch.current;
+      const owner = JSON.stringify([threadScope, epoch]);
+      if (messagePoll.current.owner !== owner)
+        messagePoll.current = {
+          owner,
+          pending: false,
+          followUpAfter: null,
+          cursor: null,
+        };
+      const poll = messagePoll.current;
+      // A newly visible answer can precede the newest question. An earlier
+      // in-flight page may also predate the answer's commit.
+      if (answerAfter != null)
+        poll.followUpAfter = Math.min(
+          poll.followUpAfter ?? answerAfter,
+          answerAfter,
+        );
+      if (poll.pending) return;
+      poll.pending = true;
+      try {
+        do {
+          const lastSequence =
+            poll.followUpAfter !== null
+              ? Math.min(poll.followUpAfter, poll.cursor ?? poll.followUpAfter)
+              : (poll.cursor ??
+                Number(messagesRef.current.at(-1)?.sequence ?? 0));
+          poll.followUpAfter = null;
+          poll.cursor = lastSequence;
+          try {
+            const page = await currentFetch.current<{
+              items: ThreadMessage[];
+              nextAfterSequence?: number | null;
+            }>(
+              `/api/planning/threads/${threadId}/messages?afterSequence=${lastSequence}`,
+            );
+            if (!currentThread() || threadReadEpoch.current !== epoch) return;
+            const after = page.nextAfterSequence;
+            if (
+              !Array.isArray(page.items) ||
+              (after != null &&
+                (!Number.isSafeInteger(after) || after <= lastSequence))
+            )
+              throw new Error("New messages could not be verified.");
+            // The server may omit unavailable answers while still advancing the page.
+            poll.cursor = after ?? null;
+            setNewMessageError("");
+            setMoreNewMessages(after != null);
+            if (page.items.length) {
+              setMessages((current) => {
+                const byId = new Map(current.map((item) => [item.id, item]));
+                for (const item of page.items)
+                  if (!byId.has(item.id)) byId.set(item.id, item);
+                return mergeRequestStates(
+                  [...byId.values()].sort((a, b) => a.sequence - b.sequence),
+                );
+              });
+            }
+          } catch (cause) {
+            if (!currentThread() || threadReadEpoch.current !== epoch) return;
+            if (withdrawOnDenial(cause)) return;
+            setNewMessageError(
+              errorMessage(cause, "New messages could not load."),
+            );
+          }
+        } while (poll.followUpAfter !== null);
+      } finally {
+        poll.pending = false;
+      }
+    },
+    [
+      currentThread,
+      threadId,
+      threadScope,
+      mergeRequestStates,
+      withdrawOnDenial,
+    ],
+  );
   const load = useCallback(async () => {
+    if (!currentThread()) return;
+    const epoch = ++threadReadEpoch.current;
+    setHistoryError(null);
+    setNewMessageError("");
+    setMoreNewMessages(false);
     if (!threadId) {
       setTitle("New chat");
       setMessages([]);
+      setLoadedScope(threadScope);
       return;
     }
     try {
       const [thread, page] = await Promise.all([
-        planningFetch<{ id: string; title: string; version: number }>(
+        currentFetch.current<{ id: string; title: string; version: number }>(
           `/api/planning/threads/${threadId}`,
         ),
-        planningFetch<{
+        currentFetch.current<{
           items: typeof messages;
           nextBeforeSequence: number | null;
         }>(`/api/planning/threads/${threadId}/messages`),
       ]);
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (thread.id !== threadId || !Array.isArray(page.items))
+        throw new Error("Chat history could not be verified.");
+      // Retire reads from before this snapshot. For an answer that committed
+      // while it was in flight, ask again using current viewer permissions.
+      threadReadEpoch.current++;
+      const missing = page.items.find(
+        (question) =>
+          question.role === "user" &&
+          question.requestId &&
+          requestStatuses.current.rows.get(question.requestId)?.state ===
+            "succeeded" &&
+          !page.items.some(
+            (item) =>
+              item.requestId === question.requestId &&
+              item.role === "assistant",
+          ),
+      );
+      if (missing) void refreshNewMessages(Number(missing.sequence));
+      setLoadedScope(threadScope);
       setTitle(thread.title);
       setVersion(thread.version);
-      setMessages(page.items);
+      setMessages(mergeRequestStates(page.items));
       setNextBeforeSequence(page.nextBeforeSequence);
       setError("");
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Chat history could not load.",
-      );
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
+      setHistoryError({
+        scope: threadScope,
+        message: errorMessage(cause, "Chat history could not load."),
+      });
     }
-  }, [threadId, planningFetch]);
+  }, [
+    threadId,
+    currentThread,
+    threadScope,
+    mergeRequestStates,
+    withdrawOnDenial,
+    refreshNewMessages,
+  ]);
   useEffect(() => {
-    if (generationRef.current === generation) return;
-    generationRef.current = generation;
-    setTitle("New chat");
-    setVersion(1);
-    setMessages([]);
+    setLoadedScope("");
+    setBlockedRequests(new Set());
     setError("");
+    setRenameOpen(false);
+    setBusy(false);
+    setMessages([]);
     setNextBeforeSequence(null);
-  }, [generation]);
-  useEffect(() => {
     void load();
   }, [load]);
   useEffect(() => {
     if (
-      !threadId ||
-      !messages.some(
+      !visibleMessages.some(
         (item) =>
-          item.requestState === "pending" || item.requestState === "running",
+          (!item.requestId || !blockedRequests.has(item.requestId)) &&
+          (item.requestState === "pending" || item.requestState === "running"),
       )
     )
       return;
-    const timer = setInterval(() => {
-      const lastSequence = messages.at(-1)?.sequence ?? 0;
-      void planningFetch<{ items: typeof messages }>(
-        `/api/planning/threads/${threadId}/messages?afterSequence=${lastSequence}`,
-      ).then(
-        (page) =>
-          setMessages((current) => [
-            ...current,
-            ...page.items.filter(
-              (item) => !current.some((existing) => existing.id === item.id),
-            ),
-          ]),
-        () => undefined,
-      );
-    }, 3000);
+    const timer = setInterval(() => void refreshNewMessages(), 3000);
     return () => clearInterval(timer);
-  }, [threadId, messages, planningFetch]);
+  }, [visibleMessages, refreshNewMessages, blockedRequests]);
+  const blockRequest = (id: string) => {
+    if (currentThread()) setBlockedRequests((keys) => new Set(keys).add(id));
+  };
+  const acceptRequestStatus = (status: RelayRequestStatus) => {
+    if (!currentThread()) return;
+    const previous = requestStatuses.current.rows.get(status.id);
+    if (previous && previous.version > status.version) return;
+    setBlockedRequests((keys) => {
+      if (!keys.has(status.id)) return keys;
+      const next = new Set(keys);
+      next.delete(status.id);
+      return next;
+    });
+    if (!previous || previous.version < status.version) {
+      requestStatuses.current.rows.set(status.id, status);
+      setMessages((current) => mergeRequestStates(current));
+    }
+    if (
+      status.state === "succeeded" &&
+      !messagesRef.current.some(
+        (message) =>
+          message.requestId === status.id && message.role === "assistant",
+      )
+    ) {
+      const question = messagesRef.current.find(
+        (message) => message.requestId === status.id && message.role === "user",
+      );
+      if (question) void refreshNewMessages(Number(question.sequence));
+    }
+  };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const next = String(form.get("title") ?? "").trim();
-    if (!threadId || !next) return;
+    if (!threadId || !next || !currentThread()) return;
+    const epoch = threadReadEpoch.current;
     setBusy(true);
     try {
       const updated = await planningFetch<{ title: string; version: number }>(
@@ -1024,20 +1009,38 @@ function Thread({ threadId }: { threadId: string | null }) {
           body: JSON.stringify({ title: next, expectedVersion: version }),
         },
       );
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
       setTitle(updated.title);
       setVersion(updated.version);
       setRenameOpen(false);
     } catch (cause) {
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (withdrawOnDenial(cause)) return;
       setError(
         cause instanceof Error ? cause.message : "Chat could not be renamed.",
       );
     } finally {
-      setBusy(false);
+      if (currentThread()) setBusy(false);
     }
   };
+  const historyNotice = historyError?.scope === threadScope && (
+    <div className="inline-notice" role="alert">
+      <span>{historyError.message}</span>
+      <Button onClick={() => void load()}>Retry chat history</Button>
+    </div>
+  );
+  if (threadId && loadedScope !== threadScope)
+    return (
+      <>
+        <PageHeader
+          title={historyNotice ? "Chat history unavailable" : "Loading chat…"}
+        />
+        {historyNotice}
+      </>
+    );
   return (
     <>
-      <PageHeader title={title}>
+      <PageHeader title={threadId ? title : "New chat"}>
         {threadId && (
           <div className="inline">
             <Button onClick={() => setRenameOpen(true)}>Rename</Button>
@@ -1048,8 +1051,10 @@ function Thread({ threadId }: { threadId: string | null }) {
                     `${window.location.origin}/home/planning/${threadId}`,
                   )
                   .then(
-                    () => setError("Chat link copied."),
-                    () => setError("Unable to copy the protected chat link."),
+                    () => currentThread() && setError("Chat link copied."),
+                    () =>
+                      currentThread() &&
+                      setError("Unable to copy the protected chat link."),
                   );
               }}
             >
@@ -1058,15 +1063,17 @@ function Thread({ threadId }: { threadId: string | null }) {
           </div>
         )}
       </PageHeader>
-      {error && (
+      {historyNotice}
+      {loadedScope === threadScope && error && (
         <div className="inline-notice" role="status">
           {error}
         </div>
       )}
       <div className="thread-body">
-        {nextBeforeSequence && threadId && (
+        {loadedScope === threadScope && nextBeforeSequence && threadId && (
           <Button
             onClick={() => {
+              const epoch = threadReadEpoch.current;
               void planningFetch<{
                 items: typeof messages;
                 nextBeforeSequence: number | null;
@@ -1074,10 +1081,27 @@ function Thread({ threadId }: { threadId: string | null }) {
                 `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
               ).then(
                 (page) => {
-                  setMessages([...page.items, ...messages]);
+                  if (!currentThread() || threadReadEpoch.current !== epoch)
+                    return;
+                  setMessages((current) => {
+                    const byId = new Map(
+                      [...page.items, ...current].map((item) => [
+                        item.id,
+                        item,
+                      ]),
+                    );
+                    return mergeRequestStates(
+                      [...byId.values()].sort(
+                        (a, b) => a.sequence - b.sequence,
+                      ),
+                    );
+                  });
                   setNextBeforeSequence(page.nextBeforeSequence);
                 },
                 (cause: unknown) =>
+                  currentThread() &&
+                  threadReadEpoch.current === epoch &&
+                  !withdrawOnDenial(cause) &&
                   setError(
                     cause instanceof Error
                       ? cause.message
@@ -1089,7 +1113,7 @@ function Thread({ threadId }: { threadId: string | null }) {
             Load older messages
           </Button>
         )}
-        {!messages.length ? (
+        {!visibleMessages.length ? (
           <div className="chat-welcome">
             <GuidoAvatar size={72} />
             <h2>What should we work on?</h2>
@@ -1124,7 +1148,7 @@ function Thread({ threadId }: { threadId: string | null }) {
             </div>
           </div>
         ) : (
-          messages.map((message) => (
+          visibleMessages.map((message, index) => (
             <article
               className={`thread-message ${message.role}`}
               key={message.id}
@@ -1140,58 +1164,54 @@ function Thread({ threadId }: { threadId: string | null }) {
                 )}
                 {message.intent !== "general" ? ` · ${message.intent}` : ""}
               </span>
-              <p>{message.text}</p>
-              {message.requestState && (
-                <small role="status">
-                  {message.requestState}
-                  {message.errorCode ? ` · ${message.errorCode}` : ""}
-                </small>
+              {message.role === "assistant" &&
+              message.requestId &&
+              blockedRequests.has(message.requestId) ? (
+                <p>This answer is unavailable.</p>
+              ) : (
+                <p>{message.text}</p>
               )}
-              {(message.requestState === "pending" ||
-                message.requestState === "running") &&
-                message.requestId && (
-                  <Button
-                    onClick={() => {
-                      void planningFetch(
-                        `/api/planning/requests/${message.requestId}/cancel`,
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: "{}",
-                        },
-                      ).then(
-                        () => {
-                          setMessages((current) =>
-                            current.map((item) =>
-                              item.id === message.id
-                                ? { ...item, requestState: "cancelled" }
-                                : item,
-                            ),
-                          );
-                          setError(
-                            "The request was cancelled in Planning. A provider call already in progress may still finish externally.",
-                          );
-                        },
-                        (cause: unknown) =>
-                          setError(
-                            cause instanceof Error
-                              ? cause.message
-                              : "Request could not be cancelled.",
-                          ),
-                      );
+              {message.requestId &&
+                threadId &&
+                visibleMessages.findIndex(
+                  (item) => item.requestId === message.requestId,
+                ) === index && (
+                  <RelayRequestStatusPanel
+                    key={`${threadScope}:${message.requestId}`}
+                    threadId={threadId}
+                    requestId={message.requestId}
+                    initialState={message.requestState}
+                    initialError={message.errorCode}
+                    knownStatus={requestStatuses.current.rows.get(
+                      message.requestId,
+                    )}
+                    blockedByThread={blockedRequests.has(message.requestId)}
+                    pendingKey={requestStatuses.current.pendingKeys.get(
+                      message.requestId,
+                    )}
+                    onKeyChange={(id, key) => {
+                      if (!currentThread()) return;
+                      if (key) requestStatuses.current.pendingKeys.set(id, key);
+                      else requestStatuses.current.pendingKeys.delete(id);
                     }}
-                  >
-                    Cancel request
-                  </Button>
+                    onDenied={blockRequest}
+                    onStatus={acceptRequestStatus}
+                  />
                 )}
             </article>
           ))
         )}
       </div>
       <div className="home-composer">
-        <Composer threadId={threadId} onAccepted={load} />
+        {newMessageError && <div role="alert">{newMessageError}</div>}
+        {(newMessageError || moreNewMessages) && (
+          <Button onClick={() => void refreshNewMessages()}>
+            {newMessageError ? "Retry new messages" : "Load more new messages"}
+          </Button>
+        )}
+        <Composer key={threadScope} threadId={threadId} onAccepted={load} />
       </div>
-      {renameOpen && (
+      {renameOpen && loadedScope === threadScope && (
         <Modal title="Rename chat" onClose={() => setRenameOpen(false)}>
           <form onSubmit={(event) => void rename(event)}>
             <label>

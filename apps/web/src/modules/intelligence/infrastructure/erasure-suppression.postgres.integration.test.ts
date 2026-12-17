@@ -14,6 +14,7 @@ import {
   originalFinancialProof,
   sourceOperation,
 } from "./erasure-suppression.test-fixture";
+import { withManualAuthoring } from "./manual-authoring.test-fixture";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -243,24 +244,26 @@ native("keyed erasure and original source suppression", () => {
     const { POST } = await import(
       "@/app/api/intelligence/workspaces/[workspaceId]/evidence/route"
     );
-    const response = await POST(
-      new Request(
-        `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/evidence`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Origin: "http://127.0.0.1:1",
-            "sec-fetch-site": "same-origin",
-            "Idempotency-Key": key,
+    const response = await withManualAuthoring(() =>
+      POST(
+        new Request(
+          `http://127.0.0.1:1/api/intelligence/workspaces/${f.workspaceId}/evidence`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Origin: "http://127.0.0.1:1",
+              "sec-fetch-site": "same-origin",
+              "Idempotency-Key": key,
+            },
+            body: JSON.stringify({
+              excerpt,
+              ...(referenceUrl ? { referenceUrl } : {}),
+            }),
           },
-          body: JSON.stringify({
-            excerpt,
-            ...(referenceUrl ? { referenceUrl } : {}),
-          }),
-        },
+        ),
+        { params: Promise.resolve({ workspaceId: f.workspaceId }) },
       ),
-      { params: Promise.resolve({ workspaceId: f.workspaceId }) },
     );
     return { status: response.status, body: await response.json() };
   }
@@ -801,21 +804,69 @@ native("keyed erasure and original source suppression", () => {
     });
     const [live] =
       await h.client`SELECT e.id,e.version FROM intelligence_research_deliveries d JOIN intelligence_evidence e ON e.workspace_id=d.workspace_id AND e.id=d.evidence_id WHERE d.workspace_id=${current.workspaceId} AND d.job_id=${current.jobId}`;
-    expect(
-      (
-        await redact({
-          ...old,
-          evidenceId: String(live.id),
-          evidenceVersion: Number(live.version),
-        })
-      ).status,
-    ).toBe(200);
+    // Bind only this request to the attested historical repository. The route
+    // still uses the real membership transaction, erasure key and audit.
+    const composition = await import("./runtime");
+    const actual = composition.getIntelligenceRuntime;
+    const historical = vi
+      .spyOn(composition, "getIntelligenceRuntime")
+      .mockImplementationOnce(() => {
+        const runtime = actual();
+        if (!runtime) throw Error("Missing Intelligence runtime");
+        return { ...runtime, repository: h.repo };
+      });
+    try {
+      const response = await redact({
+        ...old,
+        evidenceId: String(live.id),
+        evidenceVersion: Number(live.version),
+      });
+      expect(historical).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(200);
+      expect(response.body.data.localComplete).toBe(true);
+    } finally {
+      historical.mockRestore();
+    }
     expect(
       await h.client`SELECT * FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${old.evidenceId}`,
     ).toHaveLength(0);
+    const erasureProof = async () => ({
+      coverage: [
+        ...(await h.client`SELECT key_id,reason,protocol FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`),
+      ],
+      tokens: [
+        ...(await h.client`SELECT key_id,token_kind,provider,digest FROM intelligence_erasure_tombstones WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id} ORDER BY key_id,token_kind,provider,digest`),
+      ],
+    });
+    const recorded = await erasureProof();
+    expect(recorded.coverage).toHaveLength(1);
+    expect(recorded.tokens.length).toBeGreaterThan(0);
+    await h.upgrade();
+    expect(await erasureProof()).toEqual(recorded);
+    const completed =
+      await h.client`SELECT id,hash,created_at::text AS created_at FROM __drizzle_migrations ORDER BY id`;
+    expect(completed).toHaveLength(h.registeredMigrationEntryCount);
+    expect([...completed.slice(0, 34)]).toEqual([...appended]);
     expect(
-      await h.client`SELECT * FROM intelligence_evidence_erasures WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`,
-    ).toHaveLength(1);
+      await h.client`SELECT window_start,window_end,limitations,excerpt FROM intelligence_evidence_revisions WHERE workspace_id=${old.workspaceId} AND evidence_id=${live.id}`,
+    ).toEqual([
+      {
+        window_start: null,
+        window_end: null,
+        limitations: null,
+        excerpt: null,
+      },
+    ]);
+    await expect(
+      authorized(h, old.owner, (tx) =>
+        h.repo.createManualEvidence(executor(tx), old.workspaceId, {
+          excerpt: "New content still needs complete erasure history",
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      reason: "erasure_history_unavailable",
+    });
     if (process.env.W03_ERASURE_EVIDENCE_DIRECTORY)
       await writeFile(
         `${process.env.W03_ERASURE_EVIDENCE_DIRECTORY}/w03-erasure-populated33to34.json`,
