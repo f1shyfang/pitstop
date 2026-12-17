@@ -1,0 +1,21 @@
+{
+  "apps/web/src/modules/creative/domain/contracts.ts": "97a1dd4fdc514daa2c4b35d4d8c46cda2a7ce604a0a180c46098a1a1cf128e84",
+  "apps/web/src/modules/creative/domain/generation-catalog.ts": "cac85d3d186ed1cfe62e9229ab181409d75c5476948ce9ae49e398e9a9a1ebf2",
+  "apps/web/src/modules/creative/domain/plain-draft-text.ts": "390ffeb29d606b3fef6af8d41da0dbdb73bb1acf0f876c378051a0c36342f965",
+  "apps/web/src/modules/creative/domain/slideshow-draft.ts": "48863164734021d4b4d776288c0105b7b011f33caa4b45f8c5cfd736f0dc168a",
+  "apps/web/src/modules/creative/domain/static-text-draft.test.ts": "1e0e1dabbe646ba5bc09bb6a85f3a55125a465cf3eb12185130d3213b128d802",
+  "apps/web/src/modules/creative/domain/static-text-draft.ts": "065bcc297d550dd79fc7b87e50801a95b595679452e1589c94864f8fc7626163",
+  "apps/web/src/modules/creative/infrastructure/generation-access.test.ts": "0a677e3470ab8b5a04525d789a60d425248f0ca25a805b76b262b4b36053cb28",
+  "apps/web/src/modules/creative/infrastructure/generation-access.ts": "d6f69d0dae7ab46740d491d29e8d9c7e664342f6a95cb22d60159fd09dc816ca",
+  "apps/web/src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts": "6c4e44751f608b37951302030d4204c1a5fb31901090637440df23dd86407009",
+  "apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts": "4c63fe559424561c2cc387a432fa1264a1859e356b2de9959f66c1353f22fa73",
+  "apps/web/src/modules/creative/infrastructure/runtime-capabilities.test.ts": "e74049ebf00b36b4fd0fde7d2db24ed2a69de848c37082fe5b935ff7c7ac3599",
+  "apps/web/src/modules/creative/infrastructure/slideshow-draft.pglite.test.ts": "5202e4fffe19ec94272693264c170eb45f2c746a40d4237f31875b10fec8413f",
+  "apps/web/src/modules/creative/presentation/generation-handlers.test.ts": "b0d897bb9bfba3d6dc47bb791711efca32640a6136014ff61e39c1b1c4f93d91",
+  "apps/web/src/modules/creative/presentation/generation-handlers.ts": "2a309f297ab566e866f00f6d202d80489736d619455cbc7605e9cad218304f83",
+  "apps/web/src/modules/creative/presentation/saved-variant-inputs.tsx": "0901c8edf282535f0efc3d8e72a0dc7d54df2aace6e5b062838f513fd09b82d2",
+  "apps/web/src/modules/creative/presentation/static-text-builder.tsx": "02899f93210ff90fa5241253c35c013df23f9983fab466c9f9a32dc08330d264",
+  "apps/web/src/modules/creative/presentation/static-text-editor.tsx": "9be5213d01e1b4113a0054eb0fd679fa93aaa6d959ae11348ac92d36846a982f",
+  "apps/web/src/modules/creative/presentation/static-text-ui.test.tsx": "4e5263748e58b084f7e56936e485660cc674d95791ce092d80e23e805dcd4ecc",
+  "apps/web/src/modules/creative/presentation/studio-builder.tsx": "9a4769e2cae4308cd0dfe361c7bd9e3a2fe143343517d7d194d1ebeaa5ce0ee4"
+}
