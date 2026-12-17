@@ -363,7 +363,8 @@ try {
     profilePath = `/api/brand/${primaryId}/profile`;
     await page.goto(`${state.url}/brand`);
     const nameField = page.getByRole("button", { name: /Name\s+Add name/u });
-    await expect(nameField).toBeVisible();
+    // A cold dev server may still be compiling the first profile and context reads.
+    await expect(nameField).toBeVisible({ timeout: 45_000 });
     const empty = await api(profilePath);
     if (empty.revision !== 0 || empty.fields.name !== undefined)
       throw Error("New workspace Brand profile was not empty");
