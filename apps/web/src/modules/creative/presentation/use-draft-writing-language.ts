@@ -11,10 +11,19 @@ type ScopedApi = {
   isCurrent(): boolean;
 };
 
-export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
-  const [choice, setChoice] = useState<"workspace" | WritingLanguage>(
-    "workspace",
-  );
+export type RejectedDefault = { version: number; name: string };
+
+export function useDraftWritingLanguage(
+  api: ScopedApi,
+  enabled: boolean,
+  restored?: { language: string; rejectedDefault?: RejectedDefault | null },
+) {
+  const [choice, setChoice] = useState<"workspace" | WritingLanguage>(() => {
+    const saved = restored?.language;
+    return saved === "en" || saved === "es" || saved === "fr" || saved === "de"
+      ? saved
+      : "workspace";
+  });
   const [preference, setPreference] = useState<{
     name: string;
     version: number;
@@ -24,8 +33,14 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const readSequence = useRef(0);
-  const rejected = useRef<{ version: number; name: string } | null>(null);
-  const [review, setReview] = useState<"reload" | "confirm" | null>(null);
+  // Recovery may refetch a preference, but it cannot approve a replacement
+  // or forget the server's rejection of the submitted version.
+  const rejected = useRef<RejectedDefault | null>(
+    restored?.rejectedDefault ?? null,
+  );
+  const [review, setReview] = useState<"reload" | "confirm" | null>(
+    restored?.rejectedDefault ? "reload" : null,
+  );
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -114,6 +129,7 @@ export function useDraftWritingLanguage(api: ScopedApi, enabled: boolean) {
       setLoading(true);
       setReload(readSequence.current);
     },
+    rejectedDefault: () => rejected.current,
     rejectDefault() {
       // This closure holds the submitted default. An in-flight prompt edit
       // or explicit override must not make that rejected version reusable.

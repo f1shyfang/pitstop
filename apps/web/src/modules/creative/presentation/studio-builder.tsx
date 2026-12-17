@@ -45,7 +45,10 @@ import {
   StaticTextBuilder,
   type StaticTextRecovery,
 } from "./static-text-builder";
-import { useDraftWritingLanguage } from "./use-draft-writing-language";
+import {
+  type RejectedDefault,
+  useDraftWritingLanguage,
+} from "./use-draft-writing-language";
 
 type Capability = {
   formatKey: string;
@@ -250,6 +253,7 @@ function StudioBuilderForm({
     ratio: string;
     mentionBrand: string;
     language: string;
+    rejectedDefault?: RejectedDefault | null;
     savedSignature: string;
     creative: CreativeDraft | null;
     variant: VariantDraft | null;
@@ -429,14 +433,8 @@ function StudioBuilderForm({
   const writingLanguage = useDraftWritingLanguage(
     sessionBoundApi,
     hasWritingLanguage,
+    recoveredSlides,
   );
-  const restoredSlideLanguage = useRef(false);
-  useEffect(() => {
-    if (recoveredSlides && !restoredSlideLanguage.current) {
-      restoredSlideLanguage.current = true;
-      writingLanguage.choose(recoveredSlides.language);
-    }
-  }, [recoveredSlides, writingLanguage.choose]);
   useEffect(() => {
     if (!recoveredSlides?.creative) return;
     const capturedRead = slideParentRead;
@@ -523,6 +521,7 @@ function StudioBuilderForm({
       ratio,
       mentionBrand,
       language: writingLanguage.choice,
+      rejectedDefault: writingLanguage.rejectedDefault(),
       savedSignature: savedSlideSignature,
       creative: savedCreative,
       variant: savedVariant,
@@ -1356,6 +1355,7 @@ function StudioBuilderForm({
         ratio,
         mentionBrand,
         language: writingLanguage.choice,
+        rejectedDefault: writingLanguage.rejectedDefault(),
         savedSignature: savedSlideSignature,
         creative: savedCreative,
         variant: savedVariant,
@@ -1495,6 +1495,7 @@ function StudioBuilderForm({
           ratio,
           mentionBrand,
           language: writingLanguage.choice,
+          rejectedDefault: writingLanguage.rejectedDefault(),
           savedSignature: slideSignature,
           creative,
           variant: { ...variantResult.variant, supportedOptionKey },
