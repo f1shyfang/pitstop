@@ -15,6 +15,7 @@ import {
   type ResearchReadiness,
 } from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
+import { useCampaignStart } from "./campaign-start-recovery";
 import {
   Button,
   Empty,
@@ -260,22 +261,11 @@ export function Strategy({
     }
   };
 
+  const campaignStart = useCampaignStart(path, (id) =>
+    router.push(`/strategy/campaign/${id}`),
+  );
   const startCampaign = async (audienceId?: string) => {
-    try {
-      const campaign = await planningFetch<Campaign>(
-        "/api/planning/campaigns",
-        {
-          method: "POST",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ ...(audienceId ? { audienceId } : {}) }),
-        },
-      );
-      router.push(`/strategy/campaign/${campaign.id}`);
-    } catch (cause) {
-      notify(
-        cause instanceof Error ? cause.message : "Campaign could not start.",
-      );
-    }
+    campaignStart.start(audienceId);
   };
 
   if (path.startsWith("/strategy/campaign/"))
@@ -291,6 +281,8 @@ export function Strategy({
       <AudienceCampaignStart
         audienceId={path.split("/")[2] ?? ""}
         start={startCampaign}
+        blocked={campaignStart.blocked}
+        recovery={campaignStart.panel}
       />
     );
   if (path === "/strategy/new")
@@ -302,6 +294,7 @@ export function Strategy({
           them for review.
         </p>
         <section className="surface first-campaign">
+          {campaignStart.panel}
           <h2>Your audiences</h2>
           {loading ? (
             <p>Loading audiences…</p>
@@ -313,7 +306,10 @@ export function Strategy({
               .map((audience) => (
                 <div className="info-row" key={audience.id}>
                   <strong>{audience.label}</strong>
-                  <Button onClick={() => void startCampaign(audience.id)}>
+                  <Button
+                    disabled={campaignStart.blocked}
+                    onClick={() => void startCampaign(audience.id)}
+                  >
                     Plan for this audience
                   </Button>
                 </div>
@@ -546,15 +542,24 @@ export function Strategy({
 function AudienceCampaignStart({
   audienceId,
   start,
+  blocked,
+  recovery,
 }: {
+  blocked: boolean;
+  recovery: React.ReactNode;
   audienceId: string;
   start: (id?: string) => Promise<void>;
 }) {
   return (
     <section className="surface section-space">
+      {recovery}
       <h2>Start a campaign</h2>
       <p>Start with this audience and save a draft as you plan.</p>
-      <Button className="dark" onClick={() => void start(audienceId)}>
+      <Button
+        className="dark"
+        disabled={blocked}
+        onClick={() => void start(audienceId)}
+      >
         Open planner
       </Button>
     </section>
