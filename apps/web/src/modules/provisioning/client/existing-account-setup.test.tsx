@@ -520,7 +520,10 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     });
     const view = render(<ExistingAccountSetup notify={vi.fn()} />);
     await screen.findByText(/Studio TikTok · reconnect_required/);
-    expect(screen.getByText(/reconnect required/)).toBeTruthy();
+    expect(
+      screen.getByRole("list", { name: "Publishing modes for Studio TikTok" })
+        .textContent,
+    ).toBe("TikTok · Direct · Unavailable · Reconnect required");
     expect(fixture.requests.map(({ path }) => path)).toContain(
       "/api/publishing/workspaces/:workspaceId/accounts",
     );
