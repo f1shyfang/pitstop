@@ -69,5 +69,8 @@ export function toFailure(error: unknown, requestId: string) {
     "Intelligence is temporarily unavailable.",
     requestId,
     503,
+    error.reason === "insight_history_key_unavailable"
+      ? { history: "key_unavailable" }
+      : undefined,
   );
 }

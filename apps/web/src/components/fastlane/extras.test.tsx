@@ -258,6 +258,8 @@ it.each(["manual removal", "redacted receipt"])(
           receipt: "redacted",
         });
       }
+      if (path.includes("/insights?view=customer&limit=25"))
+        return { items: removed ? [] : [insight], nextCursor: null };
       if (path.endsWith("/insights")) return removed ? [] : [insight];
       if (path.includes("/evidence?view=manual"))
         return { items: removed ? [] : [source], nextCursor: null };
@@ -357,6 +359,8 @@ it("rechecks the accepted interpretation when a public job has delivered a newer
         },
       };
     }
+    if (path.includes("/insights?view=customer&limit=25"))
+      return { items: [insight], nextCursor: null };
     if (path.endsWith("/insights")) return [insight];
     if (path.endsWith(insight.id)) return insight;
     if (path.includes("/evidence?view=manual"))

@@ -1062,6 +1062,36 @@ export class IntelligenceRepository
     ).map(visibleInsight);
   }
 
+  async listInsightHistory(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    query: {
+      kind: "customer" | "trend";
+      limit: number;
+      cursor: { t: string; id: string } | null;
+    },
+  ) {
+    const before = query.cursor
+      ? sql`AND (i.created_at,i.id)<(${query.cursor.t}::timestamptz,${query.cursor.id}::uuid)`
+      : sql``;
+    const found = await rows<
+      Record<string, unknown> & { id: string; cursorTime: string }
+    >(
+      tx,
+      sql`SELECT i.id,i.kind,i.title,i.body,i.derivation,i.status,i.version,i.created_at,i.updated_at,
+      to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime",
+      ${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired,${this.observations.insightDetails}
+      FROM intelligence_insights i WHERE i.workspace_id=${workspaceId}::uuid AND i.kind=${query.kind}
+      AND i.status NOT IN ('redacted','archived') ${before}
+      ORDER BY i.created_at DESC,i.id DESC LIMIT ${query.limit + 1}`,
+    );
+    return found.map((row) => ({
+      ...visibleInsight(row),
+      id: row.id,
+      cursorTime: row.cursorTime,
+    }));
+  }
+
   async researchCompetitorInputs(
     tx: AppTxExecutor,
     workspaceId: string,

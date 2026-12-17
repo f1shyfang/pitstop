@@ -966,6 +966,131 @@ native(
       expect(fetcher).not.toHaveBeenCalled();
     });
 
+    it("pages each insight kind before the mixed cutoff and opens the current older version with independent owner archive", async () => {
+      routeState.manualPrivacyReady = true;
+      const accounting = await manualAccountingSnapshot();
+      const source = await manualEvidence("POST", undefined, observation());
+      expect(source.response.status).toBe(201);
+      const sourceId = String(source.envelope.data.id);
+      const old = await manualInsight("POST", undefined, hypothesis(sourceId));
+      const newer = await manualInsight(
+        "POST",
+        undefined,
+        hypothesis(sourceId),
+      );
+      expect(old.response.status).toBe(201);
+      const oldId = String(old.envelope.data.id),
+        newId = String(newer.envelope.data.id);
+      await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=${newId}::uuid THEN interval '2 microseconds' ELSE interval '1 microsecond' END WHERE workspace_id=${owner.workspaceId} AND id IN (${oldId}::uuid,${newId}::uuid)`;
+      await h.client`INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status) SELECT ${owner.workspaceId}::uuid,'customer','Synthetic newer customer history','Controlled fixture history','manual','draft' FROM generate_series(1,105)`;
+      const read = async (query: string, workspaceId = owner.workspaceId) => {
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/insights/route"
+        );
+        const response = await route.GET(
+          request(
+            `/api/intelligence/workspaces/${workspaceId}/insights${query}`,
+          ),
+          { params: Promise.resolve({ workspaceId }) },
+        );
+        return { response, body: await response.json() };
+      };
+      const legacy = await read("");
+      expect(Array.isArray(legacy.body.data)).toBe(true);
+      expect(legacy.body.data).toHaveLength(100);
+      const first = await read("?view=trend&limit=1");
+      expect(first.response.status).toBe(200);
+      expect(
+        first.body.data.items.map((item: { id: string }) => item.id),
+      ).toEqual([newId]);
+      expect(first.body.data.items[0]).not.toHaveProperty("cursorTime");
+      const cursor = String(first.body.data.nextCursor);
+      const next = await read(
+        `?view=trend&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      );
+      expect(
+        next.body.data.items.map((item: { id: string }) => item.id),
+      ).toEqual([oldId]);
+      expect(next.body.data.nextCursor).toBeNull();
+      expect(
+        (
+          await read(
+            `?view=customer&limit=1&cursor=${encodeURIComponent(cursor)}`,
+          )
+        ).response.status,
+      ).toBe(422);
+      expect(
+        (await read(`?view=trend&limit=2&cursor=${encodeURIComponent(cursor)}`))
+          .response.status,
+      ).toBe(422);
+      expect((await read("?view=trend&limit=0")).response.status).toBe(422);
+      const customer = await read("?view=customer&limit=1");
+      expect(customer.body.data.items).toHaveLength(1);
+      expect(customer.body.data.items[0].kind).toBe("customer");
+      const changed = {
+        ...hypothesis(sourceId),
+        title: "Updated older hypothesis",
+        body: "Current owner-authored interpretation",
+      };
+      const { kind: _, ...edit } = changed;
+      expect(
+        (
+          await manualInsight("PATCH", oldId, {
+            ...edit,
+            action: "edit",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(200);
+      const detail = await manualInsight("GET", oldId);
+      expect(detail.envelope.data).toMatchObject({
+        id: oldId,
+        version: 2,
+        title: changed.title,
+      });
+      routeState.manualPrivacyReady = false;
+      vi.stubEnv("INTELLIGENCE_RESEARCH_HMAC_KEYRING", "");
+      vi.stubEnv("INTELLIGENCE_PUBLIC_SOURCE_POLICY_SHA256", "");
+      expect(
+        (await read(`?view=trend&limit=1&cursor=${encodeURIComponent(cursor)}`))
+          .body.data.items[0],
+      ).toMatchObject({ id: oldId, version: 2 });
+      expect(
+        (
+          await manualInsight("PATCH", oldId, {
+            action: "archive",
+            expectedVersion: 1,
+          })
+        ).response.status,
+      ).toBe(409);
+      const key = randomUUID(),
+        body = { action: "archive", expectedVersion: 2 };
+      expect(
+        (await manualInsight("PATCH", oldId, body, key)).response.status,
+      ).toBe(200);
+      expect(
+        (await manualInsight("PATCH", oldId, body, key)).response.status,
+      ).toBe(200);
+      expect(
+        (await read(`?view=trend&limit=1&cursor=${encodeURIComponent(cursor)}`))
+          .body.data.items,
+      ).toEqual([]);
+      const foreign = await h.ownerFixture();
+      routeState.actor = foreign.actor as Actor;
+      expect((await read("?view=trend&limit=1")).response.status).toBe(404);
+      expect(
+        (
+          await read(
+            `?view=trend&limit=1&cursor=${encodeURIComponent(cursor)}`,
+            foreign.workspaceId,
+          )
+        ).response.status,
+      ).toBe(422);
+      routeState.actor = owner.actor as Actor;
+      expect(await manualAccountingSnapshot()).toEqual(accounting);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("withholds due manual content before cleanup while preserving content-free exact removal and replay", async () => {
       routeState.manualPrivacyReady = true;
       const accounting = await manualAccountingSnapshot();
