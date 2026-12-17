@@ -7,7 +7,12 @@ import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
 import { pilotConnectionDisconnectSchema } from "../application/pilot-connection-contract";
 import type { PilotOAuthRecoveryItem } from "../application/pilot-oauth-recovery-contract";
-import type { AccountListPage, AccountSummary } from "../contracts";
+import type {
+  AccountListPage,
+  AccountSummary,
+  Capability,
+  PublishingMode,
+} from "../contracts";
 import { ConnectionRecoveryList } from "./connection-recovery-list";
 import {
   candidatePage,
@@ -23,6 +28,53 @@ import {
 import { PlatformRequestForm } from "./platform-request-form";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
+const modeLabels: Record<PublishingMode, string> = {
+  tiktok_direct: "TikTok · Direct",
+  tiktok_inbox: "TikTok · Inbox",
+  instagram_reels: "Instagram Reels",
+  youtube_shorts: "YouTube Shorts",
+  linkedin_video: "LinkedIn video",
+};
+const modeReasons: Record<Capability["reason"], string> = {
+  ready: "Ready",
+  provider_unconfigured: "Provider setup unavailable",
+  connection_required: "Connection required",
+  reconnect_required: "Reconnect required",
+  insufficient_grant: "Required permissions missing",
+  disabled: "Account disconnected",
+  unsupported: "Mode unsupported",
+};
+function AccountModes({
+  account,
+  verified,
+}: {
+  account: AccountSummary;
+  verified: boolean;
+}) {
+  if (!verified)
+    return (
+      <p className="muted">
+        Publishing mode readiness awaits current account status.
+      </p>
+    );
+  if (!account.capabilities.length)
+    return <p className="muted">Publishing mode readiness unavailable.</p>;
+  return (
+    <ul
+      className="muted"
+      aria-label={`Publishing modes for ${account.displayName}`}
+    >
+      {account.capabilities.map((capability) => (
+        <li key={capability.mode}>
+          {modeLabels[capability.mode]} ·{" "}
+          {capability.available
+            ? "Available"
+            : `Unavailable · ${modeReasons[capability.reason]}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const disconnectReceiptSchema = z.object({
   accountId: z.uuid(),
@@ -1002,7 +1054,19 @@ function ScopedConnectionsClient({
                   )}
                   <p>
                     {owned.length
-                      ? "Connected accounts"
+                      ? owned.some((account) => !accountVerified(account))
+                        ? nextCursor
+                          ? "Account records in loaded results"
+                          : "Account records"
+                        : owned.every(
+                              (account) => account.status === "disabled",
+                            )
+                          ? nextCursor
+                            ? "Disconnected account history in loaded results"
+                            : "Disconnected account history"
+                          : nextCursor
+                            ? "Accounts in loaded results"
+                            : "Connected accounts"
                       : nextCursor
                         ? "No accounts in the loaded results"
                         : "No connected accounts"}
@@ -1020,52 +1084,52 @@ function ScopedConnectionsClient({
                           disconnectIntent.read !== "observed" ||
                           disconnectIntent.observed?.revision !==
                             account.revision));
-                    const unavailable = account.capabilities.find(
-                      (item) => !item.available,
-                    );
                     return (
-                      <p className="muted" key={account.id}>
-                        {account.handle ? `${account.handle} · ` : ""}
-                        {account.displayName} ·{" "}
-                        {verifiedRow
-                          ? account.status
-                          : "Current status unverified"}
-                        {verifiedRow && unavailable
-                          ? ` · ${unavailable.reason.replaceAll("_", " ")}`
-                          : ""}
-                        {owner && (
-                          <button
-                            type="button"
-                            className="button compact"
-                            disabled={
-                              connectingProvider !== null ||
-                              expiredStart !== null ||
-                              selectionIntent !== null ||
-                              recoveryWriting ||
-                              !verifiedRow
-                            }
-                            onClick={() =>
-                              void connect(account.provider, account)
-                            }
-                          >
-                            {account.status === "disabled"
-                              ? "Reconnect"
-                              : "Refresh connection"}
-                          </button>
-                        )}
-                        {owner && account.status !== "disabled" && (
-                          <button
-                            type="button"
-                            className="button compact"
-                            disabled={disconnectBlocked}
-                            onClick={() => void disconnect(account)}
-                          >
-                            {disconnectIntent?.phase === "pending"
-                              ? "Disconnecting…"
-                              : "Disconnect"}
-                          </button>
-                        )}
-                      </p>
+                      <div key={account.id}>
+                        <p className="muted">
+                          {account.handle ? `${account.handle} · ` : ""}
+                          {account.displayName} ·{" "}
+                          {verifiedRow
+                            ? account.status
+                            : "Current status unverified"}
+                          {owner && (
+                            <button
+                              type="button"
+                              className="button compact"
+                              disabled={
+                                connectingProvider !== null ||
+                                expiredStart !== null ||
+                                selectionIntent !== null ||
+                                recoveryWriting ||
+                                !verifiedRow
+                              }
+                              onClick={() =>
+                                void connect(account.provider, account)
+                              }
+                            >
+                              {account.status === "disabled"
+                                ? "Reconnect"
+                                : "Refresh connection"}
+                            </button>
+                          )}
+                          {owner && account.status !== "disabled" && (
+                            <button
+                              type="button"
+                              className="button compact"
+                              disabled={disconnectBlocked}
+                              onClick={() => void disconnect(account)}
+                            >
+                              {disconnectIntent?.phase === "pending"
+                                ? "Disconnecting…"
+                                : "Disconnect"}
+                            </button>
+                          )}
+                        </p>
+                        <AccountModes
+                          account={account}
+                          verified={verifiedRow}
+                        />
+                      </div>
                     );
                   })}
                 </div>
@@ -1093,6 +1157,10 @@ function ScopedConnectionsClient({
           })}
         {status === "ready" && nextCursor && (
           <div>
+            <p className="muted">
+              Readiness covers loaded accounts. More account results are
+              available.
+            </p>
             {pageError && (
               <p role="alert">More accounts could not load. Try again.</p>
             )}

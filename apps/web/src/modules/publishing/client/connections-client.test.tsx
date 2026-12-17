@@ -3266,3 +3266,251 @@ describe("Current OAuth deadlines", () => {
     },
   );
 });
+
+describe("Per-mode publishing account readiness", () => {
+  function accountsRead(items: unknown[], nextCursor: string | null = null) {
+    mock.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/connection-capacity")) return verified;
+      if (path.endsWith("/connection-flows"))
+        return { items: [], nextCursor: null };
+      return { items, nextCursor };
+    });
+  }
+  it("shows Direct availability separately from unsupported Inbox without changing account actions", async () => {
+    accountsRead([
+      {
+        ...account,
+        provider: "tiktok",
+        capabilities: [
+          { mode: "tiktok_direct", available: true, reason: "ready" },
+          { mode: "tiktok_inbox", available: false, reason: "unsupported" },
+        ],
+      },
+    ]);
+    render(<ConnectionsClient notify={vi.fn()} />);
+    const modes = await screen.findByRole("list", {
+      name: "Publishing modes for Workspace channel",
+    });
+    expect(within(modes).getByText("TikTok · Direct · Available")).toBeTruthy();
+    expect(
+      within(modes).getByText(
+        "TikTok · Inbox · Unavailable · Mode unsupported",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Refresh connection" }),
+    ).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Disconnect" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(mock.request.mock.calls.some(([, init]) => init?.method)).toBe(
+      false,
+    );
+  });
+  it.each([
+    ["insufficient_grant", "Required permissions missing"],
+    ["provider_unconfigured", "Provider setup unavailable"],
+    ["reconnect_required", "Reconnect required"],
+    ["connection_required", "Connection required"],
+  ])(
+    "shows the projected %s reason for its exact mode",
+    async (reason, label) => {
+      accountsRead([
+        {
+          ...account,
+          capabilities: [{ mode: "youtube_shorts", available: false, reason }],
+        },
+      ]);
+      render(<ConnectionsClient notify={vi.fn()} />);
+      const modes = await screen.findByRole("list", {
+        name: "Publishing modes for Workspace channel",
+      });
+      expect(
+        within(modes).getByText(`YouTube Shorts · Unavailable · ${label}`),
+      ).toBeTruthy();
+      expect(within(modes).queryByText(/ · Available$/)).toBeNull();
+    },
+  );
+  it("distinguishes disconnected-only history from connected accounts", async () => {
+    accountsRead([
+      {
+        ...account,
+        status: "disabled",
+        capabilities: [
+          { mode: "youtube_shorts", available: false, reason: "disabled" },
+        ],
+      },
+    ]);
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByText("Disconnected account history");
+    expect(screen.queryByText("Connected accounts")).toBeNull();
+    const modes = screen.getByRole("list", {
+      name: "Publishing modes for Workspace channel",
+    });
+    expect(
+      within(modes).getByText(
+        "YouTube Shorts · Unavailable · Account disconnected",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reconnect" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+  it("limits readiness to loaded accounts and updates each mode when the next page arrives", async () => {
+    let finish!: (page: unknown) => void;
+    mock.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/connection-capacity")) return verified;
+      if (path.endsWith("/connection-flows"))
+        return { items: [], nextCursor: null };
+      if (path.includes("cursor="))
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      return {
+        items: [
+          {
+            ...account,
+            status: "disabled",
+            capabilities: [
+              { mode: "youtube_shorts", available: false, reason: "disabled" },
+            ],
+          },
+        ],
+        nextCursor: "later",
+      };
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByText("Disconnected account history in loaded results");
+    expect(
+      screen.getByText(
+        "Readiness covers loaded accounts. More account results are available.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load more accounts" }));
+    expect(screen.queryByText("Later active account")).toBeNull();
+    await act(async () =>
+      finish({
+        items: [
+          {
+            ...account,
+            id: "10000000-0000-4000-8000-000000000002",
+            displayName: "Later active account",
+            capabilities: [
+              { mode: "youtube_shorts", available: true, reason: "ready" },
+            ],
+          },
+        ],
+        nextCursor: null,
+      }),
+    );
+    expect(screen.getByText("Connected accounts")).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("list", {
+          name: "Publishing modes for Later active account",
+        }),
+      ).getByText("YouTube Shorts · Available"),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("list", {
+          name: "Publishing modes for Workspace channel",
+        }),
+      ).getByText(/Account disconnected/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Readiness covers loaded accounts. More account results are available.",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("Per-mode readiness read recovery", () => {
+  const direct = {
+    ...account,
+    provider: "tiktok",
+    capabilities: [
+      { mode: "tiktok_direct", available: true, reason: "ready" },
+      { mode: "tiktok_inbox", available: false, reason: "unsupported" },
+    ],
+  };
+  it("withdraws current readiness while disconnect outcome is uncertain", async () => {
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (init?.method === "DELETE") throw Error("Lost disconnect reply");
+        if (path.endsWith("/connection-capacity")) return verified;
+        if (path.endsWith("/connection-flows"))
+          return { items: [], nextCursor: null };
+        return { items: [direct], nextCursor: null };
+      },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByRole("list", {
+      name: "Publishing modes for Workspace channel",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await screen.findByRole("button", { name: "Retry original disconnect" });
+    expect(
+      screen.queryByRole("list", {
+        name: "Publishing modes for Workspace channel",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        "Publishing mode readiness awaits current account status.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Connected accounts")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Refresh connection" }),
+    ).toHaveProperty("disabled", true);
+  });
+  it("does not infer readiness from a connected record without projected modes", async () => {
+    mock.workspace.selectedWorkspace.role = "member";
+    mock.request.mockResolvedValue({ items: [account], nextCursor: null });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByText("Publishing mode readiness unavailable.");
+    expect(
+      screen.queryByRole("list", {
+        name: "Publishing modes for Workspace channel",
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Refresh connection" }),
+    ).toBeNull();
+    expect(mock.request.mock.calls.some(([, init]) => init?.method)).toBe(
+      false,
+    );
+  });
+  it("keeps loaded mode projections and partial scope clear after a continuation failure", async () => {
+    mock.workspace.selectedWorkspace.role = "member";
+    mock.request.mockImplementation(async (path: string) => {
+      if (path.includes("cursor=")) throw Error("More unavailable");
+      return { items: [direct], nextCursor: "later" };
+    });
+    render(<ConnectionsClient notify={vi.fn()} />);
+    await screen.findByRole("list", {
+      name: "Publishing modes for Workspace channel",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load more accounts" }));
+    await screen.findByText("More accounts could not load. Try again.");
+    expect(
+      screen.getByText(
+        "Readiness covers loaded accounts. More account results are available.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("list", {
+          name: "Publishing modes for Workspace channel",
+        }),
+      ).getByText("TikTok · Direct · Available"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Refresh connection" }),
+    ).toBeNull();
+  });
+});
