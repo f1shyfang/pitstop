@@ -61,3 +61,36 @@ it("fails closed on missing, duplicate, malformed or oversized key material", ()
       "erasure_keyring_unavailable",
     );
 });
+
+it("preserves existing identities and binds the complete private observation without matching unrelated excerpts", () => {
+  const key = parseErasureKeyring(
+    JSON.stringify({ active: a, retained: [] }),
+  ).active;
+  const input = {
+    provider: null,
+    providerVersion: null,
+    externalId: null,
+    referenceUrl: null,
+    payload: null,
+    excerpt: "Small local sample",
+  };
+  const window = {
+    windowStart: "2026-01-01T00:00:00.000Z",
+    windowEnd: "2026-01-02T00:00:00.000Z",
+    limitations: "One day only",
+  };
+  const tokens = (fields: Partial<typeof window & typeof input>) =>
+    erasureTokens("workspace", { ...input, ...fields }, key);
+  const old = tokens({});
+  const current = tokens(window);
+  expect(current.map((t) => t.kind)).toEqual(["excerpt", "content", "content"]);
+  expect(current.slice(0, -1)).toEqual(old);
+  expect(current.at(-1)).not.toEqual(
+    tokens({ ...window, limitations: "One afternoon only" }).at(-1),
+  );
+  const other = tokens({ ...window, excerpt: "Unrelated independent finding" });
+  expect(
+    other.some((t) => current.some((found) => t.digest === found.digest)),
+  ).toBe(false);
+  expect(JSON.stringify(current)).not.toContain(window.limitations);
+});

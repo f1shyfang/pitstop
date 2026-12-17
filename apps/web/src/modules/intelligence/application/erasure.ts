@@ -17,6 +17,9 @@ export type ErasureContent = Readonly<{
   excerpt: string | null;
   referenceUrl: string | null;
   payload: Readonly<Record<string, unknown>> | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
 }>;
 export type ErasureToken = Readonly<{
   keyId: string;
@@ -130,6 +133,16 @@ export function erasureTokens(
   if (excerpt.trim()) {
     add("excerpt", excerpt);
     add("content", { excerpt, payload: content.payload ?? null });
+    // Keep both original suppression identities even when the period changes.
+    // A common limitation or date alone is never an erased-content match.
+    if (content.windowStart || content.windowEnd || content.limitations)
+      add("content", {
+        excerpt,
+        payload: content.payload ?? null,
+        windowStart: content.windowStart ?? null,
+        windowEnd: content.windowEnd ?? null,
+        limitations: content.limitations ?? null,
+      });
   }
   return tokens;
 }
