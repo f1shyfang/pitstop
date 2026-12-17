@@ -31,6 +31,7 @@ function fixture(
     prior?: boolean;
     kind?: string;
     changed?: boolean;
+    expired?: boolean;
     previousProvider?: string;
     previousVersion?: string;
     previousOrigin?: string;
@@ -65,8 +66,12 @@ function fixture(
       q.sql.includes("FROM intelligence_workspace_state")
     )
       return [{ generation: 1 }];
+    // The current evidence read contains a retention subquery over revisions.
+    // Only a standalone revision lookup should return a provider revision.
+    const readsEvidence = /\bFROM intelligence_evidence\b/.test(q.sql);
     if (
       q.sql.startsWith("SELECT") &&
+      !readsEvidence &&
       q.sql.includes("FROM intelligence_evidence_revisions")
     )
       return [
@@ -81,10 +86,7 @@ function fixture(
           payload: null,
         },
       ];
-    if (
-      q.sql.startsWith("SELECT") &&
-      q.sql.includes("FROM intelligence_evidence")
-    )
+    if (q.sql.startsWith("SELECT") && readsEvidence)
       return [
         {
           id,
@@ -94,6 +96,7 @@ function fixture(
             : (options.priorOrigin ?? "provider"),
           current_revision: 1,
           version: 1,
+          expired: options.expired ?? false,
           redacted_at: null,
           source_class: sourceClass,
           revision_origin: "manual",
@@ -181,10 +184,28 @@ describe("evidence source classification compatibility", () => {
         repository.correctManualEvidence(tx, workspaceId, id, 1, {
           excerpt: "corrected",
         }),
-      ).rejects.toMatchObject({ code: "conflict" });
+      ).rejects.toMatchObject({
+        code: "conflict",
+        reason: "evidence_source_class_unknown",
+      });
       expect(revisionWrites(queries)).toHaveLength(0);
     },
   );
+  it("refuses a due manual correction before writing a new revision", async () => {
+    const { tx, queries } = fixture({
+      sourceClass: "manual_observation",
+      expired: true,
+    });
+    await expect(
+      repository.correctManualEvidence(tx, workspaceId, id, 1, {
+        excerpt: "corrected",
+      }),
+    ).rejects.toMatchObject({
+      code: "conflict",
+      reason: "content_retention_due",
+    });
+    expect(revisionWrites(queries)).toHaveLength(0);
+  });
   it("Tavily writes discovered source explicitly", async () => {
     const { tx, queries } = fixture();
     await finish(tx);

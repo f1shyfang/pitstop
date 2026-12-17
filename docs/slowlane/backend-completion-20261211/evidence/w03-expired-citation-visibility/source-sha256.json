@@ -1,0 +1,21 @@
+{
+  "apps/web/src/components/fastlane/extras.tsx": "3bc9ad0b798edcd47dcde38279fb65044804e902a807a4ee1ae55995883d7735",
+  "apps/web/src/modules/intelligence/infrastructure/audience-opportunity-repository.test.ts": "8cd0141740275320c7488eafd9902317e229302e3af211a293783266e44dd40f",
+  "apps/web/src/modules/intelligence/infrastructure/audience-opportunity-repository.ts": "2100b8c400128466f60292e8a52fceb7f79173688b583a9f5860aeee29cd6dc3",
+  "apps/web/src/modules/intelligence/infrastructure/content-retention-visibility.test.ts": "87f17c530d19e96ff48bc1eef9d3fc7a10b0850b64b587df0c0953d238c47fce",
+  "apps/web/src/modules/intelligence/infrastructure/content-retention-visibility.ts": "89652c3a14dd948e966e6d34f415df2101d53eba310d75ca45a76c941602a999",
+  "apps/web/src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts": "f729c7b26176630163aeb0b2fa6daa1606734acb9c4e46834fb39b481ef75e70",
+  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts": "eded936b26dd7fd40f81ba4c06d2b03f28b99bfc6b9f712471be25d1e6478cd2",
+  "apps/web/src/modules/intelligence/infrastructure/evidence-source-class.test.ts": "33709aa852b2c235f88d909dcbee2ae083c4be3e61da3ca5e0030b2403969138",
+  "apps/web/src/modules/intelligence/infrastructure/insight-edit-citations.pglite.test.ts": "25c2d9072342a4b099f257d9e3ee3489cdd0a54b9efc09da0e28ce5a08a380af",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-route.postgres.integration.test.ts": "9634e2d776a00cfb079dfdb5df832ce596c407063e6650897c563d994a8e39c7",
+  "apps/web/src/modules/intelligence/presentation/content-retention.test.ts": "3952496c54b5993366da2c28cca23efc1fdf7a35d2b9fd68b2a54fa8d9a21e22",
+  "apps/web/src/modules/intelligence/presentation/handlers.ts": "31cb9160b119864cf0cda14116c75dba188c638f08ebb65bd3385b064e4cbab3",
+  "apps/web/src/modules/intelligence/presentation/http.ts": "5b681dbe636fa3a974aa25879e739f7d1278d00067f0884a59ccf524f328bff1",
+  "apps/web/src/modules/intelligence/presentation/manual-evidence.test.tsx": "44c89deefc129edfb8d691298804d3081fe99986e14c653ee198283be56c2031",
+  "apps/web/src/modules/intelligence/presentation/manual-evidence.tsx": "0a9f844eacf7bb561f268e1f94492afe40b0ac6eca426e8320ea302465dbd4bd",
+  "apps/web/src/modules/intelligence/presentation/manual-expiry.tsx": "7beed1562f702a3294b96c87cf8b2c543fc14ea5986c5f0688d027ce9af0ddd6",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "a67406f3618e6e085ee4ad0285cf902cd5defbcc6974071eb24e46d05a1785ac",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "20adff34bda92aacc35e87a478d0c9ecf8486dad23a82aceef075314e4138fe3",
+  "apps/web/src/modules/intelligence/presentation/manual-retention.test.tsx": "ae4c167b535a845cc2d2969e1158d637283c65dcfe945c03e1b27e877c245cba"
+}

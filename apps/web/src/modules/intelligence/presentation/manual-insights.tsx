@@ -1,9 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -24,6 +31,7 @@ type Insight = {
   status: string;
   version: number;
   sources?: Source[];
+  expired?: boolean;
   windowStart?: string | null;
   windowEnd?: string | null;
   limitations?: string | null;
@@ -35,6 +43,7 @@ type Evidence = {
   kind: string;
   origin: string;
   excerpt: string;
+  expired?: boolean;
   current_revision: number;
 };
 type Selection = { evidenceId: string; revision: number };
@@ -138,6 +147,7 @@ function ManualInsights({
   const kindRef = useRef(kind);
   kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
+  const expiry = useManualExpiry();
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
     generation: evidenceGeneration,
@@ -182,27 +192,51 @@ function ManualInsights({
     },
     [actorId, workspaceId, generation, role],
   );
+  // Lists carry no citation IDs. A newly known expiry invalidates every
+  // unverified summary, even a page returning during command readback.
+  const summaryEpoch = useRef(0);
+  const [summariesWithheld, setSummariesWithheld] = useState(false);
+  const invalidateSummaries = useCallback(() => {
+    summaryEpoch.current++;
+    setSummariesWithheld(true);
+    setItems((rows) => rows.filter((item) => item.expired));
+  }, []);
   const choices = useCallback(
     async (refs: Selection[], recent: boolean, attempt: number) => {
       const byId = new Map<string, Evidence>();
       let failed = false;
       let removed = false;
+
       let listError = "";
       const removals: string[] = [];
+      const due = new Set<string>();
+      const required = new Set(refs.map((ref) => ref.evidenceId));
+      const hasExpired = () =>
+        refs.some(
+          (ref) => due.has(ref.evidenceId) || expiry?.has(ref.evidenceId),
+        );
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
+          if (!current() || attempt !== sequence.current) return null;
           for (const row of rows.filter(
             (row) =>
               customerEvidence(row) ||
               (trendsRef.current && row.kind === "trend_source"),
           ))
-            if (!removedIds.current.has(row.id)) byId.set(row.id, row);
+            if (row.expired) due.add(row.id);
+            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id))
+              byId.set(row.id, row);
+          if ([...due].some((id) => !expiry?.has(id))) {
+            invalidateSummaries();
+            expiry?.report("insights", due);
+          }
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
         }
       }
-      for (const id of new Set(refs.map((ref) => ref.evidenceId))) {
+      for (const id of required) {
+        if (hasExpired()) break;
         if (!current() || attempt !== sequence.current) return null;
         byId.delete(id);
         if (removedIds.current.has(id)) {
@@ -214,7 +248,15 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (
+          if (!current() || attempt !== sequence.current) return null;
+          if (row.id === id && row.expired === true) {
+            due.add(id);
+            if (!expiry?.has(id)) {
+              invalidateSummaries();
+              expiry?.report("insights", [id]);
+            }
+            break;
+          } else if (
             row.id === id &&
             (customerEvidence(row) || row.kind === "trend_source")
           ) {
@@ -240,19 +282,29 @@ function ManualInsights({
         }
       }
       if (!current() || attempt !== sequence.current) return null;
+      // A sibling can learn of expiry while one of these detail reads is
+      // outstanding. A late error or old successful reply cannot undo it.
+      const expired = hasExpired();
+      if (expired) failed = true;
       for (const id of removals) removedIds.current.add(id);
       return {
-        rows: [...byId.values()],
+        rows: [...byId.values()].filter(
+          (row) => !expiry?.has(row.id) && !due.has(row.id),
+        ),
         failed,
         removed,
+        expired,
         error:
+          (expired
+            ? "Citation retention expired. Reload the insight for content-free management."
+            : "") ||
           listError ||
           (failed
             ? "Some citations could not be loaded. Reload insight to retry."
             : ""),
       };
     },
-    [current],
+    [current, expiry, invalidateSummaries],
   );
   const purge = useCallback((removed = false) => {
     setCloseReview(false);
@@ -278,6 +330,7 @@ function ManualInsights({
   const reload = useCallback(
     async (reset = false) => {
       const attempt = ++sequence.current;
+      const started = summaryEpoch.current;
       const retained = reset
         ? { detail: null, editor: null, recoveryId: null }
         : view.current;
@@ -329,13 +382,37 @@ function ManualInsights({
         const currentItems =
           rows.status === "fulfilled"
             ? rows.value.filter(
-                (item) => item.kind === kind && (kind !== "trend" || supported),
+                (item) =>
+                  item.kind === kind &&
+                  (kind !== "trend" || supported) &&
+                  (started === summaryEpoch.current || item.expired),
               )
             : [];
+        if (rows.status === "fulfilled" && started === summaryEpoch.current)
+          setSummariesWithheld(false);
         setItems(currentItems);
         if (rows.status === "rejected") setError(message(rows.reason));
         const previous = retained.detail;
-        if (previous) {
+        if (
+          checked?.expired ||
+          (previous &&
+            currentItems.some(
+              (item) => item.id === previous.id && item.expired,
+            ))
+        ) {
+          purge();
+          // An exact citation check can cross the retention boundary after
+          // the list was read. Summaries have no citation IDs, so only keep
+          // content-free rows until the next deliberate refresh.
+          setItems(
+            checked?.expired
+              ? currentItems.filter((item) => item.expired)
+              : currentItems,
+          );
+          setNotice(
+            "Content retention expired. Reload the insight for content-free management.",
+          );
+        } else if (previous) {
           const latest = currentItems.find((item) => item.id === previous.id);
           if (
             !latest ||
@@ -357,7 +434,7 @@ function ManualInsights({
             }
           }
         }
-        if (checked) {
+        if (checked && !checked.expired) {
           setEvidence(checked.rows);
           setEditorChecked(ready && !checked.failed);
           if (checked.error) setError(checked.error);
@@ -367,6 +444,28 @@ function ManualInsights({
       setLoading(false);
     },
     [current, choices, purge, kind],
+  );
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("insights", (ids) => {
+        if (!current()) return;
+        invalidateSummaries();
+        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
+        if (
+          refsFor(view.current.detail, view.current.editor).some((ref) =>
+            ids.has(ref.evidenceId),
+          )
+        ) {
+          // Expiry is not a scrub. Keep the original uncertain command for
+          // reconciliation while clearing any previously visible citation.
+          purge();
+          setNotice(
+            "Citation retention expired. Reload the insight for content-free management.",
+          );
+        }
+        if (!busyRef.current && !evidenceScope.current.pending) void reload();
+      }),
+    [expiry, current, purge, reload, invalidateSummaries],
   );
   useEffect(() => {
     alive.current = true;
@@ -462,7 +561,10 @@ function ManualInsights({
       setEvidence(checked.rows);
       if (checked.error) setError(checked.error);
       if (checked.removed) purge(true);
-      else {
+      else if (checked.expired) {
+        purge();
+        setError(checked.error);
+      } else {
         setDetail(loaded);
         if (loaded)
           setItems((rows) =>
@@ -512,6 +614,7 @@ function ManualInsights({
         : view.current.editor;
     if (
       !draft ||
+      record?.expired ||
       loading ||
       !displayReady ||
       !current(true) ||
@@ -540,6 +643,9 @@ function ManualInsights({
           checked.error ||
             "A cited source was removed. Local insight content was cleared.",
         );
+      } else if (checked.expired) {
+        purge();
+        setError(checked.error);
       } else {
         setEvidence(checked.rows);
         setEditor(draft);
@@ -560,6 +666,7 @@ function ManualInsights({
     sources.every((ref) =>
       evidence.some(
         (row) =>
+          !row.expired &&
           row.id === ref.evidenceId &&
           row.current_revision === ref.revision &&
           (row.kind !== "trend_source" || trendsSupported),
@@ -573,6 +680,7 @@ function ManualInsights({
     const archive = JSON.parse(command.body).action === "archive";
     if (
       !current(true) ||
+      (!pending && !archive && detail?.expired) ||
       busyRef.current ||
       evidenceScope.current.pending ||
       !displayReady ||
@@ -616,17 +724,41 @@ function ManualInsights({
     setError("");
     setPending(command);
     try {
-      await requestRef.current(command.path, {
-        method: command.method,
-        body: command.body,
-        headers: { "Idempotency-Key": command.key },
-      });
+      const result = await requestRef.current<{ expired?: boolean }>(
+        command.path,
+        {
+          method: command.method,
+          body: command.body,
+          headers: { "Idempotency-Key": command.key },
+        },
+      );
       if (!current(true) || commandEpoch.current !== epoch) return;
       setPending(null);
-      setNotice(command.notice);
+      setNotice(
+        result?.expired === true
+          ? "Earlier insight command recorded. Content retention has expired."
+          : command.notice,
+      );
       await reload(true);
     } catch (cause) {
       if (!current() || commandEpoch.current !== epoch) return;
+      if (
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        cause.code === "CONFLICT" &&
+        cause.fields?.content === "expired"
+      ) {
+        sequence.current++;
+        setLoading(false);
+        setPending(null);
+        purge();
+        setConflicted(false);
+        setError("");
+        setNotice(
+          "Content retention expired. Refresh insights for content-free management.",
+        );
+        return;
+      }
       if (cause instanceof ApiError && cause.fields?.receipt === "redacted") {
         // A scrubbed receipt does not identify which of its sources was erased.
         // Clear the whole view, then require a fresh read before reuse.
@@ -812,17 +944,27 @@ function ManualInsights({
         </p>
       )}
       {loading && <p role="status">Loading insights…</p>}
-      {!loading && !error && items.length === 0 && (
-        <p>
-          {kind === "trend"
-            ? "No recent trend insights."
-            : "No recent customer insights."}
+      {displayReady && !loading && summariesWithheld && (
+        <p role="status">
+          Some insights are hidden because evidence expired. Refresh insights to
+          check the current list.
         </p>
       )}
       {displayReady &&
+        !loading &&
+        !error &&
+        !summariesWithheld &&
+        items.length === 0 && (
+          <p>
+            {kind === "trend"
+              ? "No recent trend insights."
+              : "No recent customer insights."}
+          </p>
+        )}
+      {displayReady &&
         items.map((item) => (
           <article key={item.id} className="surface section-space">
-            <h3>{item.title}</h3>
+            <h3>{item.expired ? "Expired insight" : item.title}</h3>
             <p>
               {item.derivation === "manual"
                 ? "Manual interpretation"
@@ -850,8 +992,15 @@ function ManualInsights({
       {busy && <p role="status">Checking or saving insight…</p>}
       {displayReady && !loading && detail && !editor && (
         <section className="surface section-space" aria-label="Insight detail">
-          <h3>{detail.title}</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
+          <h3>{detail.expired ? "Expired insight" : detail.title}</h3>
+          {detail.expired ? (
+            <p>
+              Insight retention expired. Content is unavailable. Archiving
+              remains available.
+            </p>
+          ) : (
+            <p style={{ whiteSpace: "pre-wrap" }}>{detail.body}</p>
+          )}
           <p>
             {detail.derivation === "manual"
               ? "Manual interpretation"
@@ -892,12 +1041,15 @@ function ManualInsights({
               is disabled.
             </p>
           )}
-          {detail.kind === "trend" && !trendMetadataReady && (
-            <p role="status">
-              This hypothesis requires complete valid observation bounds and
-              limitations before acceptance. Edit and save the current version.
-            </p>
-          )}
+          {!detail.expired &&
+            detail.kind === "trend" &&
+            !trendMetadataReady && (
+              <p role="status">
+                This hypothesis requires complete valid observation bounds and
+                limitations before acceptance. Edit and save the current
+                version.
+              </p>
+            )}
           {(detail.sources ?? []).map((ref) => {
             const row = evidence.find(
               (item) =>
@@ -916,6 +1068,7 @@ function ManualInsights({
           {owner && (
             <div className="inline">
               {privacy &&
+                !detail.expired &&
                 detail.derivation === "manual" &&
                 detail.status !== "archived" && (
                   <Button
@@ -934,6 +1087,7 @@ function ManualInsights({
                   </Button>
                 )}
               {privacy &&
+                !detail.expired &&
                 detail.derivation === "manual" &&
                 ["draft", "stale"].includes(detail.status) && (
                   <Button

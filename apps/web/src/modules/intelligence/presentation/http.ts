@@ -53,7 +53,9 @@ export function toFailure(error: unknown, requestId: string) {
       409,
       error.reason === "idempotency_receipt_redacted"
         ? { receipt: "redacted" }
-        : undefined,
+        : error.reason === "content_retention_due"
+          ? { content: "expired" }
+          : undefined,
     );
   if (error.code === "validation")
     return failure(

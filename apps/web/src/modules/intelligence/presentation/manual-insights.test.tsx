@@ -1821,3 +1821,246 @@ it("allows exact archive recovery for a customer citing a trend after capability
   expect(commands).toHaveLength(2);
   expect(commands[1]).toEqual(commands[0]);
 });
+
+it("keeps expired insight management content-free and archive independent of privacy", async () => {
+  h.privacy = false;
+  const due = {
+    ...insight,
+    expired: true,
+    title: "Expired insight",
+    body: "",
+    sources: [],
+  };
+  h.request.mockImplementation(async (path, init) =>
+    path.endsWith("/capabilities")
+      ? { research: { privacy: false } }
+      : init?.method
+        ? { id: insight.id, archived: true, version: 5 }
+        : path.endsWith(`/insights/${insight.id}`)
+          ? due
+          : path.endsWith("/insights")
+            ? [due]
+            : [],
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Expired insight");
+  click("Open insight");
+  await screen.findByText(
+    "Insight retention expired. Content is unavailable. Archiving remains available.",
+  );
+  expect(screen.queryByRole("button", { name: "Edit insight" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept insight" })).toBeNull();
+  click("Archive insight");
+  click("Confirm archive");
+  await screen.findByText("Insight archived.");
+  expect(
+    JSON.parse(h.request.mock.calls.find(([, init]) => init?.method)?.[1].body),
+  ).toEqual({ action: "archive", expectedVersion: 4 });
+});
+it("excludes expired evidence from new citation selections", async () => {
+  const normal = implementation();
+  h.request.mockImplementation((path, init) =>
+    path.endsWith("/evidence")
+      ? Promise.resolve([{ ...evidence, excerpt: "", expired: true }])
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+});
+it("clears previously readable detail and editor when same-version history becomes expired", async () => {
+  const normal = implementation();
+  let due = false;
+  h.request.mockImplementation((path, init) =>
+    !init?.method && path.endsWith("/insights")
+      ? Promise.resolve([
+          {
+            ...insight,
+            ...(due
+              ? {
+                  expired: true,
+                  title: "Expired insight",
+                  body: "",
+                  sources: [],
+                }
+              : {}),
+          },
+        ])
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  due = true;
+  click("Refresh insights");
+  await screen.findByText("Expired insight");
+  expect(screen.queryByText("Private insight body")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept insight" })).toBeNull();
+});
+it("treats expired exact citation as authoritative and clears earlier detail instead of recent fallback", async () => {
+  const normal = implementation();
+  let due = false;
+  h.request.mockImplementation((path, init) =>
+    !init?.method && path.endsWith(`/evidence/${evidence.id}`) && due
+      ? Promise.resolve({ ...evidence, excerpt: "", expired: true })
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  due = true;
+  click("Edit insight");
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Private insight body")).toBeNull();
+  expect(screen.queryByLabelText("Insight body")).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("retains exact uncertain acceptance after expiry while clearing visible content and reconciling only the original key", async () => {
+  const normal = implementation();
+  let due = false;
+  let writes = 0;
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      writes++;
+      if (writes === 1) throw Error("Reply lost");
+      return {
+        ...insight,
+        expired: true,
+        title: "Expired insight",
+        body: "",
+        sources: [],
+      };
+    }
+    if (due && path.endsWith("/insights"))
+      return [
+        {
+          ...insight,
+          expired: true,
+          title: "Expired insight",
+          body: "",
+          sources: [],
+        },
+      ];
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Accept insight");
+  click("Confirm acceptance");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  const first = h.request.mock.calls.find(([, init]) => init?.method)?.[1];
+  due = true;
+  click("Refresh insights");
+  await screen.findByText("Expired insight");
+  expect(screen.queryByText("Private insight body")).toBeNull();
+  click("Retry exact command");
+  await screen.findByText(
+    /Earlier insight command recorded. Content retention has expired/,
+  );
+  const commands = h.request.mock.calls.filter(([, init]) => init?.method);
+  expect(commands).toHaveLength(2);
+  expect(commands[1][1].body).toBe(first.body);
+  expect(commands[1][1].headers).toEqual(first.headers);
+  expect(screen.queryByText("Insight accepted.")).toBeNull();
+});
+
+it("clears a definitive expired acceptance refusal while retaining the management identity", async () => {
+  const normal = implementation();
+  h.request.mockImplementation((path, init) =>
+    init?.method
+      ? Promise.reject(
+          new ApiError("CONFLICT", "Content expired", 409, {
+            content: "expired",
+          }),
+        )
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Accept insight");
+  click("Confirm acceptance");
+  await screen.findByText(/Content retention expired. Refresh insights/);
+  expect(screen.queryByText("Private insight body")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Retry exact command" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept insight" })).toBeNull();
+});
+
+it("keeps ambiguous 503 recovery even if an unusable error includes an expiry-looking field", async () => {
+  const normal = implementation();
+  h.request.mockImplementation((path, init) =>
+    init?.method
+      ? Promise.reject(
+          new ApiError("PROVIDER_UNAVAILABLE", "Unavailable reply", 503, {
+            content: "expired",
+          }),
+        )
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText("Private insight body");
+  click("Accept insight");
+  click("Confirm acceptance");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  expect(
+    screen.queryByText(/Content retention expired. Refresh insights/),
+  ).toBeNull();
+});
+
+it.each(["expired-citation", "expired-list", "normal"])(
+  "does not republish stale title when a newer citation check is decisive %s",
+  async (state) => {
+    const normal = h.request.getMockImplementation();
+    if (!normal) throw Error("Expected a current transport");
+    let refresh = false;
+    h.request.mockImplementation(async (path, init) => {
+      if (refresh && path.endsWith("/insights") && state === "expired-list")
+        return [
+          {
+            ...insight,
+            title: "Expired insight",
+            body: "",
+            sources: [],
+            expired: true,
+          },
+        ];
+      if (
+        refresh &&
+        path.endsWith("/evidence/" + evidence.id) &&
+        state !== "normal"
+      )
+        return { ...evidence, expired: true, excerpt: "" };
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    await act(async () => {
+      click("Open insight");
+    });
+    await screen.findByText(insight.body);
+    refresh = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    if (state !== "normal") {
+      expect(screen.queryByText(insight.body)).toBeNull();
+      expect(screen.queryByText(insight.title)).toBeNull();
+    } else expect(screen.queryByText(insight.body)).toBeTruthy();
+  },
+);

@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -27,6 +28,7 @@ type Evidence = {
   origin: string;
   sourceClass: string | null;
   excerpt: string;
+  expired?: boolean;
   reference_url: string | null;
   observed_at: string | null;
   captured_at: string;
@@ -92,6 +94,7 @@ const manual = (item: Evidence) =>
   ["manual_customer", "trend_source"].includes(item.kind) &&
   item.origin === "manual";
 const correctable = (item: Evidence) =>
+  !item.expired &&
   manual(item) &&
   (item.kind === "trend_source"
     ? item.sourceClass === "manual_observation"
@@ -100,6 +103,23 @@ const correctable = (item: Evidence) =>
       )) &&
   item.provider === null &&
   item.provider_version === null;
+function withoutEvidenceContent(row: Evidence): Evidence {
+  return {
+    id: row.id,
+    version: row.version,
+    current_revision: row.current_revision,
+    captured_at: row.captured_at,
+    kind: row.kind,
+    origin: row.origin,
+    sourceClass: row.sourceClass,
+    expired: true,
+    excerpt: "",
+    reference_url: null,
+    observed_at: null,
+    provider: null,
+    provider_version: null,
+  };
+}
 function referenceLink(value: string | null): string | null {
   if (!value) return null;
   try {
@@ -209,6 +229,62 @@ function ManualEvidence({
   };
   const currentRef = useRef(isCurrent);
   currentRef.current = isCurrent;
+  // Expiry cannot be reversed by editing. Keep only the content-free
+  // management row so an overlapping read cannot restore earlier text.
+  const expiry = useManualExpiry();
+  const expiredIds = useRef(new Set<string>());
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("evidence", (ids) => {
+        if (!currentRef.current()) return;
+        setItems((rows) =>
+          rows.map((item) =>
+            ids.has(item.id) ? withoutEvidenceContent(item) : item,
+          ),
+        );
+        setEditor((value) =>
+          value?.evidence &&
+          !value.evidence.expired &&
+          ids.has(value.evidence.id)
+            ? null
+            : value,
+        );
+      }),
+    [expiry],
+  );
+  const acceptEvidence = useCallback(
+    (row: Evidence) => {
+      if (row.expired) {
+        expiredIds.current.add(row.id);
+        if (!expiry?.has(row.id)) expiry?.report("evidence", [row.id]);
+      }
+      return expiredIds.current.has(row.id) || expiry?.has(row.id)
+        ? withoutEvidenceContent(row)
+        : row;
+    },
+    [expiry],
+  );
+  const acceptPage = useCallback(
+    (rows: Evidence[]) => {
+      // Report a page as a single change. An older insight list cannot prove
+      // which of these sources it used.
+      expiry?.report(
+        "evidence",
+        rows.filter((row) => row.expired).map((row) => row.id),
+      );
+      const currentRows = rows.map(acceptEvidence);
+      setEditor((current) =>
+        current?.evidence &&
+        currentRows.some(
+          (item) => item.id === current.evidence?.id && item.expired,
+        )
+          ? null
+          : current,
+      );
+      return currentRows;
+    },
+    [acceptEvidence, expiry],
+  );
   const reload = useCallback(async () => {
     const attempt = ++sequence.current;
     const flight = {};
@@ -225,9 +301,18 @@ function ManualEvidence({
       // Capability absence or failure never activates private authoring. Reads
       // and removal remain independent of readiness for new customer content.
       const [evidence, capabilities] = await Promise.allSettled([
-        requestRef.current<HistoryPage>(
-          `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25`,
-        ),
+        requestRef
+          .current<HistoryPage>(
+            `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25`,
+          )
+          .then((value) => {
+            const page = historyPage(value, historyKind);
+            // A capability read must not delay withdrawal of a proved-expired
+            // correction or its citations in the other panel.
+            if (currentRef.current() && sequence.current === attempt)
+              acceptPage(page.items);
+            return page;
+          }),
         requestRef.current<{
           research?: { privacy?: boolean; manualTrends?: boolean };
         }>("/api/intelligence/workspaces/:workspaceId/capabilities"),
@@ -250,13 +335,10 @@ function ManualEvidence({
         return;
       }
       if (evidence.status === "fulfilled") {
-        try {
-          const page = historyPage(evidence.value, historyKind);
-          setItems(page.items);
-          setNextCursor(page.nextCursor);
-        } catch (cause) {
-          setReadError(message(cause));
-        }
+        // A sibling may also have learnt about expiry while capabilities
+        // were in flight. Apply the latest set before rendering.
+        setItems(evidence.value.items.map(acceptEvidence));
+        setNextCursor(evidence.value.nextCursor);
       } else {
         setItems([]);
         setReadError(message(evidence.reason));
@@ -266,7 +348,7 @@ function ManualEvidence({
       if (currentRef.current() && sequence.current === attempt)
         setLoading(false);
     }
-  }, [historyKind]);
+  }, [historyKind, acceptPage, acceptEvidence]);
   async function loadOlder() {
     if (
       !isCurrent() ||
@@ -299,11 +381,17 @@ function ManualEvidence({
         throw Error(
           "Manual history changed. Refresh evidence before loading more.",
         );
+      const currentRows = acceptPage(page.items);
       setItems((previous) => {
         const known = new Set(previous.map((item) => item.id));
+        const due = new Map(
+          currentRows
+            .filter((item) => item.expired)
+            .map((item) => [item.id, item]),
+        );
         return [
-          ...previous,
-          ...page.items.filter((item) => !known.has(item.id)),
+          ...previous.map((item) => due.get(item.id) ?? item),
+          ...currentRows.filter((item) => !known.has(item.id)),
         ];
       });
       setNextCursor(page.nextCursor);
@@ -368,7 +456,7 @@ function ManualEvidence({
     setError("");
     setNotice("");
     try {
-      const current = await requestRef.current<Evidence>(
+      const loaded = await requestRef.current<Evidence>(
         `${path}/${encodeURIComponent(item.id)}`,
       );
       if (
@@ -378,10 +466,21 @@ function ManualEvidence({
         (mode === "correct" && !privacyRef.current)
       )
         return;
+      if (loaded.id !== item.id || !manual(loaded) || loaded.kind !== item.kind)
+        throw new Error(
+          "This evidence could not be verified. Refresh the list.",
+        );
+      const current = acceptEvidence(loaded);
+      if (current.expired) {
+        setItems((rows) =>
+          rows.map((row) => (row.id === current.id ? current : row)),
+        );
+        if (mode === "correct") {
+          setError("This source is no longer available for correction.");
+          return;
+        }
+      }
       if (
-        current.id !== item.id ||
-        !manual(current) ||
-        current.kind !== item.kind ||
         current.sourceClass !== item.sourceClass ||
         typeof current.excerpt !== "string" ||
         !Number.isSafeInteger(current.version) ||
@@ -453,6 +552,7 @@ function ManualEvidence({
     onPendingChange?.(true);
     try {
       const result = await requestRef.current<{
+        expired?: boolean;
         localComplete?: boolean;
         pendingDestinations?: string[];
       }>(command.path, {
@@ -478,7 +578,12 @@ function ManualEvidence({
               : "Removed locally. No downstream updates are pending."
             : "Redaction was received. Refresh to check the current evidence.",
         );
-      } else setNotice("Evidence saved.");
+      } else
+        setNotice(
+          result.expired === true
+            ? "Earlier evidence command recorded. Content retention has expired."
+            : "Evidence saved.",
+        );
       onChanged?.(
         command.method === "DELETE" && result.localComplete === true
           ? command.path.split("/").at(-1)
@@ -495,6 +600,39 @@ function ManualEvidence({
         cause.status < 500
       ) {
         setPending(null);
+        if (
+          cause.status === 409 &&
+          cause.code === "CONFLICT" &&
+          cause.fields?.content === "expired"
+        ) {
+          const expiredId =
+            command.method === "PATCH"
+              ? command.path.split("/").at(-1)
+              : undefined;
+          if (expiredId) {
+            expiredIds.current.add(expiredId);
+            expiry?.report("evidence", [expiredId]);
+          }
+          // A current refusal is authoritative even when an earlier list GET
+          // remains in flight. Preserve no visible source text from that read.
+          sequence.current++;
+          historyFlight.current = null;
+          selection.current = null;
+          setLoading(false);
+          setLoadingOlder(false);
+          setItems([]);
+          setNextCursor(null);
+          setEditor(null);
+          setCloseReview(false);
+          setConflicted(false);
+          setError("");
+          setNotice(
+            "Evidence retention expired. Refresh evidence for content-free removal.",
+          );
+          onChanged?.();
+          onPendingChange?.(false);
+          return;
+        }
         if (cause.fields?.receipt === "redacted") {
           setItems([]);
           setEditor(null);
@@ -736,7 +874,14 @@ function ManualEvidence({
         const href = referenceLink(item.reference_url);
         return (
           <article className="surface section-space" key={item.id}>
-            <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
+            {item.expired ? (
+              <p>
+                Evidence retention expired. Content is unavailable. Removal
+                remains available.
+              </p>
+            ) : (
+              <p style={{ whiteSpace: "pre-wrap" }}>{item.excerpt}</p>
+            )}
             <p className="muted">
               {item.kind === "trend_source"
                 ? "Unverified manual trend observation"
@@ -808,7 +953,9 @@ function ManualEvidence({
               )}
               <article aria-label="Evidence selected for redaction">
                 <p style={{ whiteSpace: "pre-wrap" }}>
-                  {editor.evidence?.excerpt}
+                  {editor.evidence?.expired
+                    ? "Evidence retention expired. Content is unavailable. Removal remains available."
+                    : editor.evidence?.excerpt}
                 </p>
                 <p>Evidence {editor.evidence?.id}</p>
                 <p>
