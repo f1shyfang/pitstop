@@ -10,7 +10,10 @@ import {
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
-import { ManualCitationHistory } from "./manual-citation-history";
+import {
+  ManualCitationHistory,
+  manualTrendCitationReady,
+} from "./manual-citation-history";
 import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
@@ -81,6 +84,9 @@ type Evidence = {
   excerpt: string;
   expired?: boolean;
   current_revision: number;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
 };
 type Selection = { evidenceId: string; revision: number };
 type Editor = ObservationDraft & {
@@ -185,6 +191,7 @@ function ManualInsights({
   const kindRef = useRef(kind);
   kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
+  const knownCitationRevisions = useRef(new Map<string, number>());
   const expiry = useManualExpiry();
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
@@ -344,7 +351,11 @@ function ManualInsights({
       if (expired) historyStale.current = true;
       return {
         rows: [...byId.values()].filter(
-          (row) => !expiry?.has(row.id) && !due.has(row.id),
+          (row) =>
+            !expiry?.has(row.id) &&
+            !due.has(row.id) &&
+            row.current_revision >=
+              (knownCitationRevisions.current.get(row.id) ?? 0),
         ),
         failed,
         removed,
@@ -706,9 +717,11 @@ function ManualInsights({
   }
   useLayoutEffect(
     () =>
-      expiry?.subscribe("insights", (ids) => {
+      expiry?.subscribe("insights", (ids, reason) => {
         if (!current()) return;
         invalidateSummaries();
+        if (reason === "removed")
+          for (const id of ids) removedIds.current.add(id);
         setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
         if (
           refsFor(view.current.detail, view.current.editor).some((ref) =>
@@ -717,9 +730,11 @@ function ManualInsights({
         ) {
           // Expiry is not a scrub. Keep the original uncertain command for
           // reconciliation while clearing any previously visible citation.
-          purge(false, true);
+          purge(reason === "removed", reason !== "removed");
           setNotice(
-            "Citation retention expired. Reload the insight for content-free management.",
+            reason === "removed"
+              ? "A cited source was removed. Reload insights."
+              : "Citation retention expired. Reload the insight for content-free management.",
           );
         }
         if (!busyRef.current && !evidenceScope.current.pending) void reload();
@@ -934,8 +949,11 @@ function ManualInsights({
       evidence.some(
         (row) =>
           !row.expired &&
+          manualTrendCitationReady(row) &&
           row.id === ref.evidenceId &&
           row.current_revision === ref.revision &&
+          ref.revision >=
+            (knownCitationRevisions.current.get(ref.evidenceId) ?? 0) &&
           (row.kind !== "trend_source" || trendsSupported),
       ),
     );
@@ -1555,6 +1573,44 @@ function ManualInsights({
               trends={trendsSupported}
               disabled={locked || !privacy}
               invalidation={summaryEpoch.current}
+              canSelect={(id) =>
+                !!view.current.editor &&
+                (view.current.editor.sources.length < 100 ||
+                  view.current.editor.sources.some(
+                    (ref) => ref.evidenceId === id,
+                  ))
+              }
+              minimumRevision={(id) =>
+                knownCitationRevisions.current.get(id) ?? 0
+              }
+              onHeads={(heads) => {
+                if (!current()) return;
+                for (const row of heads)
+                  knownCitationRevisions.current.set(
+                    row.id,
+                    Math.max(
+                      row.current_revision,
+                      knownCitationRevisions.current.get(row.id) ?? 0,
+                    ),
+                  );
+                setEvidence((rows) =>
+                  rows.filter(
+                    (row) =>
+                      row.current_revision >=
+                      (knownCitationRevisions.current.get(row.id) ?? 0),
+                  ),
+                );
+                if (
+                  view.current.editor?.sources.some(
+                    (ref) =>
+                      ref.revision <
+                      (knownCitationRevisions.current.get(ref.evidenceId) ?? 0),
+                  )
+                )
+                  setNotice(
+                    "A selected source changed. Review its current revision before saving.",
+                  );
+              }}
               onKeyUnavailable={() => {
                 if (!current()) return;
                 setHistoryKeyMissing(true);
@@ -1583,7 +1639,11 @@ function ManualInsights({
                 if (reason === "expired") {
                   expiry?.report("insights", [id]);
                   invalidateSummaries();
-                } else if (reason === "removed") removedIds.current.add(id);
+                } else if (reason === "removed") {
+                  removedIds.current.add(id);
+                  invalidateSummaries();
+                  expiry?.reportRemoved("insights", [id]);
+                }
                 if (
                   refsFor(view.current.detail, view.current.editor).some(
                     (ref) => ref.evidenceId === id,
@@ -1600,11 +1660,18 @@ function ManualInsights({
               onSelect={(row) => {
                 if (
                   !current(true) ||
+                  !view.current.editor ||
+                  (view.current.editor.sources.length >= 100 &&
+                    !view.current.editor.sources.some(
+                      (ref) => ref.evidenceId === row.id,
+                    )) ||
                   !displayReady ||
                   !privacyRef.current ||
                   busyRef.current ||
                   pending ||
                   removedIds.current.has(row.id) ||
+                  row.current_revision <
+                    (knownCitationRevisions.current.get(row.id) ?? 0) ||
                   expiry?.has(row.id)
                 )
                   return;
@@ -1688,11 +1755,15 @@ function ManualInsights({
                       type="checkbox"
                       checked={checked}
                       disabled={
-                        !checked &&
-                        editor.sources.length >= 100 &&
-                        !editor.sources.some((ref) => ref.evidenceId === row.id)
+                        (!checked && !manualTrendCitationReady(row)) ||
+                        (!checked &&
+                          editor.sources.length >= 100 &&
+                          !editor.sources.some(
+                            (ref) => ref.evidenceId === row.id,
+                          ))
                       }
-                      onChange={() =>
+                      onChange={() => {
+                        if (!checked && !manualTrendCitationReady(row)) return;
                         setEditor({
                           ...editor,
                           sources: checked
@@ -1713,13 +1784,22 @@ function ManualInsights({
                                     revision: row.current_revision,
                                   },
                                 ],
-                        })
-                      }
+                        });
+                      }}
                     />
                     {row.excerpt} · Revision {row.current_revision} ·{" "}
                     {row.origin === "manual"
                       ? "Unverified manual evidence"
                       : "Unverified provider source"}
+                    {row.kind === "trend_source" && row.origin === "manual" && (
+                      <small>
+                        Observation window {row.windowStart ?? "unknown"} –{" "}
+                        {row.windowEnd ?? "unknown"}. Limitations{" "}
+                        {row.limitations ?? "not recorded"}.
+                        {!manualTrendCitationReady(row) &&
+                          " Correct these details in Evidence before citing this manual trend."}
+                      </small>
+                    )}
                   </label>
                 );
               })}

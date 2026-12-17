@@ -14,6 +14,9 @@ export type ManualCitation = {
   current_revision: number;
   version: number;
   expired?: boolean;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  limitations?: string | null;
 };
 type Page = { items: ManualCitation[]; nextCursor: string | null };
 const path = "/api/intelligence/workspaces/:workspaceId/evidence";
@@ -32,9 +35,26 @@ function verified(row: ManualCitation, kind: string) {
     (row.sourceClass === null || typeof row.sourceClass === "string")
   );
 }
+export function manualTrendCitationReady(
+  row: Pick<
+    ManualCitation,
+    "kind" | "origin" | "windowStart" | "windowEnd" | "limitations"
+  >,
+): boolean {
+  if (row.kind !== "trend_source" || row.origin !== "manual") return true;
+  return (
+    typeof row.windowStart === "string" &&
+    Number.isFinite(Date.parse(row.windowStart)) &&
+    typeof row.windowEnd === "string" &&
+    Number.isFinite(Date.parse(row.windowEnd)) &&
+    Date.parse(row.windowStart) <= Date.parse(row.windowEnd) &&
+    typeof row.limitations === "string" &&
+    !!row.limitations.trim()
+  );
+}
 function citable(row: ManualCitation) {
   return row.kind === "trend_source"
-    ? row.sourceClass === "manual_observation"
+    ? row.sourceClass === "manual_observation" && manualTrendCitationReady(row)
     : ["manual_observation", "manual_review"].includes(row.sourceClass ?? "");
 }
 function page(value: Page, kind: string): Page {
@@ -63,7 +83,10 @@ type Props = {
   onReading: (token: object, reading: boolean, id: string) => void;
   onUnavailable: (id: string, reason: "expired" | "removed" | "access") => void;
   onSelect: (row: ManualCitation) => void;
+  canSelect?: (id: string) => boolean;
   onKeyUnavailable?: () => void;
+  onHeads?: (rows: readonly ManualCitation[]) => void;
+  minimumRevision?: (id: string) => number;
   isUnavailable?: (id: string) => boolean;
 };
 
@@ -165,6 +188,7 @@ export function ManualCitationHistory(props: Props) {
         return;
       }
       const available = result.items.filter((row) => !isUnavailable(row.id));
+      live.current.onHeads?.(available);
       setRows((old) =>
         continuation
           ? [
@@ -245,15 +269,23 @@ export function ManualCitationHistory(props: Props) {
       }
       if (
         !citable(row) ||
-        row.current_revision < selected.current_revision ||
+        row.current_revision <
+          Math.max(
+            selected.current_revision,
+            live.current.minimumRevision?.(row.id) ?? 0,
+          ) ||
         row.version < selected.version ||
         (row.current_revision === selected.current_revision &&
           (row.excerpt !== selected.excerpt ||
-            row.sourceClass !== selected.sourceClass))
+            row.sourceClass !== selected.sourceClass ||
+            (row.windowStart ?? null) !== (selected.windowStart ?? null) ||
+            (row.windowEnd ?? null) !== (selected.windowEnd ?? null) ||
+            (row.limitations ?? null) !== (selected.limitations ?? null)))
       )
         throw Error(
           "Current source could not be verified. Reload history and review it again.",
         );
+      live.current.onHeads?.([row]);
       setReview({
         row,
         changed:
@@ -345,9 +377,19 @@ export function ManualCitationHistory(props: Props) {
                 >
                   Review source
                 </Button>
+                {row.kind === "trend_source" && (
+                  <p>
+                    Observation window {row.windowStart ?? "unknown"} –{" "}
+                    {row.windowEnd ?? "unknown"}. Limitations{" "}
+                    {row.limitations ?? "not recorded"}.
+                  </p>
+                )}
                 {!citable(row) && (
                   <p>
-                    This manual source has no supported citation classification.
+                    {row.kind === "trend_source" &&
+                    !manualTrendCitationReady(row)
+                      ? "Correct the observation window and limitations in Evidence before citing this manual trend."
+                      : "This manual source has no supported citation classification."}
                   </p>
                 )}
               </article>
@@ -370,19 +412,30 @@ export function ManualCitationHistory(props: Props) {
                 </p>
               )}
               <p>{review.row.excerpt}</p>
+              {review.row.kind === "trend_source" && (
+                <p>
+                  Observation window {review.row.windowStart} –{" "}
+                  {review.row.windowEnd}. Limitations {review.row.limitations}.
+                </p>
+              )}
               <p>
                 Revision {review.row.current_revision} · Unverified manual
                 evidence
               </p>
               <Button
                 type="button"
-                disabled={props.disabled || busy}
+                disabled={
+                  props.disabled ||
+                  busy ||
+                  props.canSelect?.(review.row.id) === false
+                }
                 onClick={() => {
                   if (
                     !live.current.current() ||
                     live.current.disabled ||
                     flight.current ||
-                    isUnavailable(review.row.id)
+                    isUnavailable(review.row.id) ||
+                    live.current.canSelect?.(review.row.id) === false
                   )
                     return;
                   live.current.onSelect(review.row);
@@ -391,6 +444,12 @@ export function ManualCitationHistory(props: Props) {
               >
                 Select reviewed revision {review.row.current_revision}
               </Button>
+              {props.canSelect?.(review.row.id) === false && (
+                <p>
+                  Citation limit reached. Remove a citation before selecting
+                  another source.
+                </p>
+              )}
             </section>
           )}
         </>

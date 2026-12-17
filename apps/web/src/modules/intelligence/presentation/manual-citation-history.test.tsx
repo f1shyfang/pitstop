@@ -112,6 +112,9 @@ it("browses manual trend history independently", async () => {
     kind: "trend_source",
     sourceClass: "manual_observation",
     excerpt: "Manual trend note",
+    windowStart: "2026-01-01T00:00:00Z",
+    windowEnd: "2026-01-07T00:00:00Z",
+    limitations: "Owner interpretation only",
   };
   h.request.mockImplementation(async (path: string) =>
     path.includes("?") ? { items: [trend], nextCursor: null } : trend,
@@ -385,4 +388,13 @@ it("keeps unsupported legacy manual rows read-only without trapping older pages"
     screen.getAllByRole("button", { name: "Review source" })[1],
   ).toHaveProperty("disabled", false);
   expect(h.request).toHaveBeenCalledTimes(2);
+});
+it("refuses an exact detail older than a positively known current head", async () => {
+  render(<ManualCitationHistory {...props()} minimumRevision={() => 2} />);
+  click("Browse manual customer history");
+  await screen.findByText(/Retained manual note/);
+  click("Review source");
+  await screen.findByText(/This source could not be verified/);
+  expect(screen.queryByRole("button", { name: /Select reviewed/ })).toBeNull();
+  expect(selected).not.toHaveBeenCalled();
 });

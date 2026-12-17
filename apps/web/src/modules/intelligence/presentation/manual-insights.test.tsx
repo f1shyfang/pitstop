@@ -1127,6 +1127,11 @@ const trendEvidence = {
   ...evidence,
   kind: "trend_source",
   excerpt: "Exact trend observation",
+  sourceClass: "manual_observation",
+  version: 3,
+  windowStart: "2026-01-01T00:00:00Z",
+  windowEnd: "2026-01-07T00:00:00Z",
+  limitations: "Owner interpretation only",
 };
 const trendInsight = {
   ...insight,
@@ -3207,4 +3212,429 @@ it("suspends the exact pending command after manual history proves key loss and 
   const writes = h.request.mock.calls.filter(([, init]) => init?.method);
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(before);
+});
+
+const pickerOld = {
+  ...evidence,
+  id: "33333333-3333-4333-8333-333333333333",
+  sourceClass: "manual_review",
+  version: 3,
+  excerpt: "Older private note",
+};
+const pickerFixed = {
+  ...pickerOld,
+  version: 4,
+  current_revision: 4,
+  excerpt: "Corrected older private note",
+};
+const pickerOther = {
+  ...evidence,
+  sourceClass: "manual_observation",
+  version: 3,
+};
+const pickerWrites = () =>
+  h.request.mock.calls.filter(([, init]) => init?.method);
+async function pickerNew() {
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "My retained new draft" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Draft body" },
+  });
+}
+async function pickerCommitChoice(revision: number) {
+  click("Review source");
+  const select = "Select reviewed revision " + revision;
+  await screen.findByRole("button", { name: select });
+  click(select);
+}
+it.each(["discovery", "exact review", "older page"] as const)(
+  "picker knows a selected older revision was corrected from %s and must retain its order until explicit substitution",
+  async (state) => {
+    let corrected = false;
+    const normal = implementation();
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/evidence?view=manual&")) {
+        if (corrected && state === "older page" && !path.includes("cursor="))
+          return { items: [pickerOther], nextCursor: "signed+end" };
+        return {
+          items: [
+            corrected && state !== "exact review" ? pickerFixed : pickerOld,
+          ],
+          nextCursor: null,
+        };
+      }
+      if (path.endsWith("/evidence/" + pickerOld.id))
+        return corrected ? pickerFixed : pickerOld;
+      if (path.endsWith("/evidence")) return [pickerOther];
+      if (init?.method && JSON.parse(init.body).sources[0]?.revision === 3)
+        throw new ApiError(
+          "CONFLICT",
+          "The record changed. Refresh and try again.",
+          409,
+        );
+      return normal(path, init);
+    });
+    await pickerNew();
+    click("Browse manual customer history");
+    await screen.findByRole("button", { name: "Review source" });
+    await pickerCommitChoice(3);
+    fireEvent.click(screen.getByLabelText(/Customer observation/));
+    expect(screen.getByText(/2 of 100/)).toBeTruthy();
+    corrected = true;
+    await act(async () => click("Reload citation history"));
+    if (state === "older page")
+      await act(async () => click("Load older manual citations"));
+    if (state !== "exact review") {
+      await screen.findByText(/Corrected older private note/);
+      expect
+        .soft(screen.getByRole("button", { name: "Save insight" }))
+        .toHaveProperty("disabled", true);
+      await act(async () => click("Save insight"));
+      expect(pickerWrites()).toHaveLength(0);
+    }
+    const article = within(
+      screen.getByRole("region", { name: "Manual citation history" }),
+    )
+      .getByText(
+        state === "exact review"
+          ? /Older private note · Revision/
+          : /Corrected older private note · Revision/,
+      )
+      .closest("article");
+    fireEvent.click(
+      within(article!).getByRole("button", { name: "Review source" }),
+    );
+    await screen.findByRole("button", { name: "Select reviewed revision 4" });
+    expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    click("Select reviewed revision 4");
+    expect(screen.getByLabelText("Insight title")).toHaveProperty(
+      "value",
+      "My retained new draft",
+    );
+    click("Save insight");
+    await screen.findByText("Insight saved.");
+    expect(JSON.parse(pickerWrites()[0][1].body).sources).toEqual([
+      { evidenceId: pickerOld.id, revision: 4 },
+      { evidenceId: pickerOther.id, revision: 3 },
+    ]);
+  },
+);
+
+it.each(["legacy", "complete"] as const)(
+  "picker respects the actual manual trend citation metadata contract for %s heads",
+  async (state) => {
+    h.manualTrends = true;
+    const normal = implementation();
+    const historical = {
+      ...evidence,
+      id: "55555555-5555-4555-8555-555555555555",
+      kind: "trend_source",
+      origin: "manual",
+      version: 3,
+      sourceClass: "manual_observation",
+      excerpt: "Retained manual trend.",
+      provider: null,
+      provider_version: null,
+      external_id: null,
+      reference_url: null,
+      windowStart: state === "legacy" ? null : "2026-12-01T00:00:00.000Z",
+      windowEnd: state === "legacy" ? null : "2026-12-05T00:00:00.000Z",
+      limitations: state === "legacy" ? null : "Unverified sample",
+    };
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/evidence?view=manual-trends&"))
+        return { items: [historical], nextCursor: null };
+      if (path.endsWith("/evidence/" + historical.id)) return historical;
+      if (path.endsWith("/evidence")) return [];
+      if (init?.method && state === "legacy")
+        throw new ApiError(
+          "CONFLICT",
+          "The record changed. Refresh and try again.",
+          409,
+        );
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    click("Add customer insight");
+    await screen.findByLabelText("Insight title");
+    fireEvent.change(screen.getByLabelText("Insight title"), {
+      target: { value: "Healthy title" },
+    });
+    fireEvent.change(screen.getByLabelText("Insight body"), {
+      target: { value: "Healthy draft" },
+    });
+    await act(async () => click("Browse manual trend history"));
+    await screen.findByText(/Retained manual trend/);
+    const review = screen.queryByRole("button", { name: "Review source" });
+    if (review) await act(async () => fireEvent.click(review));
+    const select = screen.queryByRole("button", {
+      name: "Select reviewed revision 3",
+    });
+    if (select) await act(async () => fireEvent.click(select));
+    await act(async () => click("Save insight"));
+    const writes = h.transport.mock.calls.filter(([, init]) => init?.method);
+    if (state === "legacy") {
+      expect.soft(writes).toHaveLength(0);
+      expect(screen.getByLabelText("Insight title")).toHaveProperty(
+        "disabled",
+        false,
+      );
+    } else {
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(writes[0][1].body).sources).toEqual([
+        { evidenceId: historical.id, revision: 3 },
+      ]);
+    }
+  },
+);
+
+it.each(["add", "replace"] as const)(
+  "at 100 selections the picker cannot silently ignore an explicit %s",
+  async (mode) => {
+    const normal = implementation();
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      ...evidence,
+      id: "90000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+      version: 3,
+      sourceClass: "manual_observation",
+      excerpt: "Bulk source " + i,
+    }));
+    const target = {
+      ...many[40],
+      id:
+        mode === "replace"
+          ? many[40].id
+          : "30000000-0000-4000-8000-000000000001",
+      version: 4,
+      current_revision: 4,
+      excerpt: "Picker target",
+    };
+    let began = false;
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method) return insight;
+      if (path.endsWith("/insights/" + insight.id))
+        return {
+          ...insight,
+          sources: many.map((r) => ({
+            evidence_id: r.id,
+            revision: r.current_revision,
+          })),
+        };
+      if (path.endsWith("/evidence")) return many;
+      if (path.includes("/evidence?view=manual&")) {
+        began = true;
+        return { items: [target], nextCursor: null };
+      }
+      if (began && path.endsWith("/evidence/" + target.id)) return target;
+      if (path.includes("/evidence/"))
+        return many.find((r) => path.endsWith("/" + r.id));
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    await act(async () => click("Open insight"));
+    await act(async () => click("Edit insight"));
+    expect(screen.getByText(/100 of 100 citations/)).toBeTruthy();
+    await act(async () => click("Browse manual customer history"));
+    await act(async () => click("Review source"));
+    const choose = screen.queryByRole("button", {
+      name: "Select reviewed revision 4",
+    });
+    if (mode === "add") {
+      expect(choose).toBeTruthy();
+      expect(choose).toHaveProperty("disabled", true);
+      expect(screen.getByText(/Citation limit reached/)).toBeTruthy();
+      if (choose && !(choose as HTMLButtonElement).disabled) {
+        fireEvent.click(choose);
+        expect(screen.getByLabelText(/Picker target/)).toHaveProperty(
+          "checked",
+          false,
+        );
+        expect(
+          screen.queryByText(
+            /remove .*citation|citation limit|maximum .*citation/i,
+          ),
+        ).not.toBeNull();
+      }
+    } else {
+      expect(choose).toBeTruthy();
+      fireEvent.click(choose!);
+      await act(async () => click("Save insight"));
+      const body = JSON.parse(
+        h.request.mock.calls.find(([, init]) => init?.method)?.[1].body,
+      );
+      expect(body.sources).toEqual(
+        many.map((r, i) => ({ evidenceId: r.id, revision: i === 40 ? 4 : 3 })),
+      );
+    }
+  },
+);
+
+it.each(["legacy", "complete"] as const)(
+  "refuses legacy manual trend metadata in recent choices while preserving %s visibility",
+  async (state) => {
+    h.manualTrends = true;
+    const normal = implementation();
+    const manual = {
+      ...trendEvidence,
+      windowStart: state === "legacy" ? null : trendEvidence.windowStart,
+      windowEnd: state === "legacy" ? null : trendEvidence.windowEnd,
+      limitations: state === "legacy" ? null : trendEvidence.limitations,
+    };
+    h.transport.mockImplementation(async (path, init) =>
+      path.endsWith("/evidence") ? [manual] : normal(path, init),
+    );
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    click("Add customer insight");
+    await screen.findByLabelText("Insight title");
+    fireEvent.change(screen.getByLabelText("Insight title"), {
+      target: { value: "Healthy recent draft" },
+    });
+    fireEvent.change(screen.getByLabelText("Insight body"), {
+      target: { value: "Healthy interpretation" },
+    });
+    const option = screen.getByRole("checkbox", {
+      name: /Exact trend observation/,
+    });
+    expect(option).toHaveProperty("disabled", state === "legacy");
+    fireEvent.click(option);
+    if (state === "legacy") {
+      expect(
+        screen.getByText(/Correct these details in Evidence/),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Save insight" }),
+      ).toHaveProperty("disabled", true);
+    } else {
+      expect(option).toHaveProperty("checked", true);
+      expect(
+        screen.getByRole("button", { name: "Save insight" }),
+      ).toHaveProperty("disabled", false);
+    }
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
+it("retains an existing legacy trend citation for review while refusing stale eligibility", async () => {
+  h.manualTrends = true;
+  const normal = implementation();
+  const legacy = {
+    ...trendEvidence,
+    windowStart: null,
+    windowEnd: null,
+    limitations: null,
+  };
+  h.transport.mockImplementation(async (path, init) =>
+    path.endsWith(`/evidence/${legacy.id}`) || path.endsWith("/evidence")
+      ? path.endsWith("/evidence")
+        ? [legacy]
+        : legacy
+      : normal(path, init),
+  );
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Open insight");
+  await screen.findByText(insight.body);
+  expect(screen.getByRole("button", { name: "Accept insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  click("Edit insight");
+  await screen.findByLabelText("Insight title");
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    insight.title,
+  );
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(screen.getByText(/Correct these details in Evidence/)).toBeTruthy();
+  click("Reload evidence choices");
+  await screen.findByLabelText("Insight title");
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("keeps a positively newer citation floor through older evidence-choice responses", async () => {
+  let corrected = false;
+  const normal = implementation();
+  h.transport.mockImplementation(async (path, init) => {
+    if (path.includes("/evidence?view=manual&"))
+      return { items: [corrected ? pickerFixed : pickerOld], nextCursor: null };
+    if (path.endsWith(`/evidence/${pickerOld.id}`)) return pickerOld;
+    if (path.endsWith("/evidence")) return [pickerOther];
+    return normal(path, init);
+  });
+  await pickerNew();
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  await pickerCommitChoice(3);
+  fireEvent.click(screen.getByLabelText(/Customer observation/));
+  corrected = true;
+  await act(async () => click("Reload citation history"));
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  await act(async () => click("Reload evidence choices"));
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    "My retained new draft",
+  );
+  expect(screen.getByText(/2 of 100/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(pickerWrites()).toHaveLength(0);
+});
+it("preserves an exact uncertain command when a held history page reveals a newer selected source", async () => {
+  const normal = implementation();
+  let held = false;
+  let finish!: (value: unknown) => void;
+  let first = true;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method && first) {
+      first = false;
+      throw new ApiError("INTERNAL_ERROR", "Lost reply", 503);
+    }
+    if (path.includes("/evidence?view=manual&"))
+      return held
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : { items: [pickerOld], nextCursor: null };
+    if (path.endsWith(`/evidence/${pickerOld.id}`)) return pickerOld;
+    return normal(path, init);
+  });
+  await pickerNew();
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  await pickerCommitChoice(3);
+  held = true;
+  click("Reload citation history");
+  click("Save insight");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  const original = pickerWrites()[0];
+  await act(async () => finish({ items: [pickerFixed], nextCursor: null }));
+  expect(pickerWrites()).toHaveLength(1);
+  click("Retry exact command");
+  await screen.findByText("Insight saved.");
+  expect(pickerWrites()).toHaveLength(2);
+  expect(pickerWrites()[1]).toEqual(original);
+  expect(JSON.parse(original[1].body).sources).toEqual([
+    { evidenceId: pickerOld.id, revision: 3 },
+  ]);
 });
