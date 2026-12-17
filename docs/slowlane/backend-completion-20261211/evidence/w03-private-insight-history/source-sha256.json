@@ -8,7 +8,7 @@
   "apps/web/src/modules/intelligence/presentation/handlers.ts": "710f0876484859644716febf46b52b61a9c11dd62a99e3387889146b96e938a6",
   "apps/web/src/modules/intelligence/presentation/http.ts": "dbc7a3eb070bf950b42dd0f0fe067d90b0d69b40506dab3ecc21c4dcc4bf7e02",
   "apps/web/src/modules/intelligence/presentation/insight-history.test.ts": "58fe544af53ce8bc26044134884cbf639eb53b52b92c5cf4c3600bfc9c074a4a",
-  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "23b36f8bfb0f8c329418f065e1872c0aaa62005175eebcb37d3358079914f7d5",
-  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "7f9da5fcbe0069b3e5fa97808739bf2437022eb4b86bffc224b580dd2e43312d",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "0b9ae090574939a114bc3effcc34f7a736d814c335098b49f55de7b9dbb5fd53",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "1e4a2f84dcf6c7475b396549a2fabb990db32274afd91f9300dffbf92af6f0d7",
   "apps/web/src/modules/intelligence/presentation/manual-retention.test.tsx": "130427f69db91bded8b6f9d0c438a94c9089c702d522e750ad905664d2bc3454"
 }
