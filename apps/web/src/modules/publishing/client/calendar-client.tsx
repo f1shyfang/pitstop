@@ -13,9 +13,11 @@ import {
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { ACTOR_TIME_ZONES } from "@/modules/identity/domain/prefs";
-import type {
-  PublishingCalendarItem,
-  PublishingCalendarPage,
+import {
+  type PublicationState,
+  type PublishingCalendarItem,
+  type PublishingCalendarPage,
+  publicationStates,
 } from "../contracts";
 import {
   actorCalendarTimeZone,
@@ -31,6 +33,19 @@ import {
 import { CalendarReviewQueue } from "./calendar-review-queue";
 import { PlacementEditor } from "./placement-editor";
 import { PublicationDelivery } from "./publication-delivery";
+
+const publicationStateLabels: Record<PublicationState, string> = {
+  draft: "Planned draft",
+  scheduled: "Scheduled",
+  dispatching: "Dispatching",
+  processing: "Processing",
+  awaiting_user_action: "Awaiting user action",
+  published: "Published",
+  blocked: "Blocked",
+  failed: "Failed",
+  outcome_unknown: "Outcome unknown",
+  cancelled: "Cancelled",
+};
 
 type Snapshot = Readonly<{
   key: string;
@@ -207,6 +222,18 @@ function CalendarContent() {
         activeSave.current = null;
     }
   };
+  const filterScope = [
+    actorId,
+    workspaceId,
+    workspace.generation,
+    workspace.status,
+  ].join("\u0000");
+  const [stateFilter, setStateFilter] = useState<{
+    scope: string;
+    state: PublicationState;
+  } | null>(null);
+  const publicationState =
+    stateFilter?.scope === filterScope ? stateFilter.state : undefined;
   const [selectedDay, setSelectedDay] = useState<{
     key: string;
     date: string;
@@ -222,6 +249,7 @@ function CalendarContent() {
     canonicalZone,
     preferenceVersion,
     explicitZone === null ? "preferred" : "override",
+    publicationState ?? "all",
   ].join("\u0000");
   const bounds = useMemo(
     () =>
@@ -243,11 +271,13 @@ function CalendarContent() {
       return mergeCalendarItems(
         [],
         items.map((row) => reviews.rows.get(row.placementId) ?? row),
-      ).filter((row) =>
-        instantIsInRange(row.scheduledAt, bounds.start, bounds.end),
+      ).filter(
+        (row) =>
+          instantIsInRange(row.scheduledAt, bounds.start, bounds.end) &&
+          (publicationState === undefined || row.state === publicationState),
       );
     },
-    [bounds, reviews],
+    [bounds, reviews, publicationState],
   );
   const liveKey = useRef(key);
   liveKey.current = key;
@@ -324,6 +354,8 @@ function CalendarContent() {
         });
         if (explicitZone === null)
           query.set("preferenceVersion", String(preferenceVersion));
+        if (publicationState !== undefined)
+          query.set("state", publicationState);
         if (cursor !== null) query.set("cursor", cursor);
         const page = await request<
           PublishingCalendarPage & { preferenceVersion?: number }
@@ -332,6 +364,12 @@ function CalendarContent() {
           { signal: controller.signal },
         );
         if (!valid()) return;
+        if (
+          page.state !== publicationState ||
+          (publicationState !== undefined &&
+            page.items.some((row) => row.state !== publicationState))
+        )
+          throw Error("calendar_publication_state_changed");
         if (
           page.workspaceId !== workspaceId ||
           page.displayTimeZone !== canonicalZone ||
@@ -387,6 +425,7 @@ function CalendarContent() {
       canonicalZone,
       explicitZone,
       preferenceVersion,
+      publicationState,
       workspaceId,
       request,
       snapshot,
@@ -580,6 +619,9 @@ function CalendarContent() {
     if (!visible || busy.current) return;
     void loadPage(key, visible.cursor, visible.items);
   };
+  const filterLocked =
+    selectedDay?.key === key ||
+    [...commandOwners.current.values()].some((owner) => owner.key === key);
   const zones = [
     ...new Set([
       ...ACTOR_TIME_ZONES,
@@ -657,6 +699,64 @@ function CalendarContent() {
       )}
       {canonicalZone && (
         <>
+          <label className="inline">
+            Publication state{" "}
+            <select
+              value={publicationState ?? "all"}
+              disabled={
+                filterLocked || saveBusy || workspace.status !== "ready"
+              }
+              onChange={(event) => {
+                const value = event.target.value;
+                const live = workspace.current();
+                if (
+                  live.status !== "ready" ||
+                  live.actor?.id !== actorId ||
+                  live.selectedWorkspace?.id !== workspaceId ||
+                  live.generation !== generation
+                )
+                  return;
+                if (
+                  filterLocked ||
+                  saveBusy ||
+                  !scopeCanLoad.current ||
+                  key !== liveKey.current
+                )
+                  return;
+                if (value === "all") setStateFilter(null);
+                else if (publicationStates.includes(value as PublicationState))
+                  setStateFilter({
+                    scope: filterScope,
+                    state: value as PublicationState,
+                  });
+              }}
+            >
+              <option value="all">All publication states</option>
+              {publicationStates.map((state) => (
+                <option key={state} value={state}>
+                  {publicationStateLabels[state]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filterLocked && (
+            <p className="muted">
+              Close this day and finish pending placement changes before
+              changing the filter.
+            </p>
+          )}
+          {deepLink && publicationState !== undefined && (
+            <p className="muted">
+              Choose All publication states to look for a linked placement
+              outside this filter.
+            </p>
+          )}
+          {publicationState !== undefined && (
+            <p className="muted">
+              Showing {publicationStateLabels[publicationState].toLowerCase()}{" "}
+              dated placements. The undated review queue is unchanged.
+            </p>
+          )}
           <div className="calendar-toolbar">
             <h2>{label}</h2>
             <div className="inline">
@@ -874,7 +974,11 @@ function CalendarContent() {
                   </div>
                 ))
               ) : visible?.phase === "ready" && visible.exhausted ? (
-                <p className="muted">No placements on this day.</p>
+                <p className="muted">
+                  {publicationState === undefined
+                    ? "No placements on this day."
+                    : "No placements match this publication state on this day."}
+                </p>
               ) : null}
             </section>
           )}
@@ -884,7 +988,11 @@ function CalendarContent() {
             </p>
           )}
           {visible?.exhausted && visible.items.length === 0 && (
-            <p className="muted">Nothing scheduled in {label}.</p>
+            <p className="muted">
+              {publicationState === undefined
+                ? `Nothing scheduled in ${label}.`
+                : `No dated placements match this publication state in ${label}.`}
+            </p>
           )}
           {visible &&
             (visible.plannedDraftsUnavailable || visible.phase === "ready") && (

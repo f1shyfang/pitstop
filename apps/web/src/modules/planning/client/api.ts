@@ -19,8 +19,8 @@ export class PlanningClientError extends Error {
 }
 
 /** Uses Identity's generation-fenced API client and validated workspace selector. */
-export function usePlanningFetch() {
-  const { request } = useWorkspaceApi();
+export function usePlanningFetch(denial?: "resource-denied") {
+  const { request } = useWorkspaceApi(denial);
   return useCallback(
     <T>(path: string, init: RequestInit = {}): Promise<T> => {
       if (!path.startsWith("/api/planning/"))

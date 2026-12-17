@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { expect, it } from "vitest";
 import { requestDigest } from "../application/commands";
 import { createIntelligenceHandlers } from "../presentation/handlers";
+import { createOpportunityRepository } from "./audience-opportunity-repository";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
@@ -977,6 +979,601 @@ it.each(["remove", "expire"])(
       }
     } finally {
       await client.close();
+    }
+  },
+  60000,
+);
+
+it("withholds due evidence and derived insight content in reads and exact receipt replay without purging", async () => {
+  const f = await manualWorkspace();
+  try {
+    const sourceBody = {
+      excerpt: "Private expired original",
+      referenceUrl: "https://example.test/private-expired",
+    };
+    const sourceKey = randomUUID();
+    const created = await f.mutate(
+      "evidence",
+      f.workspace,
+      "POST",
+      sourceBody,
+      undefined,
+      sourceKey,
+    );
+    const sourceId = (await created.json()).data.id as string;
+    const insightBody = {
+      kind: "customer",
+      title: "Private expired title",
+      body: "Private expired interpretation",
+      sources: [{ evidenceId: sourceId, revision: 1 }],
+    };
+    const insightKey = randomUUID();
+    const insight = await f.mutate(
+      "insights",
+      f.workspace,
+      "POST",
+      insightBody,
+      undefined,
+      insightKey,
+    );
+    const insightId = (await insight.json()).data.id as string;
+    await f.client.query(
+      "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=$1 AND evidence_id=$2",
+      [f.workspace, sourceId],
+    );
+    const get = async (
+      route: "evidence" | "insights",
+      id?: string,
+      query = "",
+    ) => {
+      const request = new Request(`https://local.test/${route}${query}`);
+      const response =
+        route === "evidence"
+          ? await f.handlers.evidence(request, f.workspace, id)
+          : await f.handlers.insights(request, f.workspace, id);
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    };
+    // A historical receipt can contain old content. Its exact replay must
+    // resolve only through the current safe projection, never that old result.
+    await f.client.query(
+      "UPDATE intelligence_mutation_receipts SET result=result || $1::jsonb WHERE workspace_id=$2 AND key=$3",
+      [
+        JSON.stringify({ oldSensitiveResult: insightBody.body }),
+        f.workspace,
+        insightKey,
+      ],
+    );
+    const head = await get("evidence", sourceId);
+    expect(head).toMatchObject({
+      id: sourceId,
+      current_revision: 1,
+      version: 1,
+      expired: true,
+    });
+    const due = await get("insights", insightId);
+    expect(due).toMatchObject({
+      id: insightId,
+      status: "draft",
+      version: 1,
+      expired: true,
+    });
+    const reads = [
+      head,
+      due,
+      await get("evidence"),
+      await get("evidence", undefined, "?view=manual&limit=1"),
+      await get("insights"),
+      (
+        await (
+          await f.mutate(
+            "evidence",
+            f.workspace,
+            "POST",
+            sourceBody,
+            undefined,
+            sourceKey,
+          )
+        ).json()
+      ).data,
+      (
+        await (
+          await f.mutate(
+            "insights",
+            f.workspace,
+            "POST",
+            insightBody,
+            undefined,
+            insightKey,
+          )
+        ).json()
+      ).data,
+    ];
+    for (const value of reads) {
+      const text = JSON.stringify(value);
+      for (const secret of [
+        sourceBody.excerpt,
+        sourceBody.referenceUrl,
+        insightBody.title,
+        insightBody.body,
+      ])
+        expect(text).not.toContain(secret);
+    }
+    expect(
+      (
+        await f.client.query(
+          "SELECT redacted_at FROM intelligence_evidence WHERE id=$1",
+          [sourceId],
+        )
+      ).rows,
+    ).toEqual([{ redacted_at: null }]);
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "archive", expectedVersion: 1 },
+          insightId,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await f.mutate(
+          "evidence",
+          f.workspace,
+          "DELETE",
+          { expectedVersion: 2 },
+          sourceId,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await f.mutate(
+          "evidence",
+          f.workspace,
+          "DELETE",
+          { expectedVersion: 1 },
+          sourceId,
+        )
+      ).status,
+    ).toBe(200);
+  } finally {
+    await f.client.close();
+  }
+});
+
+it("refuses expired exact citations and own insight lifetime without changing commands or receipts", async () => {
+  const f = await manualWorkspace();
+  try {
+    const old = await f.evidence(f.workspace),
+      fresh = await f.evidence(f.workspace),
+      foreign = await f.evidence(f.foreignWorkspace);
+    const body = {
+      kind: "customer",
+      title: "Claim",
+      body: "Interpretation",
+      sources: [{ evidenceId: old.id, revision: 1 }],
+    };
+    const created = await f.mutate("insights", f.workspace, "POST", body);
+    const id = (await created.json()).data.id as string;
+    expect(
+      (
+        await f.mutate(
+          "evidence",
+          f.workspace,
+          "PATCH",
+          { expectedVersion: 1, excerpt: "Fresh current revision" },
+          old.id,
+        )
+      ).status,
+    ).toBe(200);
+    await f.client.query(
+      "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE evidence_id=$1 AND revision=1",
+      [old.id],
+    );
+    const before = await f.client.query(
+      "SELECT * FROM intelligence_mutation_receipts ORDER BY operation,key",
+    );
+    const dueSource = await f.mutate("insights", f.workspace, "POST", {
+      ...body,
+      sources: [{ evidenceId: old.id, revision: 2 }],
+    });
+    expect(dueSource.status).toBe(409);
+    expect((await dueSource.json()).error.fields).toEqual({
+      content: "expired",
+    });
+    for (const evidenceId of [foreign.id, randomUUID()]) {
+      const unknown = await f.mutate("insights", f.workspace, "POST", {
+        ...body,
+        sources: [{ evidenceId, revision: 1 }],
+      });
+      expect(unknown.status).toBe(409);
+      expect((await unknown.json()).error).not.toHaveProperty("fields");
+    }
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          {
+            action: "edit",
+            expectedVersion: 1,
+            title: body.title,
+            body: body.body,
+            sources: [{ evidenceId: fresh.id, revision: 1 }],
+          },
+          id,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "accept", expectedVersion: 1 },
+          id,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await f.mutate(
+          "evidence",
+          f.workspace,
+          "PATCH",
+          { expectedVersion: 2, excerpt: "Renewal" },
+          old.id,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      await f.client.query(
+        "SELECT * FROM intelligence_mutation_receipts ORDER BY operation,key",
+      ),
+    ).toEqual(before);
+    const healthyBody = {
+      ...body,
+      sources: [{ evidenceId: fresh.id, revision: 1 }],
+    };
+    const own = await f.mutate("insights", f.workspace, "POST", healthyBody);
+    const ownId = (await own.json()).data.id as string;
+    await f.client.query(
+      "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE id=$1",
+      [ownId],
+    );
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "accept", expectedVersion: 1 },
+          ownId,
+        )
+      ).status,
+    ).toBe(409);
+    const control = await f.mutate(
+      "insights",
+      f.workspace,
+      "POST",
+      healthyBody,
+    );
+    const controlId = (await control.json()).data.id as string;
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "accept", expectedVersion: 1 },
+          controlId,
+        )
+      ).status,
+    ).toBe(200);
+  } finally {
+    await f.client.close();
+  }
+});
+
+it("uses the database exact365-day microsecond boundary for visibility independently of purge", async () => {
+  const f = await manualWorkspace();
+  try {
+    const source = await f.evidence(f.workspace);
+    const created = await f.mutate("insights", f.workspace, "POST", {
+      kind: "customer",
+      title: "Bounded",
+      body: "Claim",
+      sources: [{ evidenceId: source.id, revision: 1 }],
+    });
+    const insightId = (await created.json()).data.id as string;
+    await f.db.transaction(async (raw) => {
+      const tx = raw as unknown as AppTxExecutor;
+      await tx.execute(
+        sql`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days'+interval '1 microsecond' WHERE evidence_id=${source.id}::uuid`,
+      );
+      expect(
+        await f.repo.getEvidence(tx, f.workspace, source.id),
+      ).not.toHaveProperty("expired", true);
+      await tx.execute(
+        sql`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days' WHERE evidence_id=${source.id}::uuid`,
+      );
+      expect(
+        await f.repo.getEvidence(tx, f.workspace, source.id),
+      ).toMatchObject({ id: source.id, expired: true });
+      await tx.execute(
+        sql`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days'-interval '1 microsecond' WHERE evidence_id=${source.id}::uuid`,
+      );
+      expect(
+        await f.repo.getEvidence(tx, f.workspace, source.id),
+      ).toMatchObject({ id: source.id, expired: true });
+      await tx.execute(
+        sql`UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP WHERE evidence_id=${source.id}::uuid`,
+      );
+      await tx.execute(
+        sql`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days'+interval '1 microsecond' WHERE id=${insightId}::uuid`,
+      );
+      expect(
+        await f.repo.getInsight(tx, f.workspace, insightId),
+      ).not.toHaveProperty("expired", true);
+      await tx.execute(
+        sql`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days' WHERE id=${insightId}::uuid`,
+      );
+      expect(await f.repo.getInsight(tx, f.workspace, insightId)).toMatchObject(
+        { id: insightId, expired: true },
+      );
+      await tx.execute(
+        sql`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days'-interval '1 microsecond' WHERE id=${insightId}::uuid`,
+      );
+      expect(await f.repo.getInsight(tx, f.workspace, insightId)).toMatchObject(
+        { id: insightId, expired: true },
+      );
+    });
+  } finally {
+    await f.client.close();
+  }
+});
+
+it("rechecks actual opportunity producer lifetimes without creating or activating a sharing link", async () => {
+  const f = await manualWorkspace();
+  try {
+    const source = await f.evidence(f.workspace),
+      audienceId = randomUUID();
+    const created = await f.mutate("insights", f.workspace, "POST", {
+      kind: "customer",
+      title: "Current interpretation",
+      body: "Owner claim",
+      sources: [{ evidenceId: source.id, revision: 1 }],
+    });
+    const insightId = (await created.json()).data.id as string;
+    expect(
+      (
+        await f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "accept", expectedVersion: 1 },
+          insightId,
+        )
+      ).status,
+    ).toBe(200);
+    await f.client.query(
+      "INSERT INTO intelligence_audiences(workspace_id,id,name,normalized_name,description,position) VALUES($1,$2,'Current audience','current audience','',0)",
+      [f.workspace, audienceId],
+    );
+    const repository = createOpportunityRepository(f.repo),
+      input = {
+        insightId,
+        audienceId,
+        expectedInsightVersion: 2,
+        expectedAudienceVersion: 1,
+      };
+    const resolve = () =>
+      f.db.transaction((raw) =>
+        repository.resolveProducers(
+          raw as unknown as AppTxExecutor,
+          f.workspace,
+          input,
+        ),
+      );
+    expect(await resolve()).toMatchObject({
+      insightId,
+      audienceId,
+      sources: [{ evidenceId: source.id, revision: 1 }],
+    });
+    await f.client.query(
+      "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE evidence_id=$1",
+      [source.id],
+    );
+    await expect(resolve()).rejects.toMatchObject({
+      reason: "insight_sources_not_current",
+    });
+    await f.client.query(
+      "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP WHERE evidence_id=$1",
+      [source.id],
+    );
+    await f.client.query(
+      "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE id=$1",
+      [insightId],
+    );
+    await expect(resolve()).rejects.toMatchObject({
+      reason: "insight_not_current_customer",
+    });
+    expect(
+      (
+        await f.client.query(
+          "SELECT * FROM intelligence_audience_opportunities",
+        )
+      ).rows,
+    ).toEqual([]);
+  } finally {
+    await f.client.close();
+  }
+});
+
+it.each(["customer", "trend"] as const)(
+  "filters %s history before105 newer opposite-kind rows and preserves exact safe continuation",
+  async (kind) => {
+    const f = await manualWorkspace();
+    try {
+      const source = await f.evidence(f.workspace);
+      const body = {
+        kind,
+        title: "Retained older interpretation",
+        body: "Private historical content",
+        sources: [{ evidenceId: source.id, revision: 1 }],
+        windowStart: "2026-01-01T00:00:00.000Z",
+        windowEnd: "2026-01-03T00:00:00.000Z",
+        limitations: "Bounded owner observations",
+      };
+      const old = await f.mutate("insights", f.workspace, "POST", body),
+        recent = await f.mutate("insights", f.workspace, "POST", {
+          ...body,
+          title: "Recent matching interpretation",
+        });
+      expect(old.status).toBe(201);
+      expect(recent.status).toBe(201);
+      const oldId = (await old.json()).data.id as string,
+        recentId = (await recent.json()).data.id as string;
+      await f.client.query(
+        "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '1 second'+CASE WHEN id=$2::uuid THEN interval '2 microseconds' ELSE interval '1 microsecond' END WHERE workspace_id=$1 AND id IN ($2::uuid,$3::uuid)",
+        [f.workspace, recentId, oldId],
+      );
+      await f.client.query(
+        "INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status,window_start,window_end,limitations) SELECT $1,$2,'Synthetic unrelated interpretation','Controlled history fixture','manual','draft','2026-01-01','2026-01-03','Bounded fixture' FROM generate_series(1,105)",
+        [f.workspace, kind === "customer" ? "trend" : "customer"],
+      );
+      const read = async (query: string) => {
+        const response = await f.handlers.insights(
+          new Request(`https://local.test/insights${query}`),
+          f.workspace,
+        );
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      expect(await read("")).toHaveLength(100);
+      const first = await read(`?view=${kind}&limit=1`);
+      expect(first.items.map((item: { id: string }) => item.id)).toEqual([
+        recentId,
+      ]);
+      expect(first.items[0]).not.toHaveProperty("cursorTime");
+      const second = await read(
+        `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+      );
+      expect(second.items.map((item: { id: string }) => item.id)).toEqual([
+        oldId,
+      ]);
+      expect(second.nextCursor).toBeNull();
+      await f.client.query(
+        "UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE id=$1",
+        [oldId],
+      );
+      const due = await read(
+        `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+      );
+      expect(due.items[0]).toMatchObject({ id: oldId, expired: true });
+      expect(JSON.stringify(due)).not.toContain(body.body);
+      const key = randomUUID(),
+        archive = { action: "archive", expectedVersion: 1 };
+      expect(
+        (await f.mutate("insights", f.workspace, "PATCH", archive, oldId, key))
+          .status,
+      ).toBe(200);
+      expect(
+        (await f.mutate("insights", f.workspace, "PATCH", archive, oldId, key))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await read(
+            `?view=${kind}&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+          )
+        ).items,
+      ).toEqual([]);
+    } finally {
+      await f.client.close();
+    }
+  },
+);
+
+it.each(["ordinary", "stored-private-archive", "stored-private-redact"])(
+  "preserves safe removal and archive receipt replay %s",
+  async (state) => {
+    const f = await manualWorkspace();
+    try {
+      const src = await f.evidence(f.workspace);
+      const body = {
+        kind: "customer",
+        title: "Prior sensitive title",
+        body: "Prior sensitive insight",
+        sources: [{ evidenceId: src.id, revision: 1 }],
+      };
+      const create = await f.mutate("insights", f.workspace, "POST", body);
+      expect(create.status, await create.clone().text()).toBe(201);
+      const id = (await create.json()).data.id;
+      await f.client.query(
+        "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=$1 AND evidence_id=$2",
+        [f.workspace, src.id],
+      );
+      const archiveKey = randomUUID(),
+        deleteKey = randomUUID();
+      const archive = () =>
+        f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "archive", expectedVersion: 1 },
+          id,
+          archiveKey,
+        );
+      const redact = () =>
+        f.mutate(
+          "evidence",
+          f.workspace,
+          "DELETE",
+          { expectedVersion: 1 },
+          src.id,
+          deleteKey,
+        );
+      const append = async (key: string) =>
+        f.client.query(
+          "UPDATE intelligence_mutation_receipts SET result=result || $1::jsonb WHERE workspace_id=$2 AND key=$3",
+          [JSON.stringify({ oldSensitiveResult: body.body }), f.workspace, key],
+        );
+      const once = await archive();
+      expect(once.status, await once.clone().text()).toBe(200);
+      if (state === "stored-private-archive") await append(archiveKey);
+      const replay = await archive();
+      expect(replay.status, await replay.clone().text()).toBe(200);
+      const archiveText = await replay.text();
+      const deleted = await redact();
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+      if (state === "stored-private-redact") await append(deleteKey);
+      const again = await redact();
+      expect(again.status, await again.clone().text()).toBe(200);
+      const deleteText = await again.text();
+      expect(archiveText).not.toContain(body.body);
+      expect(deleteText).not.toContain(body.body);
+      expect(JSON.parse(archiveText).data).toEqual({
+        id,
+        version: 2,
+        outcome: "archived",
+      });
+      expect(JSON.parse(deleteText).data).toEqual({
+        id: src.id,
+        version: 2,
+        outcome: "archived",
+        redacted: true,
+        localComplete: true,
+        pendingDestinations: expect.any(Array),
+      });
+    } finally {
+      await f.client.close();
     }
   },
   60000,
