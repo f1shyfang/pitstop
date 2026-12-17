@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as readBrandProfile } from "@/app/api/brand/[workspaceId]/profile/route";
 import { GET, PATCH, POST } from "@/app/api/planning/[...segments]/route";
 import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
@@ -124,6 +125,7 @@ describe.skipIf(!databaseUrl)(
         audienceId?: string;
         angleIds?: string[];
       } = { objectiveText: "An original idea" },
+      brandRef?: { kind: "current"; expectedKnowledgeRevision: number },
     ) {
       if (!fixture) throw Error("Missing proposal fixture");
       vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
@@ -141,6 +143,7 @@ describe.skipIf(!databaseUrl)(
       const messages = `threads/${thread.id}/messages`;
       const sent = await mounted("POST", messages, {
         text: "Suggest a campaign",
+        ...(brandRef ? { brandRef } : {}),
         intent: "campaign",
       });
       expect(sent.status, JSON.stringify(sent.body)).toBe(202);
@@ -198,6 +201,20 @@ describe.skipIf(!databaseUrl)(
         failed: 0,
       });
       expect(dispatch).toHaveBeenCalledTimes(1);
+      if (brandRef)
+        expect(dispatch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId,
+            input: expect.objectContaining({
+              brandSnapshot: expect.objectContaining({
+                schemaVersion: 2,
+                workspaceId,
+                knowledgeRevision: brandRef.expectedKnowledgeRevision,
+                contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+              }),
+            }),
+          }),
+        );
       expect(billing.reserve).toHaveBeenCalledTimes(1);
       const [proof] =
         await fixture.client`SELECT r.state,r.provider_operation_id,a.ordinal,a.phase,a.remote_operation_id,a.billing_reservation_id,a.delivery_reference,a.validated_output,a.settlement_state,a.dispatch_marked_at,a.completed_at,a.ended_at FROM planning_requests r JOIN planning_request_attempts a ON a.workspace_id=r.workspace_id AND a.request_id=r.id AND a.ordinal=r.attempt WHERE r.workspace_id=${workspaceId} AND r.id=${requestId}`;
@@ -256,6 +273,92 @@ describe.skipIf(!databaseUrl)(
       receipts: 0,
     };
     const expected = { expectedVersion: 1 };
+
+    it("uses the current Brand snapshot delivered by the worker and withholds inconsistent originals", async () => {
+      if (!fixture) throw Error("Missing proposal fixture");
+      const profile = await readBrandProfile(
+        new Request(`${origin}/api/brand/${workspaceId}/profile`),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      const body = await profile.json();
+      expect(profile.status, JSON.stringify(body)).toBe(200);
+      const revision: number = body.data.revision;
+      expect(Number.isSafeInteger(revision)).toBe(true);
+      const p = await produce(undefined, {
+        kind: "current",
+        expectedKnowledgeRevision: revision,
+      });
+      const key = randomUUID();
+      const client = fixture.client;
+      const [original] =
+        await client`SELECT brand_snapshot AS snapshot, brand_snapshot_hash AS hash, brand_knowledge_revision AS revision
+        FROM planning_requests WHERE workspace_id=${workspaceId} AND id=${p.requestId}`;
+      expect(original).toMatchObject({
+        revision,
+        hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        snapshot: {
+          schemaVersion: 2,
+          workspaceId,
+          knowledgeRevision: revision,
+          contentHash: original.hash,
+        },
+      });
+      const available = async () => {
+        const page = await data(mounted("GET", p.messages));
+        expect(page.items[1]).toMatchObject({ proposalId: p.id });
+        const detail = await data(mounted("GET", p.path));
+        expect(detail).toMatchObject({
+          id: p.id,
+          draft: p.draft,
+          state: "proposed",
+        });
+        expect(JSON.stringify(detail)).not.toContain(original.hash);
+      };
+      await available();
+      const replace = async (snapshot: unknown) => {
+        const value = JSON.stringify(snapshot);
+        await client.begin(async (tx) => {
+          await tx`UPDATE planning_requests SET brand_snapshot=${value}::text::jsonb WHERE workspace_id=${workspaceId} AND id=${p.requestId}`;
+          await tx`UPDATE planning_request_attempts SET brand_snapshot=${value}::text::jsonb WHERE workspace_id=${workspaceId} AND request_id=${p.requestId}`;
+        });
+      };
+      for (const change of [
+        { workspaceId: randomUUID() },
+        { knowledgeRevision: revision + 1 },
+        { contentHash: "0".repeat(64) },
+        { promotion: { text: "Inconsistent stored context", lastDay: null } },
+      ]) {
+        // The two stored copies agree with each other but disagree with the
+        // scope or content digest of the original delivery.
+        await replace({ ...original.snapshot, ...change });
+        const page = await data(mounted("GET", p.messages));
+        expect(page.items[1]).not.toHaveProperty("proposalId");
+        expect((await mounted("GET", p.path)).status).toBe(404);
+        expect((await mounted("POST", p.accept, expected, key)).status).toBe(
+          404,
+        );
+        expect((await mounted("POST", p.reject, expected, key)).status).toBe(
+          404,
+        );
+        expect(await counts(key)).toEqual(none);
+      }
+      await replace(original.snapshot);
+      await available();
+      expect(
+        await data(mounted("POST", p.accept, expected, key)),
+      ).toMatchObject({
+        proposalId: p.id,
+        state: "accepted",
+        campaignId: expect.any(String),
+      });
+      expect(await counts(key)).toEqual({
+        ...none,
+        campaigns: 1,
+        decisions: 1,
+        creations: 1,
+        receipts: 1,
+      });
+    });
 
     it("links only the actual assistant reply to the author's immutable proposal and rejects without a draft", async () => {
       const p = await produce();

@@ -146,6 +146,16 @@ const proof = `SELECT p.id,p.thread_id,p.request_id,p.message_id,p.version,p.sta
  AND a.brand_snapshot IS NOT DISTINCT FROM q.brand_snapshot
  AND a.brand_snapshot_hash IS NOT DISTINCT FROM q.brand_snapshot_hash
  AND a.brand_knowledge_revision IS NOT DISTINCT FROM q.brand_knowledge_revision
+ AND CASE
+  WHEN q.brand_snapshot IS NULL THEN q.brand_snapshot_hash IS NULL AND q.brand_knowledge_revision IS NULL
+  WHEN jsonb_typeof(q.brand_snapshot)='object' THEN
+    q.brand_snapshot_hash IS NOT NULL AND q.brand_knowledge_revision IS NOT NULL
+    AND q.brand_snapshot @> jsonb_build_object('schemaVersion',2,'workspaceId',q.workspace_id::text,
+      'knowledgeRevision',q.brand_knowledge_revision,'contentHash',q.brand_snapshot_hash)
+    -- Brand v2 hashes the canonical content independently of its capture time.
+    -- Check both stored copies without projecting private context into history.
+    AND encode(sha256(convert_to(planning_canonical_jsonb(q.brand_snapshot - 'capturedAt' - 'contentHash'),'UTF8')),'hex')=q.brand_snapshot_hash
+  ELSE false END
  AND NOT EXISTS(SELECT 1 FROM planning_messages linked JOIN planning_message_media ref ON ref.workspace_id=linked.workspace_id AND ref.message_id=linked.id
   WHERE linked.workspace_id=q.workspace_id AND linked.request_id=q.id)
  AND (SELECT count(*) FROM planning_proposals sibling WHERE sibling.workspace_id=p.workspace_id AND sibling.request_id=p.request_id)=1
