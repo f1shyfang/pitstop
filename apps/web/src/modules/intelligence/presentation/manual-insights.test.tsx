@@ -2453,3 +2453,45 @@ it("clears retained current detail when a later history page reveals its expiry 
   expect(screen.getByText("Saved insight")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Accept insight" })).toBeNull();
 });
+
+it.each(["expired-citation", "expired-list", "normal"])(
+  "does not republish stale title when a newer citation check is decisive %s",
+  async (state) => {
+    const normal = h.transport.getMockImplementation();
+    if (!normal) throw Error("Expected a current transport");
+    let refresh = false;
+    h.transport.mockImplementation(async (path, init) => {
+      if (refresh && path.endsWith("/insights") && state === "expired-list")
+        return [
+          {
+            ...insight,
+            title: "Expired insight",
+            body: "",
+            sources: [],
+            expired: true,
+          },
+        ];
+      if (
+        refresh &&
+        path.endsWith("/evidence/" + evidence.id) &&
+        state !== "normal"
+      )
+        return { ...evidence, expired: true, excerpt: "" };
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("Saved insight");
+    await act(async () => {
+      click("Open insight");
+    });
+    await screen.findByText(insight.body);
+    refresh = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    if (state !== "normal") {
+      expect(screen.queryByText(insight.body)).toBeNull();
+      expect(screen.queryByText(insight.title)).toBeNull();
+    } else expect(screen.queryByText(insight.body)).toBeTruthy();
+  },
+);

@@ -1400,3 +1400,86 @@ it("clears known expired correction content and fences an older held same-scope 
   expect(screen.queryByText(row.excerpt)).toBeNull();
   expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
 });
+
+it.each(["Correct evidence", "Redact evidence"])(
+  "retires a visible healthy card immediately on exact due evidence read for %s",
+  async (action) => {
+    const expired = { ...row, excerpt: "", reference_url: null, expired: true };
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith("/" + row.id) ? expired : [row],
+    );
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click(action);
+    });
+    expect(
+      h.transport.mock.calls.some(([path]) => path.endsWith("/" + row.id)),
+    ).toBe(true);
+    expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect(screen.queryByText(row.excerpt)).toBeNull();
+    expect(
+      document.querySelector('a[href="https://example.test/source"]'),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Correct evidence" }),
+    ).toBeNull();
+  },
+);
+it.each(["expired", "healthy"])(
+  "rechecks page two editor on known same-version %s after first-page reload",
+  async (status) => {
+    let second = false;
+    const older = {
+      ...row,
+      id: "33333333-3333-4333-8333-333333333333",
+      excerpt: "Older private excerpt",
+      reference_url: null,
+    };
+    h.transport.mockImplementation(async (path) => {
+      if (path.endsWith(older.id)) return older;
+      if (path.includes("cursor="))
+        return {
+          items: [
+            second && status === "expired"
+              ? { ...older, expired: true, excerpt: "" }
+              : older,
+          ],
+          nextCursor: null,
+        };
+      return { items: [row], nextCursor: "older-page" };
+    });
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click("Load older evidence");
+    });
+    const card = (await screen.findByText(older.excerpt)).closest("article");
+    if (!card) throw Error("Expected the older evidence card");
+    await act(async () => {
+      fireEvent.click(
+        within(card).getByRole("button", { name: "Correct evidence" }),
+      );
+    });
+    expect(await screen.findByLabelText("Evidence excerpt")).toHaveProperty(
+      "value",
+      older.excerpt,
+    );
+    second = true;
+    await act(async () => {
+      click("Refresh evidence");
+    });
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click("Load older evidence");
+    });
+    const field = screen.queryByLabelText(
+      "Evidence excerpt",
+    ) as HTMLTextAreaElement | null;
+    expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    if (status === "expired") {
+      expect(screen.queryByText(/Evidence retention expired/)).toBeTruthy();
+      expect(field).toBeNull();
+    } else expect(field?.value).toBe(older.excerpt);
+  },
+);

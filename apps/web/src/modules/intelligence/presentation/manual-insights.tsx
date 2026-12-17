@@ -1,9 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
   encodeManualCommand,
@@ -167,6 +174,7 @@ function ManualInsights({
   const kindRef = useRef(kind);
   kindRef.current = kind;
   const removedIds = useRef(new Set<string>());
+  const expiry = useManualExpiry();
   const commandEpoch = useRef(0);
   const evidenceScope = useRef({
     generation: evidenceGeneration,
@@ -228,6 +236,7 @@ function ManualInsights({
       let expired = false;
       let listError = "";
       const removals: string[] = [];
+      const due = new Set<string>();
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
@@ -236,7 +245,8 @@ function ManualInsights({
               customerEvidence(row) ||
               (trendsRef.current && row.kind === "trend_source"),
           ))
-            if (!row.expired && !removedIds.current.has(row.id))
+            if (row.expired) due.add(row.id);
+            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id))
               byId.set(row.id, row);
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
@@ -254,7 +264,11 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (row.id === id && row.expired === true) {
+          if (
+            row.id === id &&
+            (row.expired === true || expiry?.has(id) || due.has(id))
+          ) {
+            due.add(id);
             expired = true;
             failed = true;
           } else if (
@@ -283,10 +297,20 @@ function ManualInsights({
         }
       }
       if (!current() || attempt !== sequence.current) return null;
+      // A sibling can learn of expiry while one of these detail reads is
+      // outstanding. A late error or old successful reply cannot undo it.
+      for (const ref of refs) {
+        if (!expiry?.has(ref.evidenceId) && !due.has(ref.evidenceId)) continue;
+        failed = true;
+        expired = true;
+      }
+      expiry?.report("insights", due);
       for (const id of removals) removedIds.current.add(id);
       if (expired) historyStale.current = true;
       return {
-        rows: [...byId.values()],
+        rows: [...byId.values()].filter(
+          (row) => !expiry?.has(row.id) && !due.has(row.id),
+        ),
         failed,
         removed,
         expired,
@@ -300,15 +324,15 @@ function ManualInsights({
             : ""),
       };
     },
-    [current],
+    [current, expiry],
   );
-  const purge = useCallback((removed = false) => {
+  const purge = useCallback((removed = false, keepExpired = false) => {
     historyFlight.current = null;
     setNextCursor(null);
     setLoadingOlder(false);
     setOlderError("");
     setCloseReview(false);
-    setItems([]);
+    setItems((rows) => (keepExpired ? rows.filter((row) => row.expired) : []));
     setDetail(null);
     setEditor(null);
     setEvidence([]);
@@ -327,6 +351,34 @@ function ManualInsights({
       onRedactedRef.current?.();
     }
   }, []);
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("insights", (ids) => {
+        if (!current()) return;
+        // A source's new expiry makes uncited summary snapshots untrusted.
+        // Retire pagination without discarding an unrelated healthy editor.
+        historyStale.current = true;
+        historyFlight.current = null;
+        setNextCursor(null);
+        setLoadingOlder(false);
+        setOlderError("");
+        setItems((rows) => rows.filter((row) => row.expired));
+        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
+        if (
+          refsFor(view.current.detail, view.current.editor).some((ref) =>
+            ids.has(ref.evidenceId),
+          )
+        ) {
+          // Expiry is not a scrub. Keep the original uncertain command for
+          // reconciliation while clearing any previously visible citation.
+          purge(false, true);
+          setNotice(
+            "Citation retention expired. Reload the insight for content-free management.",
+          );
+        }
+      }),
+    [expiry, current, purge],
+  );
   const reload = useCallback(
     async (reset = false) => {
       const attempt = ++sequence.current;

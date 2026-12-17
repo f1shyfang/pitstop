@@ -1500,3 +1500,81 @@ it.each(["customer", "trend"] as const)(
     }
   },
 );
+
+it.each(["ordinary", "stored-private-archive", "stored-private-redact"])(
+  "preserves safe removal and archive receipt replay %s",
+  async (state) => {
+    const f = await manualWorkspace();
+    try {
+      const src = await f.evidence(f.workspace);
+      const body = {
+        kind: "customer",
+        title: "Prior sensitive title",
+        body: "Prior sensitive insight",
+        sources: [{ evidenceId: src.id, revision: 1 }],
+      };
+      const create = await f.mutate("insights", f.workspace, "POST", body);
+      expect(create.status, await create.clone().text()).toBe(201);
+      const id = (await create.json()).data.id;
+      await f.client.query(
+        "UPDATE intelligence_evidence_revisions SET captured_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=$1 AND evidence_id=$2",
+        [f.workspace, src.id],
+      );
+      const archiveKey = randomUUID(),
+        deleteKey = randomUUID();
+      const archive = () =>
+        f.mutate(
+          "insights",
+          f.workspace,
+          "PATCH",
+          { action: "archive", expectedVersion: 1 },
+          id,
+          archiveKey,
+        );
+      const redact = () =>
+        f.mutate(
+          "evidence",
+          f.workspace,
+          "DELETE",
+          { expectedVersion: 1 },
+          src.id,
+          deleteKey,
+        );
+      const append = async (key: string) =>
+        f.client.query(
+          "UPDATE intelligence_mutation_receipts SET result=result || $1::jsonb WHERE workspace_id=$2 AND key=$3",
+          [JSON.stringify({ oldSensitiveResult: body.body }), f.workspace, key],
+        );
+      const once = await archive();
+      expect(once.status, await once.clone().text()).toBe(200);
+      if (state === "stored-private-archive") await append(archiveKey);
+      const replay = await archive();
+      expect(replay.status, await replay.clone().text()).toBe(200);
+      const archiveText = await replay.text();
+      const deleted = await redact();
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+      if (state === "stored-private-redact") await append(deleteKey);
+      const again = await redact();
+      expect(again.status, await again.clone().text()).toBe(200);
+      const deleteText = await again.text();
+      expect(archiveText).not.toContain(body.body);
+      expect(deleteText).not.toContain(body.body);
+      expect(JSON.parse(archiveText).data).toEqual({
+        id,
+        version: 2,
+        outcome: "archived",
+      });
+      expect(JSON.parse(deleteText).data).toEqual({
+        id: src.id,
+        version: 2,
+        outcome: "archived",
+        redacted: true,
+        localComplete: true,
+        pendingDestinations: expect.any(Array),
+      });
+    } finally {
+      await f.client.close();
+    }
+  },
+  60000,
+);
