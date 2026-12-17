@@ -181,12 +181,27 @@ native("bounded content expiry and proof-aware ordinary receipts", () => {
     expect(after.map((r) => r.excerpt)).toEqual([null, null]);
     expect(providerCalls).toBe(0);
   }, 60000);
-  it("expires independent insight by created_at despite a fresh accept and preserves its fresh cited evidence", async () => {
+  it("refuses an already expired draft before recording acceptance", async () => {
     const f = await independentInsightFixture(h);
     await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
+    await expect(
+      authorized(h, f.owner, (tx) =>
+        h.repo.acceptInsight(executor(tx), f.workspaceId, f.insightId, 1),
+      ),
+    ).rejects.toThrow("content_retention_due");
+    const [unchanged] =
+      await h.client`SELECT version,status FROM intelligence_insights WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
+    expect(unchanged).toMatchObject({ version: 1, status: "draft" });
+    expect(providerCalls).toBe(0);
+  }, 60000);
+  it("expires independent insight by created_at despite a fresh accept and preserves its fresh cited evidence", async () => {
+    const f = await independentInsightFixture(h);
     await authorized(h, f.owner, (tx) =>
       h.repo.acceptInsight(executor(tx), f.workspaceId, f.insightId, 1),
     );
+    // Simulate crossing the boundary after acceptance. Its recent update
+    // must not postpone removal of the older content.
+    await h.client`UPDATE intelligence_insights SET created_at=CURRENT_TIMESTAMP-interval '365 days 1 second' WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
     await worker();
     const [after] =
       await h.client`SELECT title,body FROM intelligence_insights WHERE workspace_id=${f.workspaceId} AND id=${f.insightId}`;
