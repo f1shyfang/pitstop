@@ -23,9 +23,10 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { proposalUuid } from "@/modules/planning/client/campaign-proposal";
 import { Brand } from "./brand";
+import { CampaignProposalReview } from "./campaign-proposal-review";
 import { ChatThread, PersonalGuido } from "./chat";
-
 import { Extras } from "./extras";
 import { Composer } from "./planning-composer";
 import {
@@ -681,6 +682,7 @@ type ThreadMessage = {
   requestState?: string;
   errorCode?: string;
   media?: unknown;
+  proposalId?: unknown;
 };
 function Thread({ threadId }: { threadId: string | null }) {
   const chatRecovery = useWorkspaceChatRecovery();
@@ -1240,6 +1242,19 @@ function Thread({ threadId }: { threadId: string | null }) {
               {message.media !== undefined && (
                 <SavedChatMedia value={message.media} />
               )}
+              {message.role === "assistant" &&
+                threadId &&
+                message.requestId &&
+                !blockedRequests.has(message.requestId) &&
+                proposalUuid.safeParse(message.proposalId).success && (
+                  <CampaignProposalReview
+                    key={`${threadScope}:${message.id}:${message.proposalId}`}
+                    proposalId={message.proposalId as string}
+                    threadId={threadId}
+                    requestId={message.requestId}
+                    messageId={message.id}
+                  />
+                )}
               {message.media === undefined &&
                 message.requestId &&
                 threadId &&
