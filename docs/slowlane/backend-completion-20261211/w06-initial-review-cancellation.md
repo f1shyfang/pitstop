@@ -1,0 +1,19 @@
+# Cancelling a first unconfirmed publishing review
+
+Publishing-P03, P04, P05 and P07 share a recovery case. A dated placement can be visible on Calendar after its initial review, with no job and no way to cancel from the saved editor. This change covers manual direct reviews and linked drafts with a complete creation and edit history. The [source manifest](evidence/w06-initial-review-cancellation/source-sha256.json) records the twelve changed files at `b9f0546081b98516580a71b9bc2776619a777e0d` against `46de2349f6c88bb51ac43d58154ea48e2863c180`.
+
+## What can be cancelled
+
+The editor and the command use the same first-review check under the workspace and placement locks. It requires the exact present snapshot and hold, one matching review receipt, and a complete earlier sequence of saved-draft commands for linked drafts. Contradictory snapshots, approvals, jobs, attempts, dispatch, reservations, settlements, feed events and durable media holds prevent this path. An expired or previously released local review hold can still be identified. The database compares exact expiration timestamps before any release.
+
+The command binds actor, placement, expected state and revision to the request key. Confirmation can schedule the placement without changing its revision. A cancellation initiated while the placement was a draft therefore explicitly requires draft state. A late request after confirmation conflicts without touching the new job. Existing scheduled and manual reschedule cancellation checks remain in force. A member must still have access on replay.
+
+Cancellation releases only the identified local review hold, preserves immutable review content and records the cancellation and audit in the same transaction. The editor allows cancellation when preview dependencies are unavailable. It does not display unexpected internal preview errors. Reopening the same editor after a lost response reuses the same in-memory key for an unchanged intent. During cancellation, reload and close stay disabled. A response for a different placement, revision, state or authenticated scope cannot close the current editor or announce success.
+
+## Verification and limits
+
+The [evidence index](evidence/w06-initial-review-cancellation/log-sha256.json) keeps both failed and passing runs. The initial tests reproduced the missing cancellation, projection and control. A mounted test then reproduced a stale draft cancellation succeeding after confirmation. Independent review exposed conflicting command histories, submillisecond expiry drift, mismatched replies and same-scope reopening while a command was pending. The expanded regressions failed fifteen cases before repair and passed all 143 afterward.
+
+The final run passed 210 portable tests in eleven suites and 21 PostgreSQL tests in two suites. Route type generation, TypeScript and scoped Biome completed with three warnings. Independent review passed 152 focused tests and sixteen selected earlier probes. Fifty-three overlapping probes were filtered in the latter run. A first external harness attempt failed to resolve its Clerk mock. The wider Calendar suite initially lacked a signed-in Clerk fixture. Both harness corrections are recorded. Earlier mounted expectations also needed correction for timestamp representation and the scheduler's initial `ready` job state with a future start time.
+
+The native run used the identified PostgreSQL 17 allocation, including both lock orderings on two waiting writers, generated distribution content and the prior migration prefix. Preflight and cleanup matched. Storage, authentication and provider boundaries are controlled. No live publication, new approval path or automatic renewal is covered. A historical caption-only creation without its original command receipt does not qualify for inferred cancellation. A browser reload does not preserve the in-memory retry key.

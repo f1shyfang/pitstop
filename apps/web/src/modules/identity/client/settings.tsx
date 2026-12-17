@@ -17,6 +17,13 @@ import {
   PreferenceRecovery,
   useIdentityPreferenceState,
 } from "./settings-preferences-state";
+import {
+  readWorkspaceCreateResult,
+  type WorkspaceCreateFrame,
+  WorkspaceCreateRecovery,
+  workspaceCreateWithTimeout,
+  workspaceNameHash,
+} from "./workspace-create-recovery";
 
 function InfoRow({
   title,
@@ -244,32 +251,109 @@ export function IdentityWorkspaces({
   const [creating, setCreating] = useState(initialCreating);
   const [newName, setNewName] = useState("");
   const [creatingBusy, setCreatingBusy] = useState(false);
+  const createAuth = useAuth();
+  const latestCreateAuth = useRef(createAuth);
+  latestCreateAuth.current = createAuth;
+  const createAlive = useRef(true);
+  const preparingCreate = useRef<{
+    actorId: string;
+    sessionId: string;
+    generation: number;
+  } | null>(null);
+  const confirmedAction = useRef<object | null>(null);
   const pendingCreateIntent = useRef<{
     actorId: string;
+    sessionId: string;
     normalizedName: string;
     operationId: string;
+    frame?: WorkspaceCreateFrame;
   } | null>(null);
+  const storageActor =
+    actorId ??
+    (pendingCreateIntent.current?.sessionId === createAuth.sessionId
+      ? pendingCreateIntent.current?.actorId
+      : null);
+  const creationRecovery = useMemo(
+    () =>
+      storageActor && createAuth.sessionId
+        ? new WorkspaceCreateRecovery(storageActor, createAuth.sessionId)
+        : null,
+    [storageActor, createAuth.sessionId],
+  );
+  const [, redrawRecovery] = useState(0);
+  const [reviewedCreation, setReviewedCreation] =
+    useState<WorkspaceCreateFrame | null>(null);
+  const [storageIssue, setStorageIssue] = useState("");
+  const [withoutRecovery, setWithoutRecovery] = useState(false);
+  const [checkedCreationStore, setCheckedCreationStore] =
+    useState<WorkspaceCreateRecovery | null>(null);
+  useEffect(() => {
+    creationRecovery?.read();
+    setCheckedCreationStore(creationRecovery);
+    setReviewedCreation(null);
+    setStorageIssue("");
+    setWithoutRecovery(false);
+    redrawRecovery((n) => n + 1);
+  }, [creationRecovery]);
   const activeCreateAttempt = useRef<{
     actorId: string;
     intent: NonNullable<typeof pendingCreateIntent.current>;
+    controller: AbortController;
   } | null>(null);
   const abandonCreateAttempt = useCallback(() => {
-    if (!activeCreateAttempt.current) return;
+    preparingCreate.current = null;
+    confirmedAction.current = null;
+    activeCreateAttempt.current?.controller.abort();
     activeCreateAttempt.current = null;
     setCreatingBusy(false);
   }, []);
   useEffect(() => {
+    createAlive.current = true;
+    return () => {
+      createAlive.current = false;
+      confirmedAction.current = null;
+      preparingCreate.current = null;
+      activeCreateAttempt.current?.controller.abort();
+      activeCreateAttempt.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const preparation = preparingCreate.current;
+    if (
+      preparation &&
+      (identity.status !== "ready" ||
+        preparation.actorId !== actorId ||
+        preparation.sessionId !== createAuth.sessionId ||
+        preparation.generation !== identity.generation)
+    ) {
+      preparingCreate.current = null;
+      setCreatingBusy(false);
+    }
     if (identity.status === "signed_out") {
       pendingCreateIntent.current = null;
       abandonCreateAttempt();
       return;
     }
     if (identity.status !== "ready" || !actorId) return;
-    if (pendingCreateIntent.current?.actorId !== actorId)
+    if (
+      pendingCreateIntent.current?.actorId !== actorId ||
+      pendingCreateIntent.current?.sessionId !== createAuth.sessionId
+    )
       pendingCreateIntent.current = null;
     const active = activeCreateAttempt.current;
-    if (active && active.actorId !== actorId) abandonCreateAttempt();
-  }, [abandonCreateAttempt, actorId, identity.status]);
+    if (
+      active &&
+      (active.actorId !== actorId ||
+        active.intent.sessionId !== createAuth.sessionId)
+    )
+      abandonCreateAttempt();
+  }, [
+    abandonCreateAttempt,
+    actorId,
+    identity.status,
+    identity.generation,
+    createAuth.sessionId,
+  ]);
   useEffect(() => {
     setDetail(null);
     setDetailReady(null);
@@ -377,6 +461,115 @@ export function IdentityWorkspaces({
       setBusy(false);
     }
   };
+  const recoveryFrame = creationRecovery?.frame;
+  const recoveredCreation =
+    !!recoveryFrame?.marker && !pendingCreateIntent.current;
+  const acknowledgedWorkspaceId = recoveredCreation
+    ? recoveryFrame?.marker?.acknowledgedWorkspaceId
+    : undefined;
+  const confirmedMembership =
+    acknowledgedWorkspaceId && identity.status === "ready"
+      ? identity.workspaces.find(
+          (workspace) => workspace.id === acknowledgedWorkspaceId,
+        )
+      : undefined;
+  const recoveryProblem =
+    !withoutRecovery && !!(recoveryFrame?.error || storageIssue);
+  const recoverConfirmed = async (select: boolean) => {
+    const before = identity.current();
+    const sessionId = createAuth.sessionId;
+    if (
+      !createAlive.current ||
+      confirmedAction.current ||
+      !latestCreateAuth.current.isLoaded ||
+      !latestCreateAuth.current.isSignedIn ||
+      latestCreateAuth.current.sessionId !== sessionId ||
+      before.status !== "ready" ||
+      before.actor?.id !== actorId ||
+      !creationRecovery ||
+      !recoveryFrame ||
+      !acknowledgedWorkspaceId
+    )
+      return;
+    if (
+      select &&
+      !before.workspaces.some(
+        (workspace) => workspace.id === acknowledgedWorkspaceId,
+      )
+    )
+      return;
+    const action = {};
+    confirmedAction.current = action;
+    setCreatingBusy(true);
+    setError("");
+    try {
+      if (creationRecovery.read() !== recoveryFrame)
+        throw Error(
+          "Recovery data changed. Review the current workspace creation before continuing.",
+        );
+      if (select) {
+        // Creation is acknowledged and membership verified. This explicit action retires its marker before selection can unmount Settings.
+        creationRecovery.clear(recoveryFrame);
+        pendingCreateIntent.current = null;
+        setCreating(false);
+        setNewName("");
+        redrawRecovery((n) => n + 1);
+        await identity.selectWorkspace(acknowledgedWorkspaceId);
+      } else await identity.refresh();
+    } catch (cause) {
+      const current = identity.current();
+      if (
+        createAlive.current &&
+        confirmedAction.current === action &&
+        latestCreateAuth.current.isLoaded &&
+        latestCreateAuth.current.isSignedIn &&
+        latestCreateAuth.current.sessionId === sessionId &&
+        current.actor?.id === actorId &&
+        ((current.generation === before.generation &&
+          current.selectedWorkspace?.id === before.selectedWorkspace?.id) ||
+          (current.generation === before.generation + 2 &&
+            current.selectedWorkspace?.id ===
+              (select
+                ? acknowledgedWorkspaceId
+                : before.selectedWorkspace?.id)))
+      ) {
+        setError(messageOf(cause));
+        redrawRecovery((n) => n + 1);
+      }
+    } finally {
+      if (createAlive.current && confirmedAction.current === action) {
+        confirmedAction.current = null;
+        setCreatingBusy(false);
+      }
+    }
+  };
+  const releaseCreateIntent = () => {
+    const frame = pendingCreateIntent.current?.frame;
+    if (frame && creationRecovery) {
+      try {
+        creationRecovery.clear(frame);
+      } catch (cause) {
+        if (
+          creationRecovery.frame.raw !== frame.raw &&
+          !creationRecovery.frame.unavailable
+        ) {
+          pendingCreateIntent.current = null;
+          abandonCreateAttempt();
+        }
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Recovery data could not be cleared.",
+        );
+        redrawRecovery((n) => n + 1);
+        return false;
+      }
+    }
+    pendingCreateIntent.current = null;
+    abandonCreateAttempt();
+    redrawRecovery((n) => n + 1);
+    return true;
+  };
   const create = async () => {
     const intent = identity.current();
     const actorId = intent.actor?.id;
@@ -387,27 +580,138 @@ export function IdentityWorkspaces({
         pendingCreateIntent.current = null;
       abandonCreateAttempt();
     }
-    if (activeCreateAttempt.current) return;
+    const auth = latestCreateAuth.current;
+    if (
+      activeCreateAttempt.current ||
+      preparingCreate.current ||
+      !createAlive.current ||
+      !auth.isLoaded ||
+      !auth.isSignedIn ||
+      !auth.sessionId ||
+      !creationRecovery ||
+      checkedCreationStore !== creationRecovery
+    )
+      return;
     const normalizedName = newName.trim().normalize("NFC");
     if (!normalizedName) return;
+    const preparation = {
+      actorId,
+      sessionId: auth.sessionId,
+      generation: intent.generation,
+    };
+    preparingCreate.current = preparation;
+    setCreatingBusy(true);
+    setError("");
     let pending = pendingCreateIntent.current;
+    try {
+      const frame = creationRecovery.read();
+      redrawRecovery((n) => n + 1);
+      if ((frame.error || storageIssue) && !withoutRecovery)
+        throw Error(frame.error || storageIssue);
+      const nameHash = await workspaceNameHash(normalizedName);
+      if (
+        !createAlive.current ||
+        preparingCreate.current !== preparation ||
+        latestCreateAuth.current.sessionId !== auth.sessionId ||
+        !latestCreateAuth.current.isLoaded ||
+        !latestCreateAuth.current.isSignedIn ||
+        identity.current().status !== "ready" ||
+        identity.current().actor?.id !== actorId ||
+        identity.current().generation !== intent.generation
+      )
+        return;
+      if (!withoutRecovery && creationRecovery.read() !== frame)
+        throw Error(
+          "Recovery data changed. Review the current workspace creation before continuing.",
+        );
+      if (frame.marker && frame.marker.nameHash !== nameHash)
+        throw Error(
+          "This name differs from the earlier creation. Enter its exact name or review a separate intent.",
+        );
+      if (
+        !pending ||
+        pending.actorId !== actorId ||
+        pending.sessionId !== auth.sessionId ||
+        pending.normalizedName !== normalizedName
+      ) {
+        pending = {
+          actorId,
+          sessionId: auth.sessionId,
+          normalizedName,
+          operationId: frame.marker?.operationId ?? crypto.randomUUID(),
+        };
+      }
+      if (frame.marker && pending.operationId !== frame.marker.operationId)
+        throw Error(
+          "Recovery data changed. Review the current workspace creation before continuing.",
+        );
+      if (!withoutRecovery) {
+        try {
+          pending.frame = creationRecovery.save(
+            {
+              protocol: "identity.workspace-create.v1",
+              operationId: pending.operationId,
+              nameHash,
+            },
+            frame,
+          );
+        } catch (cause) {
+          setStorageIssue(
+            "Workspace creation recovery could not be saved. Retry recovery storage or explicitly continue without reload recovery.",
+          );
+          throw cause;
+        }
+      }
+      pendingCreateIntent.current = pending;
+    } catch (cause) {
+      if (
+        createAlive.current &&
+        preparingCreate.current === preparation &&
+        latestCreateAuth.current.isLoaded &&
+        latestCreateAuth.current.isSignedIn &&
+        latestCreateAuth.current.sessionId === auth.sessionId &&
+        identity.current().status === "ready" &&
+        identity.current().actor?.id === actorId &&
+        identity.current().generation === intent.generation
+      ) {
+        if (
+          pendingCreateIntent.current?.frame &&
+          creationRecovery.frame.raw !==
+            pendingCreateIntent.current.frame.raw &&
+          !creationRecovery.frame.unavailable
+        )
+          pendingCreateIntent.current = null;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Workspace creation recovery is unavailable.",
+        );
+        redrawRecovery((n) => n + 1);
+      }
+      return;
+    } finally {
+      if (preparingCreate.current === preparation) {
+        preparingCreate.current = null;
+        if (createAlive.current) setCreatingBusy(false);
+      }
+    }
     if (
       !pending ||
-      pending.actorId !== actorId ||
-      pending.normalizedName !== normalizedName
-    ) {
-      pending = {
-        actorId,
-        normalizedName,
-        operationId: crypto.randomUUID(),
-      };
-      pendingCreateIntent.current = pending;
-    }
-    const attempt = { actorId, intent: pending };
+      !createAlive.current ||
+      pendingCreateIntent.current !== pending
+    )
+      return;
+    const command = pending;
+    const controller = new AbortController();
+    const attempt = { actorId, intent: command, controller };
     activeCreateAttempt.current = attempt;
     const isSameAttempt = () =>
+      createAlive.current &&
+      latestCreateAuth.current.isLoaded &&
+      latestCreateAuth.current.isSignedIn &&
+      latestCreateAuth.current.sessionId === command.sessionId &&
       activeCreateAttempt.current === attempt &&
-      pendingCreateIntent.current === pending;
+      pendingCreateIntent.current === command;
     const isReadyAtGeneration = (generation: number) => {
       const current = identity.current();
       return (
@@ -421,16 +725,30 @@ export function IdentityWorkspaces({
     setCreatingBusy(true);
     setError("");
     try {
-      const result = await apiFetch<{
-        workspace: { id: string; name: string };
-      }>("/api/identity/workspaces", {
-        method: "POST",
-        body: JSON.stringify({
-          name: normalizedName,
-          operationId: pending.operationId,
-        }),
-      });
+      const response = await workspaceCreateWithTimeout(
+        (signal) =>
+          apiFetch<unknown>("/api/identity/workspaces", {
+            method: "POST",
+            signal,
+            body: JSON.stringify({
+              name: normalizedName,
+              operationId: command.operationId,
+            }),
+          }),
+        controller,
+      );
+      const result = readWorkspaceCreateResult(response);
       if (!isReadyAtGeneration(expectedGeneration)) return;
+      // Retain the verified result before refresh can unmount this component.
+      if (command.frame?.marker) {
+        command.frame = creationRecovery.save(
+          {
+            ...command.frame.marker,
+            acknowledgedWorkspaceId: result.workspace.id,
+          },
+          command.frame,
+        );
+      }
       const refresh = identity.refresh();
       expectedGeneration = intent.generation + 2;
       await refresh;
@@ -469,7 +787,9 @@ export function IdentityWorkspaces({
         afterSelection.selectedWorkspace?.id !== result.workspace.id
       )
         return;
+      if (command.frame) creationRecovery.clear(command.frame);
       pendingCreateIntent.current = null;
+      redrawRecovery((n) => n + 1);
       setCreating(false);
       setNewName("");
       notify("Workspace created.");
@@ -488,8 +808,17 @@ export function IdentityWorkspaces({
           current.status === "loading" &&
           current.actor === null &&
           current.generation === expectedGeneration;
-        if (sameReadyActor || failedOwnRefresh || failedOwnSelectionRefresh)
+        if (sameReadyActor || failedOwnRefresh || failedOwnSelectionRefresh) {
           setError(messageOf(cause));
+          if (
+            command.frame &&
+            creationRecovery.frame.raw !== command.frame.raw &&
+            !creationRecovery.frame.unavailable
+          ) {
+            pendingCreateIntent.current = null;
+            redrawRecovery((n) => n + 1);
+          }
+        }
       }
     } finally {
       if (activeCreateAttempt.current === attempt) {
@@ -591,6 +920,124 @@ export function IdentityWorkspaces({
       <section className="surface section-space">
         <h2 className="label">Create a workspace</h2>
         <p>A new workspace starts with you as its owner.</p>
+        {(recoveredCreation || recoveryProblem) && (
+          <section aria-label="Workspace creation recovery">
+            <p role="status">
+              {acknowledgedWorkspaceId
+                ? "Earlier workspace creation is confirmed. Refresh membership and explicitly select it to continue."
+                : recoveredCreation
+                  ? "Earlier workspace creation is unresolved. Enter its exact name and explicitly retry the same request."
+                  : recoveryFrame?.error || storageIssue}
+            </p>
+            <p>
+              {acknowledgedWorkspaceId
+                ? "The confirmed creation has used a permanent Pilot workspace slot. Current membership is required to select it."
+                : "The earlier request may still finish and permanently use a Pilot workspace slot. A workspace with the same name does not confirm its outcome."}
+            </p>
+            {acknowledgedWorkspaceId && (
+              <>
+                <Button
+                  disabled={creatingBusy}
+                  onClick={() => void recoverConfirmed(false)}
+                >
+                  Refresh workspace membership
+                </Button>
+                {confirmedMembership && (
+                  <Button
+                    disabled={creatingBusy}
+                    onClick={() => void recoverConfirmed(true)}
+                  >
+                    Select confirmed workspace
+                  </Button>
+                )}
+              </>
+            )}
+            <Button
+              onClick={() => {
+                creationRecovery?.read();
+                setStorageIssue("");
+                setReviewedCreation(null);
+                redrawRecovery((n) => n + 1);
+              }}
+            >
+              Retry recovery storage
+            </Button>
+            <label>
+              <input
+                type="checkbox"
+                checked={reviewedCreation === recoveryFrame}
+                onChange={(e) =>
+                  setReviewedCreation(
+                    e.target.checked ? (recoveryFrame ?? null) : null,
+                  )
+                }
+              />
+              I understand a separate creation may duplicate the earlier
+              workspace and use another permanent slot
+            </label>
+            <Button
+              disabled={creatingBusy || reviewedCreation !== recoveryFrame}
+              onClick={() => {
+                if (
+                  !creationRecovery ||
+                  !recoveryFrame ||
+                  reviewedCreation !== recoveryFrame ||
+                  !createAlive.current ||
+                  !latestCreateAuth.current.isLoaded ||
+                  !latestCreateAuth.current.isSignedIn ||
+                  latestCreateAuth.current.sessionId !== createAuth.sessionId ||
+                  identity.current().status !== "ready" ||
+                  identity.current().actor?.id !== actorId
+                )
+                  return;
+                try {
+                  if (
+                    !recoveryFrame.unavailable &&
+                    creationRecovery.read() !== recoveryFrame
+                  )
+                    throw Error(
+                      "Recovery data changed. Review the current workspace creation before continuing.",
+                    );
+                  if (
+                    recoveryFrame.unavailable ||
+                    (storageIssue && recoveryFrame.raw === null)
+                  )
+                    setWithoutRecovery(true);
+                  else creationRecovery.clear(recoveryFrame);
+                  pendingCreateIntent.current = null;
+                  abandonCreateAttempt();
+                  setReviewedCreation(null);
+                  setStorageIssue("");
+                  setError("");
+                  setCreating(true);
+                  redrawRecovery((n) => n + 1);
+                } catch (cause) {
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Recovery data could not be cleared.",
+                  );
+                  setReviewedCreation(null);
+                  redrawRecovery((n) => n + 1);
+                }
+              }}
+            >
+              Start a separate workspace after review
+            </Button>
+          </section>
+        )}
+        {withoutRecovery && (
+          <p role="status">
+            Reload recovery is unavailable for this separate intent. Keep this
+            page open for an exact retry.
+          </p>
+        )}
+        {pendingCreateIntent.current && (
+          <p role="status">
+            Changing the name or choosing Cancel starts a separate intent. The
+            earlier creation may still finish and use a permanent Pilot slot.
+          </p>
+        )}
         {creating ? (
           <form
             onSubmit={(e) => {
@@ -605,26 +1052,39 @@ export function IdentityWorkspaces({
                 maxLength={80}
                 onChange={(e) => {
                   const nextName = e.target.value;
+                  if (preparingCreate.current) abandonCreateAttempt();
                   if (
                     pendingCreateIntent.current &&
                     pendingCreateIntent.current.normalizedName !==
                       nextName.trim().normalize("NFC")
                   ) {
-                    pendingCreateIntent.current = null;
-                    abandonCreateAttempt();
+                    if (!releaseCreateIntent()) return;
                   }
                   setNewName(nextName);
                 }}
                 required
               />
             </label>
-            <Button type="submit" className="dark" disabled={creatingBusy}>
-              Create workspace
+            <Button
+              type="submit"
+              className="dark"
+              disabled={
+                creatingBusy ||
+                !!acknowledgedWorkspaceId ||
+                recoveryProblem ||
+                !createAuth.isLoaded ||
+                !createAuth.isSignedIn ||
+                !createAuth.sessionId ||
+                checkedCreationStore !== creationRecovery
+              }
+            >
+              {recoveredCreation
+                ? "Retry earlier workspace creation"
+                : "Create workspace"}
             </Button>
             <Button
               onClick={() => {
-                pendingCreateIntent.current = null;
-                abandonCreateAttempt();
+                if (!releaseCreateIntent()) return;
                 setNewName("");
                 setCreating(false);
               }}

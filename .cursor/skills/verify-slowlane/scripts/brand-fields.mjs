@@ -170,11 +170,28 @@ export async function verifyBrandFields({
     await expect(
       dialog.getByRole("textbox", { name: "What you do", exact: true }),
     ).toHaveValue(heldDraft);
-    const retry = responseFor(page);
-    await action("Save explicitly rebased Brand draft", () =>
-      dialog.getByRole("button", { name: "Save", exact: true }).click(),
+    const save = dialog.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeDisabled();
+    await expect(dialog).toContainText(
+      `Current saved value: ${reloaded.fields.whatYouDo.value}`,
     );
-    const retried = await retry;
+    await action("Apply held text to the reviewed Brand version", () =>
+      dialog
+        .getByRole("button", {
+          name: "Apply my draft to the reviewed version",
+          exact: true,
+        })
+        .click(),
+    );
+    await expect(save).toBeEnabled();
+    await expect(
+      dialog.getByRole("textbox", { name: "What you do", exact: true }),
+    ).toHaveValue(heldDraft);
+    expect(await api(profilePath)).toEqual(reloaded);
+    const [retried] = await Promise.all([
+      responseFor(page),
+      action("Save explicitly rebased Brand draft", () => save.click()),
+    ]);
     await writeFile(
       path.join(out, "brand-fields-rebase-response.json"),
       JSON.stringify(
@@ -191,9 +208,13 @@ export async function verifyBrandFields({
       ),
     );
     expect(retried.status()).toBe(200);
+    expect(retried.request().postDataJSON().expectedRevision).toBe(
+      reloaded.revision,
+    );
     await page.reload();
     await expect(fieldButton(page, "What you do")).toContainText(heldDraft);
     current = await api(profilePath);
+    expect(current.revision).toBe(reloaded.revision + 1);
     expect(current.fields.country.value).toBe(concurrentValue);
     expect(current.fields.whatYouDo.value).toBe(heldDraft);
     await writeFile(

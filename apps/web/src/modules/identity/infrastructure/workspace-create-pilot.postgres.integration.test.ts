@@ -253,7 +253,7 @@ const native = describe.skipIf(!connectionString)(
       ).toHaveLength(0);
 
       const firstOperation = randomUUID();
-      const firstName = `workspace pilot first ${randomUUID()}`;
+      const firstName = `Café workspace pilot first ${randomUUID()}`;
       const concurrent = await Promise.all([
         create(firstName, firstOperation),
         create(firstName, firstOperation),
@@ -280,6 +280,17 @@ const native = describe.skipIf(!connectionString)(
       const replay = await create(firstName, firstOperation);
       expect(replay.status).toBe(200);
       expect((await replay.json()).data.workspace.id).toBe(firstId);
+      // Settings retains a fingerprint of the normalized name. Re-entering
+      // the same name after a lost reply must replay even at the slot limit.
+      const equivalent = await create(
+        `  ${firstName.normalize("NFD")}  `,
+        firstOperation,
+      );
+      expect(equivalent.status).toBe(200);
+      expect((await equivalent.json()).data.workspace).toMatchObject({
+        id: firstId,
+        name: firstName,
+      });
       const changedReplay = await create(
         `${firstName} changed`,
         firstOperation,
@@ -433,6 +444,20 @@ const native = describe.skipIf(!connectionString)(
         expect(summary.status).toBe(200);
         expect(summary.headers.get("cache-control")).toBe("private, no-store");
         const body = await summary.json();
+        // A freshly created workspace has a verified empty connection
+        // inventory. Check the durable opening as well as the public summary.
+        expect(
+          await admin`
+          SELECT u.totals_state, u.used::text, u.held::text, s.entry_count
+          FROM billing_pilot_usage u
+          JOIN billing_pilot_opening_meter_snapshots s
+            ON s.header_id=u.opening_header_id AND s.workspace_id=u.workspace_id
+              AND s.grant_id=u.grant_id AND s.meter=u.meter
+          WHERE u.workspace_id=${workspaceId} AND u.meter='publishing.connections'
+        `,
+        ).toEqual([
+          { totals_state: "verified", used: "0", held: "0", entry_count: 0 },
+        ]);
         expect(body.data).toMatchObject({
           state: "active",
           policyVersion: PILOT_POLICY_VERSION,
@@ -444,7 +469,7 @@ const native = describe.skipIf(!connectionString)(
             },
             "publishing.connections": {
               kind: "capacity",
-              totals: { state: "unavailable", used: null, held: null },
+              totals: { state: "verified", used: "0", held: "0" },
             },
           },
         });

@@ -46,7 +46,7 @@ export function approvedTikTokContext(snapshot: PlacementSnapshot) {
     );
   }
 }
-export async function prepareTikTokDirectReview(
+async function validateTikTokDirectReview(
   tx: AppTx,
   current: WorkspaceContext,
   snapshot: PlacementSnapshot,
@@ -66,7 +66,9 @@ export async function prepareTikTokDirectReview(
     );
   const consent = parsed.data;
   const [row] = await tx.execute(
-    sql`SELECT r.*,r.account_revision::text,r.credential_revision::text,r.expires_at>clock_timestamp() AS live FROM publishing_tiktok_creator_reviews r JOIN publishing_accounts a ON a.workspace_id=r.workspace_id AND a.id=r.account_id AND a.provider='tiktok' AND a.status='connected' AND a.revision=r.account_revision AND a.credential_id=r.credential_id AND a.provider_subject=r.provider_subject JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id AND v.revision=r.credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=r.credential_fingerprint AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds' WHERE r.workspace_id=${current.workspaceId}::uuid AND r.id=${consent.creatorReceiptId}::uuid AND r.account_id=${snapshot.accountId}::uuid AND r.actor_user_id=${current.actor.userId}::uuid AND r.result_hash=${consent.creatorReceiptDigest} AND r.result_hash=publishing_tiktok_creator_hash(r) FOR SHARE OF r,a,v`,
+    sql`SELECT r.*,r.account_revision::text,r.credential_revision::text,r.expires_at>clock_timestamp() AS live,
+    floor(extract(epoch FROM least(r.expires_at, v.expires_at - interval '60 seconds')) * 1000)::bigint AS valid_until_ms
+    FROM publishing_tiktok_creator_reviews r JOIN publishing_accounts a ON a.workspace_id=r.workspace_id AND a.id=r.account_id AND a.provider='tiktok' AND a.status='connected' AND a.revision=r.account_revision AND a.credential_id=r.credential_id AND a.provider_subject=r.provider_subject JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id AND v.revision=r.credential_revision AND encode(digest(v.sealed_payload,'sha256'),'hex')=r.credential_fingerprint AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()+interval '60 seconds' WHERE r.workspace_id=${current.workspaceId}::uuid AND r.id=${consent.creatorReceiptId}::uuid AND r.account_id=${snapshot.accountId}::uuid AND r.actor_user_id=${current.actor.userId}::uuid AND r.result_hash=${consent.creatorReceiptDigest} AND r.result_hash=publishing_tiktok_creator_hash(r) FOR SHARE OF r,a,v`,
   );
   if (!row || row.live !== true)
     throw new PublishingError(
@@ -128,7 +130,16 @@ export async function prepareTikTokDirectReview(
     },
   };
   approvedTikTokContext(result);
-  return result;
+  return { snapshot: result, validUntilMs: Number(row.valid_until_ms) };
+}
+export async function prepareTikTokDirectReview(
+  tx: AppTx,
+  current: WorkspaceContext,
+  snapshot: PlacementSnapshot,
+  raw: TikTokDirectConsent | undefined,
+) {
+  return (await validateTikTokDirectReview(tx, current, snapshot, raw))
+    .snapshot;
 }
 export async function assertTikTokReviewStillApproved(
   tx: AppTx,
@@ -136,18 +147,19 @@ export async function assertTikTokReviewStillApproved(
   snapshot: PlacementSnapshot,
 ) {
   const original = approvedTikTokContext(snapshot),
-    fresh = await prepareTikTokDirectReview(
+    fresh = await validateTikTokDirectReview(
       tx,
       current,
       snapshot,
       original.consent,
     );
   if (
-    fresh.providerOptions[TIKTOK_APPROVED_CONTEXT_KEY] !==
+    fresh.snapshot.providerOptions[TIKTOK_APPROVED_CONTEXT_KEY] !==
     snapshot.providerOptions[TIKTOK_APPROVED_CONTEXT_KEY]
   )
     throw new PublishingError(
       "CONFLICT",
       "TikTok creator or reviewed prerequisites changed. Request a fresh review.",
     );
+  return fresh.validUntilMs;
 }

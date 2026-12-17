@@ -203,12 +203,12 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     fixture.request.mockImplementation(async (path: string) => {
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-1",
+          flowId: "10000000-0000-4000-8000-000000000001",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -238,7 +238,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-old",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000002",
     );
     const oldCandidates = deferred<{
       flowId: string;
@@ -260,7 +260,9 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     await screen.findByText("Loading account choices…");
     await waitFor(() =>
       expect(
-        fixture.requests.some(({ path }) => path.endsWith("/flow-old")),
+        fixture.requests.some(({ path }) =>
+          path.endsWith("/10000000-0000-4000-8000-000000000002"),
+        ),
       ).toBe(true),
     );
 
@@ -276,14 +278,14 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-old",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000002",
     );
     const oldSelection = deferred<unknown>();
     fixture.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/select")) return oldSelection.promise;
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-old",
+          flowId: "10000000-0000-4000-8000-000000000002",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -322,7 +324,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     const oldAccounts = deferred<unknown[]>();
     const newAccounts = deferred<unknown[]>();
@@ -386,7 +388,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
         },
       ]);
       oldCandidates.resolve({
-        flowId: "flow-1",
+        flowId: "10000000-0000-4000-8000-000000000001",
         revision: "2",
         provider: "tiktok",
         expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -409,7 +411,7 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     await act(async () => {
       newAccounts.resolve([]);
       newCandidates.resolve({
-        flowId: "flow-1",
+        flowId: "10000000-0000-4000-8000-000000000001",
         revision: "2",
         provider: "tiktok",
         expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -491,11 +493,12 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
   });
 
   it("uses actual Publishing reads, provider start, returned readiness and disconnect routes", async () => {
+    const accountId = "e0000000-0000-4000-8000-000000000001";
     fixture.request.mockImplementation(async (path: string) => {
       if (path.endsWith("/accounts"))
         return [
           {
-            id: "account-1",
+            id: accountId,
             revision: "7",
             provider: "tiktok",
             displayName: "Studio TikTok",
@@ -541,22 +544,37 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
     });
 
     view.unmount();
-    fixture.request.mockImplementation(async (path: string) => {
-      if (path.endsWith("/accounts"))
-        return [
-          {
-            id: "account-1",
-            revision: "7",
-            provider: "tiktok",
-            displayName: "Studio TikTok",
-            handle: "@studio",
-            status: "connected",
-            grantedScopes: [],
-            capabilities: [],
-          },
-        ];
-      return [];
-    });
+    let revoked = false;
+    fixture.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (
+          path.endsWith(`/accounts/${accountId}/connection`) &&
+          init?.method === "DELETE"
+        ) {
+          revoked = true;
+          return {
+            accountId,
+            localAccessRevoked: true,
+            providerRevocation: "unknown",
+            replayed: false,
+          };
+        }
+        if (path.endsWith("/accounts"))
+          return [
+            {
+              id: accountId,
+              revision: revoked ? "8" : "7",
+              provider: "tiktok",
+              displayName: "Studio TikTok",
+              handle: "@studio",
+              status: revoked ? "disabled" : "connected",
+              grantedScopes: [],
+              capabilities: [],
+            },
+          ];
+        return [];
+      },
+    );
     render(<ExistingAccountSetup notify={vi.fn()} />);
     await screen.findByText(/Studio TikTok · connected/);
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
@@ -564,32 +582,42 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
       expect(
         fixture.requests.some(
           ({ path, options }) =>
-            path.endsWith("/accounts/account-1/connection") &&
+            path.endsWith(`/accounts/${accountId}/connection`) &&
             options?.method === "DELETE",
         ),
       ).toBe(true),
     );
     const disconnected = fixture.requests.find(
       ({ path, options }) =>
-        path.endsWith("/accounts/account-1/connection") &&
+        path.endsWith(`/accounts/${accountId}/connection`) &&
         options?.method === "DELETE",
     );
     expect(JSON.parse(String(disconnected?.options?.body))).toEqual({
       expectedAccountRevision: "7",
       requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/u),
     });
+    await screen.findByText("Current account is disconnected at revision 8.");
+    expect(screen.getByText(/Studio TikTok · disabled/)).toBeTruthy();
+    expect(
+      fixture.requests.filter(({ options }) => options?.method === "DELETE"),
+    ).toHaveLength(1);
   });
 
   it("loads OAuth choices and posts the selected subject with its current flow revision", async () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/account-setup?publishingFlow=flow-1",
+      "/settings/account-setup?publishingFlow=10000000-0000-4000-8000-000000000001",
     );
     fixture.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/select"))
+        return {
+          status: "complete",
+          accountId: "10000000-0000-4000-8000-000000000003",
+        };
       if (path.includes("/oauth/"))
         return {
-          flowId: "flow-1",
+          flowId: "10000000-0000-4000-8000-000000000001",
           revision: "2",
           provider: "tiktok",
           expiresAt: new Date(Date.now() + 300000).toISOString(),
@@ -620,12 +648,13 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
       expect(
         fixture.requests.some(
           ({ path, options }) =>
-            path.endsWith("/flow-1/select") && options?.method === "POST",
+            path.endsWith("/10000000-0000-4000-8000-000000000001/select") &&
+            options?.method === "POST",
         ),
       ).toBe(true),
     );
     const selection = fixture.requests.find(({ path }) =>
-      path.endsWith("/flow-1/select"),
+      path.endsWith("/10000000-0000-4000-8000-000000000001/select"),
     );
     expect(JSON.parse(String(selection?.options?.body))).toEqual({
       providerSubject: "subject-2",

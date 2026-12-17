@@ -66,7 +66,17 @@ describe("Intelligence audit action registration", () => {
         targetId: "10000000-0000-4000-8000-000000000003",
         outcome: "created",
       });
-      const auditId = await runtime.appendAuditReturningId!({} as never, {
+      await runtime.appendAudit({} as never, {
+        workspaceId: "10000000-0000-4000-8000-000000000001",
+        actorUserId: "10000000-0000-4000-8000-000000000002",
+        action: "research.cancel_requested",
+        targetType: "research_job",
+        targetId: "10000000-0000-4000-8000-000000000003",
+        outcome: "requested",
+      });
+      if (!runtime.appendAuditReturningId)
+        throw new Error("audit-returning binding missing");
+      const auditId = await runtime.appendAuditReturningId({} as never, {
         workspaceId: "10000000-0000-4000-8000-000000000001",
         actorUserId: "10000000-0000-4000-8000-000000000002",
         action: "competitor.created",
