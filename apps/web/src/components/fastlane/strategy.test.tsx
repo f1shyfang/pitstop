@@ -4238,3 +4238,139 @@ describe("Manual campaign start recovery", () => {
     },
   );
 });
+
+describe("Strategy goal command recovery", () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    planningFetch.mockReset();
+    setGeneration(1);
+    setWorkspaceId("workspace-1");
+    resetIdempotencyKey();
+  });
+  async function openGoal() {
+    render(<Strategy path="/strategy" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Change" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+      target: { value: "My local goal" },
+    });
+  }
+  it("reviews a current goal after conflict while preserving staged text", async () => {
+    let reads = 0;
+    const writes: RequestInit[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path.endsWith("/objective") && init?.method === "PATCH") {
+        writes.push(init);
+        return writes.length === 1
+          ? Promise.reject(
+              Object.assign(
+                new Error("The goal changed. Reload and try again."),
+                { status: 409 },
+              ),
+            )
+          : Promise.resolve({ text: "My local goal", version: 6 });
+      }
+      if (path.endsWith("/objective"))
+        return Promise.resolve(
+          ++reads === 1
+            ? { text: "Original", version: 4 }
+            : { text: "Other session goal", version: 5 },
+        );
+      return Promise.resolve({ items: [] });
+    });
+    await openGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reload current goal" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(
+          screen.getByRole("region", { name: "Current workspace goal" }),
+        ).getByText("Other session goal"),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+      "value",
+      "My local goal",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keep my goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(JSON.parse(String(writes[1]?.body))).toEqual({
+      text: "My local goal",
+      expectedVersion: 5,
+    });
+    expect(writes[1]?.headers).not.toEqual(writes[0]?.headers);
+  });
+  it("retains the exact uncertain body and key while later edits survive replay", async () => {
+    const writes: RequestInit[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path.endsWith("/objective") && init?.method === "PATCH") {
+        writes.push(init);
+        return writes.length === 1
+          ? Promise.reject(new Error("Lost reply"))
+          : Promise.resolve({ text: "My local goal", version: 5 });
+      }
+      if (path.endsWith("/objective"))
+        return Promise.resolve({
+          text: writes.length ? "My local goal" : "Original",
+          version: writes.length ? 5 : 4,
+        });
+      return Promise.resolve({ items: [] });
+    });
+    await openGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    await screen.findByRole("button", { name: "Retry exact goal save" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+      target: { value: "Later edit" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact goal save" }),
+    );
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]?.body).toBe(writes[0]?.body);
+    expect(writes[1]?.headers).toEqual(writes[0]?.headers);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Later edit",
+      ),
+    );
+  });
+  it("serializes held writes and preserves text edited after dispatch", async () => {
+    const held = deferred<{ text: string; version: number }>();
+    const writes: RequestInit[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path.endsWith("/objective") && init?.method === "PATCH") {
+        writes.push(init);
+        return held.promise;
+      }
+      if (path.endsWith("/objective"))
+        return Promise.resolve({
+          text: writes.length ? "My local goal" : "Original",
+          version: writes.length ? 5 : 4,
+        });
+      return Promise.resolve({ items: [] });
+    });
+    await openGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+      target: { value: "Later edit" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    expect(writes).toHaveLength(1);
+    await act(async () => held.resolve({ text: "My local goal", version: 5 }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Later edit",
+      ),
+    );
+  });
+});

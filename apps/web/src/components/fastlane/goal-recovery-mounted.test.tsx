@@ -1,0 +1,562 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type React from "react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  useWorkspace,
+  WorkspaceProvider,
+} from "@/components/providers/workspace-provider";
+import { GoalDraftScope } from "./goal-draft-scope";
+import { Strategy } from "./strategy";
+
+const fixture = vi.hoisted(() => ({
+  session: "session-a",
+  path: "/strategy",
+  notify: vi.fn(),
+  push: vi.fn(),
+  member: true,
+  identity: {
+    actor: "actor-a",
+    role: "owner",
+    joinedAt: "2026-01-01T00:00:00.000Z",
+    workspace: "workspace-a",
+    failed: false,
+  },
+}));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "subject-a",
+    sessionId: fixture.session,
+  }),
+  useClerk: () => ({ signOut: vi.fn() }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: fixture.push }),
+  usePathname: () => fixture.path,
+}));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("@/modules/publishing/client/calendar-client", () => ({
+  CalendarClient: () => null,
+}));
+function Route() {
+  return (
+    <GoalDraftScope>
+      {fixture.path === "/strategy" ? <StrategyRoute /> : <p>Other route</p>}
+    </GoalDraftScope>
+  );
+}
+function StrategyRoute() {
+  const state = useWorkspace();
+  return state.status === "ready" && state.selectedWorkspace ? (
+    <Strategy key={state.generation} path="/strategy" notify={fixture.notify} />
+  ) : (
+    <p>Checking membership</p>
+  );
+}
+function response(data: unknown, status = 200) {
+  return new Response(
+    JSON.stringify(status === 200 ? { data } : { error: data }),
+    { status, headers: { "content-type": "application/json" } },
+  );
+}
+function bootstrap() {
+  if (fixture.identity.failed)
+    return response({ code: "UNAVAILABLE", message: "Unavailable" }, 503);
+  return response({
+    actor: {
+      id: fixture.identity.actor,
+      displayName: "Actor",
+      imageUrl: null,
+      email: null,
+      timezone: "UTC",
+      region: null,
+    },
+    workspaces: fixture.member
+      ? [
+          {
+            id: fixture.identity.workspace,
+            name: "Workspace",
+            role: fixture.identity.role,
+            joinedAt: fixture.identity.joinedAt,
+          },
+        ]
+      : [],
+    selectedWorkspaceId: fixture.member ? fixture.identity.workspace : null,
+    preferenceVersion: 1,
+    nextWorkspaceCursor: null,
+  });
+}
+function setup(objective: (init?: RequestInit) => Promise<Response>) {
+  const paths: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      paths.push(url);
+      if (url === "/api/identity/bootstrap")
+        return Promise.resolve(bootstrap());
+      const pathname = new URL(url, "http://controlled.test").pathname;
+      if (pathname === "/api/planning/objective") {
+        expect(
+          new URL(url, "http://controlled.test").searchParams.get(
+            "workspaceId",
+          ),
+        ).toBe(fixture.identity.workspace);
+        return objective(init);
+      }
+      if (pathname.endsWith("/audiences") || pathname.endsWith("/campaigns"))
+        return Promise.resolve(response({ items: [] }));
+      throw new Error(`Unexpected controlled path ${pathname}`);
+    }),
+  );
+  return paths;
+}
+async function open() {
+  await screen.findByRole("button", { name: "Change" });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Change" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+    target: { value: "Mine" },
+  });
+}
+beforeEach(() => {
+  fixture.session = "session-a";
+  fixture.path = "/strategy";
+  fixture.member = true;
+  fixture.identity = {
+    actor: "actor-a",
+    role: "owner",
+    joinedAt: "2026-01-01T00:00:00.000Z",
+    workspace: "workspace-a",
+    failed: false,
+  };
+  fixture.notify.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+describe("Goal recovery with mounted Identity and Planning transport", () => {
+  it("reviews real 409 envelopes and saves only after explicit review at the new CAS version", async () => {
+    let current = { text: "Original", version: 4 };
+    const writes: RequestInit[] = [];
+    const paths = setup(async (init) => {
+      if (init?.method === "PATCH") {
+        writes.push(init);
+        if (writes.length === 1) {
+          current = { text: "Other", version: 5 };
+          return response(
+            {
+              code: "VERSION_CONFLICT",
+              message: "The goal changed. Reload and try again.",
+            },
+            409,
+          );
+        }
+        const body = JSON.parse(String(init.body));
+        expect(body).toEqual({ text: "Mine", expectedVersion: 5 });
+        current = { text: body.text, version: 6 };
+      }
+      return response(current);
+    });
+    render(
+      <StrictMode>
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>
+      </StrictMode>,
+    );
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reload current goal" }),
+    );
+    await screen.findByRole("button", { name: "Keep my goal" });
+    expect(writes).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Keep my goal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    await waitFor(() =>
+      expect(fixture.notify).toHaveBeenCalledWith("Goal saved."),
+    );
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.headers).not.toEqual(writes[0]?.headers);
+    expect(
+      paths.filter((p) => p.includes("/objective?")).length,
+    ).toBeGreaterThanOrEqual(4);
+  });
+  it("replays lost transport with the same scoped body and key and reads current state after historical ACK", async () => {
+    const writes: RequestInit[] = [];
+    let current = { text: "Original", version: 4 };
+    setup(async (init) => {
+      if (init?.method === "PATCH") {
+        writes.push(init);
+        if (writes.length === 1) {
+          current = { text: "Newer remote goal", version: 6 };
+          throw new TypeError("Lost response");
+        }
+        return response({ text: "Mine", version: 5 });
+      }
+      return response(current);
+    });
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry exact goal save" }),
+    );
+    await screen.findByRole("button", { name: "Keep my goal" });
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.body).toBe(writes[0]?.body);
+    expect(writes[1]?.headers).toEqual(writes[0]?.headers);
+    expect(fixture.notify).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+      "value",
+      "Mine",
+    );
+    expect(sessionStorage.length).toBe(0);
+  });
+  it("suppresses a late write and readback after actual current membership loss", async () => {
+    let finish!: (r: Response) => void;
+    const writes: RequestInit[] = [];
+    const paths = setup(async (init) => {
+      if (init?.method === "PATCH") {
+        writes.push(init);
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      }
+      return response({ text: "Original", version: 4 });
+    });
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    fixture.member = false;
+    await act(async () => fireEvent(window, new Event("focus")));
+    await screen.findByText("Checking membership");
+    const before = paths.filter((p) => p.includes("/objective?")).length;
+    await act(async () => finish(response({ text: "Mine", version: 5 })));
+    expect(fixture.notify).not.toHaveBeenCalled();
+    expect(paths.filter((p) => p.includes("/objective?"))).toHaveLength(before);
+    expect(writes).toHaveLength(1);
+  });
+});
+
+describe("Goal edits across a same-member workspace refresh", () => {
+  it.each([
+    ["focus", true],
+    ["online", true],
+    ["focus", false],
+    ["online", false],
+  ] as const)(
+    "retains exact recovery after %s with held transport %s",
+    async (event, held) => {
+      let current = { text: "Original", version: 4 };
+      const writes: RequestInit[] = [];
+      const reply = Promise.withResolvers<Response>();
+      const paths = setup(async (init) => {
+        if (init?.method === "PATCH") {
+          writes.push(init);
+          current = { text: "Mine", version: 5 };
+          if (writes.length > 1) return response(current);
+          if (held) return reply.promise;
+          throw new TypeError("Lost response");
+        }
+        return response(current);
+      });
+      render(
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>,
+      );
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+      await waitFor(() => expect(writes).toHaveLength(1));
+      if (!held) await screen.findByText(/Goal save is unconfirmed/);
+      fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+        target: { value: "Later unsaved private edit" },
+      });
+      const before = paths.filter(
+        (path) => path === "/api/identity/bootstrap",
+      ).length;
+      await act(async () => fireEvent(window, new Event(event)));
+      await waitFor(() =>
+        expect(
+          paths.filter((path) => path === "/api/identity/bootstrap").length,
+        ).toBeGreaterThan(before),
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Change" })).toHaveProperty(
+          "disabled",
+          false,
+        ),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      expect
+        .soft(screen.queryByRole("button", { name: "Retry exact goal save" }))
+        .not.toBeNull();
+      expect
+        .soft(screen.getByRole("textbox", { name: "Goal" }))
+        .toHaveProperty("value", "Later unsaved private edit");
+      expect(writes).toHaveLength(1);
+      if (held) await act(async () => reply.resolve(response(current)));
+      expect(fixture.notify).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact goal save" }),
+      );
+      await screen.findByText("Goal save confirmed. Current goal checked.");
+      expect(writes).toHaveLength(2);
+      expect(writes[1]?.body).toBe(writes[0]?.body);
+      expect(writes[1]?.headers).toEqual(writes[0]?.headers);
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Later unsaved private edit",
+      );
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+    },
+  );
+
+  it("rechecks the current version after an unsent private edit survives focus", async () => {
+    let current = { text: "Original", version: 4 };
+    let writes = 0;
+    setup(async (init) => {
+      if (init?.method === "PATCH") writes++;
+      return response(current);
+    });
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await open();
+    current = { text: "Newer workspace goal", version: 5 };
+    await act(async () => fireEvent(window, new Event("focus")));
+    await screen.findByText(/Newer workspace goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+      "value",
+      "Mine",
+    );
+    expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current goal" }),
+    );
+    await screen.findByRole("button", { name: "Keep my goal" });
+    expect(writes).toBe(0);
+  });
+});
+
+describe("Goal page private draft boundaries", () => {
+  it.each([
+    "actor",
+    "session",
+    "workspace",
+    "role",
+    "rejoin",
+    "removed",
+    "error",
+    "route",
+  ] as const)(
+    "withdraws the old draft, retry and late confirmation on %s even when the original identity returns",
+    async (scenario) => {
+      const reply = Promise.withResolvers<Response>();
+      const writes: RequestInit[] = [];
+      const paths = setup(async (init) => {
+        if (init?.method === "PATCH") {
+          writes.push(init);
+          return reply.promise;
+        }
+        return response({ text: "Original", version: 4 });
+      });
+      const view = () => (
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>
+      );
+      const { rerender } = render(view());
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+      await waitFor(() => expect(writes).toHaveLength(1));
+      fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+        target: { value: "Private after request" },
+      });
+      const previous = fixture.identity;
+      const initialReads = paths.filter((p) =>
+        p.includes("/objective?"),
+      ).length;
+      if (scenario === "session") fixture.session = "session-b";
+      if (scenario === "actor")
+        fixture.identity = { ...previous, actor: "actor-b" };
+      if (scenario === "workspace")
+        fixture.identity = { ...previous, workspace: "workspace-b" };
+      if (scenario === "role")
+        fixture.identity = { ...previous, role: "member" };
+      if (scenario === "rejoin")
+        fixture.identity = {
+          ...previous,
+          joinedAt: "2026-01-02T00:00:00.000Z",
+        };
+      if (scenario === "removed") fixture.member = false;
+      if (scenario === "error")
+        fixture.identity = { ...previous, failed: true };
+      if (scenario === "route") fixture.path = "/home";
+
+      async function reload() {
+        if (scenario === "route" || scenario === "session") rerender(view());
+        else await act(async () => fireEvent(window, new Event("focus")));
+      }
+      await reload();
+      if (scenario === "removed" || scenario === "error")
+        await screen.findByText("Checking membership");
+      else if (scenario === "route") await screen.findByText("Other route");
+      else {
+        await waitFor(() =>
+          expect(
+            paths.filter((p) => p.includes("/objective?")).length,
+          ).toBeGreaterThan(initialReads),
+        );
+        await screen.findByText(/Original/);
+        fireEvent.click(screen.getByRole("button", { name: "Change" }));
+        expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+          "value",
+          "Original",
+        );
+        expect(
+          screen.queryByRole("button", { name: "Retry exact goal save" }),
+        ).toBeNull();
+      }
+      fixture.member = true;
+      fixture.identity = previous;
+      fixture.session = "session-a";
+      fixture.path = "/strategy";
+      await reload();
+      await screen.findByText(/Original/);
+      await act(async () =>
+        reply.resolve(response({ text: "Mine", version: 5 })),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Original",
+      );
+      expect(
+        screen.queryByRole("button", { name: "Retry exact goal save" }),
+      ).toBeNull();
+      expect(fixture.notify).not.toHaveBeenCalled();
+      expect(writes).toHaveLength(1);
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+    },
+  );
+});
+
+it.each([
+  { text: "Private malformed", version: 0 },
+  { text: "Private malformed", version: "1" },
+  { text: "Private malformed" },
+  { text: " ", version: 4 },
+])(
+  "does not open a goal from an invalid initial response %j",
+  async (invalid) => {
+    let reads = 0;
+    setup(async () =>
+      response(++reads === 1 ? invalid : { text: "Original", version: 4 }),
+    );
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await waitFor(() => expect(reads).toBe(1));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Retry goal load" }),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText(/Private malformed/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Change" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry goal load" }));
+    await screen.findByText(/Original/);
+    await open();
+    expect(reads).toBe(2);
+  },
+);
+
+it("does not regress below the newest page read after the same member returns to an uncertain save", async () => {
+  let writes = 0;
+  let reads = 0;
+  setup(async (init) => {
+    if (init?.method === "PATCH") {
+      if (++writes === 1) throw new TypeError("lost");
+      return response({ text: "Mine", version: 5 });
+    }
+    reads++;
+    if (reads === 1) return response({ text: "Original", version: 4 });
+    if (reads === 3) return response({ text: "Mine", version: 5 });
+    return response({ text: "Newer workspace goal", version: 6 });
+  });
+  render(
+    <WorkspaceProvider>
+      <Route />
+    </WorkspaceProvider>,
+  );
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+  await screen.findByText(/Goal save is unconfirmed/);
+  await act(async () => fireEvent(window, new Event("focus")));
+  await screen.findByText(/Newer workspace goal/);
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry exact goal save" }),
+  );
+  await waitFor(() => expect(reads).toBe(3));
+  expect(fixture.notify).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Newer workspace goal/)).not.toBeNull();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Check saved goal" }),
+  );
+  await screen.findByRole("button", { name: "Keep my goal" });
+  expect(writes).toBe(2);
+  expect(reads).toBe(4);
+});
