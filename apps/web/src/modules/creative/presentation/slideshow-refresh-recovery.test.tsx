@@ -63,6 +63,11 @@ const creative = {
   modeKey: "slideshow",
   version: 1,
 };
+// GET /variants projects the stored input under "input".
+function listed<T extends { draftInput: unknown }>(row: T) {
+  const { draftInput, ...rest } = row;
+  return { ...rest, input: draftInput };
+}
 const originalVariant = () => ({
   id: id(5),
   creativeId: creative.id,
@@ -152,7 +157,7 @@ function response(path: string, init: RequestInit): Response {
     path.endsWith(`/creatives/${creative.id}/variants`) &&
     init.method !== "POST"
   )
-    return ok({ variants: [variant] });
+    return ok({ variants: [listed(variant)] });
   throw Error(`Unexpected controlled request ${path}`);
 }
 function Saved() {
@@ -312,6 +317,20 @@ it.each(["actor", "workspace", "session", "role"])(
     ).toBeNull();
   },
 );
+it("does not treat an input from a different creative as the original parent", async () => {
+  mode = "saved";
+  await mount();
+  await click("Resume selected variant inputs");
+  await screen.findByLabelText("Slide 1 text");
+  change();
+  variant = { ...variant, creativeId: id(77) };
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await screen.findByLabelText("Recovered slide 1 text");
+  expect(
+    screen.queryByRole("button", { name: "Save as new variant" }),
+  ).toBeNull();
+  expect(posts()).toHaveLength(0);
+});
 it("keeps recovered edits read only when the saved parent changed and requires explicit discard", async () => {
   mode = "saved";
   await mount();
@@ -435,7 +454,12 @@ it.each(["held", "lost"])(
           : Promise.reject(Error("Lost committed response"));
       }
       if (path.endsWith("/variants") && init.method !== "POST")
-        return ok({ variants: [variant, ...(savedChild ? [savedChild] : [])] });
+        return ok({
+          variants: [
+            listed(variant),
+            ...(savedChild ? [listed(savedChild)] : []),
+          ],
+        });
     });
     await click("Resume selected variant inputs");
     await screen.findByLabelText("Slide 1 text");
@@ -559,7 +583,7 @@ it.each([false, true])(
       if (path.endsWith("/variants") && init.method === "POST")
         return Promise.reject(Error("lost"));
       if (path.endsWith("/variants") && replacementChild)
-        return ok({ variants: [variant, replacementChild] });
+        return ok({ variants: [listed(variant), listed(replacementChild)] });
       return undefined;
     });
     await click("Resume selected variant inputs");

@@ -1204,3 +1204,46 @@ it.each([
     );
   },
 );
+
+it.each([
+  ["en", 1, true],
+  ["es", 1, false],
+  ["en", 2, false],
+] as const)(
+  "checks a server-resolved default language %s v%d against the reviewed preference",
+  async (language, version, accepted) => {
+    const { onSaved } = await startTypedSlides();
+    const transport = h.request.getMockImplementation();
+    if (!transport) throw Error("Missing controlled transport");
+    h.request.mockImplementation(async (path: string, init?: RequestInit) => {
+      const result = await transport(path, init);
+      if (path.endsWith("/variants") && init?.method === "POST") {
+        const command = createVariantSchema.parse(
+          JSON.parse(String(init.body)),
+        );
+        expect(command.languagePreference).toEqual({
+          language: "en",
+          version: 1,
+        });
+        const writingLanguage = {
+          source: "default" as const,
+          version,
+          language,
+        };
+        result.variant.writingLanguage = writingLanguage;
+        result.variant.inputHash = hashCreativeInput({
+          creativeId: creative.id,
+          parentVariantId: null,
+          draftInput: command.input,
+          script: command.script ?? null,
+          language,
+          writingLanguage,
+        });
+      }
+      return result;
+    });
+    await act(async () => click("Save draft"));
+    expect(onSaved).toHaveBeenCalledTimes(accepted ? 1 : 0);
+    expect(dirtySlides()).toBe(!accepted);
+  },
+);

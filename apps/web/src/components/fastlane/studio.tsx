@@ -19,6 +19,7 @@ import { CustomAttachment } from "@/modules/creative/presentation/custom-attachm
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
 import {
+  normalizeListedVariant,
   SavedVariantInputs,
   SavedVariantSession,
 } from "@/modules/creative/presentation/saved-variant-inputs";
@@ -1458,11 +1459,7 @@ function PostDetail({
         ]);
         if (!current()) return;
         const nextVariants = Array.isArray(variantResponse.variants)
-          ? variantResponse.variants.map((variant) => ({
-              ...variant,
-              // The mounted Creative API returns input; retain older client DTOs.
-              draftInput: variant.draftInput ?? variant.input ?? {},
-            }))
+          ? variantResponse.variants.map(normalizeListedVariant)
           : [];
         resumeSession.readCompleted(post.id, readTicket, nextVariants);
         setCreative(detail.creative);

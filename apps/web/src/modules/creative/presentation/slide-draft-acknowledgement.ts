@@ -45,14 +45,22 @@ export async function matchesSlideAcknowledgement(
   const proof = parsed.data.writingLanguage;
   if (
     command.languagePreference &&
-    (proof?.source !== "workspace" ||
+    (!proof ||
+      (proof.source !== "workspace" &&
+        !(
+          proof.source === "default" &&
+          proof.language === "en" &&
+          proof.version === 1
+        )) ||
       proof.version !== command.languagePreference.version ||
       proof.language !== command.languagePreference.language)
   )
     return false;
   if (
     command.language &&
-    (proof?.source !== "override" || proof.language !== command.language)
+    (proof?.source !== "override" ||
+      proof.version !== null ||
+      proof.language !== command.language)
   )
     return false;
   const bytes = new TextEncoder().encode(

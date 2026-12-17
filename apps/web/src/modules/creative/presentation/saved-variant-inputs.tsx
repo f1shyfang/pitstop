@@ -99,6 +99,17 @@ type SavedVariant = {
   creationReceipt?: VariantCreationReceipt;
   script: { language: string; body: Record<string, unknown> } | null;
 };
+type ListedInput = {
+  draftInput?: Record<string, unknown>;
+  input?: Record<string, unknown>;
+};
+type ListedVariant = Omit<SavedVariant, "draftInput"> & ListedInput;
+
+// The mounted API sends input. Older clients exposed the same content as draftInput.
+export function normalizeListedVariant<T extends ListedInput>(row: T) {
+  return { ...row, draftInput: row.draftInput ?? row.input ?? {} };
+}
+
 type Parsed = {
   input: Input;
   script?: string;
@@ -890,7 +901,7 @@ function SavedInputs({
         `${base}/creatives/${creative.id}`,
         { cache: "no-store" },
       ),
-      api.request<{ variants: SavedVariant[] }>(
+      api.request<{ variants: ListedVariant[] }>(
         `${base}/creatives/${creative.id}/variants`,
         { cache: "no-store" },
       ),
@@ -902,7 +913,10 @@ function SavedInputs({
           !slideRecovery.authorized()
         )
           return;
-        const row = list.variants.find((item) => item.id === variant.id);
+        const variants = list.variants.map(normalizeListedVariant);
+        const row = variants.find(
+          (item) => item.id === variant.id && item.creativeId === creative.id,
+        );
         setRecoveryReadSucceeded(
           Boolean(
             row &&
@@ -953,7 +967,7 @@ function SavedInputs({
               currentMarker.requestHash !== receipt.requestHash))
         )
           throw Error("recovery marker changed or unavailable");
-        session.readCompleted(creative.id, ticket, list.variants);
+        session.readCompleted(creative.id, ticket, variants);
         const marker = session.recoveries.get(key);
         if (held?.kind === "child" && !receipt)
           throw Error("missing recovery proof");
@@ -964,7 +978,7 @@ function SavedInputs({
               marker.requestHash !== receipt.requestHash)
           )
             throw Error("recovery marker replaced");
-          const found = list.variants.find(
+          const found = variants.find(
             (item) =>
               item.id === receipt.creationId &&
               item.creativeId === creative.id &&
