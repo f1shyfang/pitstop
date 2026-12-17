@@ -231,6 +231,7 @@ function ManualInsights({
   // Lists carry no citation IDs. A newly known expiry invalidates every
   // unverified summary, even a page returning during command readback.
   const summaryEpoch = useRef(0);
+  const [summariesWithheld, setSummariesWithheld] = useState(false);
   const invalidateSummaries = useCallback(() => {
     summaryEpoch.current++;
     historyStale.current = true;
@@ -238,6 +239,7 @@ function ManualInsights({
     setNextCursor(null);
     setLoadingOlder(false);
     setOlderError("");
+    setSummariesWithheld(true);
     setItems((rows) => rows.filter((item) => item.expired));
   }, []);
   const choices = useCallback(
@@ -467,8 +469,10 @@ function ManualInsights({
               )
             : [];
         setItems(currentItems);
-        if (rows.status === "fulfilled" && started === summaryEpoch.current)
+        if (rows.status === "fulfilled" && started === summaryEpoch.current) {
+          setSummariesWithheld(false);
           setNextCursor(rows.value.nextCursor);
+        }
         if (rows.status === "rejected") setError(message(rows.reason));
         const previous = retained.detail;
         if (checked?.expired) {
@@ -1169,11 +1173,10 @@ function ManualInsights({
         </p>
       )}
       {loading && <p role="status">Loading insights…</p>}
-      {!loading && !error && items.length === 0 && (
-        <p>
-          {kind === "trend"
-            ? "No recent trend insights."
-            : "No recent customer insights."}
+      {displayReady && !loading && summariesWithheld && (
+        <p role="status">
+          Some insights are hidden because evidence expired. Refresh insights to
+          check the current list.
         </p>
       )}
       {displayReady && olderError && <p role="alert">{olderError}</p>}
@@ -1196,6 +1199,17 @@ function ManualInsights({
               : "Load older insights"}
         </Button>
       )}
+      {displayReady &&
+        !loading &&
+        !error &&
+        !summariesWithheld &&
+        items.length === 0 && (
+          <p>
+            {kind === "trend"
+              ? "No recent trend insights."
+              : "No recent customer insights."}
+          </p>
+        )}
       {displayReady &&
         items.map((item) => (
           <article key={item.id} className="surface section-space">
