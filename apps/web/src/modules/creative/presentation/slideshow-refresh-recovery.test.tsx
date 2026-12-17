@@ -1474,3 +1474,99 @@ it.each([
   if (phase === "late from previous session") expect(after).toBeNull();
   else expect((after as HTMLTextAreaElement).value).toBe(newCard);
 });
+
+it.each(["different-session", "marker-changed", "unchanged"])(
+  "prevents a competing manual read while preparing the reconstructed child and rechecks %s",
+  async (scenario) => {
+    mode = "saved";
+    await mount((path, init) =>
+      path.endsWith("/variants") && init.method === "POST"
+        ? Promise.reject(Error("uncertain"))
+        : undefined,
+    );
+    await beginSlideEdit();
+    await click("Save as new variant");
+    await screen.findByRole("button", { name: "Retry earlier save" });
+    await refresh();
+    await screen.findByRole("button", { name: "Retry reconstructed save" });
+    const held = deferred<ArrayBuffer>();
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let actual: ArrayBuffer | undefined;
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(
+      async (algorithm, data) => {
+        actual = await digest(algorithm, data);
+        return held.promise;
+      },
+    );
+    await click("Retry reconstructed save");
+    await waitFor(() => expect(actual).toBeDefined());
+    const action = screen.getByRole("button", {
+      name: "Refresh earlier child readback",
+    }) as HTMLButtonElement;
+    expect(action.disabled).toBe(true);
+    const reads = variantReads();
+    fireEvent.click(action);
+    expect(variantReads()).toBe(reads);
+    if (scenario === "marker-changed") {
+      const key = sessionStorage.key(0);
+      if (!key) throw Error("Expected save marker");
+      const raw = sessionStorage.getItem(key);
+      if (!raw) throw Error("Expected marker bytes");
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(raw),
+          creationId: id(62),
+          requestHash: "f".repeat(64),
+        }),
+      );
+    }
+    if (scenario === "different-session") {
+      auth.sessionId = "different-user-session";
+      await act(async () => window.dispatchEvent(new Event("focus")));
+    }
+    expect(posts()).toHaveLength(1);
+    const fingerprint = actual;
+    if (!fingerprint) throw Error("missing fingerprint");
+    await act(async () => held.resolve(fingerprint));
+    if (scenario === "unchanged") {
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      expect(posts()[1].init.body).toBe(posts()[0].init.body);
+    } else expect(posts()).toHaveLength(1);
+  },
+);
+it.each(["originating mount", "after focus"])(
+  "respects a deliberate recovered draft exit after marker removal and settled read on %s",
+  async (phase) => {
+    mode = "saved";
+    await mount((path, init) =>
+      path.endsWith("/variants") && init.method === "POST"
+        ? Promise.reject(Error("uncertain"))
+        : undefined,
+    );
+    await beginSlideEdit();
+    await click("Save as new variant");
+    await screen.findByRole("button", { name: "Retry earlier save" });
+    if (phase === "after focus") await refresh();
+    const key = sessionStorage.key(0);
+    if (!key) throw Error("Missing marker");
+    sessionStorage.removeItem(key);
+    await click("Refresh earlier child readback");
+    await screen.findByLabelText("Recovered slide 1 text");
+    await click("Retry recovered slide readback");
+    await screen.findByLabelText("Recovered slide 1 text");
+    const reviewed = screen.getByRole("checkbox", {
+      name: /I reviewed the current saved variants/,
+    }) as HTMLInputElement;
+    if (!reviewed.disabled) fireEvent.click(reviewed);
+    const discard = screen.getByRole("button", {
+      name: "Discard recovered slide edits",
+    }) as HTMLButtonElement;
+    expect(discard.disabled).toBe(false);
+    await click("Discard recovered slide edits");
+    await act(async () => {});
+    const stillBlocked = !!screen.queryByLabelText("Recovered slide 1 text");
+    expect(posts()).toHaveLength(1);
+    expect(stillBlocked).toBe(false);
+  },
+);

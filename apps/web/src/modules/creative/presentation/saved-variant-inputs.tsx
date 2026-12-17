@@ -1185,7 +1185,12 @@ function SavedInputs({
                 <input
                   type="checkbox"
                   disabled={
-                    !recoveryReadSucceeded || Boolean(slideRecovery.write.busy)
+                    !recoveryReadSucceeded ||
+                    busy ||
+                    Boolean(
+                      trackedWrite &&
+                        !session.canReviewOutcome(writeKey, trackedWrite),
+                    )
                   }
                   checked={reviewRecoveryExit}
                   onChange={(event) =>
@@ -1201,7 +1206,9 @@ function SavedInputs({
                 slideRecovery.write &&
                   (!recoveryReadSucceeded ||
                     !reviewRecoveryExit ||
-                    slideRecovery.write.busy),
+                    busy ||
+                    (trackedWrite &&
+                      !session.canReviewOutcome(writeKey, trackedWrite))),
               )}
               onClick={() => {
                 const held = slideRecovery.currentWrite();
@@ -1217,7 +1224,20 @@ function SavedInputs({
                       resolved?.creationId !== held.receipt.creationId)
                   )
                     return;
-                  if (review && !session.reviewMarker(writeKey, review)) return;
+                  const live = session.writes.get(writeKey);
+                  if (live) {
+                    // A lost response on this mount still owns a settled
+                    // command. Only its own fresh read can release it.
+                    if (
+                      live.receipt.creationId !== held.receipt.creationId ||
+                      live.receipt.requestHash !== held.receipt.requestHash ||
+                      !review ||
+                      live.readback?.ticket !== review.ticket ||
+                      !session.reviewOutcome(writeKey, live)
+                    )
+                      return;
+                  } else if (review && !session.reviewMarker(writeKey, review))
+                    return;
                   if (!slideRecovery.acknowledge(held.receipt)) return;
                 }
                 slideRecovery.clear();
@@ -1571,7 +1591,13 @@ function SavedInputs({
               separate copy.
             </p>
           )}
-          <Button onClick={() => setRecoveryRead((value) => value + 1)}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!pending.current && !busy)
+                setRecoveryRead((value) => value + 1);
+            }}
+          >
             Refresh earlier child readback
           </Button>
         </section>
