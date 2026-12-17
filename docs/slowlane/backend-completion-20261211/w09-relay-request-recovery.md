@@ -23,4 +23,10 @@ The [seven source hashes](evidence/w09-relay-request-recovery/source-sha256.json
 - Integrating the workspace entry point exposed one extra read after a 403. A standalone rerun passed, but two controlled tests reproduced a queued timer after a denied read or cancellation. The panel now blocks those ticks synchronously. Both tests passed after the fix. Independent review passed 42 checks including repeated controls. The integrated shell run passed 200 tests in 17 suites. The shell logs document the reproduction and are separate from the seven source hashes.
 - Both Pilot PostgreSQL suites passed using the 44-entry journal. The isolated checks returned the shared allocation to zero extra sessions and zero private schemas.
 
+## Restored status request
+
+An integration run with the later attachment picker passed all 193 assertions but failed with an unhandled rejection. The controlled reply could be rejected while old text was visible and before the replacement status request had subscribed. The test now waits for that exact request before returning the simulated 503. The denial, hidden content and original cancellation key assertions are unchanged.
+
+On `5b11455253113438ee54b62f0c0192f95893b5ea`, all 40 shell tests passed. The wider run passed 178 tests in 17 files with the same database-only case excluded. Two four-file reruns against the integrated picker `aed86862accbb3c9b70da4af7f08210b1f5197ea` each passed 193 tests with a clean exit. Its separate PostgreSQL store run passed all 12 cases, including the historical lease control. These later runs are cross-checks and do not change which seven files this record covers.
+
 This change covers the saved-thread UI and access recovery. It does not enable Relay execution, alter settlement, attach files, create a new sharing path or establish live browser or provider behavior.
