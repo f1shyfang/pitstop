@@ -811,6 +811,9 @@ it.each(["success", "failure"])(
     expect(
       screen.queryByText(/Obsolete selected detail|Obsolete detail failure/),
     ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Refresh evidence" }),
+    ).toHaveProperty("disabled", false);
     expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
   },
 );

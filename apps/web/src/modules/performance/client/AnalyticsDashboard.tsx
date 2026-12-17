@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import type { PerformancePlanningDestination } from "../domain/contracts";
+import type { LearningQuery } from "../domain/learning-comparison";
 import { AnalyticsSync } from "./analytics-sync";
 import type { SyncRange } from "./analytics-sync-recovery";
 import {
@@ -9,6 +10,7 @@ import {
   defaultRange,
   usePerformanceRequest,
 } from "./api";
+import { LearningComparison } from "./learning-comparison";
 
 type Conversion = {
   source_event_id: string;
@@ -27,13 +29,7 @@ type Conversion = {
 type Learning = {
   id: string;
   status: string;
-  canonical_query: {
-    platform?: string;
-    dimension?: string;
-    candidates?: { id: string; impressions: string; engagements: string }[];
-    winner?: string | null;
-    label?: string;
-  };
+  canonical_query: LearningQuery;
   numerator: string | null;
   denominator: string | null;
 };
@@ -774,6 +770,10 @@ export function AnalyticsDashboard() {
                   : "none"}
                 . {item.canonical_query.label ?? ""}
               </p>
+              <LearningComparison
+                query={item.canonical_query}
+                status={item.status}
+              />
             </div>
           ))
         ) : learnings !== null ? (
@@ -828,6 +828,10 @@ export function AnalyticsDashboard() {
                   {decision.numerator ?? "unknown"}/
                   {decision.denominator ?? "unknown"}
                 </p>
+                <LearningComparison
+                  query={decision.learning_query}
+                  status={decision.learning_status}
+                />
                 {handoffMessage(decision) && (
                   <p role="status">{handoffMessage(decision)}</p>
                 )}
