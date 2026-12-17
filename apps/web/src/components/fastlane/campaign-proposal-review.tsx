@@ -64,11 +64,11 @@ export function CampaignProposalReview({
   const mounted = useRef(false),
     reads = useRef(0);
   const current = () => Boolean(host && host.epoch === epoch);
-  const ready = () =>
-    memory.retained &&
+  const authorized = () =>
     current() &&
     live.current.current().status === "ready" &&
     (!host || host.allowed(epoch ?? -1));
+  const ready = () => memory.retained && authorized();
   const [loading, setLoading] = useState(false),
     [denied, setDenied] = useState(false),
     [confirmed, setConfirmed] = useState(false);
@@ -185,6 +185,7 @@ export function CampaignProposalReview({
     if (memory.state.open) void readOnMount.current();
   }, [memory]); // A remount revalidates, never submits.
   const open = () => {
+    if (!authorized()) return;
     memory.update({ open: true });
     void read();
   };
@@ -310,6 +311,11 @@ export function CampaignProposalReview({
     if (!ready() || locked) return;
     const ticket = ++choiceTicket.current,
       audienceId = memory.state.draft?.audienceId;
+    const ownsChoices = () =>
+      mounted.current &&
+      current() &&
+      ticket === choiceTicket.current &&
+      audienceId === memory.state.draft?.audienceId;
     setChoiceBusy(true);
     setChoiceError("");
     if (page === null) {
@@ -323,6 +329,7 @@ export function CampaignProposalReview({
       const audiencePage = proposalAudiencePageSchema.parse(
         await fetchRef.current("/api/planning/audiences"),
       );
+      if (!ownsChoices() || !ready()) return;
       const anglePage = audienceId
         ? proposalAnglePageSchema.parse(
             await fetchRef.current(
@@ -330,13 +337,7 @@ export function CampaignProposalReview({
             ),
           )
         : { items: [], nextCursor: null };
-      if (
-        !mounted.current ||
-        !ready() ||
-        ticket !== choiceTicket.current ||
-        audienceId !== memory.state.draft?.audienceId
-      )
-        return;
+      if (!ownsChoices() || !ready()) return;
       if (anglePage.items.some((item) => item.audienceId !== audienceId))
         throw Error("Invalid angle association");
       setAudiences(audiencePage.items.filter((a) => a.active));
@@ -351,17 +352,14 @@ export function CampaignProposalReview({
       setCursor(anglePage.nextCursor ?? null);
       loadedAudience.current = audienceId ?? null;
     } catch (cause) {
-      if (
-        cause instanceof ApiError &&
-        [401, 403, 404].includes(cause.status) &&
-        current()
-      ) {
+      if (!ownsChoices()) return;
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
         setAudiences([]);
         setAngles([]);
         setCursor(null);
         loadedAudience.current = null;
       }
-      if (mounted.current && ready() && ticket === choiceTicket.current)
+      if (ready())
         setChoiceError(
           "Current audience and angle choices could not be read. Retry without changing your selected IDs.",
         );
@@ -370,19 +368,22 @@ export function CampaignProposalReview({
         setChoiceBusy(false);
     }
   };
-  if (!memory.retained)
-    return (
-      <p>
-        This page has reached its retained proposal review limit. Reconcile
-        existing reviews before inspecting more proposals.
-      </p>
-    );
-  if (!ready())
+  if (!authorized())
     return (
       <p>
         Proposal review is unavailable until current workspace access is
         verified.
       </p>
+    );
+  if (!memory.retained)
+    return (
+      <>
+        <p>
+          This page is holding 50 reviews. Hide a finished or unchanged review
+          to make room. Pending decisions remain available for retry.
+        </p>
+        <Button onClick={open}>Try opening this review again</Button>
+      </>
     );
   if (!state.open)
     return <Button onClick={open}>Review campaign proposal</Button>;
@@ -649,6 +650,17 @@ export function CampaignProposalReview({
       ) : null}
       <Button
         onClick={() => {
+          reads.current++;
+          choiceTicket.current++;
+          setLoading(false);
+          setChoiceBusy(false);
+          setChoicesOpen(false);
+          setAudiences([]);
+          setAngles([]);
+          setCursor(null);
+          setChoiceError("");
+          loadedAudience.current = null;
+          failedCursor.current = null;
           memory.update({ open: false });
           setDiscard(false);
         }}

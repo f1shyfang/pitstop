@@ -9,7 +9,10 @@ export class ProposalReviewMemory {
   state = emptyProposalReview();
   retained = true;
   private admitted = false;
-  constructor(private readonly admit: () => boolean = () => true) {}
+  constructor(
+    private readonly admit: () => boolean = () => true,
+    private readonly release?: () => void,
+  ) {}
   busy = false;
   owners = 0;
   expires = Date.now() + 900000;
@@ -27,7 +30,38 @@ export class ProposalReviewMemory {
       this.retained = this.admit();
       this.admitted = this.retained;
     }
-    if (this.retained) this.state = { ...this.state, ...patch };
+    if (this.retained) {
+      this.state = { ...this.state, ...patch };
+      const {
+        open,
+        pending,
+        result,
+        resultFromRead,
+        detail,
+        draft,
+        needsReview,
+      } = this.state;
+      const unchanged =
+        detail &&
+        !needsReview &&
+        JSON.stringify(detail.draft) === JSON.stringify(draft);
+      if (
+        !open &&
+        !this.busy &&
+        !pending &&
+        !this.state.uncertain &&
+        (result ||
+          detail?.state === "superseded" ||
+          unchanged ||
+          (!detail && !draft))
+      ) {
+        // A hidden, settled review needs no private draft slot. A mounted
+        // pointer still remembers the terminal receipt's version on reopen.
+        this.release?.();
+        this.admitted = false;
+        this.state = { ...emptyProposalReview(), result, resultFromRead };
+      }
+    }
     this.revision++;
     for (const listener of this.listeners) listener();
   }
@@ -68,22 +102,28 @@ export function proposalReviewMemory(
   if (!entry) {
     const captured = store;
     // Closed message pointers do not consume recovery slots. Admit only deliberate inspection.
-    const created = new ProposalReviewMemory(() => {
-      if (host.epoch !== captured.epoch) return false;
-      for (const [id, value] of captured.entries) {
-        if (
-          !value.owners &&
-          !value.busy &&
-          !value.state.pending &&
-          value.expires <= Date.now()
-        )
-          captured.entries.delete(id);
-      }
-      if (captured.entries.size >= 50 && captured.entries.get(key) !== created)
-        return false;
-      captured.entries.set(key, created);
-      return true;
-    });
+    const created = new ProposalReviewMemory(
+      () => {
+        if (host.epoch !== captured.epoch) return false;
+        for (const [id, value] of captured.entries) {
+          if (
+            !value.owners &&
+            !value.busy &&
+            !value.state.pending &&
+            value.expires <= Date.now()
+          )
+            captured.entries.delete(id);
+        }
+        const owner = captured.entries.get(key);
+        if (owner ? owner !== created : captured.entries.size >= 50)
+          return false;
+        captured.entries.set(key, created);
+        return true;
+      },
+      () => {
+        if (captured.entries.get(key) === created) captured.entries.delete(key);
+      },
+    );
     entry = created;
   }
   return entry;

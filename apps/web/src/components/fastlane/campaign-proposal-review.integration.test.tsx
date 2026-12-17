@@ -8,8 +8,16 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { WorkspaceProvider } from "@/components/providers/workspace-provider";
+import {
+  useWorkspace,
+  WorkspaceProvider,
+} from "@/components/providers/workspace-provider";
 import Pitstop from "./app";
+import { CampaignProposalReview } from "./campaign-proposal-review";
+import {
+  useWorkspaceChatRecoveryHost,
+  WorkspaceChatRecoveryProvider,
+} from "./workspace-chat-recovery";
 
 const threadId = "10000000-0000-4000-8000-000000000002";
 const chatScope = vi.hoisted(() => ({
@@ -925,3 +933,198 @@ it("restores only the exact locked reviewed fields after access is explicitly re
   expect(objective().disabled).toBe(true);
   expect(writes).toHaveLength(1);
 });
+
+it.each([404, 503])(
+  "ignores an older %s after loading choices for the new audience",
+  async (status) => {
+    const audienceA = "30000000-0000-4000-8000-000000000001",
+      audienceB = "30000000-0000-4000-8000-000000000002",
+      angleB = "30000000-0000-4000-8000-000000000003";
+    let completeA!: (value: Response) => void;
+    const writes: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (init?.method && path.includes("/proposals/")) writes.push(init);
+      if (path.includes("/audiences?"))
+        return success({
+          items: [
+            { id: audienceA, label: "Audience A", version: 1, active: true },
+            { id: audienceB, label: "Audience B", version: 1, active: true },
+          ],
+        });
+      if (path.includes("/angles?"))
+        return path.includes(audienceA)
+          ? new Promise<Response>((resolve) => {
+              completeA = resolve;
+            })
+          : success({
+              items: [
+                {
+                  id: angleB,
+                  audienceId: audienceB,
+                  name: "Verified B angle",
+                  version: 1,
+                  active: true,
+                },
+              ],
+              nextCursor: null,
+            });
+      if (path.includes(`/proposals/${proposalId}`))
+        return success({
+          ...detail(),
+          draft: { objectiveText: "Original objective", audienceId: audienceA },
+        });
+      return base(path, init);
+    });
+    mount();
+    await inspect();
+    edit("My retained draft");
+    tap("Choose current audience and angles");
+    await waitFor(() => expect(completeA).toBeTypeOf("function"));
+    tap("Remove audience and all selected angles");
+    tap("Choose current audience and angles");
+    await screen.findByRole("button", { name: "Audience B" });
+    tap("Audience B");
+    tap("Load selected audience angles");
+    await screen.findByRole("button", { name: "Add angle Verified B angle" });
+    await act(async () =>
+      completeA(
+        status === 404
+          ? failure(404)
+          : Response.json(
+              {
+                error: { code: "PROVIDER_UNAVAILABLE", message: "Unavailable" },
+              },
+              { status: 503 },
+            ),
+      ),
+    );
+    expect(objective()).toHaveProperty("value", "My retained draft");
+    expect(screen.getByText(`Selected audience: ${audienceB}`)).toBeTruthy();
+    expect(writes).toHaveLength(0);
+    expect(
+      screen.getByRole("button", { name: "Add angle Verified B angle" }),
+    ).toHaveProperty("disabled", false);
+  },
+);
+
+it("does not request angles for a discarded audience when its options arrive late", async () => {
+  const audienceId = "30000000-0000-4000-8000-000000000001";
+  let reply!: (value: Response) => void;
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path.includes("/audiences?"))
+      return new Promise<Response>((resolve) => {
+        reply = resolve;
+      });
+    if (path.includes("/angles?")) requests.push(path);
+    if (path.includes(`/proposals/${proposalId}`))
+      return success({
+        ...detail(),
+        draft: { objectiveText: "Original objective", audienceId },
+      });
+    return base(path, init);
+  });
+  mount();
+  await inspect();
+  edit("My retained draft");
+  tap("Choose current audience and angles");
+  await waitFor(() => expect(reply).toBeTypeOf("function"));
+  tap("Remove audience and all selected angles");
+  await act(async () =>
+    reply(
+      success({
+        items: [
+          {
+            id: audienceId,
+            label: "Previous audience",
+            version: 1,
+            active: true,
+          },
+        ],
+      }),
+    ),
+  );
+  expect(requests).toEqual([]);
+  expect(objective()).toHaveProperty("value", "My retained draft");
+  expect(
+    screen.queryByRole("button", { name: "Previous audience" }),
+  ).toBeNull();
+});
+
+const numbered = (prefix: string, index: number) =>
+  `${prefix}-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+function HistoryReviews() {
+  const identity = useWorkspace();
+  const host = useWorkspaceChatRecoveryHost(
+    identity,
+    `/home/planning/${threadId}`,
+  );
+  return (
+    <WorkspaceChatRecoveryProvider store={host}>
+      {Array.from({ length: 51 }, (_, index) => (
+        <CampaignProposalReview
+          key={numbered("20000000", index)}
+          proposalId={numbered("20000000", index)}
+          threadId={threadId}
+          requestId={numbered("40000000", index)}
+          messageId={numbered("50000000", index)}
+        />
+      ))}
+    </WorkspaceChatRecoveryProvider>
+  );
+}
+it.each([49, 50])(
+  "can inspect after %s settled reviews are hidden",
+  async (count) => {
+    let reads = 0;
+    const writes: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.includes("/proposals/")) {
+        if (init?.method) writes.push(init);
+        reads++;
+        const id = path.split("/proposals/")[1].split("?")[0];
+        const index = Number(id.slice(-12)) - 1;
+        return success({
+          id,
+          threadId,
+          requestId: numbered("40000000", index),
+          messageId: numbered("50000000", index),
+          state: "rejected",
+          version: 2,
+          draft: {},
+          acceptedCampaignId: null,
+        });
+      }
+      return base(path, init);
+    });
+    render(
+      <WorkspaceProvider>
+        <HistoryReviews />
+      </WorkspaceProvider>,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "Review campaign proposal" }),
+      ).toHaveLength(51),
+    );
+    const buttons = screen.getAllByRole("button", {
+      name: "Review campaign proposal",
+    });
+    for (let index = 0; index < count; index++) {
+      fireEvent.click(buttons[index]);
+      await screen.findByText(
+        "Proposal rejected. No campaign draft was created by this decision.",
+      );
+      tap("Hide review (retain edits and retry)");
+    }
+    expect(reads).toBe(count);
+    expect(writes).toHaveLength(0);
+    fireEvent.click(buttons[count]);
+    await waitFor(() => expect(reads).toBe(count + 1));
+    await screen.findByText(
+      "Proposal rejected. No campaign draft was created by this decision.",
+    );
+    expect(writes).toHaveLength(0);
+  },
+  30000,
+);
