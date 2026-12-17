@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+import { ManualCitationHistory } from "./manual-citation-history";
 import { useManualExpiry } from "./manual-expiry";
 import {
   assertManualText,
@@ -167,6 +168,8 @@ function ManualInsights({
   const alive = useRef(true);
   const sequence = useRef(0);
   const busyRef = useRef(false);
+  const citationFlight = useRef<object | null>(null);
+  const [citationReading, setCitationReading] = useState(false);
   const privacyRef = useRef(false);
   const trendsRef = useRef(false);
   const [trendsSupported, setTrendsSupported] = useState(false);
@@ -534,6 +537,7 @@ function ManualInsights({
       !displayReady ||
       loading ||
       busyRef.current ||
+      citationFlight.current ||
       pending ||
       editor ||
       confirm ||
@@ -704,6 +708,7 @@ function ManualInsights({
       (!item && recentViewRef.current) ||
       kind !== kindRef.current ||
       busyRef.current ||
+      citationFlight.current ||
       historyFlight.current ||
       pending ||
       evidencePending ||
@@ -801,6 +806,7 @@ function ManualInsights({
         citesTrend(draft.sources.map((ref) => ref.evidenceId))) &&
         !trendsRef.current) ||
       busyRef.current ||
+      citationFlight.current ||
       pending ||
       evidencePending
     )
@@ -860,6 +866,7 @@ function ManualInsights({
       (!pending && recentViewRef.current) ||
       (!pending && !archive && detail?.expired) ||
       busyRef.current ||
+      citationFlight.current ||
       historyFlight.current ||
       evidenceScope.current.pending ||
       !displayReady ||
@@ -978,6 +985,7 @@ function ManualInsights({
       !current(true) ||
       !privacyRef.current ||
       busyRef.current ||
+      citationFlight.current ||
       pending ||
       conflicted ||
       !editorChecked ||
@@ -1057,7 +1065,13 @@ function ManualInsights({
       return false;
     }
   })();
-  const locked = loading || loadingOlder || busy || !!pending || conflicted;
+  const locked =
+    loading ||
+    loadingOlder ||
+    busy ||
+    citationReading ||
+    !!pending ||
+    conflicted;
   return (
     <section
       className="surface section-space"
@@ -1067,7 +1081,7 @@ function ManualInsights({
         <h2>{kind === "trend" ? "Trend insights" : "Customer insights"}</h2>
         <div className="inline">
           <Button
-            disabled={busy || loading || !displayReady}
+            disabled={busy || citationReading || loading || !displayReady}
             onClick={() => void reload()}
           >
             Refresh insights
@@ -1438,6 +1452,91 @@ function ManualInsights({
             >
               Reload evidence choices
             </Button>
+            <ManualCitationHistory
+              key={evidenceGeneration}
+              trends={trendsSupported}
+              disabled={locked || !privacy}
+              invalidation={summaryEpoch.current}
+              isUnavailable={(id) =>
+                removedIds.current.has(id) || !!expiry?.has(id)
+              }
+              current={() =>
+                current(true) && displayReady && privacyRef.current
+              }
+              onReading={(token, reading, id) => {
+                if (reading) {
+                  citationFlight.current = token;
+                  setCitationReading(true);
+                  setEvidence((rows) => rows.filter((row) => row.id !== id));
+                } else if (citationFlight.current === token) {
+                  citationFlight.current = null;
+                  setCitationReading(false);
+                }
+              }}
+              onUnavailable={(id, reason) => {
+                if (!current()) return;
+                setEvidence((rows) => rows.filter((row) => row.id !== id));
+                if (reason === "expired") {
+                  expiry?.report("insights", [id]);
+                  invalidateSummaries();
+                } else if (reason === "removed") removedIds.current.add(id);
+                if (
+                  refsFor(view.current.detail, view.current.editor).some(
+                    (ref) => ref.evidenceId === id,
+                  )
+                ) {
+                  purge(reason === "removed", reason === "expired");
+                  setNotice(
+                    reason === "expired"
+                      ? "A cited source expired. Its content is unavailable."
+                      : "A cited source is unavailable. Reload insights.",
+                  );
+                }
+              }}
+              onSelect={(row) => {
+                if (
+                  !current(true) ||
+                  !displayReady ||
+                  !privacyRef.current ||
+                  busyRef.current ||
+                  pending ||
+                  removedIds.current.has(row.id) ||
+                  expiry?.has(row.id)
+                )
+                  return;
+                setEvidence((rows) => [
+                  ...rows.filter((item) => item.id !== row.id),
+                  row,
+                ]);
+                setEditor((draft) =>
+                  !draft ||
+                  (draft.sources.length >= 100 &&
+                    !draft.sources.some((ref) => ref.evidenceId === row.id))
+                    ? draft
+                    : {
+                        ...draft,
+                        sources: draft.sources.some(
+                          (ref) => ref.evidenceId === row.id,
+                        )
+                          ? draft.sources.map((ref) =>
+                              ref.evidenceId === row.id
+                                ? {
+                                    evidenceId: row.id,
+                                    revision: row.current_revision,
+                                  }
+                                : ref,
+                            )
+                          : [
+                              ...draft.sources,
+                              {
+                                evidenceId: row.id,
+                                revision: row.current_revision,
+                              },
+                            ],
+                      },
+                );
+              }}
+            />
             <p>{editor.sources.length} of 100 citations selected.</p>
             <fieldset disabled={locked || !privacy}>
               <legend>

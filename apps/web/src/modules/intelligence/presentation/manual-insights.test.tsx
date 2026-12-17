@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api-fetch";
@@ -2495,3 +2496,216 @@ it.each(["expired-citation", "expired-list", "normal"])(
     } else expect(screen.queryByText(insight.body)).toBeTruthy();
   },
 );
+
+it("finds an older manual citation beyond the mixed100 cutoff and deliberately selects the exact current revision", async () => {
+  const old = {
+    ...evidence,
+    id: "33333333-3333-4333-8333-333333333333",
+    excerpt: "Older retained manual note",
+    current_revision: 1,
+    sourceClass: "manual_review",
+    version: 1,
+    reference_url: null,
+    captured_at: "2026-12-01T00:00:00Z",
+    provider: null,
+    provider_version: null,
+  };
+  const current = {
+    ...old,
+    excerpt: "Reviewed current manual note",
+    current_revision: 2,
+    version: 2,
+  };
+  const normal = implementation();
+  h.transport.mockImplementation((path, init) => {
+    if (!init?.method && path.endsWith("/evidence"))
+      return Promise.resolve(
+        Array.from({ length: 100 }, (_, n) => ({
+          ...evidence,
+          id: `newer-${n}`,
+          kind: "competitor_ad",
+          origin: "provider",
+          excerpt: "Newer unrelated observation",
+        })),
+      );
+    if (path.includes("/evidence?view=manual&"))
+      return Promise.resolve({ items: [old], nextCursor: null });
+    if (path.endsWith(`/evidence/${old.id}`)) return Promise.resolve(current);
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "My retained draft" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "My interpretation" },
+  });
+  expect(screen.queryByLabelText(/Older retained manual note/)).toBeNull();
+  click("Browse manual customer history");
+  const browser = await screen.findByRole("region", {
+    name: "Manual citation history",
+  });
+  await within(browser).findByText(/Older retained manual note/);
+  fireEvent.click(
+    within(browser).getByRole("button", { name: "Review source" }),
+  );
+  await within(browser).findByText("Reviewed current manual note");
+  expect(within(browser).getByText(/Source changed/)).toBeTruthy();
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    "My retained draft",
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.click(
+    within(browser).getByRole("button", { name: "Select reviewed revision 2" }),
+  );
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  const write = h.request.mock.calls.find(([, init]) => init?.method);
+  expect(JSON.parse(write?.[1].body)).toEqual({
+    kind: "customer",
+    title: "My retained draft",
+    body: "My interpretation",
+    sources: [{ evidenceId: old.id, revision: 2 }],
+  });
+});
+
+it("preserves selected revisions and draft edits until deliberate older citation replacement", async () => {
+  const listed = { ...evidence, sourceClass: "manual_review", version: 3 };
+  const normal = implementation();
+  let resolve!: (value: unknown) => void;
+  h.transport.mockImplementation((path, init) => {
+    if (path.includes("/evidence?view=manual&"))
+      return Promise.resolve({ items: [listed], nextCursor: null });
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      return new Promise((yes) => {
+        resolve = yes;
+      });
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText(/Customer observation/);
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "My draft" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "My draft body" },
+  });
+  fireEvent.click(screen.getByLabelText(/Customer observation/));
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  click("Review source");
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(
+    screen.getByRole("button", { name: "Refresh insights" }),
+  ).toHaveProperty("disabled", true);
+  await act(async () =>
+    resolve({
+      ...listed,
+      current_revision: 4,
+      version: 4,
+      excerpt: "Corrected customer note",
+    }),
+  );
+  await screen.findByRole("button", { name: "Select reviewed revision 4" });
+  expect(screen.getByText(/Citation.*Revision 3/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(screen.getByLabelText("Insight body")).toHaveProperty(
+    "value",
+    "My draft body",
+  );
+  click("Select reviewed revision 4");
+  expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+  click("Save insight");
+  await screen.findByText("Insight saved.");
+  expect(
+    JSON.parse(h.request.mock.calls.find(([, init]) => init?.method)?.[1].body)
+      .sources,
+  ).toEqual([{ evidenceId: evidence.id, revision: 4 }]);
+});
+it("retains the exact acknowledged retry after choosing an older manual citation", async () => {
+  const old = {
+    ...evidence,
+    id: "33333333-3333-4333-8333-333333333333",
+    sourceClass: "manual_review",
+    version: 3,
+    excerpt: "Older note",
+  };
+  const normal = implementation();
+  let fail = true;
+  h.transport.mockImplementation((path, init) => {
+    if (init?.method && fail)
+      throw new ApiError("INTERNAL_ERROR", "Lost reply", 503);
+    if (path.includes("/evidence?view=manual&"))
+      return Promise.resolve({ items: [old], nextCursor: null });
+    if (path.endsWith(`/evidence/${old.id}`)) return Promise.resolve(old);
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Retained intent" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Interpretation" },
+  });
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  click("Review source");
+  await screen.findByRole("button", { name: "Select reviewed revision 3" });
+  click("Select reviewed revision 3");
+  click("Save insight");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  const before = h.request.mock.calls.filter(([, init]) => init?.method)[0];
+  expect(
+    screen.getByRole("button", { name: "Browse manual customer history" }),
+  ).toHaveProperty("disabled", true);
+  fail = false;
+  click("Retry exact command");
+  await screen.findByText("Insight saved.");
+  const writes = h.request.mock.calls.filter(([, init]) => init?.method);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(before);
+});
+it("does not retain a selectable older citation after exact access withdrawal", async () => {
+  const listed = { ...evidence, sourceClass: "manual_review", version: 3 };
+  const normal = implementation();
+  h.transport.mockImplementation((path, init) => {
+    if (path.includes("/evidence?view=manual&"))
+      return Promise.resolve({ items: [listed], nextCursor: null });
+    if (path.endsWith(`/evidence/${evidence.id}`))
+      throw new ApiError("FORBIDDEN", "No access", 403);
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByText("Saved insight");
+  click("Add customer insight");
+  await screen.findByLabelText(/Customer observation/);
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Private interpretation" },
+  });
+  fireEvent.click(screen.getByLabelText(/Customer observation/));
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  click("Review source");
+  await screen.findByText("A cited source is unavailable. Reload insights.");
+  expect(screen.queryByLabelText("Insight title")).toBeNull();
+  expect(screen.queryByText(/Customer observation/)).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
