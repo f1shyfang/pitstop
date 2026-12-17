@@ -255,3 +255,259 @@ it.each(["older", "offline"])(
     expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
   },
 );
+
+it.each([
+  "list only",
+  "held first page",
+  "closed detail",
+  "held refresh",
+  "open detail",
+] as const)(
+  "withholds an expired title when evidence outdates the insight list with %s",
+  async (scenario) => {
+    const { sources: _, ...summary } = insight;
+    let due = false;
+    let reads = 0;
+    let release: (() => void) | undefined;
+    h.request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return { research: { privacy: true } };
+      if (path.endsWith("/insights")) {
+        reads++;
+        if (
+          (reads === 1 && scenario === "held first page") ||
+          (reads === 2 && scenario === "held refresh")
+        )
+          return new Promise((resolve) => {
+            release = () => resolve([summary]);
+          });
+        if (due)
+          return [
+            {
+              ...summary,
+              title: "Expired insight",
+              body: "",
+              expired: true,
+              sources: [],
+            },
+          ];
+        return [summary];
+      }
+      if (path.endsWith("/insights/" + insight.id)) return insight;
+      if (path.endsWith("/evidence/" + evidence.id))
+        return due ? expired : healthy;
+      return { items: [due ? expired : healthy], nextCursor: null };
+    });
+    render(<Pair />);
+    await screen.findByText(healthy.excerpt);
+    if (scenario !== "held first page") await screen.findByText(insight.title);
+    if (scenario === "closed detail" || scenario === "open detail") {
+      await act(async () => {
+        click("Open insight");
+      });
+      await screen.findByText(insight.body);
+      if (scenario === "closed detail") click("Close insight");
+    }
+    if (scenario === "held refresh")
+      await act(async () => {
+        click("Refresh insights");
+      });
+    due = true;
+    await act(async () => {
+      click("Correct evidence");
+    });
+    expect(screen.queryByText(healthy.excerpt)).toBeNull();
+    if (scenario.startsWith("held")) {
+      if (!release) throw Error("Expected held older list");
+      await act(async () => {
+        release?.();
+      });
+    }
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect(screen.queryByText(insight.body)).toBeNull();
+    expect(screen.queryByText(insight.title)).toBeNull();
+    expect(reads).toBeLessThan(6);
+  },
+);
+
+it.each(["Edit insight", "Refresh insights", "Open insight"] as const)(
+  "withdraws the proved-expired source while a second citation remains in flight during %s",
+  async (action) => {
+    const other = {
+      ...healthy,
+      id: "33333333-3333-4333-8333-333333333333",
+      excerpt: "Other source",
+    };
+    const { sources, ...summary } = insight;
+    const record = {
+      ...summary,
+      sources: [...sources, { evidence_id: other.id, revision: 3 }],
+    };
+    let due = false;
+    let expiredRead = false;
+    let release: (() => void) | undefined;
+    h.request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return { research: { privacy: true } };
+      if (path.endsWith("/insights")) return [summary];
+      if (path.endsWith("/insights/" + insight.id)) return record;
+      if (path.endsWith("/evidence/" + healthy.id)) {
+        if (due) expiredRead = true;
+        return due ? expired : healthy;
+      }
+      if (path.endsWith("/evidence/" + other.id)) {
+        if (due)
+          return new Promise((resolve) => {
+            release = () => resolve(other);
+          });
+        return other;
+      }
+      if (path.endsWith("/evidence")) return [healthy, other];
+      return { items: [healthy], nextCursor: null };
+    });
+    render(<Pair />);
+    await screen.findByText(healthy.excerpt);
+    await screen.findByText(insight.title);
+    if (action !== "Open insight") {
+      await act(async () => {
+        click("Open insight");
+      });
+      await screen.findByText(insight.body);
+    }
+    due = true;
+    await act(async () => {
+      click(action);
+    });
+    expect(expiredRead).toBe(true);
+    const linkVisible = !!document.querySelector(
+      'a[href="https://example.test/source"]',
+    );
+    const bodyVisible = !!screen.queryByText(insight.body);
+    const titleVisible = screen.queryAllByText(insight.title).length > 0;
+    await act(async () => {
+      release?.();
+    });
+    expect(screen.queryByText(insight.body)).toBeNull();
+    expect(screen.queryByText(healthy.excerpt)).toBeNull();
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect({ linkVisible, bodyVisible, titleVisible }).toEqual({
+      linkVisible: false,
+      bodyVisible: false,
+      titleVisible: false,
+    });
+  },
+);
+
+it.each(["evidence", "insight"] as const)(
+  "retires the current %s editor after an expired list even if capability discovery is still waiting",
+  async (panel) => {
+    let due = false;
+    let expiredListRead = false;
+    const waits: (() => void)[] = [];
+    const { sources: _, ...summary } = insight;
+    h.request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities")) {
+        if (due)
+          return new Promise((resolve) => {
+            waits.push(() => resolve({ research: { privacy: true } }));
+          });
+        return { research: { privacy: true } };
+      }
+      if (path.endsWith("/insights")) {
+        if (due && panel === "insight") expiredListRead = true;
+        return due
+          ? [
+              {
+                ...summary,
+                title: "Expired insight",
+                body: "",
+                expired: true,
+                sources: [],
+              },
+            ]
+          : [summary];
+      }
+      if (path.endsWith("/insights/" + insight.id)) return insight;
+      if (path.endsWith("/evidence/" + healthy.id))
+        return due ? expired : healthy;
+      if (path.endsWith("/evidence")) return [due ? expired : healthy];
+      if (due && panel === "evidence") expiredListRead = true;
+      return { items: [due ? expired : healthy], nextCursor: null };
+    });
+    render(<Pair />);
+    await screen.findByText(healthy.excerpt);
+    await screen.findByText(insight.title);
+    if (panel === "insight") {
+      await act(async () => {
+        click("Open insight");
+      });
+      await screen.findByText(insight.body);
+      await act(async () => {
+        click("Edit insight");
+      });
+    } else {
+      await act(async () => {
+        click("Correct evidence");
+      });
+    }
+    const privateText = panel === "insight" ? insight.body : healthy.excerpt;
+    expect(screen.queryByDisplayValue(privateText)).toBeTruthy();
+    due = true;
+    await act(async () => {
+      click(panel === "insight" ? "Refresh insights" : "Refresh evidence");
+    });
+    expect(expiredListRead).toBe(true);
+    const exposed = !!screen.queryByDisplayValue(privateText);
+    await act(async () => {
+      for (const release of waits) release();
+    });
+    expect(screen.queryByDisplayValue(privateText)).toBeNull();
+    expect(exposed).toBe(false);
+  },
+);
+
+it("does not restore an old list from command readback after a newly proved expiry", async () => {
+  const { sources: _, ...summary } = insight;
+  let held: (() => void) | undefined;
+  let saved = false;
+  h.request.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      saved = true;
+      return { id: insight.id };
+    }
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) {
+      if (saved)
+        return new Promise((resolve) => {
+          held = () => resolve([summary]);
+        });
+      return [summary];
+    }
+    if (path.endsWith("/insights/" + insight.id)) return insight;
+    if (path.endsWith("/evidence/" + healthy.id))
+      return saved ? expired : healthy;
+    return { items: [healthy], nextCursor: null };
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  await act(async () => {
+    click("Open insight");
+  });
+  await screen.findByText(insight.body);
+  click("Accept insight");
+  await act(async () => {
+    click("Confirm acceptance");
+  });
+  if (!held) throw Error("Expected a held post-command list");
+  await act(async () => {
+    click("Correct evidence");
+  });
+  expect(screen.queryByText(healthy.excerpt)).toBeNull();
+  await act(async () => {
+    held?.();
+  });
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(h.request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    1,
+  );
+});

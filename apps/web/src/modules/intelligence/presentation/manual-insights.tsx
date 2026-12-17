@@ -192,18 +192,31 @@ function ManualInsights({
     },
     [actorId, workspaceId, generation, role],
   );
+  // Lists carry no citation IDs. A newly known expiry invalidates every
+  // unverified summary, even a page returning during command readback.
+  const summaryEpoch = useRef(0);
+  const invalidateSummaries = useCallback(() => {
+    summaryEpoch.current++;
+    setItems((rows) => rows.filter((item) => item.expired));
+  }, []);
   const choices = useCallback(
     async (refs: Selection[], recent: boolean, attempt: number) => {
       const byId = new Map<string, Evidence>();
       let failed = false;
       let removed = false;
-      let expired = false;
+
       let listError = "";
       const removals: string[] = [];
       const due = new Set<string>();
+      const required = new Set(refs.map((ref) => ref.evidenceId));
+      const hasExpired = () =>
+        refs.some(
+          (ref) => due.has(ref.evidenceId) || expiry?.has(ref.evidenceId),
+        );
       if (recent) {
         try {
           const rows = await requestRef.current<Evidence[]>(`${base}/evidence`);
+          if (!current() || attempt !== sequence.current) return null;
           for (const row of rows.filter(
             (row) =>
               customerEvidence(row) ||
@@ -212,11 +225,16 @@ function ManualInsights({
             if (row.expired) due.add(row.id);
             else if (!removedIds.current.has(row.id) && !expiry?.has(row.id))
               byId.set(row.id, row);
+          if ([...due].some((id) => !expiry?.has(id))) {
+            invalidateSummaries();
+            expiry?.report("insights", due);
+          }
         } catch (cause) {
           listError = `Evidence could not be loaded. ${message(cause)}`;
         }
       }
-      for (const id of new Set(refs.map((ref) => ref.evidenceId))) {
+      for (const id of required) {
+        if (hasExpired()) break;
         if (!current() || attempt !== sequence.current) return null;
         byId.delete(id);
         if (removedIds.current.has(id)) {
@@ -228,13 +246,14 @@ function ManualInsights({
           const row = await requestRef.current<Evidence>(
             `${base}/evidence/${encodeURIComponent(id)}`,
           );
-          if (
-            row.id === id &&
-            (row.expired === true || expiry?.has(id) || due.has(id))
-          ) {
+          if (!current() || attempt !== sequence.current) return null;
+          if (row.id === id && row.expired === true) {
             due.add(id);
-            expired = true;
-            failed = true;
+            if (!expiry?.has(id)) {
+              invalidateSummaries();
+              expiry?.report("insights", [id]);
+            }
+            break;
           } else if (
             row.id === id &&
             (customerEvidence(row) || row.kind === "trend_source")
@@ -263,12 +282,8 @@ function ManualInsights({
       if (!current() || attempt !== sequence.current) return null;
       // A sibling can learn of expiry while one of these detail reads is
       // outstanding. A late error or old successful reply cannot undo it.
-      for (const ref of refs) {
-        if (!expiry?.has(ref.evidenceId) && !due.has(ref.evidenceId)) continue;
-        failed = true;
-        expired = true;
-      }
-      expiry?.report("insights", due);
+      const expired = hasExpired();
+      if (expired) failed = true;
       for (const id of removals) removedIds.current.add(id);
       return {
         rows: [...byId.values()].filter(
@@ -287,7 +302,7 @@ function ManualInsights({
             : ""),
       };
     },
-    [current, expiry],
+    [current, expiry, invalidateSummaries],
   );
   const purge = useCallback((removed = false) => {
     setCloseReview(false);
@@ -310,29 +325,10 @@ function ManualInsights({
       onRedactedRef.current?.();
     }
   }, []);
-  useLayoutEffect(
-    () =>
-      expiry?.subscribe("insights", (ids) => {
-        if (!current()) return;
-        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
-        if (
-          refsFor(view.current.detail, view.current.editor).some((ref) =>
-            ids.has(ref.evidenceId),
-          )
-        ) {
-          // Expiry is not a scrub. Keep the original uncertain command for
-          // reconciliation while clearing any previously visible citation.
-          purge();
-          setNotice(
-            "Citation retention expired. Reload the insight for content-free management.",
-          );
-        }
-      }),
-    [expiry, current, purge],
-  );
   const reload = useCallback(
     async (reset = false) => {
       const attempt = ++sequence.current;
+      const started = summaryEpoch.current;
       const retained = reset
         ? { detail: null, editor: null, recoveryId: null }
         : view.current;
@@ -384,7 +380,10 @@ function ManualInsights({
         const currentItems =
           rows.status === "fulfilled"
             ? rows.value.filter(
-                (item) => item.kind === kind && (kind !== "trend" || supported),
+                (item) =>
+                  item.kind === kind &&
+                  (kind !== "trend" || supported) &&
+                  (started === summaryEpoch.current || item.expired),
               )
             : [];
         setItems(currentItems);
@@ -441,6 +440,28 @@ function ManualInsights({
       setLoading(false);
     },
     [current, choices, purge, kind],
+  );
+  useLayoutEffect(
+    () =>
+      expiry?.subscribe("insights", (ids) => {
+        if (!current()) return;
+        invalidateSummaries();
+        setEvidence((rows) => rows.filter((row) => !ids.has(row.id)));
+        if (
+          refsFor(view.current.detail, view.current.editor).some((ref) =>
+            ids.has(ref.evidenceId),
+          )
+        ) {
+          // Expiry is not a scrub. Keep the original uncertain command for
+          // reconciliation while clearing any previously visible citation.
+          purge();
+          setNotice(
+            "Citation retention expired. Reload the insight for content-free management.",
+          );
+        }
+        if (!busyRef.current && !evidenceScope.current.pending) void reload();
+      }),
+    [expiry, current, purge, reload, invalidateSummaries],
   );
   useEffect(() => {
     alive.current = true;

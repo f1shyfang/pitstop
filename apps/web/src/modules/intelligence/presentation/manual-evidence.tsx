@@ -256,7 +256,7 @@ function ManualEvidence({
     (row: Evidence) => {
       if (row.expired) {
         expiredIds.current.add(row.id);
-        expiry?.report("evidence", [row.id]);
+        if (!expiry?.has(row.id)) expiry?.report("evidence", [row.id]);
       }
       return expiredIds.current.has(row.id) || expiry?.has(row.id)
         ? withoutEvidenceContent(row)
@@ -266,6 +266,12 @@ function ManualEvidence({
   );
   const acceptPage = useCallback(
     (rows: Evidence[]) => {
+      // Report a page as a single change. An older insight list cannot prove
+      // which of these sources it used.
+      expiry?.report(
+        "evidence",
+        rows.filter((row) => row.expired).map((row) => row.id),
+      );
       const currentRows = rows.map(acceptEvidence);
       setEditor((current) =>
         current?.evidence &&
@@ -277,7 +283,7 @@ function ManualEvidence({
       );
       return currentRows;
     },
-    [acceptEvidence],
+    [acceptEvidence, expiry],
   );
   const reload = useCallback(async () => {
     const attempt = ++sequence.current;
@@ -295,9 +301,18 @@ function ManualEvidence({
       // Capability absence or failure never activates private authoring. Reads
       // and removal remain independent of readiness for new customer content.
       const [evidence, capabilities] = await Promise.allSettled([
-        requestRef.current<HistoryPage>(
-          `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25`,
-        ),
+        requestRef
+          .current<HistoryPage>(
+            `${path}?view=${historyKind === "trend_source" ? "manual-trends" : "manual"}&limit=25`,
+          )
+          .then((value) => {
+            const page = historyPage(value, historyKind);
+            // A capability read must not delay withdrawal of a proved-expired
+            // correction or its citations in the other panel.
+            if (currentRef.current() && sequence.current === attempt)
+              acceptPage(page.items);
+            return page;
+          }),
         requestRef.current<{
           research?: { privacy?: boolean; manualTrends?: boolean };
         }>("/api/intelligence/workspaces/:workspaceId/capabilities"),
@@ -320,13 +335,10 @@ function ManualEvidence({
         return;
       }
       if (evidence.status === "fulfilled") {
-        try {
-          const page = historyPage(evidence.value, historyKind);
-          setItems(acceptPage(page.items));
-          setNextCursor(page.nextCursor);
-        } catch (cause) {
-          setReadError(message(cause));
-        }
+        // A sibling may also have learnt about expiry while capabilities
+        // were in flight. Apply the latest set before rendering.
+        setItems(evidence.value.items.map(acceptEvidence));
+        setNextCursor(evidence.value.nextCursor);
       } else {
         setItems([]);
         setReadError(message(evidence.reason));
@@ -336,7 +348,7 @@ function ManualEvidence({
       if (currentRef.current() && sequence.current === attempt)
         setLoading(false);
     }
-  }, [historyKind, acceptPage]);
+  }, [historyKind, acceptPage, acceptEvidence]);
   async function loadOlder() {
     if (
       !isCurrent() ||
