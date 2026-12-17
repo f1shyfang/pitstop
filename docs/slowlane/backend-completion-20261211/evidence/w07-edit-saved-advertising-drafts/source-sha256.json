@@ -1,6 +1,6 @@
 {
-  ".github/workflows/brand-kit-native.yml": "7623e363cd0123ae3f5770fd77d4c96396b9beb7c52b3dea09b00abed8a4a0dc",
-  "apps/web/src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts": "b1dca9cdb46cef8cf64fc7fd413d741b028207a52cb6fe8f1f0dd2a94b36400a",
+  ".github/workflows/brand-kit-native.yml": "0f8789fe6bf05b960904d8f7f89a43ec38e67edc52922a8e02148eb44904866b",
+  "apps/web/src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts": "c97fb1bc6efab47adff0c2cbd14285751699b0b96c8148b9032328b1c9257b75",
   "apps/web/src/modules/advertising/infrastructure/repository.ts": "279c925a163adbceec88e58430bbfdd25a59f98010aebd83eb2c6b9290974b9c",
   "apps/web/src/modules/advertising/presentation/paid-advertising-settings.test.tsx": "5504cff95802d1781cf7f09115847aa847bdc11048cd4a7157e66e61ca156065",
   "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx": "2963425b98b051e6793e74576786ffd30a5632f4b4155a6396adadd52d97189f",
