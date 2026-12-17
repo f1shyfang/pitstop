@@ -16,7 +16,7 @@ The client reads again from a successful question when the answer is absent, eve
 
 ## Evidence
 
-The [seven source hashes](evidence/w09-relay-request-recovery/source-sha256.json) cover `5b11455253113438ee54b62f0c0192f95893b5ea` against `b1c3a05e4f9557f74cb8f54a96f7e926b0df9253`. Six files already matched `fdb193f5c17f737eda3f417b1d1bbc826d0bf8a7`. The seventh, `app.test.tsx`, includes the restored status request wait described below. The [log index](evidence/w09-relay-request-recovery/log-sha256.json) preserves the initial cancellation failures, type and formatting errors, independent probes, their reproductions, fixes and final runs.
+The [seven source hashes](evidence/w09-relay-request-recovery/source-sha256.json) cover `ac34221d14cbb2937dc7c0905bde3ac77b40f6ae` against `f71823ac7ccece529ecab9a63f873a161a571bfc`. Before the final history corrections, all seven files matched `5b11455253113438ee54b62f0c0192f95893b5ea`. The earlier `fdb193f5c17f737eda3f417b1d1bbc826d0bf8a7` predates the restored status request wait in `app.test.tsx`. The [log index](evidence/w09-relay-request-recovery/log-sha256.json) preserves the original failures, fixes and reruns.
 
 - The first implementation reported a 202 as finished. Further checks reproduced a hidden history error, overlapping message and status reads, repeated permission checks, stale access, lost text and cancellation keys, and pagination across denied or restored answers. The earlier independent run passed 24 mounted checks with controlled identity and network responses.
 - Route generation, TypeScript and scoped Biome passed. The updated 17-suite run passed 178 tests. One PostgreSQL-only case was skipped without its isolated selector. The separate store run passed all twelve tests, including the two-client lease case against its historical test schema. The existing personal chat library focus fixture emits a timer warning under JSDOM. Its trace is included.
@@ -34,3 +34,11 @@ This change covers the saved-thread UI and access recovery. It does not enable R
 ## Integration with Radar history
 
 Reapplying the 128-path change against `00c5276e1a69a4ffe98ebfacdc7bae83fde15e50` reproduced tree `a3715de221bfbeb2c0515bdde28185f7915bd7da`. The seven source files were byte-identical. On `e67b14e7c8c970b7ba7ee3216190a2632da22833`, route generation, TypeScript and scoped Biome passed. All 186 portable tests passed in 17 files. The database-only case was excluded from the portable run and executed in the separate 12-case store suite. Both Pilot source cases passed with the 46-entry journal. Both native runs left no extra database connections or private schemas. The access check is opt-in at the caller and does not change the default workspace refresh.
+
+## Final history checks
+
+Independent review on `7318441f47ae7d99d48b2ffe992488afd20a8a50` found an extra history read in one run. An ordinary rerun passed. Delivering a timer callback already queued before a denial reproduced four failures across request status, cancellation and thread access. The callback now checks the loaded conversation and current request states before making a read. Another eligible pending question can still be polled.
+
+The paired history reads exposed two more failures. If the first read failed temporarily, a later denial from its companion could leave the previous answer and composer visible. Both reads now withdraw the conversation on a current denial. The retry control still appears after an ordinary failure. A late result from an older read cannot withdraw a newer successful reload. All five paired cases passed after the fix.
+
+On `ac34221d14cbb2937dc7c0905bde3ac77b40f6ae`, type generation, TypeScript and scoped Biome passed. The 17 portable suites passed 196 tests with one database-only case excluded. The simulated focus timer warning remains. These changes affect the thread component and its mounted tests. The database implementation and the native cases described above are unchanged.
