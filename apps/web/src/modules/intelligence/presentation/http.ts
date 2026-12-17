@@ -70,7 +70,7 @@ export function toFailure(error: unknown, requestId: string) {
     requestId,
     503,
     error.reason === "insight_history_key_unavailable" ||
-    error.reason === "manual_history_key_unavailable"
+      error.reason === "manual_history_key_unavailable"
       ? { history: "key_unavailable" }
       : undefined,
   );
