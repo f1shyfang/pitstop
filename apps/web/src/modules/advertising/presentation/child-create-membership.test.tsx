@@ -258,16 +258,21 @@ it.each([
     const keyName = (key: string) =>
       key.startsWith("advertising.child-create.");
     if (mode === "denied storage") {
-      vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (key) {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+        this: Storage,
+        key,
+      ) {
         if (keyName(key)) throw Error("Blocked storage");
         return originalGet.call(this, key);
       });
-      vi.spyOn(Storage.prototype, "setItem").mockImplementation(
-        function (key, value) {
-          if (keyName(key)) throw Error("Blocked storage");
-          return originalSet.call(this, key, value);
-        },
-      );
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key,
+        value,
+      ) {
+        if (keyName(key)) throw Error("Blocked storage");
+        return originalSet.call(this, key, value);
+      });
     }
     try {
       vi.stubGlobal(
@@ -471,12 +476,14 @@ it.each(["write denied", "stored", "marker removed"] as const)(
     const keyName = (key: string) =>
       key.startsWith("advertising.child-create.");
     if (mode === "write denied") {
-      vi.spyOn(Storage.prototype, "setItem").mockImplementation(
-        function (key, value) {
-          if (keyName(key)) throw Error("Blocked storage");
-          return originalSet.call(this, key, value);
-        },
-      );
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key,
+        value,
+      ) {
+        if (keyName(key)) throw Error("Blocked storage");
+        return originalSet.call(this, key, value);
+      });
     }
     try {
       vi.stubGlobal(
