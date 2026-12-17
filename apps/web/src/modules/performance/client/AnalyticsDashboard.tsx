@@ -42,9 +42,33 @@ type Decision = PerformancePlanningDestination & {
   learning_id: string;
   learning_query: Learning["canonical_query"];
   learning_status: string;
+  handoff_status?: "queued" | "running" | "acknowledged" | "blocked" | null;
+  sanitized_error?: string | null;
+  acknowledgment_id?: string | null;
+  handoffRecovery?: { review: string; objectiveText: string } | null;
   numerator: string | null;
   denominator: string | null;
 };
+function handoffMessage(decision: Decision): string | null {
+  if (decision.state === "handed_off")
+    return decision.planningCampaignId
+      ? null
+      : "The recommendation was acknowledged, but its Planning draft destination is unavailable. Refresh status to check current readback.";
+  if (decision.state !== "accepted" && decision.state !== "blocked")
+    return null;
+  if (decision.sanitized_error === "source_configuration_changed")
+    return "Planning handoff is blocked because the metric source configuration changed. Review current evidence before proceeding.";
+  if (decision.learning_status !== "ready")
+    return "Planning handoff is blocked because the learning evidence is no longer ready. No new Planning draft has been confirmed.";
+  if (decision.state === "blocked" || decision.handoff_status === "blocked")
+    return "Planning handoff is blocked. Current evidence or workspace access needs review; no new Planning draft has been confirmed.";
+  if (decision.handoff_status === "queued")
+    return "Planning handoff is queued.";
+  if (decision.handoff_status === "running")
+    return "Planning handoff is in progress.";
+  return "The accepted recommendation is awaiting verified Planning handoff status. No draft destination has been confirmed.";
+}
+
 type SyncRun = {
   id: string;
   status: string;
@@ -59,17 +83,92 @@ const platforms = [
   "linkedin",
 ] as const;
 
+function HandoffRecovery({
+  decision,
+  confirm,
+  disabled,
+}: {
+  decision: Decision;
+  confirm: (review: string) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const recovery = decision.handoffRecovery;
+  if (
+    decision.state !== "accepted" ||
+    decision.learning_status !== "ready" ||
+    (decision.handoff_status !== "queued" &&
+      decision.handoff_status !== "running") ||
+    decision.acknowledgment_id != null ||
+    decision.planningCampaignId ||
+    !recovery ||
+    typeof recovery.review !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(recovery.review) ||
+    typeof recovery.objectiveText !== "string" ||
+    !recovery.objectiveText.trim()
+  )
+    return null;
+  if (!open)
+    return (
+      <button
+        className="button"
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        Review pending draft
+      </button>
+    );
+  return (
+    <section aria-label="Review pending Planning draft">
+      <p>{recovery.objectiveText}</p>
+      <p>
+        Confirm the original recommendation for this workspace. A new draft uses
+        one Planning campaign slot. An existing matching draft will be reused.
+      </p>
+      <button
+        className="button dark"
+        type="button"
+        disabled={disabled}
+        onClick={() => confirm(recovery.review)}
+      >
+        Confirm Planning handoff
+      </button>
+      <button
+        className="button"
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(false)}
+      >
+        Cancel review
+      </button>
+    </section>
+  );
+}
+
+const workspaceScope = (workspace: ReturnType<typeof useWorkspace>) =>
+  [
+    workspace.actor?.id,
+    workspace.selectedWorkspace?.id,
+    workspace.selectedWorkspace?.role,
+    workspace.status,
+    workspace.generation,
+  ].join("\u0000");
+
 export function AnalyticsDashboard() {
   const request = usePerformanceRequest();
   const workspace = useWorkspace();
   const requestRef = useRef(request);
   requestRef.current = request;
-  const scopeKey = [
-    workspace.actor?.id,
-    workspace.selectedWorkspace?.id,
-    workspace.status,
-    workspace.generation,
-  ].join("\u0000");
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const mounted = useRef(false);
+  const decisionReadSequence = useRef(0);
+  const analyticsReadSequence = useRef(0);
+  const handoffFlight = useRef<{ scope: string; ticket: number } | null>(null);
+  const scopeKey = workspaceScope(workspace);
+  const confirming = useRef<string | null>(null);
+  const [uncertain, setUncertain] = useState<string | null>(null);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const generation = workspace.generation;
@@ -82,6 +181,13 @@ export function AnalyticsDashboard() {
   const [learnings, setLearnings] = useState<Learning[] | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [decisionScope, setDecisionScope] = useState("");
+  const [handoffRead, setHandoffRead] = useState({
+    scope: "",
+    loading: false,
+    error: false,
+  });
+  const handoffLoading = handoffRead.scope === scopeKey && handoffRead.loading;
+  const handoffError = handoffRead.scope === scopeKey && handoffRead.error;
   const visibleDecisions =
     decisionScope === scopeKey && workspace.status === "ready"
       ? decisions
@@ -93,8 +199,78 @@ export function AnalyticsDashboard() {
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [syncRun, setSyncRun] = useState<SyncRun | null>(null);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      decisionReadSequence.current++;
+    };
+  }, []);
+
+  const current = () => {
+    const snapshot = workspaceRef.current.current?.() ?? workspaceRef.current;
+    return (
+      mounted.current &&
+      scopeRef.current === scopeKey &&
+      snapshot.status === "ready" &&
+      workspaceScope(snapshot) === scopeKey
+    );
+  };
+
+  const invalidateDecisionReads = () => {
+    decisionReadSequence.current++;
+    handoffFlight.current = null;
+    setHandoffRead({ scope: scopeKey, loading: false, error: false });
+  };
+  const refreshHandoffStatus = async (afterWrite = false) => {
+    const requestedScope = scopeKey;
+    if (
+      !current() ||
+      (!afterWrite &&
+        (confirming.current === requestedScope ||
+          handoffFlight.current?.scope === requestedScope))
+    )
+      return;
+    const ticket = ++decisionReadSequence.current;
+    handoffFlight.current = { scope: requestedScope, ticket };
+    setHandoffRead({ scope: requestedScope, loading: true, error: false });
+    try {
+      const next = await requestRef.current<Decision[]>(
+        "/api/workspaces/:workspaceId/performance/decisions",
+      );
+      if (!current() || ticket !== decisionReadSequence.current) return;
+      if (!Array.isArray(next)) throw new Error("Invalid decision list");
+      setDecisions(next);
+      setDecisionScope(requestedScope);
+      setUncertain(null);
+    } catch {
+      if (current() && ticket === decisionReadSequence.current)
+        setHandoffRead({ scope: requestedScope, loading: false, error: true });
+    } finally {
+      if (handoffFlight.current?.ticket === ticket)
+        handoffFlight.current = null;
+      if (current() && ticket === decisionReadSequence.current)
+        setHandoffRead((previous) => ({ ...previous, loading: false }));
+    }
+  };
+
   const load = useCallback(
     async (signal?: AbortSignal) => {
+      const analyticsTicket = ++analyticsReadSequence.current;
+      const stillCurrent = () => {
+        const snapshot =
+          workspaceRef.current.current?.() ?? workspaceRef.current;
+        return (
+          mounted.current &&
+          !signal?.aborted &&
+          analyticsTicket === analyticsReadSequence.current &&
+          scopeRef.current === scopeKey &&
+          workspaceScope(snapshot) === scopeKey
+        );
+      };
+      const decisionTicket = ++decisionReadSequence.current;
+      handoffFlight.current = null;
+      setHandoffRead({ scope: scopeKey, loading: false, error: false });
       setLoading(true);
       setSummary(null);
       setConversions(null);
@@ -125,12 +301,7 @@ export function AnalyticsDashboard() {
               { signal },
             ),
           ]);
-        if (
-          signal?.aborted ||
-          generationRef.current !== generation ||
-          scopeRef.current !== scopeKey
-        )
-          return;
+        if (!stillCurrent()) return;
         setSummary(nextSummary);
         setSelectedSourceId((current) =>
           current && nextSummary.sources.some((source) => source.id === current)
@@ -140,30 +311,19 @@ export function AnalyticsDashboard() {
         );
         setConversions(nextConversions);
         setLearnings(nextLearnings);
-        setDecisions(nextDecisions);
-        setDecisionScope(scopeKey);
-      } catch (reason) {
-        if (
-          signal?.aborted ||
-          generationRef.current !== generation ||
-          scopeRef.current !== scopeKey
-        )
-          return;
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Analytics could not be loaded",
-        );
+        if (decisionTicket === decisionReadSequence.current) {
+          setDecisions(nextDecisions);
+          setDecisionScope(scopeKey);
+          setUncertain(null);
+        }
+      } catch {
+        if (!stillCurrent()) return;
+        setError("Analytics could not be loaded. Try refreshing.");
       } finally {
-        if (
-          generationRef.current === generation &&
-          scopeRef.current === scopeKey &&
-          !signal?.aborted
-        )
-          setLoading(false);
+        if (stillCurrent()) setLoading(false);
       }
     },
-    [days, platform, generation, scopeKey],
+    [days, platform, scopeKey],
   );
 
   useEffect(() => {
@@ -175,11 +335,16 @@ export function AnalyticsDashboard() {
     setSyncRun(null);
     setSelectedSourceId("");
     setError(null);
-    setBusy(false);
-    setActionMessage("");
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  useEffect(() => {
+    if (confirming.current !== scopeKey) confirming.current = null;
+    setBusy(false);
+    setActionMessage("");
+    setUncertain((previous) => (previous === scopeKey ? previous : null));
+  }, [scopeKey]);
 
   async function queueSourceSync() {
     if (!selectedSourceId) return;
@@ -293,7 +458,15 @@ export function AnalyticsDashboard() {
   }
 
   async function propose(learningId: string) {
-    const generationAtStart = generation;
+    if (
+      !current() ||
+      busy ||
+      confirming.current === scopeKey ||
+      uncertain === scopeKey
+    )
+      return;
+    confirming.current = scopeKey;
+    invalidateDecisionReads();
     setBusy(true);
     setActionMessage("");
     try {
@@ -304,23 +477,85 @@ export function AnalyticsDashboard() {
           body: JSON.stringify({ learningId }),
         },
       );
-      if (generationRef.current === generationAtStart) {
+      if (current()) {
         setActionMessage("Decision proposal created.");
         await load();
       }
     } catch (reason) {
-      if (generationRef.current === generationAtStart)
+      if (current()) {
+        invalidateDecisionReads();
+        setUncertain(scopeKey);
         setActionMessage(
           reason instanceof Error ? reason.message : "Proposal failed",
         );
+      }
     } finally {
-      if (generationRef.current === generationAtStart) setBusy(false);
+      if (confirming.current === scopeKey) confirming.current = null;
+      if (current()) setBusy(false);
+    }
+  }
+
+  async function resume(decision: Decision, review: string) {
+    if (
+      !current() ||
+      busy ||
+      handoffLoading ||
+      handoffError ||
+      uncertain === scopeKey ||
+      confirming.current === scopeKey ||
+      workspace.selectedWorkspace?.role !== "owner" ||
+      decision.handoffRecovery?.review !== review ||
+      !visibleDecisions?.includes(decision)
+    )
+      return;
+    confirming.current = scopeKey;
+    invalidateDecisionReads();
+    setBusy(true);
+    setActionMessage("");
+    try {
+      const result = await requestRef.current<Decision>(
+        `/api/workspaces/:workspaceId/performance/decisions/${decision.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            state: "resume",
+            expectedVersion: decision.version,
+            review,
+          }),
+        },
+      );
+      if (!current()) return;
+      if (
+        result.id !== decision.id ||
+        result.state !== "handed_off" ||
+        !result.planningCampaignId
+      )
+        throw Error("Unexpected Planning receipt");
+      await refreshHandoffStatus(true);
+    } catch {
+      if (current()) {
+        invalidateDecisionReads();
+        setUncertain(scopeKey);
+      }
+    } finally {
+      if (confirming.current === scopeKey) confirming.current = null;
+      if (current()) setBusy(false);
     }
   }
 
   async function decide(decision: Decision, state: "accepted" | "dismissed") {
-    const generationAtStart = generation;
-    const scopeAtStart = scopeKey;
+    if (
+      !current() ||
+      busy ||
+      confirming.current === scopeKey ||
+      uncertain === scopeKey ||
+      handoffLoading ||
+      handoffError ||
+      !visibleDecisions?.includes(decision)
+    )
+      return;
+    confirming.current = scopeKey;
+    invalidateDecisionReads();
     setBusy(true);
     setActionMessage("");
     try {
@@ -331,31 +566,25 @@ export function AnalyticsDashboard() {
           body: JSON.stringify({ state, expectedVersion: decision.version }),
         },
       );
-      if (
-        generationRef.current === generationAtStart &&
-        scopeRef.current === scopeAtStart
-      ) {
+      if (current()) {
         setActionMessage(
           state === "accepted"
             ? "Recommendation acknowledged."
             : "Proposal dismissed.",
         );
-        await load();
+        await refreshHandoffStatus(true);
       }
     } catch (reason) {
-      if (
-        generationRef.current === generationAtStart &&
-        scopeRef.current === scopeAtStart
-      )
+      if (current()) {
+        invalidateDecisionReads();
+        setUncertain(scopeKey);
         setActionMessage(
           reason instanceof Error ? reason.message : "Decision update failed",
         );
+      }
     } finally {
-      if (
-        generationRef.current === generationAtStart &&
-        scopeRef.current === scopeAtStart
-      )
-        setBusy(false);
+      if (confirming.current === scopeKey) confirming.current = null;
+      if (current()) setBusy(false);
     }
   }
 
@@ -377,7 +606,11 @@ export function AnalyticsDashboard() {
               Range{" "}
               <select
                 value={days}
-                onChange={(event) => setDays(Number(event.target.value))}
+                disabled={busy}
+                onChange={(event) => {
+                  if (!busy && confirming.current !== scopeKey)
+                    setDays(Number(event.target.value));
+                }}
               >
                 <option value={7}>7 days</option>
                 <option value={28}>28 days</option>
@@ -389,9 +622,13 @@ export function AnalyticsDashboard() {
               Platform{" "}
               <select
                 value={platform}
-                onChange={(event) =>
-                  setPlatform(event.target.value as (typeof platforms)[number])
-                }
+                disabled={busy}
+                onChange={(event) => {
+                  if (!busy && confirming.current !== scopeKey)
+                    setPlatform(
+                      event.target.value as (typeof platforms)[number],
+                    );
+                }}
               >
                 {platforms.map((item) => (
                   <option key={item} value={item}>
@@ -403,8 +640,10 @@ export function AnalyticsDashboard() {
             <button
               className="button"
               type="button"
-              disabled={loading}
-              onClick={() => void load()}
+              disabled={loading || busy}
+              onClick={() => {
+                if (!busy && confirming.current !== scopeKey) void load();
+              }}
             >
               {loading ? "Loading…" : "Refresh"}
             </button>
@@ -604,7 +843,7 @@ export function AnalyticsDashboard() {
                   <button
                     className="button"
                     type="button"
-                    disabled={busy}
+                    disabled={busy || uncertain === scopeKey}
                     onClick={() => void propose(item.id)}
                   >
                     Propose to Planning
@@ -631,7 +870,33 @@ export function AnalyticsDashboard() {
         className="surface section-space"
         aria-labelledby="performance-decisions-title"
       >
-        <h2 id="performance-decisions-title">Planning proposals</h2>
+        <div className="split-heading">
+          <h2 id="performance-decisions-title">Planning proposals</h2>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || handoffLoading || workspace.status !== "ready"}
+            onClick={() => void refreshHandoffStatus()}
+          >
+            {handoffLoading
+              ? "Refreshing handoff status…"
+              : "Refresh handoff status"}
+          </button>
+        </div>
+        {handoffError && (
+          <p role="alert">
+            Planning handoff status could not be refreshed. Try again.
+          </p>
+        )}
+        {handoffLoading && (
+          <p role="status">Checking current Planning handoff status…</p>
+        )}
+        {uncertain === scopeKey && (
+          <p role="alert">
+            The decision update could not be confirmed. Refresh handoff status
+            before trying another Planning action.
+          </p>
+        )}
         {visibleDecisions?.length ? (
           visibleDecisions.map((decision) => (
             <div className="split-heading" key={decision.id}>
@@ -647,6 +912,19 @@ export function AnalyticsDashboard() {
                   {decision.numerator ?? "unknown"}/
                   {decision.denominator ?? "unknown"}
                 </p>
+                {handoffMessage(decision) && (
+                  <p role="status">{handoffMessage(decision)}</p>
+                )}
+                {workspace.selectedWorkspace?.role === "owner" &&
+                  decision.state === "accepted" &&
+                  (decision.handoff_status === "queued" ||
+                    decision.handoff_status === "running") &&
+                  decision.handoffRecovery === null && (
+                    <p role="status">
+                      This pending handoff cannot be reviewed by the current
+                      owner. Refresh status to check for a confirmed draft.
+                    </p>
+                  )}
               </div>
               {decision.state === "handed_off" &&
                 decision.planningCampaignId && (
@@ -657,13 +935,35 @@ export function AnalyticsDashboard() {
                     Open draft
                   </a>
                 )}
+              {workspace.selectedWorkspace?.role === "owner" &&
+                !handoffLoading &&
+                !handoffError &&
+                uncertain !== scopeKey &&
+                !loading && (
+                  <HandoffRecovery
+                    key={JSON.stringify([
+                      scopeKey,
+                      decision.id,
+                      decision.version,
+                      decision.handoffRecovery,
+                    ])}
+                    decision={decision}
+                    disabled={busy}
+                    confirm={(review) => void resume(decision, review)}
+                  />
+                )}
               {decision.state === "proposed" && (
                 <span className="inline">
                   {decision.learning_status === "ready" && (
                     <button
                       className="button dark"
                       type="button"
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        uncertain === scopeKey ||
+                        handoffLoading ||
+                        handoffError
+                      }
                       onClick={() => void decide(decision, "accepted")}
                     >
                       Accept
@@ -672,7 +972,12 @@ export function AnalyticsDashboard() {
                   <button
                     className="button"
                     type="button"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      uncertain === scopeKey ||
+                      handoffLoading ||
+                      handoffError
+                    }
                     onClick={() => void decide(decision, "dismissed")}
                   >
                     Dismiss
