@@ -486,6 +486,7 @@ describe.skipIf(!nativeUrl)(
       expect([403, 404]).toContain(deniedBrand.status);
     });
 
+    type Sample = "png" | "black" | "wav" | "higher";
     type Scope = Awaited<ReturnType<typeof makeWorkspace>>;
     type MediaLink = {
       id: string;
@@ -509,7 +510,7 @@ describe.skipIf(!nativeUrl)(
     async function uploadBytes(
       scope: Scope,
       bytes: ReturnType<typeof createBrandMediaBytes>,
-      kind: "png" | "wav",
+      kind: Sample,
     ) {
       const uploads = await import(
         "@/app/api/workspaces/[workspaceId]/creative/media/uploads/route"
@@ -517,7 +518,8 @@ describe.skipIf(!nativeUrl)(
       const finalize = await import(
         "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/finalize/route"
       );
-      const context = kind === "png" ? "library" : "pronunciation_audio";
+      const image = kind === "png" || kind === "black";
+      const context = image ? "library" : "pronunciation_audio";
       const body = bytes[kind];
       const session = await data(
         uploads.POST(
@@ -540,9 +542,9 @@ describe.skipIf(!nativeUrl)(
           { params: Promise.resolve({ mediaId: assetId }) },
         );
       expect((await complete()).status).toBe(200);
-      const paid = await quotaSnapshot(scope.workspaceId);
+      const quotaAfterUpload = await quotaSnapshot(scope.workspaceId);
       expect((await complete()).status).toBe(200);
-      expect(await quotaSnapshot(scope.workspaceId)).toEqual(paid);
+      expect(await quotaSnapshot(scope.workspaceId)).toEqual(quotaAfterUpload);
       const [row] =
         await client`SELECT version::text,checksum_sha256,byte_size::int,context,status,mime,upload_state,quota_state
         FROM creative_media WHERE workspace_id=${scope.workspaceId} AND id=${assetId}`;
@@ -552,7 +554,7 @@ describe.skipIf(!nativeUrl)(
         byte_size: body.byteLength,
         context,
         status: "ready",
-        mime: kind === "png" ? "image/png" : "audio/wav",
+        mime: image ? "image/png" : "audio/wav",
         upload_state: "complete",
         quota_state: "committed",
       });
@@ -563,7 +565,7 @@ describe.skipIf(!nativeUrl)(
       scope: Scope,
       link: MediaLink,
       bytes: ReturnType<typeof createBrandMediaBytes>,
-      kind: "png" | "wav",
+      kind: Sample,
     ) {
       const preview = await import(
         "@/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/preview/route"
@@ -679,9 +681,9 @@ describe.skipIf(!nativeUrl)(
         const owner = await makeWorkspace("Brand bytes");
         const { workspaceId } = owner;
         const first = await uploadBytes(owner, bytes, "png");
-        const second = await uploadBytes(owner, bytes, "png");
+        const second = await uploadBytes(owner, bytes, "black");
         const audio = await uploadBytes(owner, bytes, "wav");
-        const replacement = await uploadBytes(owner, bytes, "wav");
+        const replacement = await uploadBytes(owner, bytes, "higher");
         expect(
           new Set([first, second, audio, replacement].map((a) => a.assetId))
             .size,
@@ -689,7 +691,12 @@ describe.skipIf(!nativeUrl)(
         const quota = await quotaSnapshot(workspaceId);
         expect(quota.usage).toEqual([
           {
-            used: String(2 * (bytes.png.length + bytes.wav.length)),
+            used: String(
+              bytes.png.length +
+                bytes.black.length +
+                bytes.wav.length +
+                bytes.higher.length,
+            ),
             held: "0",
           },
         ]);
@@ -777,7 +784,8 @@ describe.skipIf(!nativeUrl)(
           assetVersion: audio.expectedAssetVersion,
           availability: "ready",
         });
-        for (const link of ordered) await readBytes(owner, link, bytes, "png");
+        await readBytes(owner, ordered[0], bytes, "black");
+        await readBytes(owner, ordered[1], bytes, "png");
         await readBytes(owner, voice, bytes, "wav");
         const original = await captureBrand(workspaceId, 4);
         expect(original.snapshot.pronunciation).toMatchObject({
@@ -837,9 +845,9 @@ describe.skipIf(!nativeUrl)(
         });
         expect(await items("logo")).toHaveLength(0);
         expect(ids(await items(photos))).toEqual([first.assetId]);
-        expect(ids(await items("pronunciation"))).toEqual([
-          replacement.assetId,
-        ]);
+        const currentVoice = await items("pronunciation");
+        expect(ids(currentVoice)).toEqual([replacement.assetId]);
+        await readBytes(owner, currentVoice[0], bytes, "higher");
         expect((await data(record(7, null))).committedRevision).toBe(8);
         expect(await items("pronunciation")).toHaveLength(0);
         const cleared = await captureBrand(workspaceId, 8);
@@ -871,7 +879,7 @@ describe.skipIf(!nativeUrl)(
         await deny();
         await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${member.actorId})`;
         await readBytes(owner, voice, bytes, "wav");
-        await readBytes(owner, ordered[0], bytes, "png");
+        await readBytes(owner, ordered[0], bytes, "black");
         expect(ids(await items(photos))).toEqual([first.assetId]);
         await client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${member.actorId}`;
         await deny();

@@ -6,15 +6,16 @@ import { createBrandMediaBytes } from "./brand-media-bytes.test-fixture";
 afterEach(() => vi.restoreAllMocks());
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const uploadId = "00000000-0000-4000-8000-000000000002";
-it.each(["png", "wav"] as const)(
+it.each(["png", "black", "wav", "higher"] as const)(
   "roundtrips exact %s bytes through real signed R2 multipart and read",
   async (kind) => {
     const fixture = createBrandMediaBytes();
     const bytes = fixture[kind];
+    const image = kind === "png" || kind === "black";
     const upload = await fixture.storage.begin({
       workspaceId,
       uploadId,
-      context: kind === "png" ? "product_image" : "pronunciation_audio",
+      context: image ? "product_image" : "pronunciation_audio",
       declaredBytes: bytes.length,
       expiresAt: new Date(Date.now() + 300_000),
     });
@@ -63,12 +64,9 @@ it.each(["png", "wav"] as const)(
     read.fill(0);
     expect(fixture.read(url)).toEqual(original);
     expect(
-      await fixture.probe.inspect(
-        original,
-        kind === "png" ? "image/png" : "audio/wav",
-      ),
+      await fixture.probe.inspect(original, image ? "image/png" : "audio/wav"),
     ).toEqual(
-      kind === "png"
+      image
         ? { kind: "image", mime: "image/png", width: 1, height: 1 }
         : { kind: "audio", mime: "audio/wav", durationMs: 1000 },
     );
@@ -141,7 +139,9 @@ it("denies foreign/tampered URLs, bytes, manifests, tokens and object versions",
   ).rejects.toThrow();
 });
 it("contains decodable PNG pixels and a real one-second PCM WAV", () => {
-  const { png, wav } = createBrandMediaBytes();
+  const { png, black, wav, higher } = createBrandMediaBytes();
+  expect(black).not.toEqual(png);
+  expect(Buffer.from(higher).equals(wav)).toBe(false);
   const data = Buffer.from(png);
   let at = 8;
   let inflated: Buffer | undefined;

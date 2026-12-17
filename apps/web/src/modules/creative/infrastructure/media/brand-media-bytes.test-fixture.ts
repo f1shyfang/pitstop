@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import { S3Client } from "@aws-sdk/client-s3";
 import type {
   MediaProbePort,
@@ -21,40 +21,31 @@ function requireFixture(value: unknown): asserts value {
 function same(a: Uint8Array, b: Uint8Array) {
   return Buffer.from(a).equals(Buffer.from(b));
 }
-function crc(bytes: Uint8Array) {
-  let value = 0xffffffff;
-  for (const byte of bytes) {
-    value ^= byte;
-    for (let i = 0; i < 8; i++)
-      value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-  }
-  return (value ^ 0xffffffff) >>> 0;
-}
-function pngBytes() {
-  // The existing 1x1 grayscale-alpha fixture's IHDR/pixels, with valid chunk CRCs.
-  const existing = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE2kAAAAASUVORK5CYII=",
-    "base64",
-  );
+function pngBytes(gray: number) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(1, 0);
+  header.writeUInt32BE(1, 4);
+  header[8] = 8;
+  header[9] = 4; // 8-bit gray with alpha
   function chunk(type: string, bytes: Uint8Array) {
     const output = Buffer.alloc(12 + bytes.length);
     output.writeUInt32BE(bytes.length, 0);
     output.write(type, 4, "ascii");
     output.set(bytes, 8);
     output.writeUInt32BE(
-      crc(output.subarray(4, 8 + bytes.length)),
+      crc32(output.subarray(4, 8 + bytes.length)),
       8 + bytes.length,
     );
     return output;
   }
   return Buffer.concat([
-    existing.subarray(0, 8),
-    chunk("IHDR", existing.subarray(16, 29)),
-    chunk("IDAT", deflateSync(Buffer.from([0, 255, 255]))),
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(Buffer.from([0, gray, 255]))),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-function wavBytes() {
+function wavBytes(frequency: number) {
   const output = Buffer.alloc(44 + 16000);
   output.write("RIFF", 0);
   output.writeUInt32LE(output.length - 8, 4);
@@ -70,7 +61,7 @@ function wavBytes() {
   output.writeUInt32LE(16000, 40);
   for (let sample = 0; sample < 8000; sample++)
     output.writeInt16LE(
-      Math.round(1000 * Math.sin((2 * Math.PI * 440 * sample) / 8000)),
+      Math.round(1000 * Math.sin((2 * Math.PI * frequency * sample) / 8000)),
       44 + 2 * sample,
     );
   return output;
@@ -83,10 +74,14 @@ export function createBrandMediaBytes(): {
   put: (url: string, bytes: Uint8Array) => string;
   read: (url: string) => Uint8Array;
   png: Uint8Array;
+  black: Uint8Array;
   wav: Uint8Array;
+  higher: Uint8Array;
 } {
-  const image = pngBytes(),
-    audio = wavBytes();
+  const image = pngBytes(255),
+    black = pngBytes(0),
+    audio = wavBytes(440),
+    higher = wavBytes(660);
   type ObjectFixture = {
     workspace: string;
     upload: string;
@@ -113,7 +108,7 @@ export function createBrandMediaBytes(): {
     );
   }
   const allowedBytes = (bytes: Uint8Array) =>
-    same(bytes, image) || same(bytes, audio);
+    [image, black, audio, higher].some((value) => same(bytes, value));
   const client = new S3Client({
     region: "auto",
     endpoint,
@@ -244,6 +239,7 @@ export function createBrandMediaBytes(): {
     async begin(input) {
       requireFixture(
         input.declaredBytes === image.length ||
+          input.declaredBytes === black.length ||
           input.declaredBytes === audio.length,
       );
       const result = await real.begin(input);
@@ -301,7 +297,9 @@ export function createBrandMediaBytes(): {
   return {
     storage,
     png: Uint8Array.from(image),
+    black: Uint8Array.from(black),
     wav: Uint8Array.from(audio),
+    higher: Uint8Array.from(higher),
     put(url, bytes) {
       const signed = writes.get(url);
       requireFixture(
@@ -329,9 +327,15 @@ export function createBrandMediaBytes(): {
     },
     probe: {
       async inspect(bytes, hintedMime) {
-        if (hintedMime === "image/png" && same(bytes, image))
+        if (
+          hintedMime === "image/png" &&
+          (same(bytes, image) || same(bytes, black))
+        )
           return { kind: "image", mime: "image/png", width: 1, height: 1 };
-        if (hintedMime === "audio/wav" && same(bytes, audio))
+        if (
+          hintedMime === "audio/wav" &&
+          (same(bytes, audio) || same(bytes, higher))
+        )
           return { kind: "audio", mime: "audio/wav", durationMs: 1000 };
         throw Error(
           "Controlled Brand media probe rejected unknown bytes or MIME.",
