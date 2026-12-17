@@ -1358,8 +1358,7 @@ function ManualInsights({
             !trendsSupported && (
               <p role="status">
                 Observation detail support is unavailable. Refresh insights
-                before editing or accepting this enriched customer record. It
-                remains readable and can be archived.
+                before editing or accepting this enriched customer record.
               </p>
             )}
           {detail.kind === "customer" &&
