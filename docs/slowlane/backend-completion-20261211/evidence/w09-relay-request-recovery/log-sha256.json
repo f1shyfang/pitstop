@@ -426,5 +426,49 @@
   "w09-shell-recheck-403.log": {
     "raw": "bac401d853f7a23e811dc624c8d28c065fd8956dc93cfd5419da5912e7ece73d",
     "gzip": "ab7fd435e71aafbfb281d21c20588f7ee46a370a37a2acb9373258b781c9998d"
+  },
+  "w09-pick-five-await-193-first.log": {
+    "raw": "1ce39889f508e363fb5a43b0d0760a6a4b67ca211b97406054de5b5257f0c45d",
+    "gzip": "4bdc42ee5fabb4a9d6389977ca41277fad331222c938ab9d06c89abb452d0771"
+  },
+  "w09-pick-five-await-193-second.log": {
+    "raw": "bb670a9a67d80eaba1d9572754a1edaf7d4063b2f86754e443b4c58edc10bf45",
+    "gzip": "e3355db3e23f061ff20895dc4746a00810dc0168247e3ddc96abc735695d0e51"
+  },
+  "w09-pick-five-await-first.log": {
+    "raw": "bf27ec353d190603519cf9b863aa6bd65eda3b0fc8a5b2ace88b43a11ea304ae",
+    "gzip": "73dd62f18ef4a8e47fac6b8f2a88b7b6dbc3bcfd54baf0910201385edc2d019a"
+  },
+  "w09-pick-five-legacy47.log": {
+    "raw": "ad75179e552ec9121f86cd2f2c57624be0bca29e3d25c739d9992930b1f8d78a",
+    "gzip": "81fec29a559450abe0e551ab1b47cdd942bb657b2c1d1f05cf7bde047f0ec4b1"
+  },
+  "w09-pick-four-verified.log": {
+    "raw": "8e7b4a6ca308294f636c242e0726f582ead482770c3746c83ace3faff3bc0e01",
+    "gzip": "2174117d7a78d43d0aabd33ee41f4797266ce3660ce9582d5667c9df5b2029d5"
+  },
+  "w09-relay-status-await-all-biome.log": {
+    "raw": "fa9be45ef816ec57a06c7539c294a6a556cc74761e429c46072953377ea00bc0",
+    "gzip": "0d3e8278d0b7030c1da526ce3054f7c4dfe6d8baec95a6db8d7db6e16f03e794"
+  },
+  "w09-relay-status-await-all-portable.log": {
+    "raw": "ebfaba7203ae209f81564784b65740d871efd929f3a4e0728ef1b3a7bd585e83",
+    "gzip": "5318bd5025ec4035542e4918f2f3f522019b87f8e219144730f3bfc9689973da"
+  },
+  "w09-relay-status-await-all-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-relay-status-await-all-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-relay-status-await-app.log": {
+    "raw": "84b5014043c8ea07ed450f119c2a23b2c729024750ad6bf4d4596da917764d42",
+    "gzip": "47635d3a42bd614dcd9886e33d971dfa59d44df173e9d26387620e1755bc4986"
+  },
+  "w09-relay-status-await-format.log": {
+    "raw": "6f40989ee3ca53feedc4411fc5a21cf0934d96ce47235ec221e7892df75abce2",
+    "gzip": "cb3996e1e644aa6d8c8dcebc2aa5dd008389a4f8bfafa844e8a7a3187c0ff57f"
   }
 }
