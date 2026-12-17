@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   type FormEvent,
   type ReactNode,
@@ -24,9 +24,10 @@ import {
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { Brand } from "./brand";
-import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
+import { ChatThread, PersonalGuido } from "./chat";
 
 import { Extras } from "./extras";
+import { Composer } from "./planning-composer";
 import {
   type RelayRequestStatus,
   RelayRequestStatusPanel,
@@ -34,15 +35,9 @@ import {
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import {
-  Button,
-  GuidoAvatar,
-  Icon,
-  Logo,
-  Modal,
-  PageHeader,
-  useStored,
-} from "./ui";
+import { Button, GuidoAvatar, Icon, Logo, Modal, PageHeader } from "./ui";
+import { useDeviceTheme } from "./use-device-theme";
+import { WorkspaceChats } from "./workspace-chats";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -55,17 +50,9 @@ const toastScope = (state: WorkspaceState) =>
 export default function Pitstop() {
   const path = usePathname();
   const identity = useWorkspace();
-  const [dark, setDark] = useStored("dark", false);
+  const { dark, setDark, warning: themeWarning } = useDeviceTheme();
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
-  const [storedChatTitle, setChatTitle] = useStored(
-    "chatTitle",
-    "Welcome to the new Pitstop",
-  );
-  const chatTitle =
-    storedChatTitle === "Welcome to the new Fastlane"
-      ? "Welcome to the new Pitstop"
-      : storedChatTitle;
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
@@ -229,49 +216,9 @@ export default function Pitstop() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Recent chats</span>
-          <RecentChats workspace={workspace} />
-          <Link href="/home/welcome">
-            <span>
-              {chatTitle.length > 16
-                ? `${chatTitle.slice(0, 16)}...`
-                : chatTitle}{" "}
-              <time className="matrix">10:11p</time>
-            </span>
-            <p>Hi Michael, I&apos;m Guido. Wel...</p>
-          </Link>
-          <button
-            className="recent-more"
-            type="button"
-            aria-label="More for Welcome to the new Pitstop"
-            onClick={() => setMenu(menu === "thread" ? "" : "thread")}
-          >
-            ···
-          </button>
-          {menu === "thread" && (
-            <div className="popover">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenu("");
-                  navigator.clipboard
-                    ?.writeText(`${window.location.origin}/home/welcome`)
-                    .then(
-                      () => notify("Chat link copied"),
-                      () =>
-                        notify(
-                          "Unable to copy. Open the chat to copy its address.",
-                        ),
-                    );
-                }}
-              >
-                Copy chat link
-              </button>
-              <button type="button" onClick={() => setMenu("rename")}>
-                Rename
-              </button>
-            </div>
-          )}
+          <span className="label">Chats</span>
+          <Link href="/home">View workspace chats</Link>
+          <Link href="/home/personal">Personal Guido and post library</Link>
         </div>
         <div className="sidebar-bottom">
           <Link
@@ -321,14 +268,24 @@ export default function Pitstop() {
         {identity.status === "ready" &&
         identity.actor &&
         identity.selectedWorkspace ? (
-          <WorkspaceContent
-            key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
-            path={path}
-            workspace={identity.selectedWorkspace.name}
-            dark={dark}
-            setDark={setDark}
-            notify={notify}
-          />
+          <>
+            {themeWarning && (home || path === "/settings") && (
+              <div className="inline-notice inline wrap">
+                <span role="status">{themeWarning.message}</span>
+                <Button onClick={themeWarning.retry}>
+                  {themeWarning.action}
+                </Button>
+              </div>
+            )}
+            <WorkspaceContent
+              key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
+              path={path}
+              workspace={identity.selectedWorkspace.name}
+              dark={dark}
+              setDark={setDark}
+              notify={notify}
+            />
+          </>
         ) : identity.status === "ready" &&
           identity.actor &&
           path === "/home/new" ? (
@@ -415,26 +372,6 @@ export default function Pitstop() {
           </button>
         </div>
       )}
-      {menu === "rename" && (
-        <Modal title="Rename chat" onClose={() => setMenu("")}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setChatTitle(String(new FormData(e.currentTarget).get("title")));
-              notify("Chat renamed locally");
-              setMenu("");
-            }}
-          >
-            <label>
-              Chat name
-              <input name="title" defaultValue={chatTitle} required />
-            </label>
-            <Button type="submit" className="dark">
-              Save
-            </Button>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }
@@ -453,7 +390,19 @@ function WorkspaceContent({
 }) {
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
-  if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
+  const auth = useAuth();
+  const identity = useWorkspace();
+  if (home)
+    return auth.isLoaded && auth.isSignedIn && auth.sessionId ? (
+      <Home
+        key={JSON.stringify([auth.sessionId, identity.selectedWorkspace?.role])}
+        workspace={workspace}
+        dark={dark}
+        setDark={setDark}
+      />
+    ) : null;
+  if (path === "/home/new") return <Thread threadId={null} />;
+  if (path === "/home/personal") return <PersonalGuido workspace={workspace} />;
   if (path.startsWith("/home/planning/"))
     return (
       <Thread
@@ -463,7 +412,16 @@ function WorkspaceContent({
       />
     );
   if (thread)
-    return <ChatThread id={path.split("/")[2]} workspace={workspace} />;
+    return (
+      <>
+        <p className="muted">
+          Personal Guido history uses the older named collection “{workspace}”
+          and is separate from workspace Planning chats.
+        </p>
+        <Link href="/home/personal">Open personal Guido and post library</Link>
+        <ChatThread id={path.split("/")[2]} workspace={workspace} />
+      </>
+    );
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
@@ -514,33 +472,19 @@ function Home({
   dark: boolean;
   setDark: (v: boolean) => void;
 }) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const generationRef = useRef(generation);
+  const planningFetch = usePlanningFetch("resource-denied");
+  const currentFetch = useRef(planningFetch);
+  currentFetch.current = planningFetch;
   const [goal, setGoal] = useState("");
-  const [threads, setThreads] = useState<
-    Array<{ id: string; title: string; updatedAt?: string }>
-  >([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [goalError, setGoalError] = useState("");
-  const [threadsError, setThreadsError] = useState("");
   const [queueError, setQueueError] = useState("");
   useEffect(() => {
     let active = true;
-    if (generationRef.current !== generation) {
-      generationRef.current = generation;
-      setGoal("");
-      setThreads([]);
-      setReviewCount(null);
-      setGoalError("");
-      setThreadsError("");
-      setQueueError("");
-    }
     void Promise.allSettled([
-      planningFetch<{ text: string } | null>("/api/planning/objective"),
-      planningFetch<{ items: typeof threads }>("/api/planning/threads"),
-      planningFetch<{ items: unknown[] }>("/api/planning/review-queue"),
-    ]).then(([objective, threadPage, queue]) => {
+      currentFetch.current<{ text: string } | null>("/api/planning/objective"),
+      currentFetch.current<{ items: unknown[] }>("/api/planning/review-queue"),
+    ]).then(([objective, queue]) => {
       if (!active) return;
       if (objective.status === "fulfilled") {
         setGoal(objective.value?.text ?? "");
@@ -548,13 +492,6 @@ function Home({
       } else
         setGoalError(
           errorMessage(objective.reason, "Workspace goal could not load."),
-        );
-      if (threadPage.status === "fulfilled") {
-        setThreads(threadPage.value.items);
-        setThreadsError("");
-      } else
-        setThreadsError(
-          errorMessage(threadPage.reason, "Recent chats could not load."),
         );
       if (queue.status === "fulfilled") {
         setReviewCount(queue.value.items.length);
@@ -567,7 +504,7 @@ function Home({
     return () => {
       active = false;
     };
-  }, [generation, planningFetch]);
+  }, []);
   return (
     <>
       <header className="home-header">
@@ -620,30 +557,9 @@ function Home({
         </section>
         <HomeSummary />
       </div>
-      <section className="surface section-space">
-        <div className="inline">
-          <h2 className="label">Recent chats</h2>
-          <Button href="/home/new">New chat</Button>
-        </div>
-        {threadsError ? (
-          <p role="status">Recent chats unavailable: {threadsError}</p>
-        ) : threads.length ? (
-          threads.slice(0, 8).map((item) => (
-            <Link
-              className="info-row"
-              href={`/home/planning/${item.id}`}
-              key={item.id}
-            >
-              <strong>{item.title}</strong>
-              <Icon name="chevron" size={18} />
-            </Link>
-          ))
-        ) : (
-          <p>No workspace chats yet.</p>
-        )}
-      </section>
+      <WorkspaceChats />
       <div className="home-composer">
-        <RelayComposer workspace={workspace} />
+        <Composer large />
       </div>
     </>
   );
@@ -744,186 +660,7 @@ export function PaceDial() {
     </svg>
   );
 }
-export function Composer({
-  large = false,
-  threadId: initialThreadId = null,
-  onAccepted,
-}: {
-  large?: boolean;
-  threadId?: string | null;
-  onAccepted?: () => void | Promise<void>;
-}) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
-  const router = useRouter();
-  const [intent, setIntent] = useState<
-    "general" | "campaign" | "image" | "video" | "script"
-  >("general");
-  const [message, setMessage] = useState("");
-  const [threadId, setThreadId] = useState(initialThreadId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const threadKey = useRef(idempotencyKey());
-  const messageKey = useRef(idempotencyKey());
-  const resetScope = useRef({ generation, threadId: initialThreadId });
-  useEffect(() => {
-    if (
-      resetScope.current.generation === generation &&
-      resetScope.current.threadId === initialThreadId
-    )
-      return;
-    resetScope.current = { generation, threadId: initialThreadId };
-    setThreadId(initialThreadId);
-    setMessage("");
-    setError("");
-    setBusy(false);
-    threadKey.current = idempotencyKey();
-    messageKey.current = idempotencyKey();
-  }, [initialThreadId, generation]);
-  const send = async () => {
-    const text = message.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      let target = threadId;
-      if (!target) {
-        const thread = await planningFetch<{ id: string }>(
-          "/api/planning/threads",
-          {
-            method: "POST",
-            headers: { "Idempotency-Key": threadKey.current },
-            body: JSON.stringify({ title: "New chat" }),
-          },
-        );
-        target = thread.id;
-        setThreadId(target);
-        threadKey.current = idempotencyKey();
-      }
-      await planningFetch(`/api/planning/threads/${target}/messages`, {
-        method: "POST",
-        headers: { "Idempotency-Key": messageKey.current },
-        body: JSON.stringify({ text, intent }),
-      });
-      setMessage("");
-      messageKey.current = idempotencyKey();
-      await onAccepted?.();
-      if (!initialThreadId) router.replace(`/home/planning/${target}`);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Message could not be saved. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const selectIntent = (name: string) => {
-    const next = name.toLowerCase();
-    setIntent(intent === next ? "general" : (next as typeof intent));
-  };
-  return (
-    <div className={`composer ${large ? "large" : ""}`}>
-      {intent !== "general" && (
-        <span className="tool-chip">
-          • {intent.charAt(0).toUpperCase() + intent.slice(1)}
-          <button
-            aria-label={`Remove ${intent} intent`}
-            type="button"
-            onClick={() => setIntent("general")}
-          >
-            ×
-          </button>
-        </span>
-      )}
-      <div className="message-input">
-        <textarea
-          aria-label="Message Guido"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          rows={large ? 3 : 1}
-          maxLength={16000}
-          placeholder={
-            large
-              ? "Write a message for Guido"
-              : "Ask Guido about your strategy or campaign"
-          }
-        />
-        {!large && (
-          <button
-            type="button"
-            className="icon-button"
-            disabled={!message.trim() || busy}
-            onClick={() => void send()}
-            aria-label="Send"
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-      <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
-      </p>
-      {error && (
-        <p role="alert" className="inline-notice">
-          {error}
-        </p>
-      )}
-      <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
-        {["Image", "Video", "Script", "Campaign"].map((name) => (
-          <button
-            className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}
-            type="button"
-            key={name}
-            aria-pressed={intent === name.toLowerCase()}
-            onClick={() => selectIntent(name)}
-          >
-            <i />
-            {name}
-          </button>
-        ))}
-        {large ? (
-          <button
-            disabled={!message.trim() || busy}
-            className="send-label"
-            type="button"
-            onClick={() => void send()}
-          >
-            {busy ? "Saving…" : "Send"}
-          </button>
-        ) : (
-          <span className="keyboard-hint">
-            <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new
-            line
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+export { Composer };
 
 type ThreadMessage = {
   id: string;

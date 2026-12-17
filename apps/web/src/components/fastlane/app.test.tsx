@@ -20,7 +20,8 @@ const fixture = vi.hoisted(() => {
     planningCalls.push(path);
     if (path === "/api/planning/objective")
       return { text: "Grow thoughtfully" };
-    if (path === "/api/planning/threads") return { items: [] };
+    if (path === "/api/planning/threads?pageSize=8")
+      return { items: [], nextCursor: null };
     if (path === "/api/planning/review-queue") return { items: [] };
     if (path === "/api/planning/requests/request-1")
       return {
@@ -60,6 +61,9 @@ const fixture = vi.hoisted(() => {
     return {};
   });
   return {
+    userId: null as string | null,
+    push: vi.fn(),
+    replace: vi.fn(),
     keySequence: 0,
     sessionId: "session-a",
     path: "/home",
@@ -94,9 +98,13 @@ vi.mock("@clerk/nextjs", () => ({
     isLoaded: true,
     isSignedIn: true,
     sessionId: fixture.sessionId,
+    userId: fixture.userId,
   }),
   useClerk: () => ({ signOut: fixture.signOut }),
-  useUser: () => ({ user: null, isLoaded: true }),
+  useUser: () => ({
+    user: fixture.userId ? { id: fixture.userId } : null,
+    isLoaded: true,
+  }),
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -108,7 +116,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => fixture.path,
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: fixture.replace, push: fixture.push }),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => fixture.state,
@@ -129,11 +137,15 @@ vi.mock("./studio", () => ({ Studio: () => null }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.removeItem(
+    `identity.workspace-create.v1:${JSON.stringify(["actor-1", "session-a"])}`,
+  );
   vi.useRealTimers();
   vi.unstubAllGlobals();
   fixture.path = "/home";
   fixture.sessionId = "session-a";
   fixture.keySequence = 0;
+  fixture.userId = null;
   fixture.state.status = "ready";
   fixture.state.actor = {
     id: "actor-1",
@@ -163,6 +175,7 @@ beforeEach(() => {
 
 describe("MVP shell", () => {
   it("creates a first workspace at the Guido entry and opens the console only after bootstrap is ready", async () => {
+    const firstWorkspaceId = "26093b58-8c1c-4352-b9d4-8ba372ad2506";
     fixture.path = "/home/new";
     fixture.state.selectedWorkspace = null;
     fixture.state.workspaces = [];
@@ -177,7 +190,7 @@ describe("MVP shell", () => {
       async () =>
         new Response(
           JSON.stringify({
-            data: { workspace: { id: "first-workspace", name: "My studio" } },
+            data: { workspace: { id: firstWorkspaceId, name: "My studio" } },
           }),
           {
             status: 201,
@@ -215,7 +228,7 @@ describe("MVP shell", () => {
       fixture.state.status = "ready";
       fixture.state.generation += 2;
       fixture.state.selectedWorkspace = {
-        id: "first-workspace",
+        id: firstWorkspaceId,
         name: "My studio",
         role: "owner",
       };
@@ -328,6 +341,30 @@ describe("MVP shell", () => {
   });
 });
 
+function messageReceipt(
+  text: string,
+  intent = "general",
+  threadId = "thread-1",
+) {
+  const requestId = "10000000-0000-4000-8000-00000000000a";
+  return {
+    changed: true,
+    message: {
+      id: "10000000-0000-4000-8000-000000000009",
+      workspace_id: "workspace-1",
+      thread_id: threadId,
+      request_id: requestId,
+      role: "user",
+      text,
+      intent,
+    },
+    request: {
+      id: requestId,
+      state: "unavailable",
+      error_code: "RUNNER_UNAVAILABLE",
+    },
+  };
+}
 const originalPlanningFetch = fixture.planningFetch.getMockImplementation();
 beforeEach(() => {
   if (originalPlanningFetch)
@@ -997,7 +1034,7 @@ it("retries only the history read after sending a message", async () => {
     if (path === "/api/planning/threads/thread-1/messages") {
       if (init?.method === "POST") {
         posts++;
-        return { id: "saved" };
+        return messageReceipt("Saved once");
       }
       if (++reads === 2) throw Error("Latest history unavailable");
       if (reads === 3)
@@ -1183,7 +1220,7 @@ it("rechecks a newer answer after a held post-send snapshot replaces the thread"
   };
   fixture.planningFetch.mockImplementation(async (path, init) => {
     if (path.endsWith("/messages")) {
-      if (init?.method === "POST") return { message: second };
+      if (init?.method === "POST") return messageReceipt(second.text);
       if (++pages === 1) return { items: [first], nextBeforeSequence: null };
       return reload.promise;
     }
@@ -1253,7 +1290,7 @@ it.each([true, false])(
       if (path.endsWith("/messages")) {
         if (init?.method === "POST") {
           sent = true;
-          return { message: messages.at(-1) };
+          return messageReceipt("Later 51");
         }
         return {
           items: sent ? messages : [first, ...messages.slice(0, 49)],
@@ -1315,3 +1352,358 @@ it.each([true, false])(
     expect(keys[1]).toBe(keys[0]);
   },
 );
+
+it("keeps Home workspace-only and uses the existing structured Planning composer", async () => {
+  fixture.userId = "clerk-a";
+  const legacy = vi.fn<typeof fetch>(
+    async () =>
+      new Response(JSON.stringify([]), {
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", legacy);
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads" && init?.method === "POST")
+      return {
+        id: "10000000-0000-4000-8000-00000000000b",
+        workspace_id: "workspace-1",
+        title: "New chat",
+        version: 1,
+        changed: true,
+      };
+    if (
+      path ===
+      "/api/planning/threads/10000000-0000-4000-8000-00000000000b/messages"
+    )
+      return messageReceipt(
+        "Workspace entry",
+        "campaign",
+        "10000000-0000-4000-8000-00000000000b",
+      );
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  await screen.findByText(/Grow thoughtfully/);
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+  expect(screen.queryByText(/Hi Michael/)).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: "More for Welcome to the new Pitstop",
+    }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("link", { name: /Personal Guido/ }).getAttribute("href"),
+  ).toBe("/home/personal");
+  fireEvent.change(screen.getByRole("textbox", { name: "Message Guido" }), {
+    target: { value: "Workspace entry" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Campaign" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(fixture.replace).toHaveBeenCalledWith(
+      "/home/planning/10000000-0000-4000-8000-00000000000b",
+    ),
+  );
+  const post = fixture.planningFetch.mock.calls.find(
+    ([path, init]) => path.endsWith("/messages") && init?.method === "POST",
+  );
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+    text: "Workspace entry",
+    intent: "campaign",
+  });
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+});
+it("routes the selected-workspace new-chat bookmark to Planning without legacy history reads", async () => {
+  fixture.path = "/home/new";
+  fixture.userId = "clerk-a";
+  const legacy = vi.fn<typeof fetch>(
+    async () => new Response(JSON.stringify([])),
+  );
+  vi.stubGlobal("fetch", legacy);
+  render(<Pitstop />);
+  expect(
+    screen
+      .getByRole("textbox", { name: "Message Guido" })
+      .getAttribute("placeholder"),
+  ).toBe("Ask Guido about your strategy or campaign");
+  expect(
+    screen.getByText(/Previous local-only chats are not imported/),
+  ).toBeTruthy();
+  expect(
+    legacy.mock.calls.filter(([input]) =>
+      /^\/api\/chats?(?:\/|\?|$)/.test(String(input)),
+    ),
+  ).toHaveLength(0);
+});
+it("makes personal Guido and its post library an explicit separate entry", async () => {
+  fixture.path = "/home/personal";
+  fixture.userId = "clerk-a";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async (input: string) =>
+        new Response(
+          JSON.stringify(
+            String(input).includes("/api/chats/")
+              ? {
+                  id: "personal",
+                  title: "Personal",
+                  messages: [],
+                  version: 1,
+                  busy: false,
+                  updatedAt: 1,
+                }
+              : [],
+          ),
+          { headers: { "content-type": "application/json" } },
+        ),
+    ),
+  );
+  render(<Pitstop />);
+  await screen.findByRole("heading", {
+    name: "Personal Guido and post library",
+  });
+  expect(
+    screen.getByText(/separate from workspace Planning chats/),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Post library" })).toBeTruthy();
+  expect(
+    fixture.planningFetch.mock.calls.filter(
+      ([, init]) => init?.method === "POST",
+    ),
+  ).toHaveLength(0);
+});
+
+it("preserves the explicit legacy welcome route without synthetic sidebar history", async () => {
+  fixture.path = "/home/welcome";
+  fixture.userId = "clerk-a";
+  const api = vi.fn<typeof fetch>(
+    async () =>
+      new Response(JSON.stringify({}), {
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", api);
+  render(<Pitstop />);
+  await screen.findByRole("heading", { name: "Welcome to the new Pitstop" });
+  expect(
+    screen.getByText(/Personal Guido history uses the older named collection/),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Post library" })).toBeTruthy();
+  expect(
+    api.mock.calls.filter(([path]) => String(path).startsWith("/api/chats")),
+  ).toHaveLength(0);
+  expect(screen.queryByText(/Hi Michael/)).toBeNull();
+});
+
+const firstPagePath = "/api/planning/threads?pageSize=8";
+const nextPagePath = `${firstPagePath}&cursor=opaque.A_B-1`;
+const chats = (
+  first: number,
+  count: number,
+  nextCursor: string | null = null,
+) => ({
+  items: Array.from({ length: count }, (_, index) => ({
+    id: `10000000-0000-4000-8000-${String(first + index).padStart(12, "0")}`,
+    title: `Review ${first + index}`,
+    version: 1,
+    createdAt: "2026-12-16T09:00:00.012Z",
+  })),
+  nextCursor,
+});
+function homeReads(page: (path: string) => unknown) {
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.startsWith("/api/planning/threads") && !init?.method)
+      return page(path);
+    return originalPlanningFetch?.(path, init);
+  });
+}
+it("loads every workspace conversation through a signed page without dropping the current draft", async () => {
+  const read = vi.fn(async (path: string) =>
+    path === firstPagePath ? chats(1, 8, "opaque.A_B-1") : chats(9, 2),
+  );
+  homeReads(read);
+  render(<Pitstop />);
+  await screen.findByText("Review 8");
+  expect(screen.queryByText("Review 9")).toBeNull();
+  const input = screen.getByRole("textbox", {
+    name: "Message Guido",
+  }) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Keep this draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Load older chats" }));
+  const ninth = await screen.findByRole("link", { name: /Review 9/ });
+  expect(ninth.getAttribute("href")).toBe(
+    "/home/planning/10000000-0000-4000-8000-000000000009",
+  );
+  expect(screen.getByText("Review 10")).toBeTruthy();
+  expect(screen.getByText("Review 1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Load older chats" })).toBeNull();
+  expect(input.value).toBe("Keep this draft");
+  expect(read.mock.calls.map(([path]) => path)).toEqual([
+    firstPagePath,
+    nextPagePath,
+  ]);
+});
+it("retains the loaded chats through a transient error and retries the same page once", async () => {
+  let page = 0;
+  const held = deferred<ReturnType<typeof chats>>();
+  const read = vi.fn(async (path: string) => {
+    if (path === firstPagePath) return chats(1, 8, "opaque.A_B-1");
+    if (!page++)
+      throw Object.assign(Error("Temporarily unavailable."), { status: 503 });
+    return held.promise;
+  });
+  homeReads(read);
+  render(<Pitstop />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load older chats" }),
+  );
+  const button = await screen.findByRole("button", {
+    name: "Retry loading chats",
+  });
+  expect(screen.getByText("Review 1")).toBeTruthy();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await act(async () => held.resolve(chats(9, 1)));
+  expect(screen.getByText("Review 9")).toBeTruthy();
+  expect(read.mock.calls.map(([path]) => path)).toEqual([
+    firstPagePath,
+    nextPagePath,
+    nextPagePath,
+  ]);
+});
+it.each([403, 404])(
+  "withdraws workspace titles after a %i page and retries from the beginning",
+  async (status) => {
+    let count = 0;
+    homeReads((path) => {
+      if (path === firstPagePath)
+        return ++count === 1 ? chats(1, 8, "opaque.A_B-1") : chats(100, 1);
+      throw Object.assign(Error("Missing"), { status });
+    });
+    render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading chats",
+    });
+    expect(screen.queryByText("Review 1")).toBeNull();
+    expect(screen.queryByText("No workspace chats yet.")).toBeNull();
+    fireEvent.click(retry);
+    await screen.findByText("Review 100");
+    expect(count).toBe(2);
+  },
+);
+it.each(["same cursor", "duplicate chat", "invalid link", "expired"] as const)(
+  "restarts an invalid conversation page (%s) without appending it",
+  async (reason) => {
+    let count = 0;
+    homeReads((path) => {
+      if (path === firstPagePath)
+        return ++count === 1 ? chats(1, 8, "opaque.A_B-1") : chats(20, 1);
+      if (reason === "expired")
+        throw Object.assign(Error("Expired"), { status: 422 });
+      if (reason === "duplicate chat") return chats(8, 2);
+      const next = chats(
+        9,
+        1,
+        reason === "same cursor" ? "opaque.A_B-1" : null,
+      );
+      if (reason === "invalid link") next.items[0].id = "../other";
+      return next;
+    });
+    render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    const reload = await screen.findByRole("button", { name: "Reload chats" });
+    expect(screen.queryByText("Review 9")).toBeNull();
+    expect(screen.getByText("Review 1")).toBeTruthy();
+    fireEvent.click(reload);
+    await screen.findByText("Review 20");
+    expect(screen.queryByText("Review 1")).toBeNull();
+  },
+);
+it.each(["session", "actor", "workspace", "role", "generation"] as const)(
+  "does not show late Home pages after a change of %s",
+  async (change) => {
+    const late = deferred<ReturnType<typeof chats>>();
+    let count = 0;
+    homeReads((path) =>
+      path === firstPagePath
+        ? ++count === 1
+          ? chats(1, 8, "opaque.A_B-1")
+          : chats(30, 1)
+        : late.promise,
+    );
+    const view = render(<Pitstop />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load older chats" }),
+    );
+    if (change === "session") fixture.sessionId = "new-session";
+    if (change === "actor")
+      fixture.state.actor = {
+        id: "actor-b",
+        displayName: "Bea",
+        email: "bea@example.test",
+      };
+    if (change === "role")
+      fixture.state.selectedWorkspace = {
+        id: "workspace-1",
+        name: "Studio",
+        role: "member",
+      };
+    if (change === "generation") fixture.state.generation++;
+    if (change === "workspace")
+      fixture.state.selectedWorkspace = {
+        id: "workspace-2",
+        name: "Studio",
+        role: "owner",
+      };
+    view.rerender(<Pitstop />);
+    await screen.findByText("Review 30");
+    await act(async () => late.resolve(chats(9, 2)));
+    expect(screen.queryByText("Review 9")).toBeNull();
+    expect(screen.queryByText("Review 1")).toBeNull();
+    expect(screen.getByText("Review 30")).toBeTruthy();
+  },
+);
+
+it("keeps a first-page reload on the first page if the refresh fails", async () => {
+  let attempts = 0;
+  const read = vi.fn((path: string) => {
+    if (path === firstPagePath) {
+      if (++attempts === 1) return chats(1, 8, "opaque.A_B-1");
+      if (attempts === 2) throw Error("Temporary read failure");
+      return chats(40, 1);
+    }
+    throw Object.assign(Error("Expired"), { status: 422 });
+  });
+  homeReads(read);
+  render(<Pitstop />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load older chats" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Reload chats" }));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Retry loading chats|Reload chats/,
+    }),
+  );
+  await screen.findByText("Review 40");
+  expect(read.mock.calls.map(([p]) => p)).toEqual([
+    firstPagePath,
+    nextPagePath,
+    firstPagePath,
+    firstPagePath,
+  ]);
+});

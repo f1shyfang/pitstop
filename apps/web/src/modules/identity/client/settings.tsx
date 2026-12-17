@@ -18,6 +18,7 @@ import {
   useIdentityPreferenceState,
 } from "./settings-preferences-state";
 import {
+  readWorkspaceCreateResult,
   type WorkspaceCreateFrame,
   WorkspaceCreateRecovery,
   workspaceCreateWithTimeout,
@@ -724,11 +725,9 @@ export function IdentityWorkspaces({
     setCreatingBusy(true);
     setError("");
     try {
-      const result = await workspaceCreateWithTimeout(
+      const response = await workspaceCreateWithTimeout(
         (signal) =>
-          apiFetch<{
-            workspace: { id: string; name: string };
-          }>("/api/identity/workspaces", {
+          apiFetch<unknown>("/api/identity/workspaces", {
             method: "POST",
             signal,
             body: JSON.stringify({
@@ -738,10 +737,7 @@ export function IdentityWorkspaces({
           }),
         controller,
       );
-      if (!result.workspace?.id || typeof result.workspace.name !== "string")
-        throw Error(
-          "The workspace creation response could not be verified. Retry the exact request.",
-        );
+      const result = readWorkspaceCreateResult(response);
       if (!isReadyAtGeneration(expectedGeneration)) return;
       // Retain the verified result before refresh can unmount this component.
       if (command.frame?.marker) {

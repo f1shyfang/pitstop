@@ -1,5 +1,18 @@
 import { z } from "zod";
 
+const creationResult = z.object({
+  workspace: z.object({ id: z.uuid(), name: z.string() }),
+});
+
+export function readWorkspaceCreateResult(value: unknown) {
+  const result = creationResult.safeParse(value);
+  if (!result.success)
+    throw Error(
+      "The workspace creation response could not be verified. Retry the exact request.",
+    );
+  return result.data;
+}
+
 const markerSchema = z.strictObject({
   protocol: z.literal("identity.workspace-create.v1"),
   operationId: z.uuid(),

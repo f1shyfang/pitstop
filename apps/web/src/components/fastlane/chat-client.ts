@@ -55,17 +55,43 @@ export const createChat = (workspace: string, text: string) =>
       pending: text,
     }),
   });
-const migrations = new Map<string, Promise<string | undefined>>();
-export function migrateBrowserChats(userId: string, workspace: string) {
+type Migration = {
+  promise: Promise<string | undefined>;
+  isCurrent: () => boolean;
+};
+const migrations = new Map<string, Migration>();
+export type PersonalChatGuard = { key: string; isCurrent: () => boolean };
+export function migrateBrowserChats(
+  userId: string,
+  workspace: string,
+  guard?: PersonalChatGuard,
+) {
+  return migrateBrowserChatsAttempt(userId, workspace, guard, true);
+}
+async function migrateBrowserChatsAttempt(
+  userId: string,
+  workspace: string,
+  guard: PersonalChatGuard | undefined,
+  retryRetired: boolean,
+): Promise<string | undefined> {
   const scope = chatScope(userId, workspace);
-  let pending = migrations.get(scope);
+  const owner = guard ? JSON.stringify([scope, guard.key]) : scope;
+  const check = () => {
+    if (guard && !guard.isCurrent())
+      throw new DOMException("Personal chat scope changed.", "AbortError");
+  };
+  check();
+  let pending = migrations.get(owner);
   if (!pending) {
-    pending = (async () => {
+    const promise = (async () => {
+      check();
       let failed = false;
       for (const chat of readChats(scope)) {
+        check();
         const marker = `${scope}:imported:${chat.id}`;
         try {
           if (localStorage.getItem(marker)) continue;
+          check();
           await chatFetch("/api/chats", {
             method: "POST",
             body: JSON.stringify({
@@ -76,8 +102,10 @@ export function migrateBrowserChats(userId: string, workspace: string) {
               workspace,
             }),
           });
+          check();
           localStorage.setItem(marker, "1");
         } catch {
+          check();
           failed = true;
         }
       }
@@ -85,10 +113,35 @@ export function migrateBrowserChats(userId: string, workspace: string) {
         ? "Some browser chats couldn't be imported. They remain saved on this device."
         : undefined;
     })();
-    migrations.set(scope, pending);
-    void pending.then((warning) => {
-      if (warning) migrations.delete(scope);
-    });
+    const entry: Migration = {
+      promise,
+      isCurrent: guard?.isCurrent ?? (() => true),
+    };
+    migrations.set(owner, entry);
+    const release = () => {
+      if (migrations.get(owner) === entry) migrations.delete(owner);
+    };
+    // Per-chat storage markers suppress repeats; settled view guards need no cache.
+    void promise.then(release, release);
+    pending = entry;
   }
-  return pending;
+  try {
+    const warning = await pending.promise;
+    check();
+    return warning;
+  } catch (error) {
+    check();
+    if (
+      retryRetired &&
+      error instanceof DOMException &&
+      error.name === "AbortError" &&
+      !pending.isCurrent()
+    ) {
+      // A mounted successor may have joined the retired view's import. Wait
+      // for that attempt, then retry once with this caller's current guard.
+      if (migrations.get(owner) === pending) migrations.delete(owner);
+      return migrateBrowserChatsAttempt(userId, workspace, guard, false);
+    }
+    throw error;
+  }
 }
