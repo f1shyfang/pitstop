@@ -1,0 +1,19 @@
+{
+  "apps/web/drizzle-native-baseline.json": "c3b6f8e0bee0a5593a66efa3017d7ed1e931434277a8b3a2e9d372fafcfd18ff",
+  "apps/web/drizzle/0061_advertising_child_create_receipts.sql": "4081e4bc028ec4a8f73b0a3908a404c25ad7ece7bc5b3692b9afe558ade8fdce",
+  "apps/web/drizzle/meta/0047_snapshot.json": "cc76becef73175c9af8e8b8f0d9ed97bcc8aa4bab46a42fcca276cb2250faef9",
+  "apps/web/drizzle/meta/_journal.json": "c511a7d75099a04aa46b2800cd93d7750ecf87066ba30b7f74e2c1432cdefe2c",
+  "apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets/[adSetId]/ads/route.ts": "cf72907c7f2c6e8b9cb90ecace70f8f81dce9185b5c52ba8ec78e67b03d0d52d",
+  "apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/ad-sets/route.ts": "ca349a41a9a693816091a9603c1191ee5b7bce8bc09e68f100984edcdfb41c4f",
+  "apps/web/src/modules/advertising/application/child-create-contract.test.ts": "3c1c13bd51f6f650ad259b5337596efee5eb64e4d880c5d3c133f9b9680d96ae",
+  "apps/web/src/modules/advertising/application/child-create-contract.ts": "0843ad8bace1b148088f44ae60c3552ba86128ef30d79c1d71e337c25634e70c",
+  "apps/web/src/modules/advertising/infrastructure/child-create-receipts.ts": "34952c48fcc429db4c3561ffcccb37de2bdd1903c787e7b65e307a7ed37cf772",
+  "apps/web/src/modules/advertising/infrastructure/child-create-repository.test.ts": "1d57069f2aadfbebca07ce5416166b8345ac53cf5a2dbd2c1d9e7bceee762ecb",
+  "apps/web/src/modules/advertising/infrastructure/child-create-routes.test.ts": "4085507ede151e6fd3cd3ba8492bd6a602d852057eb13eebe42111c5bc723d20",
+  "apps/web/src/modules/advertising/infrastructure/child-create.test.ts": "d66b00927306bc761ad0e4179859d2259d7bd2e71425c80cb9f4e6ce464ea8ab",
+  "apps/web/src/modules/advertising/infrastructure/child-create.ts": "eee036678cde8f9ae53f5d493b67149c475a8078ca2abcb0f401898021245aed",
+  "apps/web/src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts": "fa843bc28f3aa23cd1cbed5631ad1c0110555b0bc12fc7112c71060ebc8e9979",
+  "apps/web/src/modules/advertising/infrastructure/repository.ts": "a8fac900edb57b573518f4e43f887f5f65a00c6cbe9f9c185f2abaa652762ffd",
+  "apps/web/src/modules/advertising/infrastructure/schema.ts": "2812a55c5834ef4967a08c1bd1a1236bd7e221b9b693938359aae8d1ac458162",
+  "apps/web/src/modules/advertising/presentation/routes.ts": "2b21c06df11af47f0f879a86bbb7ebeccbdaec8ad5436f6f6e41d476520544af"
+}
