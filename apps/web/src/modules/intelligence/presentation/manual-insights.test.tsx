@@ -2495,3 +2495,300 @@ it.each(["expired-citation", "expired-list", "normal"])(
     } else expect(screen.queryByText(insight.body)).toBeTruthy();
   },
 );
+
+const priorInsight = {
+  ...insight,
+  id: "33333333-3333-4333-8333-333333333333",
+  title: "Insight initially on the next page",
+  body: "Time-bound private insight",
+};
+function initialHistoryRows(item: typeof insight) {
+  const { sources: _, ...summary } = item;
+  return Array.from({ length: 25 }, (_, i) => ({
+    ...summary,
+    id: "44444444-4444-4444-8444-" + String(i + 1).padStart(12, "0"),
+    title: `First page ${i + 1}`,
+  }));
+}
+it.each([
+  "time expired",
+  "edited",
+  "healthy",
+  "archive",
+  "exact read missing",
+  "temporary failure",
+  "wrong record",
+  "exact read denied",
+] as const)(
+  "history isolation verifies the retained older-page editor on refresh when %s",
+  async (state) => {
+    h.rawHistory = true;
+    const first = initialHistoryRows(insight);
+    const { sources: _, ...summary } = priorInsight;
+    let refreshed = false;
+    const normal = implementation();
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/insights?")) {
+        if (path.includes("cursor="))
+          return { items: [summary], nextCursor: null };
+        return { items: first, nextCursor: "older" };
+      }
+      if (path.endsWith("/insights/" + priorInsight.id)) {
+        if (refreshed && state === "time expired")
+          return {
+            ...priorInsight,
+            title: "Expired insight",
+            body: "",
+            sources: [],
+            expired: true,
+          };
+        if (refreshed && state === "edited")
+          return {
+            ...priorInsight,
+            title: "Saved by someone else",
+            version: 5,
+          };
+        if (refreshed && state === "archive")
+          return { ...priorInsight, status: "archived", version: 5 };
+        if (refreshed && state === "temporary failure") throw Error("offline");
+        if (refreshed && state === "wrong record") return insight;
+        if (refreshed && state === "exact read denied")
+          throw new ApiError("FORBIDDEN", "No access.", 403);
+        if (refreshed && state === "exact read missing")
+          throw new ApiError("NOT_FOUND", "No longer visible.", 404);
+        return priorInsight;
+      }
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText("First page 1");
+    await act(async () => {
+      click("Load older insights");
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Open insight" })[25],
+      );
+    });
+    await screen.findByText(priorInsight.body);
+    await act(async () => {
+      click("Edit insight");
+    });
+    const body = await screen.findByDisplayValue(priorInsight.body);
+    fireEvent.change(body, { target: { value: "My local note" } });
+    refreshed = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    const save = screen.queryByRole("button", {
+      name: "Save insight",
+    }) as HTMLButtonElement | null;
+    const calls = h.request.mock.calls.filter(([path]) =>
+      path.endsWith("/insights/" + priorInsight.id),
+    );
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect(calls).toHaveLength(2);
+    if (state === "temporary failure" || state === "wrong record") {
+      expect(
+        screen.queryByText(/Refresh insights to verify its saved version/),
+      ).toBeTruthy();
+      expect(screen.queryByDisplayValue("My local note")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Recheck draft sources" }),
+      ).toBeNull();
+      expect(save).toBeNull();
+      refreshed = false;
+      await act(async () => {
+        click("Refresh insights");
+      });
+      expect(screen.getByDisplayValue("My local note")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Save insight" }),
+      ).toHaveProperty("disabled", false);
+      expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    } else if (state === "healthy") {
+      expect(screen.queryByDisplayValue("My local note")).toBeTruthy();
+      expect(save?.disabled).toBe(false);
+    } else {
+      const content = !!screen.queryByDisplayValue(priorInsight.title);
+      expect({
+        enabled: !!save && !save.disabled,
+        content,
+        reads: calls.length,
+      }).toMatchObject({
+        enabled: false,
+        ...(state === "time expired" ||
+        state === "exact read missing" ||
+        state === "exact read denied"
+          ? { content: false }
+          : {}),
+      });
+    }
+  },
+);
+it.each(["denied", "capability offline", "unsupported", "supported"] as const)(
+  "history isolation does not offer an unusable trend continuation after %s",
+  async (scenario) => {
+    h.rawHistory = true;
+    let refreshed = false;
+    const first = initialHistoryRows(trendInsight);
+    const { sources: _, ...older } = {
+      ...priorInsight,
+      kind: "trend",
+      title: "Older trend",
+    };
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities")) {
+        if (refreshed && scenario === "denied")
+          throw new ApiError("FORBIDDEN", "Forbidden", 403);
+        if (refreshed && scenario === "capability offline")
+          throw Error("Offline");
+        return {
+          research: {
+            privacy: true,
+            manualTrends: !refreshed || scenario === "supported",
+          },
+        };
+      }
+      if (path.includes("view=trend"))
+        return path.includes("cursor=")
+          ? { items: [older], nextCursor: null }
+          : { items: first, nextCursor: "older" };
+      return { items: [insight], nextCursor: null };
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText(insight.title);
+    await act(async () => {
+      click("Trend insights");
+    });
+    await screen.findByText("First page 1");
+    refreshed = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    const button = screen.queryByRole("button", {
+      name: "Load older insights",
+    });
+    if (button)
+      await act(async () => {
+        fireEvent.click(button);
+      });
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect({
+      first: !!screen.queryByText("First page 1"),
+      older: !!screen.queryByText("Older trend"),
+    }).toEqual({
+      first: scenario === "supported",
+      older: scenario === "supported",
+    });
+  },
+);
+
+it.each(["accept", "archive", "return to verified history"] as const)(
+  "retains the original uncertain %s command without dispatching it from a recent read-only view",
+  async (action) => {
+    h.rawHistory = true;
+    if (action === "archive") h.privacy = false;
+    let missing = false;
+    const normal = implementation();
+    const writes: RequestInit[] = [];
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method) {
+        writes.push(init);
+        if (writes.length === 1) throw Error("Lost original reply");
+        return {
+          ...insight,
+          status: action === "archive" ? "archived" : "accepted",
+          version: 5,
+        };
+      }
+      if (path.includes("/insights?")) {
+        if (missing)
+          throw new ApiError(
+            "PROVIDER_UNAVAILABLE",
+            "Signing unavailable",
+            503,
+            { history: "key_unavailable" },
+          );
+        return { items: [insight], nextCursor: null };
+      }
+      if (path.endsWith("/insights")) return [insight];
+      return normal(path, init);
+    });
+    render(<ManualInsightsClient />);
+    await screen.findByText(insight.title);
+    await act(async () => {
+      click("Open insight");
+    });
+    click(action === "archive" ? "Archive insight" : "Accept insight");
+    await act(async () => {
+      click(action === "archive" ? "Confirm archive" : "Confirm acceptance");
+    });
+    await screen.findByRole("button", { name: "Retry exact command" });
+    missing = true;
+    await act(async () => {
+      click("Refresh insights");
+    });
+    await act(async () => {
+      click("Read recent insights");
+    });
+    await screen.findByText(/Recent read-only view covers/);
+    expect(writes).toHaveLength(1);
+    missing = false;
+    if (action === "return to verified history") {
+      await act(async () => {
+        click("Return to insight history");
+      });
+      await act(async () => {
+        click("Retry exact command");
+      });
+      expect(writes).toHaveLength(2);
+      expect(writes[1].body).toBe(writes[0].body);
+      expect(writes[1].headers).toEqual(writes[0].headers);
+    } else {
+      const retry = screen.queryByRole("button", {
+        name: "Retry exact command",
+      });
+      if (retry)
+        await act(async () => {
+          fireEvent.click(retry);
+        });
+      expect(writes).toHaveLength(1);
+    }
+  },
+);
+it("only allows authoring after a configured history read proves the ordinary command key is back", async () => {
+  h.rawHistory = true;
+  let missing = true;
+  const normal = implementation();
+  h.transport.mockImplementation(async (path, init) => {
+    if (path.includes("/insights?")) {
+      if (missing)
+        throw new ApiError("PROVIDER_UNAVAILABLE", "Signing unavailable", 503, {
+          history: "key_unavailable",
+        });
+      return { items: [insight], nextCursor: null };
+    }
+    return normal(path, init);
+  });
+  render(<ManualInsightsClient />);
+  await screen.findByRole("button", { name: "Read recent insights" });
+  const add = () =>
+    screen.queryByRole("button", {
+      name: "Add customer insight",
+    }) as HTMLButtonElement | null;
+  const enabled = !!add() && !add()?.disabled;
+  h.transport.mockImplementationOnce(async () => {
+    throw Error("offline");
+  });
+  await act(async () => {
+    click("Refresh insights");
+  });
+  expect(!!add() && !add()?.disabled).toBe(false);
+  missing = false;
+  await act(async () => {
+    click("Refresh insights");
+  });
+  expect(add()?.disabled).toBe(false);
+  expect(enabled).toBe(false);
+});
