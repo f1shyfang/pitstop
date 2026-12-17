@@ -902,3 +902,54 @@ it("distinct proposals cannot consume an accepted command key and reject can use
   expect((await post(two.path + "/reject", b, key)).status).toBe(200);
   expect(await counts()).toMatchObject({ receipts: 2, drafts: 1, capacity: 1 });
 });
+
+it("withholds a proposal when both Brand copies contradict the original request", async () => {
+  const p = await ownedProposal();
+  const revision = 4;
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        text: "Campaign request",
+        intent: "campaign",
+        brandReference: {
+          kind: "current",
+          expectedKnowledgeRevision: revision,
+        },
+      }),
+    )
+    .digest("hex");
+  const contentHash = "a".repeat(64);
+  const snapshot = {
+    schemaVersion: 2,
+    workspaceId: workspace,
+    knowledgeRevision: revision,
+    contentHash,
+  };
+  const before = await counts();
+  for (const broken of [
+    { ...snapshot, workspaceId: randomUUID() },
+    { ...snapshot, knowledgeRevision: revision + 1 },
+    { ...snapshot, contentHash: "b".repeat(64) },
+    {
+      ...snapshot,
+      promotion: { text: "Changed in both copies", lastDay: null },
+    },
+  ]) {
+    const args = [JSON.stringify(broken), contentHash, revision];
+    await engine.query(
+      "UPDATE planning_requests SET brand_snapshot=$1::jsonb,brand_snapshot_hash=$2,brand_knowledge_revision=$3,input_hash=$4",
+      [...args, digest],
+    );
+    await engine.query(
+      "UPDATE planning_request_attempts SET brand_snapshot=$1::jsonb,brand_snapshot_hash=$2,brand_knowledge_revision=$3",
+      args,
+    );
+    expect.soft((await read(p.path)).status).toBe(404);
+    const page = await (await read("threads/" + thread + "/messages")).json();
+    expect.soft(page.data.items[1]).not.toHaveProperty("proposalId");
+  }
+  expect((await post(p.path + "/accept", { expectedVersion: 1 })).status).toBe(
+    404,
+  );
+  expect(await counts()).toEqual(before);
+});
