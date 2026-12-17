@@ -18,6 +18,10 @@ import { CampaignCancelPanel } from "./campaign-cancel-panel";
 import { CampaignCapacityArchive } from "./campaign-capacity-archive";
 import { CampaignDraftCreate } from "./campaign-draft-create";
 import { CampaignRemoteStopPanel } from "./campaign-remote-stop-panel";
+import {
+  ChildCreateRecoveryPanel,
+  useChildCreateRecovery,
+} from "./child-create-recovery";
 import { MetaConnectionPanel } from "./meta-connection-panel";
 import { SavedAdDraftEditor } from "./saved-ad-draft-editor";
 
@@ -454,7 +458,50 @@ export function PaidAdvertisingSettings() {
   );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
-  const [pending, startTransition] = useTransition();
+  const [parentPending, startTransition] = useTransition();
+  const [originalImageId, setOriginalImageId] = useState("");
+  const [originalImageVersion, setOriginalImageVersion] = useState("");
+  const recoveryBase = {
+    scopeKey: JSON.stringify([accountScopeKey, campaignId]),
+    actorId: workspace.actor?.id ?? "",
+    workspaceId: workspace.selectedWorkspace?.id ?? "",
+    sessionId: auth.sessionId ?? "",
+    owner: isOwner,
+    authorityValid: () => {
+      const current = workspace.current();
+      return (
+        current.status === "ready" &&
+        current.actor?.id === workspace.actor?.id &&
+        current.selectedWorkspace?.id === workspace.selectedWorkspace?.id &&
+        current.selectedWorkspace?.role === "owner" &&
+        current.generation === workspace.generation
+      );
+    },
+    campaignId,
+    canCreate:
+      isOwner &&
+      !parentPending &&
+      detailDataScope === accountScopeKey &&
+      campaignDataScope === accountScopeKey &&
+      detail?.id === campaignId &&
+      detail?.lifecycle === "draft" &&
+      (!detail.cancellationState || detail.cancellationState === "none"),
+    request,
+    readCurrent: async (minimum: number) => reloadDetail(minimum, true),
+    onStatus: setMessage,
+    onCurrentVerified: async () =>
+      Boolean(await refresh(captureLocalDraftScope())),
+  };
+  const adSetCreation = useChildCreateRecovery({
+    ...recoveryBase,
+    operation: "adset.create",
+  });
+  const adCreation = useChildCreateRecovery({
+    ...recoveryBase,
+    operation: "ad.create",
+  });
+  const pending = parentPending || adSetCreation.busy || adCreation.busy;
+  const childRecoveryBlocked = adSetCreation.blocked || adCreation.blocked;
   const visibleLoading = campaignDataScope !== accountScopeKey || loading;
   const [accountSaveUnresolvedState, setAccountSaveUnresolvedState] = useState<{
     scopeKey: string;
@@ -481,6 +528,8 @@ export function PaidAdvertisingSettings() {
     setEditedName("");
     setAdSetName("");
     setCountry("US");
+    setOriginalImageId("");
+    setOriginalImageVersion("");
     setAdSetForNewAd("");
     setAdName("");
     setAdMessage("");
@@ -914,57 +963,66 @@ export function PaidAdvertisingSettings() {
     });
   }
 
+  function newAdSetBody(expectedRevision: number) {
+    return {
+      expectedRevision,
+      adSet: {
+        name: adSetName.trim(),
+        targeting: {
+          geo_locations: { countries: [country.trim().toUpperCase()] },
+        },
+        placements: {
+          publisher_platforms: ["facebook"],
+          facebook_positions: ["feed"],
+        },
+      },
+    };
+  }
+  function newAdBody(expectedRevision: number, recovering = false) {
+    return {
+      expectedRevision,
+      ad: {
+        name: adName.trim(),
+        creativeReference:
+          recovering && originalImageId
+            ? originalImageId
+            : (selectedImage?.id ?? null),
+        creativeVersion:
+          recovering && originalImageVersion
+            ? originalImageVersion
+            : (selectedImage?.version ?? null),
+        message: adMessage || null,
+        destinationUrl: destinationUrl || null,
+      },
+    };
+  }
   function createAdSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
       !detail ||
+      pending ||
+      !recoveryBase.canCreate ||
+      childRecoveryBlocked ||
       !adSetName.trim() ||
       !/^[A-Z]{2}$/.test(country.trim().toUpperCase())
     )
       return;
-    const valid = captureLocalDraftScope();
-    const submittedEdits = adSetEdits.current;
-    startTransition(async () => {
-      try {
-        if (!valid()) return;
-        await requestRef.current<AdSet>(
-          `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              expectedRevision: detail.revision,
-              adSet: {
-                name: adSetName.trim(),
-                targeting: {
-                  geo_locations: { countries: [country.trim().toUpperCase()] },
-                },
-                placements: {
-                  publisher_platforms: ["facebook"],
-                  facebook_positions: ["feed"],
-                },
-              },
-            }),
-          },
-        );
-        if (!valid()) return;
-        if (adSetEdits.current === submittedEdits) setAdSetName("");
-        setMessage("Ad set saved to the offline draft.");
-        await Promise.all([refresh(valid), reloadDetail()]);
-      } catch (error) {
-        if (!valid()) return;
-        setMessage(
-          error instanceof ApiError
-            ? error.message
-            : "Ad set could not be saved.",
-        );
-      }
+    const valid = captureLocalDraftScope(),
+      submittedEdits = adSetEdits.current;
+    void adSetCreation.create(newAdSetBody(detail.revision), null, async () => {
+      if (!valid()) return;
+      if (adSetEdits.current === submittedEdits) setAdSetName("");
+      return Boolean(await refresh(valid));
     });
   }
-
   function createAd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      !detail?.adSets.some(
+      !detail ||
+      pending ||
+      !recoveryBase.canCreate ||
+      childRecoveryBlocked ||
+      !detail.adSets.some(
         (set) => set.id === adSetForNewAd && !set.archivedAt,
       ) ||
       !adName.trim() ||
@@ -972,27 +1030,12 @@ export function PaidAdvertisingSettings() {
       imagesLoading
     )
       return;
-    const valid = captureLocalDraftScope();
-    const submittedEdits = adEdits.current;
-    startTransition(async () => {
-      try {
-        if (!valid()) return;
-        await requestRef.current<Ad>(
-          `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(adSetForNewAd)}/ads`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              expectedRevision: detail.revision,
-              ad: {
-                name: adName.trim(),
-                creativeReference: selectedImage?.id ?? null,
-                creativeVersion: selectedImage?.version ?? null,
-                message: adMessage || null,
-                destinationUrl: destinationUrl || null,
-              },
-            }),
-          },
-        );
+    const valid = captureLocalDraftScope(),
+      submittedEdits = adEdits.current;
+    void adCreation.create(
+      newAdBody(detail.revision),
+      adSetForNewAd,
+      async () => {
         if (!valid()) return;
         if (adEdits.current === submittedEdits) {
           setAdName("");
@@ -1000,17 +1043,9 @@ export function PaidAdvertisingSettings() {
           setDestinationUrl("");
           setSelectedImageId("");
         }
-        setMessage(
-          "Ad and ready image saved to the offline draft. Provider image upload is not configured, so review and launch remain unavailable.",
-        );
-        await Promise.all([refresh(valid), reloadDetail()]);
-      } catch (error) {
-        if (!valid()) return;
-        setMessage(
-          error instanceof ApiError ? error.message : "Ad could not be saved.",
-        );
-      }
-    });
+        return Boolean(await refresh(valid));
+      },
+    );
   }
 
   const selectedImage = readyImages.find(
@@ -1332,6 +1367,61 @@ export function PaidAdvertisingSettings() {
             ))}
           </select>
         </div>
+      )}
+      {campaignId && isOwner && (
+        <>
+          <ChildCreateRecoveryPanel
+            recovery={adSetCreation}
+            label="ad set"
+            disabled={pending}
+            onRestore={() =>
+              void adSetCreation.restore(
+                newAdSetBody(adSetCreation.view.marker?.expectedRevision ?? 0),
+                null,
+              )
+            }
+          />
+          <ChildCreateRecoveryPanel
+            recovery={adCreation}
+            label="ad"
+            disabled={pending}
+            onRestore={() =>
+              void adCreation.restore(
+                newAdBody(adCreation.view.marker?.expectedRevision ?? 0, true),
+                adCreation.view.marker?.adSetId ?? null,
+              )
+            }
+          />
+          {adCreation.view.marker &&
+            !adCreation.view.hasBody &&
+            !adCreation.view.receipt && (
+              <section aria-label="Original ad image recovery">
+                <p>
+                  Original ad set {adCreation.view.marker.adSetId}. Re-enter the
+                  original image identity when its version is absent from
+                  current choices.
+                </p>
+                <label htmlFor="original-ad-image">Original image ID</label>
+                <input
+                  id="original-ad-image"
+                  maxLength={36}
+                  value={originalImageId}
+                  onChange={(event) => setOriginalImageId(event.target.value)}
+                />
+                <label htmlFor="original-ad-version">
+                  Original image version
+                </label>
+                <input
+                  id="original-ad-version"
+                  maxLength={128}
+                  value={originalImageVersion}
+                  onChange={(event) =>
+                    setOriginalImageVersion(event.target.value)
+                  }
+                />
+              </section>
+            )}
+        </>
       )}
       {detail &&
         detail.id === campaignId &&
@@ -1656,7 +1746,11 @@ export function PaidAdvertisingSettings() {
               <button
                 type="submit"
                 disabled={
-                  pending || !adSetName.trim() || !/^[A-Z]{2}$/.test(country)
+                  pending ||
+                  !recoveryBase.canCreate ||
+                  childRecoveryBlocked ||
+                  !adSetName.trim() ||
+                  !/^[A-Z]{2}$/.test(country)
                 }
               >
                 Add ad set
@@ -1870,6 +1964,8 @@ export function PaidAdvertisingSettings() {
                   type="submit"
                   disabled={
                     pending ||
+                    !recoveryBase.canCreate ||
+                    childRecoveryBlocked ||
                     imagesLoading ||
                     !adName.trim() ||
                     !selectedImage ||

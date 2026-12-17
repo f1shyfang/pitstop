@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createHash, webcrypto } from "node:crypto";
 import {
   act,
   cleanup,
@@ -8,7 +9,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type ChildCreateBody,
+  childCreateCommandText,
+} from "../application/child-create-contract";
 import { PaidAdvertisingSettings } from "./paid-advertising-settings";
 
 type TestWorkspace = {
@@ -51,6 +57,10 @@ const newAccount = {
   revision: 1,
   verifiedAt: "2026-10-01T00:00:00.000Z",
 };
+let savedChildSets: Array<Record<string, unknown>> = [];
+let savedChildAds: Array<Record<string, unknown>> = [];
+let lastAdRequest: RequestInit | undefined;
+let lastAdSetRequest: RequestInit | undefined;
 let includeAdDrafts = false;
 let adSaveFailure = false;
 let holdAdSave = false;
@@ -80,11 +90,16 @@ const campaign = (id = campaignId) => ({
           name: "Saved ad set",
           targeting: {},
           placements: {},
-          ads: [],
+          ads: savedChildAds.filter(
+            (row) =>
+              row.campaignId === id &&
+              row.adSetId === "bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb",
+          ),
           archivedAt: null,
         },
+        ...savedChildSets.filter((row) => row.campaignId === id),
       ]
-    : [],
+    : savedChildSets.filter((row) => row.campaignId === id),
   startsAt: null as string | null,
   endsAt: null as string | null,
   displayTimezone: "UTC",
@@ -135,6 +150,60 @@ function page(items: unknown[]) {
   return { items, nextCursor: null, configuration: "configured" };
 }
 let failureMode: "none" | "validation" | "unresolved" = "none";
+function childSuccess(
+  init: RequestInit | undefined,
+  operation: "adset.create" | "ad.create",
+  id = "dddddddd-4444-4444-8444-dddddddddddd",
+) {
+  if (!init) throw Error("Missing child request fixture");
+  const body = JSON.parse(String(init.body)) as ChildCreateBody;
+  const parent =
+    operation === "ad.create" ? "bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb" : null;
+  const requestKey = new Headers(init.headers).get("Idempotency-Key");
+  const commandHash = createHash("sha256")
+    .update(
+      childCreateCommandText({
+        operation,
+        workspaceId: context.workspace.selectedWorkspace.id,
+        actorId: context.workspace.actor.id,
+        campaignId,
+        adSetId: parent,
+        body,
+      }),
+    )
+    .digest("hex");
+  const existing =
+    operation === "adset.create"
+      ? savedChildSets.find((row) => row.id === id)
+      : savedChildAds.find((row) => row.id === id);
+  const child = existing ?? {
+    id,
+    campaignId,
+    adSetId: parent,
+    ...("adSet" in body
+      ? { ...body.adSet, ads: [], archivedAt: null }
+      : { ...body.ad, archivedAt: null }),
+  };
+  if (!existing) {
+    revision++;
+    if (operation === "adset.create") savedChildSets.push(child);
+    else savedChildAds.push(child);
+  }
+  return envelope({
+    ...child,
+    creationReceipt: {
+      protocol: "advertising.child-create.v1",
+      operation,
+      requestKey,
+      commandHash,
+      childId: id,
+      campaignId,
+      adSetId: parent ?? id,
+      campaignRevisionAfterCreate: body.expectedRevision + 1,
+    },
+    replayed: Boolean(existing),
+  });
+}
 function installFetch() {
   context.fetch.mockImplementation(
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -193,11 +262,16 @@ function installFetch() {
         url.pathname.endsWith("/ad-sets") &&
         init.method === "POST" &&
         holdAdSetSave
-      )
+      ) {
+        lastAdSetRequest = init;
         return new Promise<Response>((resolve) => {
           releaseAdSetSave = resolve;
         });
-      else if (url.pathname.endsWith("/ads") && init.method === "POST") {
+      } else if (url.pathname.endsWith("/ad-sets") && init.method === "POST") {
+        lastAdSetRequest = init;
+        return childSuccess(init, "adset.create");
+      } else if (url.pathname.endsWith("/ads") && init.method === "POST") {
+        lastAdRequest = init;
         if (holdAdSave)
           return await new Promise<Response>((resolve) => {
             releaseAdSave = resolve;
@@ -208,7 +282,7 @@ function installFetch() {
             "Ad copy requires correction.",
             422,
           );
-        return envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" });
+        return childSuccess(init, "ad.create");
       } else if (url.pathname.endsWith("/connections/meta/pending"))
         data = page([]);
       else if (url.pathname.endsWith("/connections/meta"))
@@ -286,6 +360,12 @@ function installFetch() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("crypto", webcrypto);
+  sessionStorage.clear();
+  savedChildSets = [];
+  savedChildAds = [];
+  lastAdRequest = undefined;
+  lastAdSetRequest = undefined;
   includeAdDrafts = false;
   adSaveFailure = false;
   holdAdSave = false;
@@ -497,6 +577,11 @@ async function openAdDraft(id = campaignId) {
     target: { value: id },
   });
   await screen.findByLabelText("Copy");
+  await waitFor(() =>
+    expect(
+      screen.queryByText(/Checking (ad set|ad) creation recovery/),
+    ).toBeNull(),
+  );
 }
 function enterPrivateAdDraft(prefix = "Workspace A") {
   for (const [label, value] of [
@@ -592,7 +677,7 @@ it.each(["success", "error"] as const)(
     await act(async () =>
       releaseAdSave?.(
         outcome === "success"
-          ? envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })
+          ? childSuccess(lastAdRequest, "ad.create")
           : apiError("INTERNAL_ERROR", "Old campaign save failed.", 500),
       ),
     );
@@ -704,7 +789,7 @@ it.each([500, 403])(
     });
     holdCampaignList = true;
     await act(async () =>
-      releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+      releaseAdSave?.(childSuccess(lastAdRequest, "ad.create")),
     );
     await waitFor(() => expect(releaseCampaignList).toBeDefined());
     await act(async () =>
@@ -804,9 +889,7 @@ it("keeps the next ad set name when an earlier addition finishes", async () => {
     target: { value: "Next set" },
   });
   await act(async () =>
-    releaseAdSetSave?.(
-      envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" }),
-    ),
+    releaseAdSetSave?.(childSuccess(lastAdSetRequest, "adset.create")),
   );
   expect((screen.getByLabelText("New ad set") as HTMLInputElement).value).toBe(
     "Next set",
@@ -828,7 +911,7 @@ it("preserves edits made while the same campaign's ad is saving", async () => {
     target: { value: "Second copy" },
   });
   await act(async () =>
-    releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+    releaseAdSave?.(childSuccess(lastAdRequest, "ad.create")),
   );
   expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
     "Second copy",
@@ -858,7 +941,7 @@ it("retains a new draft after a same-session A to B to A round trip while the or
   enterPrivateAdDraft("Returned campaign A");
   holdAdSave = false;
   await act(async () =>
-    releaseAdSave?.(envelope({ id: "dddddddd-4444-4444-8444-dddddddddddd" })),
+    releaseAdSave?.(childSuccess(lastAdRequest, "ad.create")),
   );
   expect((screen.getByLabelText("Copy") as HTMLTextAreaElement).value).toBe(
     "Returned campaign A private copy",
@@ -2173,3 +2256,604 @@ describe("saved offline hierarchy editing", () => {
     },
   );
 });
+
+it("retains the original keyed child command after a committed POST response is dropped", async () => {
+  includeAdDrafts = true;
+  installFetch();
+  const normal = context.fetch.getMockImplementation();
+  const writes: RequestInit[] = [];
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets") && init.method === "POST") {
+        writes.push(init);
+        const response = childSuccess(init, "adset.create");
+        if (writes.length === 1)
+          throw new TypeError("Synthetic lost response after commit");
+        return response;
+      }
+      return normal?.(input, init);
+    },
+  );
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Lost saved set" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(new Headers(writes[0].headers).get("Idempotency-Key")).toMatch(
+    /^[0-9a-f-]{36}$/,
+  );
+  expect(
+    await screen.findByRole("button", {
+      name: "Retry original ad set creation",
+    }),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Newer staged set" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry original ad set creation" }),
+  );
+  await screen.findByText(
+    "Ad set creation verified. Current hierarchy reloaded. No provider action was taken.",
+  );
+  expect(writes).toHaveLength(2);
+  expect(writes[1].body).toBe(writes[0].body);
+  expect(new Headers(writes[1].headers).get("Idempotency-Key")).toBe(
+    new Headers(writes[0].headers).get("Idempotency-Key"),
+  );
+  expect(screen.getByLabelText("New ad set")).toHaveProperty(
+    "value",
+    "Newer staged set",
+  );
+  expect(savedChildSets).toHaveLength(1);
+});
+
+async function loseSetCreation(strict = false) {
+  includeAdDrafts = true;
+  installFetch();
+  const normal = context.fetch.getMockImplementation();
+  let receipt: Record<string, unknown> | undefined;
+  const writes: RequestInit[] = [];
+  const reads: Array<{ url: string; init: RequestInit }> = [];
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets")) {
+        if (init.method === "POST") {
+          writes.push(init);
+          const response = childSuccess(init, "adset.create");
+          receipt = (await response.clone().json()).data.creationReceipt;
+          throw TypeError("Synthetic lost response");
+        }
+        reads.push({ url: String(input), init });
+        return envelope(receipt);
+      }
+      return normal?.(input, init);
+    },
+  );
+  const view = render(
+    strict ? (
+      <StrictMode>
+        <PaidAdvertisingSettings />
+      </StrictMode>
+    ) : (
+      <PaidAdvertisingSettings />
+    ),
+  );
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Original private set" },
+  });
+  fireEvent.change(screen.getByLabelText("Country code"), {
+    target: { value: "AU" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await screen.findByRole("button", { name: "Retry original ad set creation" });
+  return { view, writes, reads, receipt: () => receipt, normal };
+}
+it("uses only a scoped ID/hash marker and explicit header receipt check after remount, preserving a new draft", async () => {
+  const fixture = await loseSetCreation();
+  const raw = Array.from({ length: sessionStorage.length }, (_, i) =>
+    sessionStorage.getItem(sessionStorage.key(i) ?? ""),
+  ).join("");
+  for (const text of [
+    "Original private set",
+    "countries",
+    "facebook",
+    "session-a",
+    "targeting",
+  ])
+    expect(raw).not.toContain(text);
+  expect(raw).toContain("commandHash");
+  fixture.view.unmount();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByRole("button", { name: "Check original ad set creation" });
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.reads).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "New local set" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  );
+  await screen.findByText(
+    "Ad set creation verified. Current hierarchy reloaded. No provider action was taken.",
+  );
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.reads).toHaveLength(1);
+  expect(new URL(fixture.reads[0].url, window.location.origin).search).toBe("");
+  expect(
+    new Headers(fixture.reads[0].init.headers).get("Idempotency-Key"),
+  ).toBe(new Headers(fixture.writes[0].headers).get("Idempotency-Key"));
+  expect(screen.getByLabelText("New ad set")).toHaveProperty(
+    "value",
+    "New local set",
+  );
+  expect(sessionStorage.length).toBe(0);
+});
+it("verifies exact re-entered original details after reload and submits only on a separate retry click", async () => {
+  const fixture = await loseSetCreation();
+  fixture.view.unmount();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByRole("button", { name: "Verify original ad set details" });
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Changed" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Verify original ad set details" }),
+  );
+  await screen.findByText(
+    "These details do not match the original creation. Review every original field and parent.",
+  );
+  expect(fixture.writes).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Original private set" },
+  });
+  fireEvent.change(screen.getByLabelText("Country code"), {
+    target: { value: "AU" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Verify original ad set details" }),
+  );
+  await screen.findByText(
+    "Original details verified. Retry is a separate explicit action.",
+  );
+  expect(fixture.writes).toHaveLength(1);
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets") && init.method === "POST") {
+        fixture.writes.push(init);
+        return childSuccess(init, "adset.create");
+      }
+      return fixture.normal?.(input, init);
+    },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry original ad set creation" }),
+  );
+  await screen.findByText(
+    "Ad set creation verified. Current hierarchy reloaded. No provider action was taken.",
+  );
+  expect(fixture.writes[1].body).toBe(fixture.writes[0].body);
+  expect(new Headers(fixture.writes[1].headers).get("Idempotency-Key")).toBe(
+    new Headers(fixture.writes[0].headers).get("Idempotency-Key"),
+  );
+  expect(savedChildSets).toHaveLength(1);
+});
+it.each(["hash", "child", "operation", "key", "revision"] as const)(
+  "keeps a malformed %s acknowledgement unresolved",
+  async (mode) => {
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation();
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (String(input).endsWith("/ad-sets") && init.method === "POST") {
+          const data = (await childSuccess(init, "adset.create").json()).data;
+          if (mode === "hash")
+            data.creationReceipt.commandHash = "f".repeat(64);
+          if (mode === "child") data.id = secondCampaignId;
+          if (mode === "operation")
+            data.creationReceipt.operation = "ad.create";
+          if (mode === "key")
+            data.creationReceipt.requestKey = "different-key-00001";
+          if (mode === "revision")
+            data.creationReceipt.campaignRevisionAfterCreate++;
+          return envelope(data);
+        }
+        return normal?.(input, init);
+      },
+    );
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    fireEvent.change(screen.getByLabelText("New ad set"), {
+      target: { value: "Unverified set" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+    await screen.findByRole("button", {
+      name: "Retry original ad set creation",
+    });
+    expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByLabelText("New ad set")).toHaveProperty(
+      "value",
+      "Unverified set",
+    );
+    expect(
+      screen.queryByText(
+        "Ad set creation verified. Current hierarchy reloaded. No provider action was taken.",
+      ),
+    ).toBeNull();
+  },
+);
+it("does not let a missing receipt or stale hierarchy imply a fresh creation", async () => {
+  const fixture = await loseSetCreation();
+  fixture.view.unmount();
+  revision = 6;
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByRole("button", { name: "Check original ad set creation" });
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) =>
+      String(input).endsWith("/ad-sets") && !init.method
+        ? apiError("NOT_FOUND", "No receipt", 404)
+        : fixture.normal?.(input, init),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  );
+  await screen.findByText(
+    "No creation receipt was found. The original request may still be unresolved.",
+  );
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: "Retire stale ad set creation request",
+    }),
+  ).toBeNull();
+  expect(fixture.writes).toHaveLength(1);
+});
+it("allows explicit retirement only after fresh advanced hierarchy then a subsequent missing receipt", async () => {
+  const fixture = await loseSetCreation();
+  await screen.findByRole("button", { name: "Check original ad set creation" });
+  const order: string[] = [];
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets") && !init.method) {
+        order.push("receipt404");
+        return apiError("NOT_FOUND", "No receipt", 404);
+      }
+      if (String(input).endsWith(`/campaigns/${campaignId}`) && !init.method)
+        order.push("current");
+      return fixture.normal?.(input, init);
+    },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  );
+  await screen.findByRole("button", {
+    name: "Retire stale ad set creation request",
+  });
+  expect(order).toEqual(["receipt404", "current", "receipt404"]);
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Retire stale ad set creation request",
+    }),
+  );
+  expect(fixture.writes).toHaveLength(1);
+  expect(sessionStorage.length).toBe(0);
+});
+
+it("replays exact ad Creative identity after image choices change and retains later copy", async () => {
+  includeAdDrafts = true;
+  installFetch();
+  const normal = context.fetch.getMockImplementation();
+  const writes: RequestInit[] = [];
+  let newer = false;
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const path = new URL(String(input), window.location.origin).pathname;
+      if (path.endsWith("/ads") && init.method === "POST") {
+        writes.push(init);
+        const response = childSuccess(init, "ad.create");
+        if (writes.length === 1) throw TypeError("Lost persisted ad reply");
+        return response;
+      }
+      if (path.endsWith("/creative-assets") && newer)
+        return envelope([{ ...firstImage, version: "2" }]);
+      return normal?.(input, init);
+    },
+  );
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  enterPrivateAdDraft();
+  fireEvent.change(screen.getByLabelText("Ready image"), {
+    target: { value: firstImage.id },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+  await screen.findByRole("button", { name: "Retry original ad creation" });
+  fireEvent.change(screen.getByLabelText("Copy"), {
+    target: { value: "Later staged copy" },
+  });
+  newer = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh images" }));
+  await screen.findByText(
+    "The selected image version is no longer in these choices. Select a current image before saving.",
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry original ad creation" }),
+  );
+  await screen.findByText(
+    "Ad creation verified. Current hierarchy reloaded. No provider action was taken.",
+  );
+  expect(writes[1].body).toBe(writes[0].body);
+  expect(JSON.parse(String(writes[1].body)).ad).toMatchObject({
+    creativeReference: firstImage.id,
+    creativeVersion: "1",
+    message: "Workspace A private copy",
+  });
+  expect(screen.getByLabelText("Copy")).toHaveProperty(
+    "value",
+    "Later staged copy",
+  );
+  expect(savedChildAds).toHaveLength(1);
+});
+it("does not replace or clear a newer recovery marker when an earlier creation completes", async () => {
+  includeAdDrafts = true;
+  holdAdSetSave = true;
+  installFetch();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "First" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await waitFor(() => expect(releaseAdSetSave).toBeDefined());
+  const storageKey = sessionStorage.key(0) ?? "";
+  const marker = JSON.parse(sessionStorage.getItem(storageKey) ?? "{}");
+  const newer = {
+    ...marker,
+    requestKey: "newer-creation-key-001",
+    commandHash: "f".repeat(64),
+  };
+  const raw = JSON.stringify(newer);
+  sessionStorage.setItem(storageKey, raw);
+  await act(async () =>
+    releaseAdSetSave?.(childSuccess(lastAdSetRequest, "adset.create")),
+  );
+  await screen.findByText(
+    "Another creation request is retained. Check its original receipt.",
+  );
+  expect(sessionStorage.getItem(storageKey)).toBe(raw);
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(
+    screen.queryByRole("button", { name: "Retry original ad set creation" }),
+  ).toBeNull();
+});
+it("does not overwrite a corrupted marker or silently enable a fresh request", async () => {
+  const fixture = await loseSetCreation();
+  const key = sessionStorage.key(0) ?? "";
+  fixture.view.unmount();
+  sessionStorage.setItem(key, "not-json");
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByText(
+    "Stored creation recovery is invalid. Check the current hierarchy before seeking recovery support.",
+  );
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(sessionStorage.getItem(key)).toBe("not-json");
+  expect(fixture.writes).toHaveLength(1);
+});
+it("keeps an in-memory exact retry and warns when durable storage is unavailable", async () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw Error("Storage unavailable");
+  });
+  try {
+    const fixture = await loseSetCreation();
+    await screen.findByText(
+      "Recovery after reloading this page is unavailable. Keep this page open for an exact retry.",
+    );
+    expect(sessionStorage.length).toBe(0);
+    expect(fixture.writes).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Retry original ad set creation" }),
+    ).toBeTruthy();
+  } finally {
+    spy.mockRestore();
+  }
+});
+it.each(["member", "cancelled", "archived"] as const)(
+  "denies fresh child submission in current %s state",
+  async (mode) => {
+    includeAdDrafts = true;
+    if (mode === "member") context.workspace.selectedWorkspace.role = "member";
+    installFetch();
+    const normal = context.fetch.getMockImplementation();
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (
+          String(input).endsWith(`/campaigns/${campaignId}`) &&
+          !init.method
+        ) {
+          const row = campaign();
+          if (mode === "archived") row.lifecycle = "archived";
+          if (mode === "cancelled")
+            Object.assign(row, { cancellationState: "cancelled" });
+          return envelope(row);
+        }
+        return normal?.(input, init);
+      },
+    );
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    fireEvent.change(screen.getByLabelText("New ad set"), {
+      target: { value: "Refused" },
+    });
+    const button = screen.getByRole("button", { name: "Add ad set" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.submit(button.closest("form") as HTMLFormElement);
+    await act(async () => {});
+    expect(
+      context.fetch.mock.calls.filter(
+        ([path, init]) =>
+          String(path).endsWith("/ad-sets") && init?.method === "POST",
+      ),
+    ).toHaveLength(0);
+  },
+);
+
+it("retains one exact request through StrictMode effect restart without automatic receipt or POST retries", async () => {
+  const fixture = await loseSetCreation(true);
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.reads).toHaveLength(0);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  );
+  await screen.findByText(
+    "Ad set creation verified. Current hierarchy reloaded. No provider action was taken.",
+  );
+  expect(fixture.writes).toHaveLength(1);
+  expect(fixture.reads).toHaveLength(1);
+});
+it("does not retire a reloaded marker from revision and 404 alone before verifying its original command", async () => {
+  const fixture = await loseSetCreation();
+  fixture.view.unmount();
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  await screen.findByRole("button", { name: "Check original ad set creation" });
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) =>
+      String(input).endsWith("/ad-sets") && !init.method
+        ? apiError("NOT_FOUND", "No receipt", 404)
+        : fixture.normal?.(input, init),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  );
+  await screen.findByText(
+    "The campaign advanced and its receipt is absent. Verify the re-entered original details before checking retirement.",
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: "Retire stale ad set creation request",
+    }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+});
+it("does not offer a new POST after an acknowledged receipt when current hierarchy readback is stale", async () => {
+  includeAdDrafts = true;
+  installFetch();
+  const normal = context.fetch.getMockImplementation();
+  let wrote = false;
+  context.fetch.mockImplementation(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/ad-sets") && init.method === "POST") {
+        wrote = true;
+        return childSuccess(init, "adset.create");
+      }
+      if (
+        wrote &&
+        String(input).endsWith(`/campaigns/${campaignId}`) &&
+        !init.method
+      )
+        return envelope({ ...campaign(), revision: 6 });
+      return normal?.(input, init);
+    },
+  );
+  render(<PaidAdvertisingSettings />);
+  await openAdDraft();
+  fireEvent.change(screen.getByLabelText("New ad set"), {
+    target: { value: "Acknowledged" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+  await screen.findByText(
+    "Creation is acknowledged. Reload its receipt and current hierarchy before another creation.",
+  );
+  expect(
+    screen.queryByRole("button", { name: "Retry original ad set creation" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(
+    screen.getByRole("button", { name: "Check original ad set creation" }),
+  ).toBeTruthy();
+});
+
+it.each(["session", "actor", "workspace", "role"] as const)(
+  "does not recover or dispatch an original marker in a changed %s authority",
+  async (change) => {
+    const fixture = await loseSetCreation();
+    const raw = Array.from({ length: sessionStorage.length }, (_, i) =>
+      sessionStorage.getItem(sessionStorage.key(i) ?? ""),
+    );
+    if (change === "session")
+      context.auth = { ...context.auth, sessionId: "session-new" };
+    if (change === "actor")
+      context.workspace = {
+        ...context.workspace,
+        actor: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+        generation: 2,
+      };
+    if (change === "workspace")
+      context.workspace = {
+        ...context.workspace,
+        selectedWorkspace: {
+          ...context.workspace.selectedWorkspace,
+          id: "cccccccc-1111-4111-8111-cccccccccccc",
+        },
+        generation: 2,
+      };
+    if (change === "role")
+      context.workspace = {
+        ...context.workspace,
+        selectedWorkspace: {
+          ...context.workspace.selectedWorkspace,
+          role: "member",
+        },
+        generation: 2,
+      };
+    fixture.view.rerender(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    expect(
+      screen.queryByRole("button", { name: "Check original ad set creation" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Retry original ad set creation" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("New ad set")).toHaveProperty("value", "");
+    expect(fixture.writes).toHaveLength(1);
+    expect(fixture.reads).toHaveLength(0);
+    expect(
+      Array.from({ length: sessionStorage.length }, (_, i) =>
+        sessionStorage.getItem(sessionStorage.key(i) ?? ""),
+      ),
+    ).toEqual(raw);
+  },
+);
