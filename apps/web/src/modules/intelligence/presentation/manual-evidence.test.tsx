@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   request: vi.fn(),
   transport: vi.fn(),
   privacy: true,
+  manualTrends: false,
   capabilityError: false,
   workspace: {} as Workspace,
 }));
@@ -50,19 +51,25 @@ beforeEach(() => {
   h.request.mockReset();
   h.transport.mockReset();
   h.privacy = true;
+  h.manualTrends = false;
   h.capabilityError = false;
   h.request.mockImplementation((path, init) => {
     if (path.endsWith("/capabilities")) {
       if (h.capabilityError)
         return Promise.reject(Error("Capability read unavailable"));
-      return Promise.resolve({ research: { privacy: h.privacy } });
+      return Promise.resolve({
+        research: { privacy: h.privacy, manualTrends: h.manualTrends },
+      });
     }
     return Promise.resolve(h.transport(path, init)).then((value) =>
       path.includes("?view=manual") && Array.isArray(value)
         ? {
             items: value.filter(
               (item) =>
-                item.kind === "manual_customer" && item.origin === "manual",
+                item.kind ===
+                  (path.includes("view=manual-trends")
+                    ? "trend_source"
+                    : "manual_customer") && item.origin === "manual",
             ),
             nextCursor: null,
           }
@@ -804,6 +811,678 @@ it.each(["success", "failure"])(
     expect(
       screen.queryByText(/Obsolete selected detail|Obsolete detail failure/),
     ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Refresh evidence" }),
+    ).toHaveProperty("disabled", false);
     expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
+
+const trend = {
+  ...row,
+  id: "33333333-3333-4333-8333-333333333333",
+  kind: "trend_source",
+  excerpt: "Private trend observation",
+  windowStart: "2026-01-01T00:00:00Z",
+  windowEnd: "2026-01-07T00:00:00Z",
+  limitations: "Owner observation only",
+};
+function fillTrend() {
+  fireEvent.change(screen.getByLabelText("Window start (UTC)"), {
+    target: { value: trend.windowStart },
+  });
+  fireEvent.change(screen.getByLabelText("Window end (UTC)"), {
+    target: { value: trend.windowEnd },
+  });
+  fireEvent.change(screen.getByLabelText("Limitations"), {
+    target: { value: trend.limitations },
+  });
+}
+it("creates explicit private trends and preserves exact metadata and key after a lost reply", async () => {
+  h.manualTrends = true;
+  let writes = 0;
+  h.transport.mockImplementation(async (_path, init) => {
+    if (init?.method === "POST") {
+      if (++writes === 1) throw Error("Lost trend reply");
+      return { id: trend.id };
+    }
+    return [];
+  });
+  render(<ManualEvidenceClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manual trends" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual trend" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: trend.excerpt },
+  });
+  fillTrend();
+  expect(
+    screen.getByRole("button", { name: "Customer evidence" }),
+  ).toHaveProperty("disabled", true);
+  click("Save evidence");
+  await screen.findByText("Lost trend reply");
+  click("Retry exact command");
+  await screen.findByText("Evidence saved.");
+  const sent = h.request.mock.calls.filter(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(JSON.parse(sent[0][1].body)).toEqual({
+    kind: "trend_source",
+    sourceClass: "manual_observation",
+    excerpt: trend.excerpt,
+    referenceUrl: null,
+    observedAt: null,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: trend.limitations,
+  });
+});
+it("keeps manual trend history readable and removal available without authoring privacy, and rejects a customer head for a trend ID", async () => {
+  h.manualTrends = true;
+  h.privacy = false;
+  h.transport.mockImplementation(async (path) =>
+    path.includes(`/evidence/${trend.id}`)
+      ? { ...row, id: trend.id }
+      : [row, trend],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Manual trends");
+  await screen.findByText(trend.excerpt);
+  expect(screen.queryByText(row.excerpt)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add manual trend" })).toBeNull();
+  click("Redact evidence");
+  await screen.findByText(/could not be verified/);
+  expect(
+    screen.queryByRole("button", { name: "Confirm redaction" }),
+  ).toBeNull();
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("keeps invalid trend windows and oversized UTF8 commands editable before any write", async () => {
+  h.manualTrends = true;
+  render(<ManualEvidenceClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manual trends" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual trend" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "月".repeat(6000) },
+  });
+  fillTrend();
+  fireEvent.change(screen.getByLabelText("Window end (UTC)"), {
+    target: { value: "2025-01-01T00:00:00Z" },
+  });
+  click("Save evidence");
+  await screen.findByRole("alert");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(screen.getByLabelText("Window end (UTC)"), {
+    target: { value: trend.windowEnd },
+  });
+  click("Save evidence");
+  await screen.findByText(/16,384/);
+  expect(screen.getByLabelText("Limitations")).toHaveProperty(
+    "value",
+    trend.limitations,
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("authors an explicit customer review while corrections preserve its classification", async () => {
+  h.manualTrends = true;
+  let saved = false;
+  const review = { ...row, sourceClass: "manual_review" };
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      saved = true;
+      return { id: row.id };
+    }
+    return path.endsWith(`/evidence/${row.id}`)
+      ? review
+      : saved
+        ? [review]
+        : [];
+  });
+  render(<ManualEvidenceClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual evidence" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence classification"), {
+    target: { value: "manual_review" },
+  });
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Explicit review excerpt" },
+  });
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  expect(
+    JSON.parse(
+      h.request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]
+        .body,
+    ),
+  ).toMatchObject({ kind: "manual_customer", sourceClass: "manual_review" });
+  click("Correct evidence");
+  await screen.findByRole("region", { name: "Evidence editor" });
+  expect(screen.queryByLabelText("Evidence classification")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Reviewed correction" },
+  });
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  const body = JSON.parse(
+    h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1].body,
+  );
+  expect(body).not.toHaveProperty("kind");
+  expect(body).not.toHaveProperty("sourceClass");
+});
+it("requires explicit discard for dirty trend input and keeps an uncertain request locked when support disappears", async () => {
+  h.manualTrends = true;
+  h.transport.mockImplementation(async (_path, init) => {
+    if (init?.method) throw Error("Trend outcome unknown");
+    return [];
+  });
+  render(<ManualEvidenceClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manual trends" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual trend" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Keep this private draft" },
+  });
+  fillTrend();
+  click("Close evidence editor");
+  await screen.findByRole("region", { name: "Review trend dismissal" });
+  click("Keep editing trend");
+  expect(screen.getByDisplayValue("Keep this private draft")).toBeTruthy();
+  click("Save evidence");
+  await screen.findByText("Trend outcome unknown");
+  const original = h.request.mock.calls.find(
+    ([, init]) => init?.method === "POST",
+  );
+  h.manualTrends = false;
+  click("Refresh evidence");
+  await screen.findByText(/Manual trends are unavailable/);
+  expect(
+    screen.getByRole("button", { name: "Retry exact command" }),
+  ).toHaveProperty("disabled", true);
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(1);
+  h.manualTrends = true;
+  click("Refresh evidence");
+  await screen.findByRole("button", { name: "Add manual trend" });
+  click("Retry exact command");
+  await screen.findByText("Trend outcome unknown");
+  expect(
+    h.request.mock.calls.filter(([, init]) => init?.method === "POST")[1],
+  ).toEqual(original);
+});
+it("keeps a held trend continuation out of customer history after explicit navigation", async () => {
+  h.manualTrends = true;
+  let finish!: (value: unknown) => void;
+  h.transport.mockImplementation(async (path) =>
+    path.includes("cursor=")
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : path.includes("view=manual-trends")
+        ? { items: [trend], nextCursor: "private-trend-cursor" }
+        : { items: [row], nextCursor: null },
+  );
+  render(<ManualEvidenceClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manual trends" }));
+  await screen.findByText(trend.excerpt);
+  click("Load older evidence");
+  click("Customer evidence");
+  await screen.findByText(row.excerpt);
+  await act(async () =>
+    finish({
+      items: [
+        { ...trend, id: "late-trend", excerpt: "Obsolete private trend page" },
+      ],
+      nextCursor: null,
+    }),
+  );
+  expect(screen.queryByText("Obsolete private trend page")).toBeNull();
+  expect(screen.queryByText(trend.excerpt)).toBeNull();
+});
+
+it("opens authoritative trend observation timestamps in the required UTC input form without changing their instant", async () => {
+  h.manualTrends = true;
+  const current = { ...trend, observed_at: "2026-01-03 12:00:00+00" };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method
+      ? { id: trend.id }
+      : path.includes(`/evidence/${trend.id}`)
+        ? current
+        : [current],
+  );
+  render(<ManualEvidenceClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Manual trends" }));
+  await screen.findByText(trend.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Observed at (optional, UTC)");
+  expect(screen.getByLabelText("Observed at (optional, UTC)")).toHaveProperty(
+    "value",
+    "2026-01-03T12:00:00.000Z",
+  );
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  const body = JSON.parse(
+    h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1].body,
+  );
+  expect(body.observedAt).toBe("2026-01-03T12:00:00.000Z");
+  expect(Date.parse(body.observedAt)).toBe(Date.parse(current.observed_at));
+  expect(body).not.toHaveProperty("kind");
+});
+it("blocks metadata-blind customer corrections while enriched observation support is unavailable", async () => {
+  const enriched = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved customer observation limits",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/evidence/${row.id}`) ? enriched : [enriched],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByRole("region", { name: "Evidence editor" });
+  expect(screen.getByLabelText("Limitations")).toHaveProperty(
+    "value",
+    enriched.limitations,
+  );
+  expect(screen.getByRole("button", { name: "Save evidence" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  click("Save evidence");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+it("rejects raw observation control characters and year zero while retaining a usable multiline excerpt", async () => {
+  render(<ManualEvidenceClient />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add manual evidence" }),
+  );
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "\u000bPrivate observation" },
+  });
+  click("Save evidence");
+  await screen.findByRole("alert");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "Line one\n\tLine two" },
+  });
+  fireEvent.change(
+    screen.getByLabelText("Observed at (optional, include timezone)"),
+    { target: { value: "0000-01-01T00:00:00Z" } },
+  );
+  click("Save evidence");
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  fireEvent.change(
+    screen.getByLabelText("Observed at (optional, include timezone)"),
+    { target: { value: "" } },
+  );
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  expect(
+    JSON.parse(
+      h.request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]
+        .body,
+    ).excerpt,
+  ).toBe("Line one\n\tLine two");
+});
+
+it("shows enriched customer observation metadata and sends explicit null clears without changing classification", async () => {
+  h.manualTrends = true;
+  const enriched = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved customer observation limits",
+  };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method
+      ? { id: row.id }
+      : path.endsWith(`/evidence/${row.id}`)
+        ? enriched
+        : [enriched],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Limitations");
+  expect(screen.getByLabelText("Limitations")).toHaveProperty(
+    "value",
+    enriched.limitations,
+  );
+  for (const label of ["Window start (UTC)", "Window end (UTC)", "Limitations"])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
+  expect(screen.getByLabelText("Limitations")).toBeTruthy();
+  click("Save evidence");
+  await screen.findByText("Evidence saved.");
+  const body = JSON.parse(
+    h.request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1].body,
+  );
+  expect(body).toMatchObject({
+    expectedVersion: 1,
+    windowStart: null,
+    windowEnd: null,
+    limitations: null,
+  });
+  expect(body).not.toHaveProperty("kind");
+  expect(body).not.toHaveProperty("sourceClass");
+});
+
+it.each([false, true])(
+  "keeps loaded evidence and readiness when reselecting the current history (trend=%s)",
+  async (trends) => {
+    h.manualTrends = true;
+    h.transport.mockResolvedValue([row, trend]);
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    if (trends) {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    const reads = h.request.mock.calls.length;
+    click(trends ? "Manual trends" : "Customer evidence");
+    await act(async () => {});
+    expect(screen.getByText(trends ? trend.excerpt : row.excerpt)).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: trends ? "Add manual trend" : "Add manual evidence",
+      }),
+    ).toBeTruthy();
+    expect(h.request).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it.each(["create", "correct", "enriched-customer"])(
+  "keeps dirty %s fields when Add is clicked during an evidence editor",
+  async (mode) => {
+    h.manualTrends = true;
+    const current =
+      mode === "enriched-customer"
+        ? {
+            ...trend,
+            ...row,
+            windowStart: trend.windowStart,
+            windowEnd: trend.windowEnd,
+            limitations: trend.limitations,
+          }
+        : trend;
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith(current.id) ? current : [current],
+    );
+    render(<ManualEvidenceClient />);
+    await screen.findByRole("button", { name: "Manual trends" });
+    if (mode !== "enriched-customer") {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    const add =
+      mode === "enriched-customer" ? "Add manual evidence" : "Add manual trend";
+    click(mode === "create" ? add : "Correct evidence");
+    await screen.findByLabelText("Limitations");
+    fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+      target: { value: "Unsaved reviewed evidence" },
+    });
+    fireEvent.change(screen.getByLabelText("Limitations"), {
+      target: { value: "Unsaved limits" },
+    });
+    click(add);
+    expect(screen.getByDisplayValue("Unsaved reviewed evidence")).toBeTruthy();
+    expect(screen.getByDisplayValue("Unsaved limits")).toBeTruthy();
+    expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  },
+);
+
+it.each(["trend", "enriched-customer", "plain-customer"])(
+  "permits exact redaction recovery without current trend capability for %s",
+  async (mode) => {
+    h.manualTrends = true;
+    h.privacy = false;
+    let deletes = 0;
+    const current =
+      mode === "trend"
+        ? trend
+        : mode === "enriched-customer"
+          ? { ...row, limitations: "Known limitations" }
+          : row;
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method === "DELETE") {
+        if (++deletes === 1) throw Error("Unknown removal outcome");
+        return { localComplete: true, pendingDestinations: [] };
+      }
+      return path.endsWith(current.id) ? current : [current];
+    });
+    render(<ManualEvidenceClient />);
+    await screen.findByRole("button", { name: "Manual trends" });
+    if (mode === "trend") {
+      click("Manual trends");
+      await screen.findByText(trend.excerpt);
+    }
+    click("Redact evidence");
+    await screen.findByRole("button", { name: "Confirm redaction" });
+    click("Confirm redaction");
+    await screen.findByText("Unknown removal outcome");
+    h.capabilityError = true;
+    click("Refresh evidence");
+    const retry = await screen.findByRole("button", {
+      name: "Retry exact command",
+    });
+    expect(retry).toHaveProperty("disabled", false);
+    click("Retry exact command");
+    await screen.findByText(
+      "Removed locally. No downstream updates are pending.",
+    );
+    const commands = h.request.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(commands).toHaveLength(2);
+    expect(commands[1]).toEqual(commands[0]);
+  },
+);
+
+it("asks before dismissing dirty enriched customer observation details", async () => {
+  h.manualTrends = true;
+  const current = {
+    ...row,
+    windowStart: trend.windowStart,
+    windowEnd: trend.windowEnd,
+    limitations: "Saved limits",
+  };
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(row.id) ? current : [current],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Limitations");
+  fireEvent.change(screen.getByLabelText("Limitations"), {
+    target: { value: "Unsaved customer limits" },
+  });
+  click("Close evidence editor");
+  expect(screen.getByDisplayValue("Unsaved customer limits")).toBeTruthy();
+  click("Keep editing customer evidence");
+  expect(screen.getByDisplayValue("Unsaved customer limits")).toBeTruthy();
+});
+
+it("keeps due evidence visible only for deliberate current-version removal", async () => {
+  h.privacy = false;
+  const expired = { ...row, expired: true, excerpt: "", reference_url: null };
+  h.transport.mockImplementation(async (path, init) =>
+    init?.method === "DELETE"
+      ? { localComplete: true, pendingDestinations: [] }
+      : path.endsWith(`/${row.id}`)
+        ? expired
+        : [expired],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(
+    "Evidence retention expired. Content is unavailable. Removal remains available.",
+  );
+  expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
+  expect(screen.queryByText("Private observation")).toBeNull();
+  click("Redact evidence");
+  await screen.findByRole("button", { name: "Confirm redaction" });
+  click("Confirm redaction");
+  await screen.findByText(/Removed locally/);
+  const write = h.transport.mock.calls.find(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(JSON.parse(write?.[1].body)).toEqual({ expectedVersion: 1 });
+});
+it("checks current expiry before opening a correction from a previously healthy list", async () => {
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/${row.id}`)
+      ? { ...row, excerpt: "", reference_url: null, expired: true }
+      : [row],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByRole("alert");
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("clears a previously open correction when refreshed history reports expiry without changing the version", async () => {
+  let due = false;
+  h.transport.mockImplementation(async (path) =>
+    path.endsWith(`/${row.id}`)
+      ? row
+      : [
+          {
+            ...row,
+            ...(due ? { expired: true, excerpt: "", reference_url: null } : {}),
+          },
+        ],
+  );
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Evidence excerpt");
+  due = true;
+  click("Refresh evidence");
+  await screen.findByText(/Evidence retention expired/);
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});
+
+it("clears known expired correction content and fences an older held same-scope history read", async () => {
+  let finish!: (value: unknown) => void;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method)
+      throw new ApiError("CONFLICT", "Content expired", 409, {
+        content: "expired",
+      });
+    if (path.endsWith(`/${row.id}`)) return row;
+    if (path.includes("cursor="))
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    return { items: [row], nextCursor: "older-cursor" };
+  });
+  render(<ManualEvidenceClient />);
+  await screen.findByText(row.excerpt);
+  click("Correct evidence");
+  await screen.findByLabelText("Evidence excerpt");
+  click("Load older evidence");
+  fireEvent.change(screen.getByLabelText("Evidence excerpt"), {
+    target: { value: "An edited observation" },
+  });
+  click("Save evidence");
+  await screen.findByText(/Evidence retention expired. Refresh evidence/);
+  expect(screen.queryByLabelText("Evidence excerpt")).toBeNull();
+  await act(async () => finish({ items: [row], nextCursor: null }));
+  expect(screen.queryByText(row.excerpt)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Correct evidence" })).toBeNull();
+});
+
+it.each(["Correct evidence", "Redact evidence"])(
+  "retires a visible healthy card immediately on exact due evidence read for %s",
+  async (action) => {
+    const expired = { ...row, excerpt: "", reference_url: null, expired: true };
+    h.transport.mockImplementation(async (path) =>
+      path.endsWith("/" + row.id) ? expired : [row],
+    );
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click(action);
+    });
+    expect(
+      h.transport.mock.calls.some(([path]) => path.endsWith("/" + row.id)),
+    ).toBe(true);
+    expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    expect(screen.queryByText(row.excerpt)).toBeNull();
+    expect(
+      document.querySelector('a[href="https://example.test/source"]'),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Correct evidence" }),
+    ).toBeNull();
+  },
+);
+it.each(["expired", "healthy"])(
+  "rechecks page two editor on known same-version %s after first-page reload",
+  async (status) => {
+    let second = false;
+    const older = {
+      ...row,
+      id: "33333333-3333-4333-8333-333333333333",
+      excerpt: "Older private excerpt",
+      reference_url: null,
+    };
+    h.transport.mockImplementation(async (path) => {
+      if (path.endsWith(older.id)) return older;
+      if (path.includes("cursor="))
+        return {
+          items: [
+            second && status === "expired"
+              ? { ...older, expired: true, excerpt: "" }
+              : older,
+          ],
+          nextCursor: null,
+        };
+      return { items: [row], nextCursor: "older-page" };
+    });
+    render(<ManualEvidenceClient />);
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click("Load older evidence");
+    });
+    const card = (await screen.findByText(older.excerpt)).closest("article");
+    if (!card) throw Error("Expected the older evidence card");
+    await act(async () => {
+      fireEvent.click(
+        within(card).getByRole("button", { name: "Correct evidence" }),
+      );
+    });
+    expect(await screen.findByLabelText("Evidence excerpt")).toHaveProperty(
+      "value",
+      older.excerpt,
+    );
+    second = true;
+    await act(async () => {
+      click("Refresh evidence");
+    });
+    await screen.findByText(row.excerpt);
+    await act(async () => {
+      click("Load older evidence");
+    });
+    const field = screen.queryByLabelText(
+      "Evidence excerpt",
+    ) as HTMLTextAreaElement | null;
+    expect(h.transport.mock.calls.some(([, init]) => init?.method)).toBe(false);
+    if (status === "expired") {
+      expect(screen.queryByText(/Evidence retention expired/)).toBeTruthy();
+      expect(field).toBeNull();
+    } else expect(field?.value).toBe(older.excerpt);
   },
 );

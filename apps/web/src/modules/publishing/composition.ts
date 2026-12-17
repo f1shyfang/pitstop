@@ -42,6 +42,11 @@ import {
   type DraftListQuery,
   makeDraftListPage,
 } from "./application/draft-list";
+import {
+  type PlatformRequestInput,
+  recentPlatformRequests,
+  savePlatformRequest,
+} from "./application/platform-request";
 import { gateInboxCapability } from "./application/publication-mode-policy";
 import type {
   AccountSummary,
@@ -366,60 +371,134 @@ function projectPlanningOrganicAccounts(
   const keyring = publishingKeyringFromEnvironment();
   return {
     available: true as const,
-    items: rows.map((account) => {
-      const accountCapabilities = capabilities(
-        account.provider,
-        account.status,
-        account.grantedScopes,
-        account.modeCapabilities as Record<string, unknown>,
-        {
-          keyId: account.credentialKeyId,
-          expiresAt: account.credentialExpiresAt,
-          revokedAt: account.credentialRevokedAt,
-        },
-        keyring,
-      );
-      const version = createHash("sha256")
-        .update(
-          stableAccountFingerprint({
-            account: {
-              id: account.id,
-              provider: account.provider,
-              displayName: account.displayName,
-              handle: account.handle,
-              status: account.status,
-              grantedScopes: account.grantedScopes,
-              modeCapabilities: account.modeCapabilities,
-              updatedAt: account.accountUpdatedAt,
-              credentialId: account.accountCredentialId,
-            },
-            credential: {
-              id: account.credentialVaultId,
-              provider: account.credentialProvider,
-              purpose: account.credentialPurpose,
-              subjectRef: account.credentialSubjectRef,
-              keyId: account.credentialKeyId,
-              revision: account.credentialRevision,
-              expiresAt: account.credentialExpiresAtExact,
-              revokedAt: account.credentialRevokedAtExact,
-            },
-            providerConfigured: providerConfigured(account.provider, keyring),
-            credentialExpired:
-              account.credentialExpiresAtExact === null ||
-              Date.parse(account.credentialExpiresAtExact) <= Date.now(),
-            capabilities: accountCapabilities,
-          }),
-        )
-        .digest("hex");
-      return {
-        id: account.id,
-        label: account.displayName,
-        connected: account.status === "connected",
-        usable: accountCapabilities.some((capability) => capability.available),
-        version,
-      };
-    }),
+    items: rows.map(
+      (account) => projectPlanningAccount(account, keyring).option,
+    ),
   };
+}
+function projectPlanningAccount(
+  account: Awaited<
+    ReturnType<PublishingRepository["listPlanningAccountOptions"]>
+  >[number],
+  keyring: ConfiguredPublishingKeyring | null,
+) {
+  const accountCapabilities = capabilities(
+    account.provider,
+    account.status,
+    account.grantedScopes,
+    account.modeCapabilities as Record<string, unknown>,
+    {
+      keyId: account.credentialKeyId,
+      expiresAt: account.credentialExpiresAt,
+      revokedAt: account.credentialRevokedAt,
+    },
+    keyring,
+  );
+  const version = createHash("sha256")
+    .update(
+      stableAccountFingerprint({
+        account: {
+          id: account.id,
+          provider: account.provider,
+          displayName: account.displayName,
+          handle: account.handle,
+          status: account.status,
+          grantedScopes: account.grantedScopes,
+          modeCapabilities: account.modeCapabilities,
+          updatedAt: account.accountUpdatedAt,
+          credentialId: account.accountCredentialId,
+        },
+        credential: {
+          id: account.credentialVaultId,
+          provider: account.credentialProvider,
+          purpose: account.credentialPurpose,
+          subjectRef: account.credentialSubjectRef,
+          keyId: account.credentialKeyId,
+          revision: account.credentialRevision,
+          expiresAt: account.credentialExpiresAtExact,
+          revokedAt: account.credentialRevokedAtExact,
+        },
+        providerConfigured: providerConfigured(account.provider, keyring),
+        credentialExpired:
+          account.credentialExpiresAtExact === null ||
+          Date.parse(account.credentialExpiresAtExact) <= Date.now(),
+        capabilities: accountCapabilities,
+      }),
+    )
+    .digest("hex");
+  return {
+    modes: accountCapabilities,
+    option: {
+      id: account.id,
+      label: account.displayName,
+      connected: account.status === "connected",
+      usable: accountCapabilities.some((capability) => capability.available),
+      version,
+    },
+  };
+}
+
+// Planning checks a current account only to enable a place preference. Nothing
+// here changes Publishing policy or assigns the account to future work.
+const policyPlaces = [
+  ["youtube", "youtube_shorts"],
+  ["instagram", "instagram_reels"],
+  ["tiktok_direct", "tiktok_direct"],
+] as const;
+export async function listPlanningRelayAccountsInTransaction(
+  tx: AppTx,
+  actor: Awaited<ReturnType<typeof requireActor>>,
+  workspaceId: string,
+  selectedId?: string,
+) {
+  const context = await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    "owner",
+  );
+  const keyring = publishingKeyringFromEnvironment();
+  const unavailablePlaces: string[] = [
+    "tiktok_inbox",
+    "warmed_tiktok",
+    "warmed_instagram",
+    "linkedin",
+  ];
+  for (const [place, mode] of policyPlaces) {
+    if (!providerConfigured(providerByMode[mode], keyring))
+      unavailablePlaces.push(place);
+  }
+  if (selectedId) {
+    // Hold the same account and its credential stable through the preference write.
+    await tx.execute(
+      sql`SELECT id FROM publishing_accounts WHERE workspace_id=${context.workspaceId} AND id=${selectedId}::uuid FOR UPDATE`,
+    );
+    await tx.execute(sql`SELECT v.id FROM publishing_credential_vault v JOIN publishing_accounts a
+      ON v.workspace_id=a.workspace_id AND v.id=a.credential_id
+      WHERE a.workspace_id=${context.workspaceId} AND a.id=${selectedId}::uuid FOR UPDATE OF v`);
+  }
+  const accounts = await new PublishingRepository(
+    tx,
+    context.workspaceId,
+  ).listPlanningAccountOptions();
+  const items = accounts.flatMap((account) => {
+    if (selectedId && account.id !== selectedId) return [];
+    const { option, modes } = projectPlanningAccount(account, keyring);
+    const match = policyPlaces.find(([, mode]) =>
+      modes.some((c) => c.mode === mode && c.available),
+    );
+    return match
+      ? [
+          {
+            id: option.id,
+            label: option.label,
+            version: option.version,
+            place: match[0],
+          },
+        ]
+      : [];
+  });
+  return { items, unavailablePlaces };
 }
 
 function stableAccountFingerprint(value: unknown): string {
@@ -498,6 +577,7 @@ export async function listPublishingCalendar(
       const last = items.at(-1);
       return {
         workspaceId: input.workspaceId,
+        ...(input.state === undefined ? {} : { state: input.state }),
         from: input.from,
         to: input.to,
         displayTimeZone: input.timeZone,
@@ -719,36 +799,18 @@ export async function editDraft(
 
 export async function createPlatformRequest(
   workspaceId: string,
-  input: {
-    platform: "tiktok" | "instagram" | "youtube" | "linkedin" | "other";
-    details: string;
-  },
+  input: PlatformRequestInput,
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return withWorkspaceMutation(
-    actor,
-    workspaceId,
-    "member",
-    async (tx, context) => {
-      const result = await new PublishingRepository(
-        tx,
-        context.workspaceId,
-      ).createPlatformRequest({
-        actorUserId: actor.userId,
-        ...input,
-      });
-      await appendPublishingAudit(tx, {
-        workspaceId: context.workspaceId,
-        actorUserId: actor.userId,
-        actorKind: "user",
-        action: "publishing.platform.requested",
-        targetType: "platform_request",
-        targetId: result.id,
-        metadata: { platform: input.platform },
-      });
-      return { saved: true, id: result.id };
-    },
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
+    savePlatformRequest(tx, context, input),
+  );
+}
+export async function listPlatformRequests(workspaceId: string) {
+  const actor = await requireActor();
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, ctx) =>
+    recentPlatformRequests(tx, ctx.workspaceId, actor.userId),
   );
 }
 

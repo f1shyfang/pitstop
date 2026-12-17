@@ -8,8 +8,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/client/api-fetch";
 import type { PilotConnectionOpeningSummary } from "@/modules/billing/application/pilot-publishing-connection-contract";
 import { ConnectionsClient } from "./connections-client";
 
@@ -28,7 +30,8 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => mock.workspace,
 }));
-vi.mock("@/lib/client/api-fetch", () => ({
+vi.mock("@/lib/client/api-fetch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/client/api-fetch")>()),
   useWorkspaceApi: () => ({ request: mock.request }),
 }));
 const account = {
@@ -182,7 +185,7 @@ describe("pilot existing-account connection client commands", () => {
       async (path: string, init?: RequestInit) => {
         if (init?.method === "DELETE") {
           disconnected = true;
-          return { localAccessRevoked: true };
+          return disconnectReceipt();
         }
         if (path.endsWith("/connection-flows"))
           return { items: [], nextCursor: null };
@@ -235,6 +238,9 @@ describe("pilot existing-account connection client commands", () => {
       screen.getByRole("textbox", { name: "What do you need?" }),
       { target: { value: "Owned platform request" } },
     );
+    fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+      target: { value: "Separate platform" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save request" }));
     expect(fail).toBeTypeOf("function");
     mock.workspace.generation++;
@@ -255,7 +261,7 @@ describe("pilot existing-account connection client commands", () => {
         if (path.endsWith("/connection-capacity")) return verified;
         if (init?.method === "POST")
           throw new Error("controlled uncertain response");
-        return { localAccessRevoked: true };
+        return disconnectReceipt();
       },
     );
     render(<ConnectionsClient notify={vi.fn()} />);
@@ -1648,3 +1654,1241 @@ it.each(["initial", "explicit reload"])(
     });
   },
 );
+
+function disconnectReceipt(replayed = false, accountId = account.id) {
+  return {
+    accountId,
+    localAccessRevoked: true,
+    providerRevocation: "not_available",
+    replayed,
+  };
+}
+
+it("reads the restored same-ID account after historical exact disconnect replay and requires a new deliberate disconnect", async () => {
+  const notify = vi.fn();
+  let currentAccount = { ...account };
+  let storedKey = "";
+  let originalBody = "";
+  let revocations = 0;
+  mock.request.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      const body = JSON.parse(String(init.body));
+      if (!storedKey) {
+        storedKey = body.requestKey;
+        originalBody = String(init.body);
+        revocations++;
+        currentAccount = { ...account, revision: "8", status: "disabled" };
+        throw Error("Original disconnect reply lost");
+      }
+      if (body.requestKey === storedKey) {
+        expect(init.body).toBe(originalBody);
+        return disconnectReceipt(true);
+      }
+      expect(body.expectedAccountRevision).toBe("9");
+      revocations++;
+      currentAccount = { ...account, revision: "10", status: "disabled" };
+      return disconnectReceipt();
+    }
+    if (path.endsWith("/accounts"))
+      return { items: [currentAccount], nextCursor: null };
+    if (path.endsWith("/connection-capacity")) return verified;
+    return { items: [], nextCursor: null };
+  });
+  render(<ConnectionsClient notify={notify} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+  await waitFor(() => expect(notify).toHaveBeenCalled());
+  // Another authorized restore keeps the UUID and advances its credential generation.
+  currentAccount = { ...account, revision: "9", status: "connected" };
+  fireEvent.click(
+    screen.queryByRole("button", { name: "Retry original disconnect" }) ??
+      screen.getByRole("button", { name: "Disconnect" }),
+  );
+  await waitFor(() =>
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+    ).toHaveLength(2),
+  );
+  await screen.findByText(/Current account is connected at revision 9/);
+  expect(notify).not.toHaveBeenCalledWith("Social account disconnected.");
+  expect(revocations).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await screen.findByText(/Current account is disconnected at revision 10/);
+  expect(revocations).toBe(2);
+});
+
+it.each(["outage", "later page", "missing"] as const)(
+  "keeps current disconnect status unverified through %s until authoritative readback",
+  async (mode) => {
+    let deleted = false;
+    let reads = 0;
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deleted = true;
+          return disconnectReceipt(true);
+        }
+        if (path.includes("/accounts")) {
+          if (!deleted) return { items: [account], nextCursor: null };
+          reads++;
+          if (mode === "outage" && reads === 1)
+            throw Error("Readback unavailable");
+          if (mode === "later page" && !path.includes("cursor="))
+            return { items: [], nextCursor: "next-current-page" };
+          return {
+            items:
+              mode === "missing"
+                ? []
+                : [{ ...account, revision: "8", status: "disabled" }],
+            nextCursor: null,
+          };
+        }
+        if (path.endsWith("/connection-capacity")) return verified;
+        return { items: [], nextCursor: null };
+      },
+    );
+    const notify = vi.fn();
+    render(<ConnectionsClient notify={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(reads).toBe(1));
+    expect(notify).not.toHaveBeenCalledWith("Social account disconnected.");
+    expect(screen.queryByText(/Current account is disconnected/)).toBeNull();
+    if (mode === "missing")
+      await screen.findByText(/absent from the complete current list/);
+    else {
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name:
+            mode === "outage"
+              ? "Refresh current accounts"
+              : "Load more accounts",
+        }),
+      );
+      await screen.findByText(/Current account is disconnected at revision 8/);
+    }
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+    ).toHaveLength(1);
+  },
+);
+
+it.each([
+  { ...disconnectReceipt(), accountId: "10000000-0000-4000-8000-000000000099" },
+  { ...disconnectReceipt(), localAccessRevoked: false },
+  { ...disconnectReceipt(), replayed: "yes" },
+  { localAccessRevoked: true },
+])(
+  "retains exact recovery for an unverified disconnect receipt %j",
+  async (receipt) => {
+    let attempts = 0;
+    let accountReads = 0;
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (init?.method === "DELETE")
+          return ++attempts === 1 ? receipt : disconnectReceipt(true);
+        if (path.endsWith("/accounts")) {
+          accountReads++;
+          return {
+            items: [
+              {
+                ...account,
+                ...(attempts > 1 ? { revision: "8", status: "disabled" } : {}),
+              },
+            ],
+            nextCursor: null,
+          };
+        }
+        if (path.endsWith("/connection-capacity")) return verified;
+        return { items: [], nextCursor: null };
+      },
+    );
+    const notify = vi.fn();
+    render(<ConnectionsClient notify={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry original disconnect" }),
+    );
+    await screen.findByText(/Current account is disconnected at revision 8/);
+    const calls = mock.request.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1].body).toBe(calls[1][1].body);
+    expect(accountReads).toBe(2);
+    expect(notify).not.toHaveBeenCalledWith("Social account disconnected.");
+  },
+);
+
+it.each(["old revision", "current abort", "partial empty"] as const)(
+  "does not certify current status from %s readback",
+  async (mode) => {
+    let deleted = false;
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deleted = true;
+          return disconnectReceipt();
+        }
+        if (path.endsWith("/accounts")) {
+          if (!deleted) return { items: [account], nextCursor: null };
+          if (mode === "current abort")
+            throw new DOMException("Transport interrupted", "AbortError");
+          return {
+            items: mode === "partial empty" ? [] : [account],
+            nextCursor: mode === "partial empty" ? "remaining" : null,
+          };
+        }
+        if (path.endsWith("/connection-capacity")) return verified;
+        return { items: [], nextCursor: null };
+      },
+    );
+    render(<ConnectionsClient notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() =>
+      expect(
+        mock.request.mock.calls.filter(([path]) => path.endsWith("/accounts")),
+      ).toHaveLength(2),
+    );
+    if (mode === "current abort") await screen.findByRole("alert");
+    if (mode === "partial empty") {
+      await screen.findByText(/not in the loaded results/);
+      expect(
+        screen.queryByText(
+          "No social accounts connected to this workspace yet.",
+        ),
+      ).toBeNull();
+    } else {
+      await screen.findByText("Current account status is unverified.");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Refresh current accounts" }),
+        ).toHaveProperty("disabled", false),
+      );
+      expect(
+        screen.queryByText(/Current account is connected at revision 7/),
+      ).toBeNull();
+    }
+  },
+);
+
+function disconnectDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+describe.each(["write", "read"] as const)(
+  "disconnect %s scope fencing",
+  (phase) => {
+    it.each([
+      "actor",
+      "workspace",
+      "generation",
+      "role",
+      "signout",
+      "unmount",
+    ] as const)("discards a late result after %s changes", async (change) => {
+      const held = disconnectDeferred<unknown>();
+      let deleted = false;
+      let readStarted = false;
+      mock.request.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (init?.method === "DELETE") {
+            deleted = true;
+            return phase === "write" ? held.promise : disconnectReceipt(true);
+          }
+          if (path.endsWith("/accounts")) {
+            if (deleted) {
+              readStarted = true;
+              return held.promise;
+            }
+            return { items: [account], nextCursor: null };
+          }
+          if (path.endsWith("/connection-capacity")) return verified;
+          return { items: [], nextCursor: null };
+        },
+      );
+      const notify = vi.fn();
+      const view = render(<ConnectionsClient notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Disconnect" }),
+      );
+      if (phase === "read") await waitFor(() => expect(readStarted).toBe(true));
+      const notices = notify.mock.calls.length;
+      mock.request.mockImplementation(async (path: string) =>
+        path.endsWith("/connection-capacity")
+          ? verified
+          : { items: [], nextCursor: null },
+      );
+      if (change === "unmount") view.unmount();
+      else {
+        if (change === "actor") mock.workspace.actor.id = "actor-b";
+        if (change === "workspace")
+          mock.workspace.selectedWorkspace.id = "workspace-b";
+        if (change === "generation") mock.workspace.generation++;
+        if (change === "role") mock.workspace.selectedWorkspace.role = "member";
+        if (change === "signout") mock.workspace.status = "signed_out";
+        view.rerender(<ConnectionsClient notify={notify} />);
+      }
+      await act(async () =>
+        held.resolve(
+          phase === "write"
+            ? disconnectReceipt(true)
+            : {
+                items: [
+                  {
+                    ...account,
+                    displayName: "Obsolete private channel",
+                    revision: "9",
+                  },
+                ],
+                nextCursor: null,
+              },
+        ),
+      );
+      expect(
+        screen.queryByRole("region", { name: "Disconnect recovery" }),
+      ).toBeNull();
+      expect(screen.queryByText(/Obsolete private channel/)).toBeNull();
+      expect(notify).toHaveBeenCalledTimes(notices);
+      expect(
+        mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+      ).toHaveLength(1);
+    });
+  },
+);
+
+it("rejects a held pre-outcome account read as disconnect proof and retries only the original command", async () => {
+  const command = disconnectDeferred<unknown>();
+  const oldRead = disconnectDeferred<unknown>();
+  let accountReads = 0;
+  let deletes = 0;
+  mock.request.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === "DELETE")
+      return ++deletes === 1 ? command.promise : disconnectReceipt(true);
+    if (path.endsWith("/accounts")) {
+      if (++accountReads === 2) return oldRead.promise;
+      return {
+        items: [{ ...account, revision: accountReads > 2 ? "9" : "7" }],
+        nextCursor: null,
+      };
+    }
+    if (path.endsWith("/connection-capacity")) return verified;
+    return { items: [], nextCursor: null };
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refresh current accounts" }),
+  );
+  await waitFor(() => expect(accountReads).toBe(2));
+  await act(async () =>
+    command.reject(Error("Response lost after the read started")),
+  );
+  await act(async () =>
+    oldRead.resolve({
+      items: [{ ...account, revision: "9" }],
+      nextCursor: null,
+    }),
+  );
+  expect(
+    screen.getByText("Current account status is unverified."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText(/Current account is connected at revision 9/),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Disconnect" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry original disconnect" }),
+  );
+  await screen.findByText(/Current account is connected at revision 9/);
+  const calls = mock.request.mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  );
+  expect(calls).toHaveLength(2);
+  expect(calls[1][1].body).toBe(calls[0][1].body);
+});
+
+it("supersedes held continuation on acknowledged disconnect and cannot restore an older account revision", async () => {
+  const oldPage = disconnectDeferred<unknown>();
+  let signal: AbortSignal | undefined;
+  let deleted = false;
+  mock.request.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      deleted = true;
+      return disconnectReceipt(true);
+    }
+    if (path.includes("cursor=")) {
+      signal = init?.signal as AbortSignal;
+      return oldPage.promise;
+    }
+    if (path.endsWith("/accounts"))
+      return {
+        items: [{ ...account, revision: deleted ? "9" : "7" }],
+        nextCursor: deleted ? null : "old-page",
+      };
+    if (path.endsWith("/connection-capacity")) return verified;
+    return { items: [], nextCursor: null };
+  });
+  render(<ConnectionsClient notify={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Load more accounts" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await screen.findByText(/Current account is connected at revision 9/);
+  expect(signal?.aborted).toBe(true);
+  await act(async () =>
+    oldPage.resolve({
+      items: [{ ...account, displayName: "Obsolete channel", revision: "7" }],
+      nextCursor: "obsolete-next",
+    }),
+  );
+  expect(
+    screen.getByText(/Current account is connected at revision 9/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Obsolete channel/)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Load more accounts" }),
+  ).toBeNull();
+  expect(
+    mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+  ).toHaveLength(1);
+});
+
+describe("disconnect observed revision floor", () => {
+  const row = (revision: string, status: string = "connected", extra = {}) => ({
+    ...account,
+    revision,
+    status,
+    ...extra,
+  });
+  const page = (items: unknown[], nextCursor: string | null = null) => ({
+    items,
+    nextCursor,
+  });
+  const drop = () =>
+    mock.request.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  const click = async (name: string) => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  };
+  const summary = () =>
+    screen.getByRole("region", { name: "Disconnect recovery" }).textContent;
+  const enabled = (name: string) => {
+    const button = screen.queryByRole("button", { name }) as HTMLButtonElement;
+    return !!button && !button.disabled;
+  };
+  function setup(
+    sequence: unknown[],
+    replies: unknown[] = [disconnectReceipt(true)],
+  ) {
+    let step = 0,
+      index = 0;
+    mock.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        const data =
+          init?.method === "DELETE"
+            ? replies[index++]
+            : path.includes("/accounts")
+              ? sequence[step++]
+              : path.endsWith("connection-capacity")
+                ? verified
+                : page([]);
+        if (data instanceof Error) throw data;
+        return data;
+      },
+    );
+    const notify = vi.fn();
+    const view = render(<ConnectionsClient notify={notify} />);
+    return { notify, view, step: () => step };
+  }
+  async function initial(sequence: unknown[], replies?: unknown[]) {
+    const h = setup([page([account]), ...sequence], replies);
+    await screen.findByRole("button", { name: "Disconnect" });
+    await click("Disconnect");
+    return h;
+  }
+  const recovered = (s: string) =>
+    screen.queryByText(new RegExp(`Current account .*revision ${s}\\.`));
+  it.each([
+    ["reset lower disabled", "connected", "10", "disabled", "8"],
+    ["reset lower connected", "disabled", "10", "connected", "9"],
+    [
+      "reset contradictory reconnect",
+      "connected",
+      "9",
+      "reconnect_required",
+      "9",
+    ],
+    ["reset contradictory disabled", "connected", "9", "disabled", "9"],
+    ["reset contradictory enabled", "disabled", "10", "connected", "10"],
+    ["same status exact", "connected", "9", "connected", "9"],
+    ["genuine newer restore", "disabled", "10", "connected", "11"],
+    ["genuine newer disabled", "connected", "9", "disabled", "10"],
+  ])("%s", async (label, firstStatus, firstRev, laterStatus, laterRev) => {
+    const h = await initial([
+      page([row(firstRev, firstStatus)]),
+      page([row(laterRev, laterStatus)]),
+    ]);
+    expect(recovered(firstRev)).toBeTruthy();
+    await click("Refresh current accounts");
+
+    expect(h.step()).toBe(3);
+    expect(drop()).toHaveLength(1);
+    if (label.startsWith("reset")) {
+      expect(enabled("Disconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      expect(
+        enabled(
+          laterStatus === "disabled" ? "Reconnect" : "Refresh connection",
+        ),
+      ).toBe(false);
+      expect(summary()).not.toContain(
+        laterStatus === "connected"
+          ? `Current account is connected at revision ${laterRev}`
+          : laterStatus === "disabled"
+            ? `Current account is disconnected at revision ${laterRev}`
+            : `Current account requires reconnection at revision ${laterRev}`,
+      );
+    } else {
+      expect(recovered(laterRev)).toBeTruthy();
+      expect(enabled("Disconnect")).toBe(laterStatus === "connected");
+    }
+  });
+  it.each(["connected", "reconnect_required", "disabled"])(
+    "receipt for revision 7 proves immediate revision 8 must be disabled, got %s",
+    async (status) => {
+      await initial([page([row("8", status)])]);
+
+      expect(enabled("Disconnect")).toBe(false);
+      expect(!!recovered("8")).toBe(status === "disabled");
+    },
+  );
+  it.each(["partial", "outage", "missing", "invalid", "wrong provider"])(
+    "remembers rev10 after %s then older read",
+    async (mode) => {
+      const middle =
+        mode === "partial"
+          ? page([], "page2")
+          : mode === "outage"
+            ? Error("read failed")
+            : mode === "missing"
+              ? page([])
+              : mode === "invalid"
+                ? page([row("0")])
+                : page([row("12", "connected", { provider: "tiktok" })]);
+      await initial([page([row("10", "disabled")]), middle, page([row("9")])]);
+      expect(recovered("10")).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("10")).toBeNull();
+      await click(
+        mode === "partial" ? "Load more accounts" : "Refresh current accounts",
+      );
+
+      expect(enabled("Disconnect")).toBe(false);
+      expect(recovered("9")).toBeNull();
+    },
+  );
+  it.each([
+    "lower",
+    "twice lower",
+    "same opposite",
+    "higher",
+    "same identical",
+  ])("malformed overlapping continuation %s", async (mode) => {
+    const second =
+      mode === "higher"
+        ? row("11")
+        : mode === "same identical"
+          ? row("10", "disabled")
+          : mode === "same opposite"
+            ? row("10")
+            : row("9");
+    await initial([
+      page([row("10", "disabled")], "second"),
+      page([second], mode === "twice lower" ? "third" : null),
+      page([row("9")]),
+    ]);
+    await click("Load more accounts");
+    if (mode === "twice lower") await click("Load more accounts");
+
+    if (mode === "higher") expect(recovered("11")).toBeTruthy();
+    else if (mode === "same identical") expect(recovered("10")).toBeTruthy();
+    else {
+      expect(enabled("Disconnect")).toBe(false);
+      expect(summary()).not.toContain(
+        "Current account is connected at revision",
+      );
+    }
+  });
+  it.each(["same revision", "lower", "higher"])(
+    "reads newer account before historical retry then %s",
+    async (mode) => {
+      const later =
+        mode === "same revision"
+          ? row("10")
+          : mode === "lower"
+            ? row("9")
+            : row("11");
+      await initial(
+        [page([row("10", "disabled")]), page([later])],
+        [Error("lost"), disconnectReceipt(true)],
+      );
+      await click("Refresh current accounts");
+      expect(recovered("10")).toBeTruthy();
+      expect(enabled("Retry original disconnect")).toBe(true);
+      await click("Retry original disconnect");
+
+      expect(drop()).toHaveLength(2);
+      expect(drop()[1]).toEqual(drop()[0]);
+      expect(enabled("Disconnect")).toBe(mode === "higher");
+    },
+  );
+  it.each([408, 409, 422, 503])("typed %i recovery", async (status) => {
+    const error = Object.assign(Error("write failed"), { status });
+    await initial([page([row("9")])], [error, disconnectReceipt(true)]);
+    const retry = status === 408 || status >= 500;
+    expect(enabled("Retry original disconnect")).toBe(retry);
+    expect(enabled("Disconnect")).toBe(false);
+    await click("Refresh current accounts");
+    expect(enabled("Disconnect")).toBe(!retry);
+    expect(drop()).toHaveLength(1);
+  });
+  it("connected lower revision cannot be used as a new disconnect after observed disconnected rev10", async () => {
+    await initial(
+      [
+        page([row("10", "disabled")]),
+        page([row("9")]),
+        page([row("10", "disabled")]),
+      ],
+      [disconnectReceipt(true), Object.assign(Error("old"), { status: 409 })],
+    );
+    await click("Refresh current accounts");
+    if (enabled("Disconnect")) await click("Disconnect");
+    expect(drop()).toHaveLength(1);
+  });
+  it("same revision conflicting statuses within a page do not certify", async () => {
+    await initial([page([row("10", "connected"), row("10", "disabled")])]);
+
+    expect(enabled("Disconnect")).toBe(false);
+    expect(recovered("10")).toBeNull();
+  });
+
+  const connectedActions = () =>
+    mock.request.mock.calls
+      .filter(
+        ([path, init]) =>
+          init?.method === "POST" && path.includes("/connections/"),
+      )
+      .map(([, init]) => {
+        const r = JSON.parse(init.body);
+        return [r.mode, r.expectedAccountRevision];
+      });
+  it.each([
+    ["initial stale row", null, "7", "connected", "Refresh connection"],
+    [
+      "contradictory immediate row",
+      null,
+      "8",
+      "connected",
+      "Refresh connection",
+    ],
+    ["lower disabled", "connected", "8", "disabled", "Reconnect"],
+    ["lower connected", "disabled", "9", "connected", "Refresh connection"],
+    ["conflicting same revision", "connected", "10", "disabled", "Reconnect"],
+    ["legitimate restored row", null, "9", "connected", "Refresh connection"],
+    ["legitimate disabled row", null, "8", "disabled", "Reconnect"],
+  ])(
+    "row operation remains consistent after %s",
+    async (label, earlierStatus, revision, status, button) => {
+      const sequence = [
+        ...(earlierStatus ? [page([row("10", earlierStatus)])] : []),
+        page([row(revision, status)]),
+      ];
+      await initial(sequence);
+      if (earlierStatus) await click("Refresh current accounts");
+      if (enabled(button)) await click(button);
+      expect(connectedActions().length).toBe(
+        label.startsWith("legitimate") ? 1 : 0,
+      );
+    },
+  );
+  it.each([
+    { id: "account-1" },
+    { revision: "0" },
+    { revision: "9000000000000001" },
+  ])(
+    "does not enable actions on an invalid first account row %j",
+    async (fields) => {
+      setup([page([{ ...account, ...fields }])]);
+      await screen.findByRole("button", { name: "Disconnect" });
+      expect(enabled("Disconnect")).toBe(false);
+      expect(enabled("Refresh connection")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      expect(drop()).toHaveLength(0);
+    },
+  );
+  it.each([409, 503])(
+    "checks a contradictory initial revision after a %i disconnect response",
+    async (status) => {
+      await initial(
+        [
+          page([row("7", "disabled")]),
+          page([row("7", "connected")]),
+          page([row("8", "disabled")]),
+        ],
+        [Object.assign(Error("Disconnect response"), { status })],
+      );
+      await click("Refresh current accounts");
+      expect(recovered("7")).toBeNull();
+      expect(enabled("Reconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("7")).toBeTruthy();
+      await click("Refresh current accounts");
+      expect(recovered("8")).toBeTruthy();
+      expect(enabled("Reconnect")).toBe(true);
+      expect(drop()).toHaveLength(1);
+    },
+  );
+  it.each(["pending", "uncertain", "refused"])(
+    "blocks current-row refresh during %s until authoritative readback",
+    async (phase) => {
+      const held = disconnectDeferred<unknown>();
+      const reply =
+        phase === "pending"
+          ? held.promise
+          : phase === "uncertain"
+            ? Error("Reply lost")
+            : Object.assign(Error("Refused"), { status: 409 });
+      await initial([page([row("8", "disabled")])], [reply]);
+      expect(enabled("Refresh connection")).toBe(false);
+      expect(enabled("Disconnect")).toBe(false);
+      expect(
+        screen.getByText(/Workspace channel · Current status unverified/),
+      ).toBeTruthy();
+      if (phase === "pending")
+        await act(async () => held.resolve(disconnectReceipt()));
+      else await click("Refresh current accounts");
+      expect(enabled("Reconnect")).toBe(true);
+      expect(recovered("8")).toBeTruthy();
+      expect(drop()).toHaveLength(1);
+    },
+  );
+});
+
+describe("saved-only platform request recovery", () => {
+  const path = "/api/publishing/workspaces/:workspaceId/requests";
+  const setupRequest = (
+    post: (body: Record<string, unknown>) => Promise<unknown>,
+  ) => {
+    const notify = vi.fn();
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === "POST")
+        return post(JSON.parse(String(init.body)));
+      return { items: [], nextCursor: null };
+    });
+    const view = render(<ConnectionsClient notify={notify} />);
+    return { ...view, notify };
+  };
+  const fillRequest = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Platform" }), {
+      target: { value: "youtube" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "  Save my request  " } },
+    );
+  };
+  it("retains the exact command after lost response and hide/reopen until deliberate retry", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let attempt = 0;
+    const h = setupRequest(async (body) => {
+      bodies.push(body);
+      if (!attempt++) throw new TypeError("Lost response");
+      return {
+        id: "10000000-0000-4000-8000-000000000099",
+        commandKey: body.commandKey,
+        saved: true,
+        sent: false,
+      };
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(bodies).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact platform request" }),
+    );
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    const writes = mock.request.mock.calls.filter(
+      ([url, init]) => url === path && init?.method === "POST",
+    );
+    expect(writes[1][1].body).toBe(writes[0][1].body);
+    expect(bodies[0]).toEqual({
+      commandKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      platform: "youtube",
+      details: "Save my request",
+    });
+    expect(h.notify).toHaveBeenCalledWith(
+      "Platform request saved. Nothing was sent.",
+    );
+  });
+  it("rejects an unverified successful transport response", async () => {
+    const h = setupRequest(async () => ({}));
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Retry exact platform request" }),
+    ).toBeTruthy();
+  });
+  const receipt = (commandKey: unknown) => ({
+    id: "10000000-0000-4000-8000-000000000099",
+    commandKey,
+    saved: true,
+    sent: false,
+  });
+  it("locks duplicate clicks and survives a concurrent recent-history refresh", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest((body) => {
+      bodies.push(body);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    });
+    expect(bodies).toHaveLength(1);
+    await screen.findByText("No recent platform requests.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh recent platform requests" }),
+    );
+    await screen.findByText("No recent platform requests.");
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    await act(async () => finish?.(receipt(bodies[0].commandKey)));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+  });
+  it("allows corrections only after a definite validation refusal", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      throw new ApiError("VALIDATION_ERROR", "Invalid details", 400);
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/request was refused/);
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", false);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "Corrected details" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].commandKey).not.toBe(bodies[0].commandKey);
+    expect(bodies[1].details).toBe("Corrected details");
+  });
+  it.each(["AbortError", "503"])(
+    "keeps exact retry on current %s failure",
+    async (mode) => {
+      const bodies: Record<string, unknown>[] = [];
+      setupRequest(async (body) => {
+        bodies.push(body);
+        if (mode === "AbortError")
+          throw new DOMException("Transport stopped", "AbortError");
+        throw new ApiError("INTERNAL_ERROR", "Unknown", 503);
+      });
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      await screen.findByText(/outcome is unknown/);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact platform request" }),
+      );
+      await waitFor(() => expect(bodies).toHaveLength(2));
+      expect(bodies[1]).toEqual(bodies[0]);
+    },
+  );
+  it.each(["key", "id", "sent", "saved"])(
+    "refuses an unusable %s receipt",
+    async (field) => {
+      const h = setupRequest(async (body) => ({
+        ...receipt(body.commandKey),
+        [field === "key" ? "commandKey" : field]:
+          field === "key"
+            ? "10000000-0000-4000-8000-000000000088"
+            : field === "id"
+              ? "bad"
+              : field === "sent",
+      }));
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      await screen.findByText(/outcome is unknown/);
+      expect(h.notify).not.toHaveBeenCalled();
+    },
+  );
+  it("stops retrying with a duplicate warning and creates no hidden command", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      throw new TypeError("lost");
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop retrying this request" }),
+    );
+    expect(bodies).toHaveLength(1);
+    expect(screen.getByText(/previous save remains unconfirmed/)).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].commandKey).not.toBe(bodies[0].commandKey);
+  });
+  it("reads recent own requests lazily without revealing other fields or dispatching", async () => {
+    const h = setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === path && !init?.method
+        ? {
+            items: [
+              {
+                id: "10000000-0000-4000-8000-000000000099",
+                platform: "other",
+                createdAt: "2026-12-16T10:00:00.123Z",
+                sent: false,
+                details: "private omitted content",
+                otherName: "private platform name",
+              },
+            ],
+          }
+        : original(url, init),
+    );
+    expect(
+      mock.request.mock.calls.filter(([url]) => url === path),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText("Other platform", { exact: false });
+    expect(
+      screen.queryByText(/private omitted content|private platform name/),
+    ).toBeNull();
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+  it("reports read failures and allows a read-only retry", async () => {
+    setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let fail = true;
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && !init?.method) {
+        if (fail) throw new Error("offline");
+        return { items: [] };
+      }
+      return original(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText(/Recent requests could not be loaded/);
+    expect(screen.queryByText("No recent platform requests.")).toBeNull();
+    fail = false;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh recent platform requests" }),
+    );
+    await screen.findByText("No recent platform requests.");
+    expect(
+      mock.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+  it("does not let a late older history failure replace the reopened read", async () => {
+    setupRequest(async (body) => receipt(body.commandKey));
+    const original = mock.request.getMockImplementation();
+    if (!original) throw Error("Missing transport");
+    let reject: ((reason: unknown) => void) | undefined;
+    let reads = 0;
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && !init?.method) {
+        if (!reads++)
+          return new Promise((_resolve, no) => {
+            reject = no;
+          });
+        return { items: [] };
+      }
+      return original(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText("No recent platform requests.");
+    await act(async () => reject?.(new Error("older failed")));
+    expect(
+      screen.queryByText(/Recent requests could not be loaded/),
+    ).toBeNull();
+  });
+  it.each(["workspace", "actor", "generation", "role", "signed out"])(
+    "discards late receipts across %s changes",
+    async (change) => {
+      let finish: ((value: unknown) => void) | undefined;
+      let key: unknown;
+      const h = setupRequest((body) => {
+        key = body.commandKey;
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      });
+      await fillRequest();
+      fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+      if (change === "workspace")
+        mock.workspace.selectedWorkspace.id = "workspace-b";
+      if (change === "actor") mock.workspace.actor.id = "actor-b";
+      if (change === "generation") mock.workspace.generation++;
+      if (change === "role") mock.workspace.selectedWorkspace.role = "member";
+      if (change === "signed out") mock.workspace.status = "signed_out";
+      h.rerender(<ConnectionsClient notify={h.notify} />);
+      await act(async () => finish?.(receipt(key)));
+      expect(h.notify).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText("Platform request saved. Nothing was sent."),
+      ).toBeNull();
+    },
+  );
+  it("requires a separate trimmed single-line other platform name", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    setupRequest(async (body) => {
+      bodies.push(body);
+      return receipt(body.commandKey);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+      { target: { value: "  Need support\nMore details\tplease  " } },
+    );
+    expect(screen.getByRole("button", { name: "Save request" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+      target: { value: "  Separate service  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies[0]).toMatchObject({
+      platform: "other",
+      otherName: "Separate service",
+      details: "Need support\nMore details\tplease",
+    });
+  });
+  it.each(["\u0000", "\u0001", "\u007f", "\u0085", "\ud800"])(
+    "blocks invalid details text %j",
+    async (character) => {
+      const bodies: Record<string, unknown>[] = [];
+      setupRequest(async (body) => {
+        bodies.push(body);
+        return receipt(body.commandKey);
+      });
+      await fillRequest();
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "What do you need?" }),
+        { target: { value: `text${character}end` } },
+      );
+      expect(
+        screen.getByRole("button", { name: "Save request" }),
+      ).toHaveProperty("disabled", true);
+      expect(bodies).toHaveLength(0);
+    },
+  );
+  it("reads authoritative recent history after remount without recovering or repeating an in-memory command", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const h = setupRequest(async (body) => {
+      bodies.push(body);
+      throw new Error("lost");
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText(/outcome is unknown/);
+    h.unmount();
+    mock.request.mockImplementation(async (url: string) =>
+      url === path
+        ? {
+            items: [
+              {
+                id: "10000000-0000-4000-8000-000000000099",
+                platform: "youtube",
+                createdAt: "2026-12-16T10:00:00.000Z",
+                sent: false,
+              },
+            ],
+          }
+        : { items: [], nextCursor: null },
+    );
+    render(<ConnectionsClient notify={h.notify} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    await screen.findByText(/saved, nothing sent/);
+    expect(
+      screen.queryByRole("button", { name: "Retry exact platform request" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("value", "");
+    expect(bodies).toHaveLength(1);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+  it("restarts reads in StrictMode without duplicating a deliberate save", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    mock.request.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        bodies.push(body);
+        return receipt(body.commandKey);
+      }
+      return { items: [], nextCursor: null };
+    });
+    render(
+      <StrictMode>
+        <ConnectionsClient notify={vi.fn()} />
+      </StrictMode>,
+    );
+    await fillRequest();
+    await screen.findByText("No recent platform requests.");
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(bodies).toHaveLength(1);
+  });
+  it("ignores a late receipt when current authority changes before a render", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    let key: unknown;
+    const h = setupRequest((body) => {
+      key = body.commandKey;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    mock.workspace.generation++;
+    await act(async () => finish?.(receipt(key)));
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Platform request saved. Nothing was sent."),
+    ).toBeNull();
+  });
+  it.each(["date", "count", "sent", "duplicate"])(
+    "rejects malformed recent history %s",
+    async (mode) => {
+      setupRequest(async (body) => receipt(body.commandKey));
+      const item = {
+        id: "10000000-0000-4000-8000-000000000099",
+        platform: "youtube",
+        createdAt: "2026-12-16T10:00:00.000Z",
+        sent: false,
+      };
+      const original = mock.request.getMockImplementation();
+      if (!original) throw Error("Missing transport");
+      mock.request.mockImplementation(
+        async (url: string, init?: RequestInit) =>
+          url === path && !init?.method
+            ? {
+                items:
+                  mode === "count"
+                    ? Array.from({ length: 6 }, (_, i) => ({
+                        ...item,
+                        id: `10000000-0000-4000-8000-00000000000${i}`,
+                      }))
+                    : mode === "duplicate"
+                      ? [item, item]
+                      : [
+                          {
+                            ...item,
+                            ...(mode === "date"
+                              ? { createdAt: "yesterday" }
+                              : { sent: true }),
+                          },
+                        ],
+              }
+            : original(url, init),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Request a platform" }),
+      );
+      await screen.findByText(/Recent requests could not be loaded/);
+      expect(screen.queryByText("No recent platform requests.")).toBeNull();
+      expect(screen.queryByText(/saved, nothing sent/)).toBeNull();
+    },
+  );
+  it.each(["\t", "\u2028", "\udfff"])(
+    "rejects invalid other platform name %j",
+    async (character) => {
+      setupRequest(async (body) => receipt(body.commandKey));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Request a platform" }),
+      );
+      fireEvent.change(screen.getByRole("textbox", { name: "Platform name" }), {
+        target: { value: `A${character}B` },
+      });
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "What do you need?" }),
+        { target: { value: "Useful details" } },
+      );
+      expect(
+        screen.getByRole("button", { name: "Save request" }),
+      ).toHaveProperty("disabled", true);
+    },
+  );
+  it("preserves an in-flight command through hide and reopen without redispatch", async () => {
+    let finish: ((value: unknown) => void) | undefined;
+    const bodies: Record<string, unknown>[] = [];
+    const h = setupRequest((body) => {
+      bodies.push(body);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await fillRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Save request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(screen.getByText("Saving the platform request.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Request a platform" }));
+    expect(
+      screen.getByRole("textbox", { name: "What do you need?" }),
+    ).toHaveProperty("disabled", true);
+    expect(bodies).toHaveLength(1);
+    await act(async () => finish?.(receipt(bodies[0].commandKey)));
+    await screen.findByText("Platform request saved. Nothing was sent.");
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(bodies).toHaveLength(1);
+  });
+});

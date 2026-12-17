@@ -206,6 +206,8 @@ function StudioWorkspace({
       const requestId = ++listRequest.current;
       const filters = options.filters ?? listFilters;
       setListLoading(true);
+      setListError("");
+      if (!options.append) setNextCursor(null);
       try {
         const query = new URLSearchParams({ limit: "24" });
         if (options.cursor) query.set("cursor", options.cursor);
@@ -228,7 +230,16 @@ function StudioWorkspace({
       } catch (error) {
         if (requestId !== listRequest.current || api.isCurrent?.() === false)
           return;
-        if (!options.append) setCreatives([]);
+        const denied =
+          typeof error === "object" &&
+          error !== null &&
+          "status" in error &&
+          [401, 403, 404].includes(Number(error.status));
+        if (!options.append || denied) setCreatives([]);
+        if (denied) {
+          setNextCursor(null);
+          setSelected(null);
+        }
         setListError(apiMessage(error));
       } finally {
         if (requestId === listRequest.current && api.isCurrent?.() !== false) {
@@ -850,23 +861,34 @@ function Library({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {error ? (
-        <Empty title="Workspace drafts are unavailable" description={error}>
-          <Button onClick={onRefresh}>Try again</Button>
+      {error && (
+        <Empty
+          title={
+            nextCursor
+              ? "More workspace drafts are unavailable"
+              : "Workspace drafts are unavailable"
+          }
+          description={error}
+        >
+          <Button onClick={nextCursor ? onLoadMore : onRefresh}>
+            {nextCursor ? "Retry more drafts" : "Try again"}
+          </Button>
+          {nextCursor && <Button onClick={onRefresh}>Refresh drafts</Button>}
         </Empty>
+      )}
+      {creatives.length && (!loading || nextCursor) ? (
+        <PostGrid creatives={creatives} onSelect={onSelect} />
       ) : loading ? (
         <div className="surface" role="status">
           Loading workspace drafts…
         </div>
-      ) : creatives.length ? (
-        <PostGrid creatives={creatives} onSelect={onSelect} />
-      ) : (
+      ) : !error ? (
         <Empty
           title="No saved drafts"
           description="Saved Creative drafts will appear here. No demo posts are copied into this workspace."
         />
-      )}
-      {nextCursor && (
+      ) : null}
+      {nextCursor && !error && (
         <Button onClick={onLoadMore} disabled={loading}>
           {loading ? "Loading…" : "Show more"}
         </Button>

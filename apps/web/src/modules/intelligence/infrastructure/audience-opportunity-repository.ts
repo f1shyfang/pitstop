@@ -5,6 +5,10 @@ import type {
   OpportunityRepository,
 } from "../application/audience-opportunities";
 import { IntelligenceError } from "../domain/errors";
+import {
+  evidenceContentDue,
+  insightContentDue,
+} from "./content-retention-visibility";
 import type {
   AppTxExecutor,
   IntelligenceRepository,
@@ -60,6 +64,7 @@ export function createOpportunityRepository(
       for (const ref of refs) {
         const [source] = await rows<{
           current_revision: number;
+          expired: boolean;
           redacted_at: Date | null;
           excerpt: string | null;
           kind: string;
@@ -72,11 +77,12 @@ export function createOpportunityRepository(
           head_provider_version: string | null;
         }>(
           tx,
-          sql`SELECT e.current_revision,e.redacted_at,e.kind,e.origin,e.provider AS head_provider,e.provider_version AS head_provider_version,r.excerpt,r.origin AS revision_origin,r.source_class,r.provider,r.provider_version FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=${ref.revision} WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${ref.evidence_id}::uuid FOR SHARE OF e,r`,
+          sql`SELECT e.current_revision,e.redacted_at,${evidenceContentDue(sql`e.workspace_id`, sql`e.id`)} AS expired,e.kind,e.origin,e.provider AS head_provider,e.provider_version AS head_provider_version,r.excerpt,r.origin AS revision_origin,r.source_class,r.provider,r.provider_version FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=${ref.revision} WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${ref.evidence_id}::uuid FOR SHARE OF e,r`,
         );
         if (
           !source ||
           source.redacted_at ||
+          source.expired ||
           source.current_revision !== ref.revision ||
           !source.excerpt?.trim()
         )
@@ -119,14 +125,16 @@ export function createOpportunityRepository(
         version: number;
         status: string;
         kind: string;
+        expired: boolean;
       }>(
         tx,
-        sql`SELECT version,status,kind FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${input.insightId}::uuid FOR SHARE`,
+        sql`SELECT version,status,kind,${insightContentDue(sql`i.workspace_id`, sql`i.id`, sql`i.created_at`)} AS expired FROM intelligence_insights i WHERE workspace_id=${workspaceId}::uuid AND id=${input.insightId}::uuid FOR SHARE`,
       );
       if (!insight) throw new IntelligenceError("not_found");
       if (
         insight.version !== input.expectedInsightVersion ||
         insight.status !== "accepted" ||
+        insight.expired ||
         insight.kind !== "customer"
       )
         throw new IntelligenceError("conflict", "insight_not_current_customer");

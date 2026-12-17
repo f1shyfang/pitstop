@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearCampaignStartMemory } from "./campaign-start-recovery";
 import { Strategy } from "./strategy";
 
 const {
@@ -37,14 +38,22 @@ const {
     setWorkspaceId: (value: string) => {
       workspaceId = value;
     },
-    nextIdempotencyKey: () => `intent-${++idempotencySequence}`,
+    nextIdempotencyKey: () =>
+      `b03ae3c7-0761-4dc9-8594-${String(++idempotencySequence).padStart(12, "0")}`,
     resetIdempotencyKey: () => {
       idempotencySequence = 0;
     },
   };
 });
 
-const researchHarness = vi.hoisted(() => ({ enabled: false, role: "owner" }));
+const researchHarness = vi.hoisted(() => ({
+  enabled: false,
+  role: "owner",
+  actor: "actor-a",
+  session: "session-a",
+  status: "ready",
+  joinedAt: "2026-01-01",
+}));
 vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
   const actual = await vi.importActual<
     typeof import("@/modules/planning/presentation/campaign-research-panel")
@@ -61,17 +70,39 @@ vi.mock("@/modules/planning/presentation/campaign-research-panel", async () => {
 beforeEach(() => {
   researchHarness.enabled = false;
   researchHarness.role = "owner";
+  researchHarness.actor = "actor-a";
+  researchHarness.session = "session-a";
+  researchHarness.status = "ready";
+  researchHarness.joinedAt = "2026-01-01";
 });
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, sessionId: "session-a" }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: researchHarness.session,
+  }),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({
-    status: "ready",
-    actor: { id: "actor-a" },
+    current: () => ({
+      status: researchHarness.status,
+      actor: { id: researchHarness.actor },
+      generation: getGeneration(),
+      selectedWorkspace: {
+        id: getWorkspaceId(),
+        role: researchHarness.role,
+        joinedAt: researchHarness.joinedAt,
+      },
+    }),
+    status: researchHarness.status,
+    actor: { id: researchHarness.actor },
     generation: getGeneration(),
-    selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
+    selectedWorkspace: {
+      id: getWorkspaceId(),
+      role: researchHarness.role,
+      joinedAt: researchHarness.joinedAt,
+    },
   }),
 }));
 
@@ -105,7 +136,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 
 vi.mock("./ui", () => ({
   Button: ({
@@ -732,6 +764,7 @@ describe("Planner angle pagination", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
+    sessionStorage.clear();
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
@@ -785,6 +818,308 @@ describe("Planner angle pagination", () => {
     return new URL(path, "http://localhost");
   }
 
+  it("mounts verified suggestion acceptance without saving or replacing dirty campaign angle choices", async () => {
+    const aid = "10000000-0000-4000-8000-000000000001",
+      rid = "10000000-0000-4000-8000-000000000002",
+      resultId = "10000000-0000-4000-8000-000000000003",
+      acceptedId = "20000000-0000-4000-8000-000000000001";
+    const request = {
+      id: rid,
+      kind: "angle_suggestion",
+      audienceId: aid,
+      state: "succeeded",
+      version: 1,
+      attempt: 1,
+      errorCode: null,
+      resultId,
+      canRetry: false,
+      canCancel: false,
+      createdAt: "2026-12-17T00:00:00Z",
+    };
+    let accepted = false;
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/accept")) {
+          accepted = true;
+          return { resultId, audienceId: aid, angleIds: [acceptedId] };
+        }
+        if (path === campaignPath)
+          return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+        if (path === "/api/planning/audiences")
+          return { items: [{ ...audienceA, id: aid }] };
+        if (path === "/api/planning/objective")
+          return { text: "Goal", version: 1 };
+        if (path.startsWith("/api/planning/angles?"))
+          return {
+            items: [
+              angle("existing-a", "Selected existing"),
+              angle("existing-b", "Dirty selected"),
+            ],
+            nextCursor: null,
+          };
+        if (path.startsWith("/api/planning/angle-suggestions?"))
+          return { items: [request] };
+        if (path === `/api/planning/requests/${rid}`) return request;
+        if (path === `/api/planning/suggestion-results/${resultId}`)
+          return {
+            id: resultId,
+            requestId: rid,
+            audienceId: aid,
+            adapterId: "Controlled provenance",
+            modelId: "Controlled model",
+            suggestions: Array.from({ length: 5 }, (_, index) => ({
+              index,
+              name: `Suggestion ${index}`,
+              description: `Description ${index}`,
+              acceptedAngle:
+                accepted && index === 0
+                  ? {
+                      ...angle(acceptedId, "Accepted current angle"),
+                      provenance: "provider",
+                    }
+                  : null,
+            })),
+          };
+        throw Error(
+          `Unexpected mounted suggestion path ${path} ${init?.method}`,
+        );
+      },
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /Dirty selected/ }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Angle name" }), {
+      target: { value: "Unsaved manual angle" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open angle request" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Read verified suggestions" }),
+    );
+    fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected angles" }),
+    );
+    const offered = await screen.findByRole("checkbox", {
+      name: /Accepted current angle/,
+    });
+    expect(offered).toHaveProperty("checked", false);
+    expect(
+      screen.getByRole("checkbox", { name: /Selected existing/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("checkbox", { name: /Dirty selected/ }),
+    ).toHaveProperty("checked", true);
+    expect(screen.getByDisplayValue("Unsaved manual angle")).toBeTruthy();
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method),
+    ).toHaveLength(1);
+    const row = offered.closest(".info-row");
+    expect(row).not.toBeNull();
+    expect(
+      within(row as HTMLElement).getByRole("button", { name: "Edit angle" }),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    "delayedFirstPage",
+    "staleArchive",
+    "heldRefresh",
+    "heldRefreshEdit",
+  ])(
+    "preserves existing angle pages and fresh accepted lifecycle for %s",
+    async (mode) => {
+      const aid = "10000000-0000-4000-8000-000000000001",
+        rid = "10000000-0000-4000-8000-000000000002",
+        resultId = "10000000-0000-4000-8000-000000000003",
+        acceptedId = "20000000-0000-4000-8000-000000000001";
+      const request = {
+        id: rid,
+        kind: "angle_suggestion",
+        audienceId: aid,
+        state: "succeeded",
+        version: 1,
+        attempt: 1,
+        errorCode: null,
+        resultId,
+        canRetry: false,
+        canCancel: false,
+        createdAt: "2026-12-17T00:00:00Z",
+      };
+      let accepted = false;
+      const held = deferred<{
+          items: ReturnType<typeof angle>[];
+          nextCursor: string;
+        }>(),
+        firstPage = {
+          items: [
+            angle("existing-a", "Selected existing"),
+            angle("existing-b", "Other choice"),
+          ],
+          nextCursor: "cursor-a",
+        };
+      const heldResult = deferred<unknown>();
+      let resultReads = 0;
+      let capturedResult: unknown;
+      let page = 0,
+        archived = false,
+        edited = false;
+      const current = () => ({
+        ...angle(
+          acceptedId,
+          edited ? "Edited accepted angle" : "Accepted current angle",
+        ),
+        version: archived || edited ? 2 : 1,
+        provenance: "provider",
+        active: !archived,
+        audienceId: aid,
+      });
+      planningFetch.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (
+            path === `/api/planning/angles/${acceptedId}` &&
+            init?.method === "PATCH"
+          ) {
+            edited = true;
+            return current();
+          }
+          if (path.endsWith("/accept")) {
+            accepted = true;
+            return { resultId, audienceId: aid, angleIds: [acceptedId] };
+          }
+          if (path.endsWith("/archive")) {
+            archived = true;
+            return current();
+          }
+          if (path === campaignPath)
+            return campaign({ audienceId: aid, angleIds: ["existing-a"] });
+          if (path === "/api/planning/audiences")
+            return { items: [{ ...audienceA, id: aid }] };
+          if (path === "/api/planning/objective")
+            return { text: "Goal", version: 1 };
+          if (path.startsWith("/api/planning/angles?")) {
+            page++;
+            if (page === 1 && mode === "delayedFirstPage") return held.promise;
+            return { ...firstPage, items: firstPage.items };
+          }
+          if (path.startsWith("/api/planning/angle-suggestions?"))
+            return { items: [request] };
+          if (path === `/api/planning/requests/${rid}`) return request;
+          if (path === `/api/planning/suggestion-results/${resultId}`) {
+            const value = {
+              id: resultId,
+              requestId: rid,
+              audienceId: aid,
+              adapterId: "test",
+              modelId: "angle",
+              suggestions: Array.from({ length: 5 }, (_, index) => ({
+                index,
+                name: `Suggestion ${index}`,
+                description: `Description ${index}`,
+                acceptedAngle: accepted && index === 0 ? current() : null,
+              })),
+            };
+            resultReads++;
+            if (mode.startsWith("heldRefresh") && resultReads === 3) {
+              capturedResult = value;
+              return heldResult.promise;
+            }
+            return value;
+          }
+          throw Error(`unexpected request ${path}`);
+        },
+      );
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      const click = async (name: string) => {
+        fireEvent.click(await screen.findByRole("button", { name }));
+      };
+      await click("Open angle request");
+      await click("Read verified suggestions");
+      fireEvent.click(await screen.findByLabelText("Accept suggestion 1"));
+      const acceptButton = screen.getByRole("button", {
+        name: "Accept selected angles",
+      });
+      expect(acceptButton).toHaveProperty("disabled", false);
+      fireEvent.click(acceptButton);
+      const offered = await screen.findByRole("checkbox", {
+        name: /Accepted current angle/,
+      });
+      if (mode === "delayedFirstPage") {
+        await act(async () => held.resolve(firstPage));
+        const selected = screen.queryByRole("checkbox", {
+          name: /Selected existing/,
+        });
+        const more = screen.queryByRole("button", { name: "Load more angles" });
+
+        expect(selected).toHaveProperty("checked", true);
+        expect(more).toBeTruthy();
+        expect(page).toBe(1);
+      } else {
+        if (mode.startsWith("heldRefresh")) {
+          await click("Refresh accepted angles in the angle list");
+          await waitFor(() => expect(resultReads).toBe(3));
+        }
+        if (mode === "heldRefreshEdit") {
+          fireEvent.click(
+            within(offered.closest(".info-row") as HTMLElement).getByRole(
+              "button",
+              { name: "Edit angle" },
+            ),
+          );
+          const editor = screen.getByRole("form", {
+            name: "Edit angle Accepted current angle",
+          });
+          fireEvent.change(
+            within(editor).getByRole("textbox", { name: "Angle name" }),
+            { target: { value: "Edited accepted angle" } },
+          );
+          fireEvent.submit(editor);
+          await waitFor(() => expect(page).toBe(2));
+          await screen.findByRole("checkbox", {
+            name: /Edited accepted angle/,
+          });
+          await act(async () => heldResult.resolve(capturedResult));
+          expect(
+            screen.getByRole("checkbox", { name: /Edited accepted angle/ }),
+          ).toHaveProperty("disabled", false);
+          expect(
+            screen.queryByRole("checkbox", { name: /Accepted current angle/ }),
+          ).toBeNull();
+          return;
+        }
+        fireEvent.click(
+          within(offered.closest(".info-row") as HTMLElement).getByRole(
+            "button",
+            {
+              name: "Archive angle",
+            },
+          ),
+        );
+        await click("Confirm archive");
+        await waitFor(() => expect(page).toBe(2));
+        await act(async () => {});
+        const first = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+        expect(!first || first.hasAttribute("disabled")).toBe(true);
+
+        if (mode === "heldRefresh")
+          await act(async () => heldResult.resolve(capturedResult));
+        else await click("Refresh accepted angles in the angle list");
+        await act(async () => {});
+        expect(resultReads).toBe(3);
+        const resumed = screen.queryByRole("checkbox", {
+          name: /Accepted current angle/,
+        });
+
+        expect(!resumed || resumed.hasAttribute("disabled")).toBe(true);
+      }
+    },
+  );
   function hasListItemContaining(value: string) {
     return screen
       .getAllByRole("listitem")
@@ -3327,4 +3662,579 @@ describe("Planner angle pagination", () => {
     ).toBeNull();
     expect(screen.getByText("Plan a campaign", { exact: true })).toBeTruthy();
   });
+});
+
+function campaignTransport() {
+  const transport = planningFetch.getMockImplementation();
+  if (!transport) throw new Error("Campaign transport fixture missing");
+  return transport;
+}
+
+describe("Manual campaign start recovery", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  beforeEach(() => {
+    planningFetch.mockReset();
+    navigation.push.mockReset();
+    setGeneration(1);
+    setWorkspaceId("workspace-1");
+    resetIdempotencyKey();
+    sessionStorage.clear();
+    clearCampaignStartMemory();
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (init?.method === "POST")
+          return { id: "11111111-1111-4111-8111-111111111111" };
+        if (path.endsWith("audiences"))
+          return {
+            items: [
+              {
+                id: "22222222-2222-4222-8222-222222222222",
+                label: "Audience",
+                version: 1,
+                active: true,
+              },
+            ],
+          };
+        if (path.endsWith("campaigns")) return { items: [] };
+        return null;
+      },
+    );
+  });
+  const entries = [
+    ["/strategy/new", "Plan for this audience"],
+    ["/strategy/22222222-2222-4222-8222-222222222222/plan", "Open planner"],
+  ];
+  it.each(entries)("serializes held clicks at %s", async (path, label) => {
+    const held = deferred<{ id: string }>();
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" ? held.promise : original(url, init),
+    );
+    render(<Strategy path={path} notify={vi.fn()} />);
+    const button = await screen.findByRole("button", { name: label });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    await act(async () =>
+      held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+    );
+  });
+  it.each(entries)(
+    "replays the committed lost command at %s",
+    async (path, label) => {
+      const original = campaignTransport();
+      const committed = new Map<string, { id: string }>();
+      let replyLost = false;
+      planningFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          const key = (init.headers as Record<string, string>)[
+            "Idempotency-Key"
+          ];
+          let campaign = committed.get(key);
+          if (!campaign) {
+            campaign = { id: crypto.randomUUID() };
+            committed.set(key, campaign);
+          }
+          if (!replyLost) {
+            replyLost = true;
+            return Promise.reject(new TypeError("lost committed reply"));
+          }
+          return Promise.resolve(campaign);
+        }
+        if (url.endsWith("campaigns"))
+          return Promise.resolve({ items: [...committed.values()] });
+        return original(url, init);
+      });
+      render(<Strategy path={path} notify={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: label }));
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Retry exact campaign start",
+        }),
+      );
+      await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+      const writes = planningFetch.mock.calls.filter(
+        ([, init]) => init?.method === "POST",
+      );
+      expect(writes).toHaveLength(2);
+      expect(writes[1][1]).toEqual(writes[0][1]);
+      expect(committed.size).toBe(1);
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/strategy/campaign/${[...committed.values()][0].id}`,
+      );
+    },
+  );
+
+  it("retains held ownership across a same-authority focus remount and distinguishes acknowledged success", async () => {
+    const held = deferred<{ id: string }>();
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" ? held.promise : original(url, init),
+    );
+    const view = render(<Strategy path={entries[0][0]} notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: entries[0][1] }));
+    view.unmount();
+    setGeneration(2);
+    render(<Strategy path={entries[0][0]} notify={vi.fn()} />);
+    expect(
+      (
+        await screen.findByRole("button", {
+          name: "Retry exact campaign start",
+        })
+      ).hasAttribute("disabled"),
+    ).toBe(true);
+    await act(async () =>
+      held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+    );
+    expect(navigation.push).not.toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open created campaign" }),
+    );
+    expect(navigation.push).toHaveBeenCalledWith(
+      "/strategy/campaign/11111111-1111-4111-8111-111111111111",
+    );
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it("recovers a lost reply after memory loss from only the ID command on this device", async () => {
+    const original = campaignTransport();
+    let writes = 0;
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" && ++writes === 1
+        ? Promise.reject(new Error("lost"))
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[0][0]} notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: entries[0][1] }));
+    await screen.findByText(/may already have been created/);
+    view.unmount();
+    clearCampaignStartMemory();
+    setGeneration(2);
+    render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry exact campaign start" }),
+    );
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    const commands = planningFetch.mock.calls.filter(
+      ([, i]) => i?.method === "POST",
+    );
+    expect(commands[1][1]).toEqual(commands[0][1]);
+    expect(
+      sessionStorage.getItem(sessionStorage.key(0) ?? "missing-marker"),
+    ).not.toContain("Audience");
+  });
+  it("blocks a different audience entry during unresolved creation and rejects the old page follow-up", async () => {
+    const held = deferred<{ id: string }>();
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" ? held.promise : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    view.rerender(
+      <Strategy
+        path="/strategy/33333333-3333-4333-8333-333333333333/plan"
+        notify={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await act(async () =>
+      held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+    );
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it.each(["actor", "session", "role", "joinedAt", "workspace", "denied"])(
+    "suppresses late navigation and recovery after %s changes",
+    async (change) => {
+      const held = deferred<{ id: string }>();
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST" ? held.promise : original(url, init),
+      );
+      const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      if (change === "workspace") setWorkspaceId("workspace-2");
+      else if (change === "denied") researchHarness.status = "error";
+      else
+        researchHarness[change as "actor" | "session" | "role" | "joinedAt"] =
+          "changed";
+      setGeneration(2);
+      view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      await act(async () =>
+        held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+      );
+      expect(navigation.push).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Open created campaign" }),
+      ).toBeNull();
+    },
+  );
+  it("requires a pre-send warning when device persistence fails and still supports memory-only exact retry", async () => {
+    const failure = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("quota", "QuotaExceededError");
+      });
+    render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(0);
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: /continue using page memory only/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    );
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    failure.mockRestore();
+  });
+  it("never resends an expired command, and requires explicit review before a separate key", async () => {
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.reject(new Error("lost"))
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await screen.findByText(/may already have been created/);
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.now() + 24 * 60 * 60 * 1000);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    );
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /I reviewed saved campaigns/ }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Prepare a separate campaign" }),
+    );
+    now.mockRestore();
+    view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await waitFor(() =>
+      expect(
+        planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+      ).toHaveLength(2),
+    );
+    const commands = planningFetch.mock.calls.filter(
+      ([, i]) => i?.method === "POST",
+    );
+    expect(commands[1][1].headers).not.toEqual(commands[0][1].headers);
+  });
+  it("keeps a replaced device marker and blocks exact retry rather than overwriting it", async () => {
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.reject(new Error("lost"))
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await screen.findByText(/may already have been created/);
+    const key = sessionStorage.key(0) ?? "missing-marker";
+    sessionStorage.setItem(key, "replacement");
+    view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    );
+    expect(sessionStorage.getItem(key)).toBe("replacement");
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+  });
+
+  it("preserves unreadable recovery until explicit page-memory risk review and never sends automatically", async () => {
+    const storage = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("blocked");
+      });
+    render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(0);
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /continue using page memory only/i,
+      }),
+    );
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    storage.mockRestore();
+  });
+  it("does not accept a malformed acknowledgement or automatically dispatch after focus", async () => {
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.resolve({ id: "not-an-id" })
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await screen.findByText(/may already have been created/);
+    view.unmount();
+    setGeneration(2);
+    render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent(window, new Event("focus"));
+    fireEvent(window, new Event("online"));
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it("keeps a held command locked even after the retry window expires", async () => {
+    const held = deferred<{ id: string }>();
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" ? held.promise : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    view.unmount();
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    render(<Strategy path={entries[0][0]} notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: entries[0][1] }));
+    expect(
+      screen.queryByRole("button", { name: "Prepare a separate campaign" }),
+    ).toBeNull();
+    expect(
+      planningFetch.mock.calls.filter(([, i]) => i?.method === "POST"),
+    ).toHaveLength(1);
+    await act(async () => held.reject(new Error("lost")));
+    now.mockRestore();
+  });
+  it.each([false, true])(
+    "independent late completion after path departure, returned=%s",
+    async (returned) => {
+      const held = deferred<{ id: string }>();
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST" ? held.promise : original(url, init),
+      );
+      const pathA = entries[1][0],
+        pathB = "/strategy/33333333-3333-4333-8333-333333333333/plan";
+      const view = render(<Strategy path={pathA} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      view.rerender(<Strategy path={pathB} notify={vi.fn()} />);
+      if (returned) view.rerender(<Strategy path={pathA} notify={vi.fn()} />);
+      await act(async () =>
+        held.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+      );
+      expect(navigation.push).not.toHaveBeenCalled();
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+      expect(
+        screen.getByRole("button", { name: "Open created campaign" }),
+      ).toBeTruthy();
+    },
+  );
+  it.each(["removed", "malformed"] as const)(
+    "independent changed device %s keeps duplicate-risk review before new intent",
+    async (mode) => {
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Promise.reject(Error("Synthetic lost response"))
+          : original(url, init),
+      );
+      const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      await screen.findByText(/may already have been created/);
+      const first = planningFetch.mock.calls.find(
+        ([, init]) => init?.method === "POST",
+      )?.[1];
+      const storageKey = sessionStorage.key(0) ?? "";
+      if (mode === "removed") sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, "malformed");
+      view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Read current campaign recovery" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Open planner" }),
+      ).toHaveProperty("disabled", true);
+      expect(
+        screen.getByRole("checkbox", { name: /I reviewed saved campaigns/ }),
+      ).toHaveProperty("checked", false);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+      expect(first?.body).toBe(
+        JSON.stringify({ audienceId: "22222222-2222-4222-8222-222222222222" }),
+      );
+    },
+  );
+  it("rechecks missing-marker recovery at dispatch without overwriting a later replacement", async () => {
+    const original = campaignTransport();
+    planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.reject(new Error("lost"))
+        : original(url, init),
+    );
+    const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+    await screen.findByText(/may already have been created/);
+    const key = sessionStorage.key(0) ?? "missing";
+    sessionStorage.removeItem(key);
+    view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Read current campaign recovery" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    ).toHaveProperty("disabled", false);
+    sessionStorage.setItem(key, "newer replacement");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry exact campaign start" }),
+    );
+    expect(sessionStorage.getItem(key)).toBe("newer replacement");
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it.each([
+    "empty",
+    "campaignArray",
+    "audienceArray",
+    "invalidKey",
+    "outerArray",
+    "unexpectedField",
+    "fractionalTime",
+  ] as const)(
+    "malformed campaign recovery marker %s is never treated as a valid intent",
+    async (mode) => {
+      const audienceId = "22222222-2222-4222-8222-222222222222";
+      const marker: Record<string, unknown> = {
+        version: 1,
+        key: crypto.randomUUID(),
+        body: JSON.stringify({ audienceId }),
+        at: Date.now(),
+      };
+      if (mode === "campaignArray")
+        marker.campaignId = ["11111111-1111-4111-8111-111111111111"];
+      if (mode === "audienceArray")
+        marker.body = JSON.stringify({ audienceId: [audienceId] });
+      if (mode === "invalidKey") marker.key = "not-a-uuid";
+      if (mode === "unexpectedField") marker.note = "not command metadata";
+      if (mode === "fractionalTime") marker.at = Date.now() - 0.5;
+      const storageKey = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      sessionStorage.setItem(
+        storageKey,
+        mode === "empty"
+          ? ""
+          : JSON.stringify(mode === "outerArray" ? [marker] : marker),
+      );
+      render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      expect(
+        screen.getByRole("button", { name: "Open planner" }),
+      ).toHaveProperty("disabled", true);
+      expect(
+        screen.queryByRole("button", { name: "Open created campaign" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Retry exact campaign start" }),
+      ).toBeNull();
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(0);
+    },
+  );
+  it.each(["audienceArray", "invalidKey"] as const)(
+    "malformed campaign recovery %s cannot dispatch even after an explicit retry click",
+    async (mode) => {
+      const audienceId = "22222222-2222-4222-8222-222222222222";
+      const marker = {
+        version: 1,
+        key: mode === "invalidKey" ? "not-a-uuid" : crypto.randomUUID(),
+        body: JSON.stringify({
+          audienceId: mode === "audienceArray" ? [audienceId] : audienceId,
+        }),
+        at: Date.now(),
+      };
+      const key = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      sessionStorage.setItem(key, JSON.stringify(marker));
+      render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      const retry = screen.queryByRole("button", {
+        name: "Retry exact campaign start",
+      });
+      if (retry) fireEvent.click(retry);
+      await act(async () => {});
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(0);
+    },
+  );
+  it.each(["rerender", "dispatch"])(
+    "memory-only fallback cannot ignore a later device replacement at %s",
+    async (timing) => {
+      const original = campaignTransport();
+      planningFetch.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Promise.reject(Error("Synthetic unconfirmed request"))
+          : original(url, init),
+      );
+      const unavailable = vi
+        .spyOn(Storage.prototype, "setItem")
+        .mockImplementation(() => {
+          throw Error("Storage blocked");
+        });
+      const view = render(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open planner" }));
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /continue using page memory only/i,
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact campaign start" }),
+      );
+      await screen.findByText(/may already have been created/);
+      unavailable.mockRestore();
+      const key = `fastlane:campaign-start:v1:${JSON.stringify([researchHarness.actor, researchHarness.session, getWorkspaceId(), researchHarness.role, researchHarness.joinedAt])}`;
+      const replacement = JSON.stringify({
+        version: 1,
+        key: crypto.randomUUID(),
+        body: JSON.stringify({
+          audienceId: "33333333-3333-4333-8333-333333333333",
+        }),
+        at: Date.now(),
+      });
+      sessionStorage.setItem(key, replacement);
+      if (timing === "rerender")
+        view.rerender(<Strategy path={entries[1][0]} notify={vi.fn()} />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry exact campaign start" }),
+      );
+      await act(async () => {});
+      expect(sessionStorage.getItem(key)).toBe(replacement);
+      expect(
+        planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1);
+    },
+  );
 });
