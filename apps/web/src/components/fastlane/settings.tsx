@@ -17,12 +17,12 @@ import {
 import {
   idempotencyKey,
   usePlanningFetch,
-  usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { ExistingAccountSetup } from "@/modules/provisioning/client/existing-account-setup";
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
+import { RelayPolicyControls } from "./relay-policy-controls";
 import { Button, Icon, Modal, PageHeader, Pills, Toggle } from "./ui";
 
 const tourSteps = [
@@ -202,12 +202,6 @@ type PersistedPlanningPreferences = {
   textStyles: string[];
   tiktokAiLabel: boolean;
   warmedAdLabel: boolean;
-};
-type PersistedRelayPolicy = {
-  place: string;
-  enabled: boolean;
-  dailyLimit: number;
-  version: number;
 };
 const styleNames: Record<string, string> = {
   tiktok_classic: "TikTok classic",
@@ -600,163 +594,8 @@ function PostLabels() {
   );
 }
 
-const policyPlaces = [
-  "tiktok_direct",
-  "tiktok_inbox",
-  "instagram",
-  "youtube",
-  "warmed_tiktok",
-  "warmed_instagram",
-  "linkedin",
-] as const;
-const policyLabels: Record<(typeof policyPlaces)[number], string> = {
-  tiktok_direct: "TikTok (direct)",
-  tiktok_inbox: "TikTok (inbox)",
-  instagram: "Instagram",
-  youtube: "YouTube",
-  warmed_tiktok: "Warmed TikTok",
-  warmed_instagram: "Warmed Instagram",
-  linkedin: "LinkedIn",
-};
 function Agent() {
-  const planningFetch = usePlanningFetch();
-  const workspace = useWorkspace();
-  const { generation, workspaceId } = usePlanningWorkspace();
-  const canManage =
-    workspace.status === "ready" &&
-    workspace.selectedWorkspace?.role === "owner";
-  const canManageCurrentScope = () => {
-    const current = workspace.current();
-    return (
-      current.status === "ready" &&
-      current.selectedWorkspace?.role === "owner" &&
-      current.selectedWorkspace.id === workspaceId &&
-      current.generation === generation
-    );
-  };
-  const generationRef = useRef(generation);
-  const [policies, setPolicies] = useState<PersistedRelayPolicy[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
-  const load = useCallback(
-    () =>
-      planningFetch<{ items: PersistedRelayPolicy[] }>(
-        "/api/planning/relay-policies",
-      ).then(
-        (page) => {
-          setPolicies(page.items);
-          setError("");
-        },
-        (cause: unknown) =>
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Guido policies could not load.",
-          ),
-      ),
-    [planningFetch],
-  );
-  useEffect(() => {
-    const changed = generationRef.current !== generation;
-    generationRef.current = generation;
-    if (changed) {
-      setPolicies([]);
-      setError("");
-      setBusy("");
-    }
-    void load();
-  }, [generation, load]);
-  const update = async (
-    place: (typeof policyPlaces)[number],
-    enabled: boolean,
-    dailyLimit: number,
-  ) => {
-    if (!canManageCurrentScope()) return;
-    const generationAtStart = generation;
-    const existing = policies.find((policy) => policy.place === place);
-    setBusy(place);
-    setError("");
-    try {
-      const saved = await planningFetch<PersistedRelayPolicy>(
-        `/api/planning/relay-policies/${place}`,
-        {
-          method: "PATCH",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({
-            expectedVersion: existing?.version ?? 0,
-            enabled,
-            dailyLimit,
-          }),
-        },
-      );
-      if (!canManageCurrentScope()) return;
-      setPolicies((current) => [
-        ...current.filter((item) => item.place !== place),
-        saved,
-      ]);
-    } catch (cause) {
-      if (!canManageCurrentScope()) return;
-      setError(
-        cause instanceof Error ? cause.message : "Guido policy could not save.",
-      );
-    } finally {
-      if (workspace.current().generation === generationAtStart) setBusy("");
-    }
-  };
-  return (
-    <section className="surface">
-      <h2 className="label">Guido approval policies</h2>
-      <p>
-        These saved preferences do not post or schedule anything. Publishing
-        checks the current approval and account rules before any later
-        execution.
-      </p>
-      {!canManage && (
-        <p className="muted">
-          Workspace owners can change Guido approval policies.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {policyPlaces.map((place) => {
-        const policy = policies.find((item) => item.place === place);
-        const enabled = policy?.enabled ?? false;
-        const dailyLimit = policy?.dailyLimit ?? 1;
-        return (
-          <InfoRow
-            key={place}
-            title={policyLabels[place]}
-            description="Publishing must confirm a connected compatible account before this preference can be enabled."
-          >
-            <span>
-              {enabled ? "Approval policy enabled" : "Approval required"}
-            </span>
-            <label>
-              Daily limit
-              <input
-                type="number"
-                min="1"
-                max="10"
-                value={dailyLimit}
-                disabled={!canManage || !enabled || busy === place}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (Number.isInteger(next) && next >= 1 && next <= 10)
-                    void update(place, enabled, next);
-                }}
-              />
-            </label>
-            {canManage && (
-              <Toggle
-                label={`Enable ${policyLabels[place]} policy`}
-                value={enabled}
-                onChange={(value) => void update(place, value, dailyLimit)}
-              />
-            )}
-          </InfoRow>
-        );
-      })}
-    </section>
-  );
+  return <RelayPolicyControls />;
 }
 function Account() {
   return (

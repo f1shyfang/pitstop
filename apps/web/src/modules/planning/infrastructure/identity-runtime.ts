@@ -134,6 +134,7 @@ export function createPlanningIdentityPorts(
         path.endsWith("/approve") ||
         (path.endsWith("/research") && command.method !== "GET") ||
         path === "audiences" ||
+        path === "relay-policy-accounts" ||
         path.startsWith("audiences/") ||
         (path.startsWith("relay-policies/") && command.method === "PATCH")
           ? "owner"
@@ -1941,6 +1942,18 @@ export function createPlanningIdentityPorts(
           );
           return { data: updated };
         }
+        if (path === "relay-policy-accounts" && command.method === "GET") {
+          const { listPlanningRelayAccountsInTransaction } = await import(
+            "@/modules/publishing/composition"
+          );
+          return {
+            data: await listPlanningRelayAccountsInTransaction(
+              tx,
+              actor,
+              workspaceId,
+            ),
+          };
+        }
         if (path === "relay-policies" && command.method === "GET") {
           const saved = await settings.listRelayPolicies(workspaceId);
           const items = preferenceChoices.places.map((place) =>
@@ -1969,19 +1982,20 @@ export function createPlanningIdentityPorts(
               "Guido policy place is invalid.",
               422,
             );
-          assertFields(body, ["expectedVersion", "enabled", "dailyLimit"]);
+          assertFields(body, [
+            "expectedVersion",
+            "enabled",
+            "dailyLimit",
+            "account",
+          ]);
           const expectedVersion = positiveInteger(
             body.expectedVersion,
             "expectedVersion",
             true,
           );
-          const policy = validateRelayPolicy(body);
-          if (policy.enabled)
-            throw new PlanningError(
-              "DEPENDENCY_UNAVAILABLE",
-              "Publishing account compatibility is not bound. The policy remains unchanged.",
-              503,
-            );
+          const { account: selection, ...values } = body;
+          const policy = validateRelayPolicy(values);
+          const account = parsePolicyAccount(selection, policy.enabled);
           const updated = await settings.patchRelayPolicy({
             workspaceId,
             actorId: actor.userId,
@@ -1989,6 +2003,44 @@ export function createPlanningIdentityPorts(
             expectedVersion,
             idempotencyKey: requireKey(command.idempotencyKey),
             ...policy,
+            account: account
+              ? {
+                  ...account,
+                  verify: async () => {
+                    const { listPlanningRelayAccountsInTransaction } =
+                      await import("@/modules/publishing/composition");
+                    const choices =
+                      await listPlanningRelayAccountsInTransaction(
+                        tx,
+                        actor,
+                        workspaceId,
+                        account.id,
+                      );
+                    if (choices.unavailablePlaces.includes(place))
+                      throw new PlanningError(
+                        "DEPENDENCY_UNAVAILABLE",
+                        "Publishing cannot currently verify this place. The preference is unchanged.",
+                        503,
+                      );
+                    const current = choices.items.find(
+                      (choice) =>
+                        choice.id === account.id && choice.place === place,
+                    );
+                    if (!current)
+                      throw new PlanningError(
+                        "INVALID_INPUT",
+                        "Choose a compatible connected account for this place.",
+                        422,
+                      );
+                    if (current.version !== account.version)
+                      throw new PlanningError(
+                        "VERSION_CONFLICT",
+                        "This account changed. Refresh the choices and review it again.",
+                        409,
+                      );
+                  },
+                }
+              : undefined,
           });
           if (!updated.replayed)
             await recordAudit(
@@ -2235,6 +2287,30 @@ function assertFields(body: Record<string, unknown>, allowed: string[]): void {
       422,
       { [unknown]: ["This field is not accepted."] },
     );
+}
+function parsePolicyAccount(value: unknown, enabled: boolean) {
+  if (value === undefined) return undefined;
+  if (!enabled || !value || typeof value !== "object" || Array.isArray(value))
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "A current account is only used when enabling an approval preference.",
+      422,
+    );
+  const account = value as Record<string, unknown>;
+  assertFields(account, ["id", "version"]);
+  if (
+    typeof account.version !== "string" ||
+    !/^[0-9a-f]{64}$/.test(account.version)
+  )
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Choose a current account version.",
+      422,
+    );
+  return {
+    id: requireUuid(account.id, "accountId").toLowerCase(),
+    version: account.version,
+  };
 }
 function requireKey(value: string | null): string {
   return requireUuid(value, "Idempotency-Key");
