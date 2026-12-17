@@ -278,5 +278,49 @@
   "w09-shell-restore-joined44.log": {
     "raw": "06f6243ba010c7962e13b097ae088c67ddf2c1126eff91dad40f64bcd51f9739",
     "gzip": "890b1af3a02a68a50eda1edc34570e06f6cb4717cff9c3532a2afd9c535dfee3"
+  },
+  "w09-sh-current-combined-biome.log": {
+    "raw": "ea52414399f94446e0ee5c7ffdc46e80e51860828b6911493e01ab8a3bfb2703",
+    "gzip": "5b11eeaed4538204b30c5a3ccbc6fae71433252e5c25de031683a8a912c8d03d"
+  },
+  "w09-sh-current-combined-portable.log": {
+    "raw": "4f1b220fa7b5eac3fb6de01df83430132632e520bbce4d071e5aaac5b64a85fc",
+    "gzip": "8b5ad98c5be19b07496cf41ffda1d1937466e7b5d0afd2d0f62a37a4e3924de9"
+  },
+  "w09-sh-current-combined-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-sh-current-combined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-sh-joined-format.log": {
+    "raw": "de07306799a8a6f54445b321594aa2983352eb792399a97e97cc04e5384424d6",
+    "gzip": "3c3b8a6abac451d644fc2e33a66748caeb7a344465f07937a0eeeaf7edb1ddff"
+  },
+  "w09-sh-theme-combined-biome.log": {
+    "raw": "1448e92ec24a1e1e7da58aca5cea3d58dc5fda925070dd3a777a99d7b1cca1d1",
+    "gzip": "46fed48038b834092d80f347a62bf468f52c8d32ae059ced1e8cd98d7aa28868"
+  },
+  "w09-sh-theme-combined-native.log": {
+    "raw": "c5aca3b9c6fb890f7f2474d9c835da2162ca67513418161b10c3a21798b7296c",
+    "gzip": "985331c458f87b6f207f9455fba447ba622dba59540f9ea18ca4bc3d4173a573"
+  },
+  "w09-sh-theme-combined-portable.log": {
+    "raw": "7e05840f90f3afaf46b1bd22abc93a579889512d1be96b50a74074049599290c",
+    "gzip": "889f80cedce79a0fbb0f34839a7cf4033c106d9133ba144c320efb36b93a4a10"
+  },
+  "w09-sh-theme-combined-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-sh-theme-combined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-sh-theme-session.log": {
+    "raw": "2336f04f2e6579549ff6f0161dee5cdce18dd082da9082d09fd1b9ac5ba89155",
+    "gzip": "bf83d9ff4c7d39208c508fcbf053d95411c8eea1d5ffe0612136d35fe07c36e5"
   }
 }
