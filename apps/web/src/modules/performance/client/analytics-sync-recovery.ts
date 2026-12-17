@@ -33,6 +33,12 @@ export async function syncContextHash(values: readonly string[]) {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
+// A full or read-only tab can leave its old, replayable value behind. Keep
+// only the rejected selection's identity until that storage object goes away.
+const refusedInMemory = new WeakMap<
+  Storage,
+  Pick<SyncMarker, "context" | "nonce">
+>();
 export function readSyncMarker(context: string) {
   const raw = sessionStorage.getItem(syncRecoveryStorageKey);
   if (raw === null) return { marker: null, raw, warning: "" };
@@ -70,6 +76,9 @@ export function readSyncMarker(context: string) {
         "Saved sync recovery expired. Check your source before deliberately starting another sync.",
     };
   }
+  const refused = refusedInMemory.get(sessionStorage);
+  if (refused?.context === context && refused.nonce === parsed.data.nonce)
+    parsed.data.replayBlocked = true;
   return {
     marker: parsed.data,
     raw,
@@ -81,7 +90,21 @@ export function readSyncMarker(context: string) {
 }
 export function writeSyncMarker(expected: string | null, marker: SyncMarker) {
   if (sessionStorage.getItem(syncRecoveryStorageKey) !== expected) return false;
-  sessionStorage.setItem(syncRecoveryStorageKey, JSON.stringify(marker));
+  try {
+    sessionStorage.setItem(syncRecoveryStorageKey, JSON.stringify(marker));
+  } catch (error) {
+    if (marker.replayBlocked && expected !== null) {
+      try {
+        removeSyncMarker(expected);
+      } catch {
+        refusedInMemory.set(sessionStorage, {
+          context: marker.context,
+          nonce: marker.nonce,
+        });
+      }
+    }
+    throw error;
+  }
   return true;
 }
 export function removeSyncMarker(expected: string | null) {

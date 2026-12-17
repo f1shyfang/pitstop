@@ -902,10 +902,59 @@ it.each(["ok", "lost"])(
     render(app());
     await screen.findByText(/expired/i);
     if (result === "ok") await click("Stop sync recovery");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Queue sync" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     await click("Queue sync");
     await screen.findByText(/Sync completed/);
     expect(screen.queryByText(/expired/i)).toBeNull();
     expect(writes).toHaveLength(2);
     expect(writes[1].key).not.toBe(writes[0].key);
+  },
+);
+
+it.each<[Refusal, boolean]>([
+  [differentPayload, false],
+  [[400, "VALIDATION_ERROR", "invalid input"], false],
+  [differentPayload, true],
+])(
+  "suppresses rejected retry when the marker write fails (%j, removal blocked %s)",
+  async (error, blocked) => {
+    await start();
+    admissionError = error;
+    const original = Storage.prototype.setItem;
+    const quota = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === syncRecoveryStorageKey && JSON.parse(value).replayBlocked)
+          throw new DOMException("No room", "QuotaExceededError");
+        original.call(this, key, value);
+      });
+    const remove = blocked
+      ? vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+          throw Error("blocked");
+        })
+      : null;
+    await click("Retry exact sync request");
+    expect(screen.getByText(/unconfirmed/i)).toBeTruthy();
+    expect(
+      screen.queryByText(/keep this view open for exact retry/i),
+    ).toBeNull();
+    quota.mockRestore();
+    remove?.mockRestore();
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: "Queue sync" });
+    await waitFor(() =>
+      expect(screen.queryByText(/Checking saved sync/)).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Retry exact sync request" }),
+    ).toBeNull();
+    if (blocked) expect(screen.getByText(/cannot be replayed/i)).toBeTruthy();
+    else expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBeNull();
+    expect(writes).toEqual([writes[0], writes[0]]);
   },
 );

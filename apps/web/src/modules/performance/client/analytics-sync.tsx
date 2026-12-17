@@ -213,7 +213,7 @@ export function AnalyticsSync({
     } catch {
       persist.current = false;
       setWarning(
-        "Browser recovery storage is unavailable. Keep this view open for exact retry.",
+        "Browser recovery storage is unavailable. Changes to this selection may be lost on refresh.",
       );
     }
   };
@@ -288,7 +288,7 @@ export function AnalyticsSync({
           }
         } catch {
           setWarning(
-            "Browser recovery storage is unavailable. Keep this view open for exact retry.",
+            "Browser recovery storage is unavailable. Changes to this selection may be lost on refresh.",
           );
         }
         setReady(true);
@@ -296,7 +296,7 @@ export function AnalyticsSync({
       .catch(() => {
         if (current() && sequence === ticket.current) {
           setWarning(
-            "Browser recovery storage is unavailable. Keep this view open for exact retry.",
+            "Browser recovery storage is unavailable. Changes to this selection may be lost on refresh.",
           );
           setReady(true);
         }
