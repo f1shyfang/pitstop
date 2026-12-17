@@ -828,6 +828,7 @@ it.each(["ok", "lost"])(
     expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBe(saved);
     remove.mockRestore();
     await click("Stop sync recovery");
+    expect(screen.queryByText(/could not remove/i)).toBeNull();
     expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBeNull();
     expect(writes).toHaveLength(1);
   },
@@ -852,3 +853,59 @@ it("explains a restored run's terminal reason without trusting its stored receip
   ).toBeTruthy();
   expect(writes).toHaveLength(1);
 });
+
+it.each(["focus", "online", "remount"])(
+  "does not offer rejected keys after %s",
+  async (trigger) => {
+    const view = await start();
+    admissionError = differentPayload;
+    await click("Retry exact sync request");
+    if (trigger === "remount") {
+      view.unmount();
+      render(app());
+    } else await act(async () => window.dispatchEvent(new Event(trigger)));
+    await screen.findByRole("button", { name: "Stop sync recovery" });
+    expect(
+      screen.queryByRole("button", { name: "Retry exact sync request" }),
+    ).toBeNull();
+    expect(screen.getByText(/cannot be replayed|key.*different/i)).toBeTruthy();
+    expect(writes).toHaveLength(2);
+  },
+);
+it("never replays a rejected selection when removal fails and storage later recovers", async () => {
+  mode = "ok";
+  admissionError = [400, "VALIDATION_ERROR", "invalid"];
+  const remove = vi
+    .spyOn(Storage.prototype, "removeItem")
+    .mockImplementation(() => {
+      throw Error("Blocked");
+    });
+  await start();
+  expect(screen.getByText(/could not remove/i)).toBeTruthy();
+  remove.mockRestore();
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await screen.findByRole("button", { name: "Stop sync recovery" });
+  expect(
+    screen.queryByRole("button", { name: "Retry exact sync request" }),
+  ).toBeNull();
+  await click("Stop sync recovery");
+  expect(sessionStorage.getItem(syncRecoveryStorageKey)).toBeNull();
+  expect(writes).toHaveLength(1);
+});
+it.each(["ok", "lost"])(
+  "removes expired %s notices before a fresh admission",
+  async (result) => {
+    mode = result;
+    const view = await start();
+    view.unmount();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + syncRecoveryTtl + 1);
+    render(app());
+    await screen.findByText(/expired/i);
+    if (result === "ok") await click("Stop sync recovery");
+    await click("Queue sync");
+    await screen.findByText(/Sync completed/);
+    expect(screen.queryByText(/expired/i)).toBeNull();
+    expect(writes).toHaveLength(2);
+    expect(writes[1].key).not.toBe(writes[0].key);
+  },
+);

@@ -13,6 +13,7 @@ export const syncMarkerSchema = z
     to: instant,
     createdAt: z.number().int().nonnegative(),
     runId: z.uuid().optional(),
+    replayBlocked: z.literal(true).optional(),
   })
   .strict()
   .refine((value) => {

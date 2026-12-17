@@ -176,7 +176,7 @@ export function AnalyticsSync({
   const [warning, setWarning] = useState(""),
     [ready, setReady] = useState(false),
     [working, setWorking] = useState(false);
-  const [replayBlocked, setReplayBlocked] = useState(false);
+  const [removalFailed, setRemovalFailed] = useState(false);
   const live = useRef(false),
     flight = useRef(false),
     ticket = useRef(0),
@@ -228,7 +228,7 @@ export function AnalyticsSync({
     markerRef.current = null;
     setMarker(null);
     setMessage("");
-    setReplayBlocked(false);
+    setRemovalFailed(false);
     setWorking(false);
     setWarning("");
     persist.current = false;
@@ -266,7 +266,8 @@ export function AnalyticsSync({
               : saved.raw;
           persist.current =
             Boolean(saved.marker) || !saved.warning || saved.raw === null;
-          setWarning(saved.warning);
+          if (!persist.current) setWarning(saved.warning);
+          else if (!saved.marker) setMessage(saved.warning);
           if (saved.marker) {
             markerRef.current = saved.marker;
             setMarker(saved.marker);
@@ -274,12 +275,15 @@ export function AnalyticsSync({
             const missing = missingRun.get(workspace.refresh);
             missingRun.delete(workspace.refresh);
             setMessage(
-              missing &&
-                missing.context === hash &&
-                missing.nonce === saved.marker.nonce &&
-                missing.runId === saved.marker.runId
-                ? missingNotice
-                : "Saved sync selection restored. Review its source and range before checking status or retrying.",
+              saved.marker.replayBlocked
+                ? "This saved sync request cannot be replayed. Check the source and stop recovery before starting a new request."
+                : missing &&
+                    missing.context === hash &&
+                    missing.nonce === saved.marker.nonce &&
+                    missing.runId === saved.marker.runId
+                  ? missingNotice
+                  : saved.warning ||
+                    "Saved sync selection restored. Review its source and range before checking status or retrying.",
             );
           }
         } catch {
@@ -333,9 +337,7 @@ export function AnalyticsSync({
         );
       }
     } catch {
-      setWarning(
-        "Could not remove saved sync recovery. Keep this view open and try stopping recovery again.",
-      );
+      setRemovalFailed(true);
       return false;
     }
     raw.current = null;
@@ -344,7 +346,7 @@ export function AnalyticsSync({
     setReceiptVerified(false);
     setMarker(null);
     setRun(null);
-    setReplayBlocked(false);
+    setRemovalFailed(false);
     return true;
   };
   const validCommand = (command: SyncMarker, write = false) => {
@@ -360,7 +362,7 @@ export function AnalyticsSync({
         );
         return false;
       }
-      if (!clearSelection()) setReplayBlocked(true);
+      if (!clearSelection()) writeLocal({ ...command, replayBlocked: true });
       setMessage(
         "Sync recovery expired. The previous outcome remains unconfirmed. Review the source before a new sync.",
       );
@@ -396,7 +398,7 @@ export function AnalyticsSync({
     setMessage(
       verified
         ? describeRun(data)
-        : `Selected run is ${data.status}. ${data.status === "succeeded" ? "" : `${describeRun(data)} `}Its original request receipt remains unverified. Verify the original sync receipt before treating it as your request outcome.`,
+        : `Selected run is ${data.status}. ${data.status === "succeeded" ? "" : `${describeRun(data)} `}Its original request receipt remains unverified. Do not treat the selected run as proof of your request outcome.`,
     );
   };
   const perform = async (
@@ -408,7 +410,8 @@ export function AnalyticsSync({
       flight.current ||
       !validCommand(command, write) ||
       (write &&
-        (replayBlocked || workspace.selectedWorkspace?.role !== "owner"))
+        (command.replayBlocked ||
+          workspace.selectedWorkspace?.role !== "owner"))
     )
       return;
     flight.current = true;
@@ -479,10 +482,12 @@ export function AnalyticsSync({
       const denied = refusal(error);
       if (denied) {
         if (action === "queue") {
-          if (!clearSelection()) setReplayBlocked(true);
+          if (!clearSelection())
+            writeLocal({ ...command, replayBlocked: true });
           setMessage(denied.message);
         } else {
-          setReplayBlocked(!denied.retryable);
+          if (!denied.retryable)
+            writeLocal({ ...command, replayBlocked: true });
           setMessage(
             `${denied.message} The original outcome remains unconfirmed.${denied.retryable ? "" : " Stop recovery before starting another request."}`,
           );
@@ -598,6 +603,12 @@ export function AnalyticsSync({
       )}
       {!ready && <p role="status">Checking saved sync recovery…</p>}
       {warning && <p role="status">{warning}</p>}
+      {removalFailed && (
+        <p role="status">
+          Could not remove saved sync recovery. Keep this view open and try
+          stopping recovery again.
+        </p>
+      )}
       {message && <p role="status">{message}</p>}
       {marker && (
         <section aria-label="Selected sync">
@@ -606,7 +617,7 @@ export function AnalyticsSync({
             {marker.runId ? ` · run ${marker.runId}` : ""}
           </p>
           {working && <p role="status">Checking sync request…</p>}
-          {!replayBlocked && !marker.runId && (
+          {!marker.replayBlocked && !marker.runId && (
             <button
               className="button"
               type="button"
@@ -622,7 +633,7 @@ export function AnalyticsSync({
               Retry exact sync request
             </button>
           )}
-          {!replayBlocked && marker.runId && !receiptVerified && (
+          {!marker.replayBlocked && marker.runId && !receiptVerified && (
             <button
               className="button"
               type="button"
