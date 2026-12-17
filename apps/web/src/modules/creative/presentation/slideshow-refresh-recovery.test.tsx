@@ -1570,3 +1570,64 @@ it.each(["originating mount", "after focus"])(
     expect(stillBlocked).toBe(false);
   },
 );
+
+it.each(["unchanged", "advanced"])(
+  "keeps a rejected slide language blocked through workspace focus with an %s default",
+  async (state) => {
+    let advanced = false;
+    await mount((path, init) => {
+      if (path.endsWith("/preferences") && advanced)
+        return ok({ workspace: { language: "French", version: 2 } });
+      if (path.endsWith("/creatives") && init.method === "POST")
+        return ok({ creative });
+      if (path.endsWith("/variants") && init.method === "POST")
+        return Response.json(
+          {
+            error: {
+              code: "CONFLICT",
+              message: "Workspace writing language changed.",
+              requestId: "controlled",
+            },
+          },
+          { status: 409 },
+        );
+      if (path.endsWith("/variants")) return ok({ variants: [] });
+    });
+    await initializedBuilder();
+    await click("Save draft");
+    await screen.findByRole("button", { name: "Reload writing language" });
+    expect(posts()).toHaveLength(1);
+    advanced = state === "advanced";
+    await refresh();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(screen.getByLabelText("Slide 1 text")).toHaveProperty(
+      "value",
+      "Unsaved private card\n  exact",
+    );
+    expect(initialSaver().disabled).toBe(true);
+    await click("Save draft");
+    expect(posts()).toHaveLength(1);
+    if (advanced) {
+      await screen.findByRole("button", {
+        name: "Use current workspace default",
+      });
+      await click("Use current workspace default");
+      await waitFor(() => expect(initialSaver().disabled).toBe(false));
+      await click("Save draft");
+      expect(posts()).toHaveLength(2);
+      expect(
+        JSON.parse(String(posts()[1].init.body)).languagePreference,
+      ).toEqual({ language: "fr", version: 2 });
+    } else {
+      expect(
+        screen.queryByRole("button", { name: "Use current workspace default" }),
+      ).toBeNull();
+      await screen.findByRole("button", { name: "Reload writing language" });
+    }
+  },
+);
