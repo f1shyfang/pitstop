@@ -612,3 +612,139 @@ it.each([
     }
   },
 );
+
+it.each([
+  "metadata unavailable then messages denied",
+  "messages unavailable then metadata denied",
+  "messages unavailable only",
+  "metadata denied first",
+  "older denial after retry",
+] as const)(
+  "handles a partial failure while reloading a saved message for %s",
+  async (mode) => {
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const pending = Promise.withResolvers<Response>();
+    let sent = 0,
+      bootstraps = 0,
+      retrying = false;
+    const outage = () =>
+      Response.json(
+        { error: { code: "SERVICE_UNAVAILABLE", message: "Please retry." } },
+        { status: 503 },
+      );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/identity/bootstrap") {
+          bootstraps++;
+          return bootstrap();
+        }
+        if (path.includes("/requests/"))
+          return success({
+            id: requestId,
+            state: "succeeded",
+            version: 2,
+            canCancel: false,
+            cancellationPending: false,
+            errorCode: null,
+          });
+        if (path.includes("/messages?") && init?.method === "POST") {
+          sent++;
+          return success({ message: { id: "saved" } });
+        }
+        if (path.includes("/messages?")) {
+          if (sent && !retrying)
+            return mode === "metadata unavailable then messages denied"
+              ? pending.promise
+              : outage();
+          const q = {
+            id: "q",
+            sequence: 1,
+            role: "user",
+            text: "Earlier question",
+            intent: "general",
+            requestId,
+            requestState: "succeeded",
+          };
+          return success({
+            items: [
+              q,
+              {
+                ...q,
+                role: "assistant",
+                id: "a",
+                sequence: 2,
+                text: retrying ? "Current answer" : "Protected answer",
+              },
+            ],
+            nextBeforeSequence: null,
+          });
+        }
+        if (path.startsWith("/api/planning/threads/")) {
+          if (sent && mode === "metadata unavailable then messages denied")
+            return outage();
+          if (
+            sent &&
+            !retrying &&
+            (mode === "messages unavailable then metadata denied" ||
+              mode === "older denial after retry")
+          )
+            return pending.promise;
+          if (sent && mode === "metadata denied first") return failure(404);
+          return success({
+            id: threadId,
+            title: "Protected title",
+            version: 1,
+          });
+        }
+        throw Error("Unexpected path");
+      }),
+    );
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Protected answer");
+    const input = await screen.findByRole("textbox", { name: "Message Guido" });
+    fireEvent.change(input, { target: { value: "One more question" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const retry = await screen.findByRole("button", {
+      name: "Retry chat history",
+    });
+    if (mode === "older denial after retry") {
+      retrying = true;
+      fireEvent.click(retry);
+      await screen.findByText("Current answer");
+      await act(async () => {
+        pending.resolve(failure(404));
+      });
+      await waitFor(() => expect(bootstraps).toBe(2));
+      expect(screen.getByText("Current answer")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Retry chat history" }),
+      ).toBeNull();
+      expect(sent).toBe(1);
+      return;
+    }
+    if (mode.includes("then"))
+      await act(async () => {
+        pending.resolve(failure(404));
+      });
+    const withdrawn = mode !== "messages unavailable only";
+    expect({
+      sent,
+      bootstraps,
+      answer: !!screen.queryByText("Protected answer"),
+      composer: !!screen.queryByRole("textbox", { name: "Message Guido" }),
+    }).toEqual({
+      sent: 1,
+      bootstraps: withdrawn ? 2 : 1,
+      answer: !withdrawn,
+      composer: !withdrawn,
+    });
+  },
+);

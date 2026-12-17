@@ -1172,12 +1172,23 @@ function Thread({ threadId }: { threadId: string | null }) {
       setLoadedScope(threadScope);
       return;
     }
+    // Promise.all reports only the first failure. A later denial on the other
+    // read must still withdraw this snapshot unless a newer load superseded it.
+    async function readHistory<T>(path: string) {
+      try {
+        return await currentFetch.current<T>(path);
+      } catch (cause) {
+        if (currentThread() && threadReadEpoch.current === epoch)
+          withdrawOnDenial(cause);
+        throw cause;
+      }
+    }
     try {
       const [thread, page] = await Promise.all([
-        currentFetch.current<{ id: string; title: string; version: number }>(
+        readHistory<{ id: string; title: string; version: number }>(
           `/api/planning/threads/${threadId}`,
         ),
-        currentFetch.current<{
+        readHistory<{
           items: typeof messages;
           nextBeforeSequence: number | null;
         }>(`/api/planning/threads/${threadId}/messages`),
