@@ -28,7 +28,7 @@ const fixture = vi.hoisted(() => ({
   planningFetch: vi.fn(async (path: string) =>
     path === "/api/planning/objective"
       ? { text: "Make a short film" }
-      : { items: [] },
+      : { items: [], nextCursor: null },
   ),
 }));
 
@@ -37,6 +37,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "theme-session",
+    userId: fixture.state.actor.id,
+  }),
   useUser: () => ({ isLoaded: true, user: null }),
 }));
 vi.mock("@/components/providers/workspace-provider", () => ({
