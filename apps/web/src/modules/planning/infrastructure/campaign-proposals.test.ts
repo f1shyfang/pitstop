@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -143,13 +143,22 @@ async function completed(
     ).rows[0].n,
   );
   await engine.query(
-    `INSERT INTO planning_requests(id,workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,provider_operation_id) VALUES($1,$2,$3,$3,'chat',$4,'succeeded',$5::jsonb,repeat('a',64),'operation-verified')`,
+    `INSERT INTO planning_requests(id,workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,provider_operation_id) VALUES($1,$2,$3,$3,'chat',$4,'succeeded',$5::jsonb,$6,'operation-verified')`,
     [
       request,
       workspace,
       actor,
       thread,
       JSON.stringify({ intent: "campaign", messageId: userMessage }),
+      createHash("sha256")
+        .update(
+          JSON.stringify({
+            text: "Campaign request",
+            intent: "campaign",
+            brandReference: null,
+          }),
+        )
+        .digest("hex"),
     ],
   );
   await engine.query(
@@ -665,4 +674,231 @@ it("stores the original campaign creation and proposal versions separately in th
       },
     },
   ]);
+});
+
+it.each([
+  [
+    "operation",
+    "UPDATE planning_requests SET provider_operation_id=chr(9); UPDATE planning_request_attempts SET remote_operation_id=chr(9)",
+  ],
+  [
+    "reservation",
+    "UPDATE planning_request_attempts SET billing_reservation_id=chr(10); UPDATE planning_billing_settlement_outbox SET reservation_id=chr(10)",
+  ],
+  [
+    "delivery",
+    "UPDATE planning_request_attempts SET delivery_reference=chr(160); UPDATE planning_billing_settlement_outbox SET delivery_reference=chr(160)",
+  ],
+  [
+    "only ASCII spaces",
+    "UPDATE planning_request_attempts SET delivery_reference='  '; UPDATE planning_billing_settlement_outbox SET delivery_reference='  '",
+  ],
+  [
+    "changed request hash",
+    "UPDATE planning_requests SET input_hash=repeat('b',64)",
+  ],
+  [
+    "changed user text",
+    "UPDATE planning_messages SET text='Unrelated brief' WHERE role='user'",
+  ],
+  [
+    "mismatched user intent",
+    "UPDATE planning_messages SET intent='general' WHERE role='user'; UPDATE planning_requests SET input=jsonb_set(input, '{intent}', '\"general\"'::jsonb)",
+  ],
+  [
+    "earlier different request prompt",
+    "UPDATE planning_messages SET sequence=sequence+5; INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by) SELECT workspace_id,thread_id,1,'user','Different earlier worker prompt','general',request_id,created_by FROM planning_messages WHERE role='user'",
+  ],
+])(
+  "declines incomplete proposal proof for %s before pointer or decision",
+  async (label, sql) => {
+    const source = await completed();
+    const s = { ...source, path: `proposals/${source.proposal}` };
+    expect((await read(s.path)).status).toBe(200);
+    const before = await counts();
+    await engine.exec(sql);
+    const page = await (await read("threads/" + thread + "/messages")).json();
+    const pointer = page.data.items.find(
+      (m: { id: string }) => m.id === s.message,
+    )?.proposalId;
+    const detail = (await read(s.path)).status;
+    const accepted = (await post(s.path + "/accept", { expectedVersion: 1 }))
+      .status;
+    const after = await counts();
+    expect({ label, pointer, detail, accepted, after }).toEqual({
+      label,
+      pointer: undefined,
+      detail: 404,
+      accepted: 404,
+      after: before,
+    });
+  },
+);
+
+async function ownedProposal() {
+  const result = await completed();
+  const path = `proposals/${result.proposal}`;
+  expect((await read(path)).status).toBe(200);
+  return { ...result, path };
+}
+it.each([
+  [
+    "changed attempt-only Brand context",
+    "UPDATE planning_request_attempts SET brand_snapshot='{}'::jsonb,brand_snapshot_hash=repeat('a',64),brand_knowledge_revision=0",
+  ],
+  [
+    "assistant before its prompt",
+    "UPDATE planning_messages SET sequence=3 WHERE role='user'",
+  ],
+  [
+    "second same-request assistant",
+    "INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by) SELECT workspace_id,thread_id,3,'assistant','Conflicting assistant output','general',request_id,created_by FROM planning_messages WHERE role='assistant'",
+  ],
+])("refuses inconsistent completion with %s", async (label, sql) => {
+  const s = await ownedProposal();
+  await engine.exec(sql);
+  const history = await (await read("threads/" + thread + "/messages")).json();
+  const pointer = history.data.items.find(
+    (m: { id: string }) => m.id === s.message,
+  )?.proposalId;
+  const detail = (await read(s.path)).status;
+  const decision = (await post(s.path + "/reject", { expectedVersion: 1 }))
+    .status;
+  const after = await counts();
+  expect({ label, pointer, detail, decision, after }).toEqual({
+    label,
+    pointer: undefined,
+    detail: 404,
+    decision: 404,
+    after: { drafts: 0, audits: 0, capacity: 0, receipts: 0 },
+  });
+});
+it("preserves the pre-Brand legacy text and intent digest", async () => {
+  const s = await ownedProposal();
+
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ text: "Campaign request", intent: "campaign" }))
+    .digest("hex");
+  await engine.query("UPDATE planning_requests SET input_hash=$1 WHERE id=$2", [
+    digest,
+    s.request,
+  ]);
+  expect((await read(s.path)).status).toBe(200);
+  const res = await post(s.path + "/accept", { expectedVersion: 1 });
+  expect(res.status).toBe(200);
+  expect(await counts()).toMatchObject({
+    drafts: 1,
+    receipts: 1,
+    audits: 2,
+    capacity: 1,
+  });
+});
+it("exact request digest originates in current HTTP send", async () => {
+  const sent = await post("threads/" + thread + "/messages", {
+    text: "Campaign request",
+    intent: "campaign",
+  });
+  expect(sent.status, await sent.clone().text()).toBe(202);
+
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        text: "Campaign request",
+        intent: "campaign",
+        brandReference: null,
+      }),
+    )
+    .digest("hex");
+  const { rows } = await engine.query(
+    "SELECT input_hash,input FROM planning_requests",
+  );
+  expect(rows).toEqual([
+    {
+      input_hash: digest,
+      input: { intent: "campaign", messageId: expect.any(String) },
+    },
+  ]);
+});
+
+it("canonical mixed-case UUID and field order, manual collision before and after, altered input", async () => {
+  const s = await ownedProposal();
+  const manualKey = randomUUID();
+  const manual = await post("campaigns", {}, manualKey);
+  expect(manual.status, await manual.clone().text()).toBeLessThan(300);
+  const key = randomUUID();
+  const path = s.path + "/accept";
+  const command = {
+    expectedVersion: 1,
+    reviewedDraft: { objectiveText: "Reviewed", angleIds: [] },
+  };
+  expect((await post(path, command, manualKey)).status).toBe(409);
+  const first = await post(path, command, key);
+  expect(first.status).toBe(200);
+  const receipt = (await first.json()).data;
+  const before = await counts();
+  const replay = await post(
+    "proposals/" + s.proposal.toUpperCase() + "/accept",
+    {
+      reviewedDraft: { angleIds: [], objectiveText: "Reviewed" },
+      expectedVersion: 1,
+    },
+    key.toUpperCase() as ReturnType<typeof randomUUID>,
+  );
+  expect((await replay.json()).data).toEqual(receipt);
+  expect((await post("campaigns", {}, key)).status).toBe(409);
+  expect(
+    (
+      await post(
+        path,
+        { ...command, reviewedDraft: { objectiveText: "Modified" } },
+        key,
+      )
+    ).status,
+  ).toBe(409);
+  expect(await counts()).toEqual(before);
+});
+it("narrow complete pages, older and after cursor, other workspace member", async () => {
+  const s = await ownedProposal();
+  const messages = "threads/" + thread + "/messages";
+  await engine.query(
+    "INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,created_by) SELECT $1,$2,seq,'assistant','Repeated','general',$3 FROM generate_series(3,55) seq",
+    [workspace, thread, actor],
+  );
+  async function eligible(suffix: string) {
+    const result = await routes.GET(
+      new Request(path(messages) + suffix.slice(messages.length)),
+    );
+    expect(result.status).toBe(200);
+    const page = (await result.json()).data;
+    expect(page.items.length).toBeLessThanOrEqual(50);
+    return page.items
+      .filter((row: { proposalId?: string }) => row.proposalId)
+      .map((row: { id: string; proposalId: string }) => [
+        row.id,
+        row.proposalId,
+      ]);
+  }
+  expect(await eligible(messages)).toEqual([]);
+  const older = messages + "&beforeSequence=6";
+  expect(await eligible(older)).toEqual([[s.message, s.proposal]]);
+  expect(await eligible(messages + "&afterSequence=1")).toEqual([
+    [s.message, s.proposal],
+  ]);
+  fixture.subject = "proposal-owner";
+  expect(await eligible(older)).toEqual([]);
+  expect((await read(s.path)).status).toBe(404);
+  expect((await post(s.path + "/accept", { expectedVersion: 1 })).status).toBe(
+    404,
+  );
+  expect(await counts()).toMatchObject({ receipts: 0, drafts: 0, capacity: 0 });
+});
+it("distinct proposals cannot consume an accepted command key and reject can use its own operation", async () => {
+  const one = await ownedProposal(),
+    two = await ownedProposal();
+  const key = randomUUID(),
+    b = { expectedVersion: 1 };
+  expect((await post(one.path + "/accept", b, key)).status).toBe(200);
+  expect((await post(two.path + "/accept", b, key)).status).toBe(409);
+  expect((await post(two.path + "/reject", b, key)).status).toBe(200);
+  expect(await counts()).toMatchObject({ receipts: 2, drafts: 1, capacity: 1 });
 });

@@ -77,6 +77,13 @@ type Row = {
   draft_payload: unknown;
   validated_output: unknown;
   message_text: string;
+  prompt_text: string;
+  prompt_intent: "general" | "campaign";
+  input_hash: string;
+  brand_knowledge_revision: number | null;
+  remote_operation_id: string;
+  billing_reservation_id: string;
+  delivery_reference: string;
 };
 type Scope = {
   workspaceId: string;
@@ -118,21 +125,27 @@ function conflict(
   throw new PlanningError("VERSION_CONFLICT", message, 409);
 }
 
-// Bind the proposal to the exact successful legacy worker completion, not just a table row.
+// The worker dispatches the earliest user message for the request. Require
+// exactly that prompt and one later assistant reply in the original thread.
 const proof = `SELECT p.id,p.thread_id,p.request_id,p.message_id,p.version,p.state,p.schema_version,p.accepted_campaign_id,p.draft_payload,
- a.validated_output,m.text AS message_text
+ a.validated_output,m.text AS message_text,u.text AS prompt_text,u.intent AS prompt_intent,
+ q.input_hash,q.brand_knowledge_revision,a.remote_operation_id,a.billing_reservation_id,a.delivery_reference
  FROM planning_proposals p
  JOIN planning_requests q ON q.workspace_id=p.workspace_id AND q.id=p.request_id AND q.thread_id=p.thread_id
  JOIN planning_messages m ON m.workspace_id=p.workspace_id AND m.id=p.message_id AND m.thread_id=p.thread_id AND m.request_id=q.id
+ JOIN planning_messages u ON u.workspace_id=q.workspace_id AND u.request_id=q.id AND u.thread_id=q.thread_id
+  AND u.role='user' AND u.created_by=q.actor_id AND u.sequence<m.sequence
  JOIN planning_request_attempts a ON a.workspace_id=q.workspace_id AND a.request_id=q.id AND a.ordinal=q.attempt
  WHERE p.workspace_id=$1 AND q.actor_id=$2 AND q.created_by=q.actor_id AND p.created_by=q.actor_id AND m.created_by=q.actor_id
  AND q.kind='chat' AND q.audience_id IS NULL AND q.state='succeeded' AND q.pilot_protocol IS NULL
  AND q.cancel_requested_at IS NULL AND q.error_code IS NULL AND q.lease_token IS NULL AND q.lease_expires_at IS NULL
  AND q.input_hash ~ '^[a-f0-9]{64}$' AND q.input->>'intent' IN ('general','campaign')
- AND NOT q.input ? 'mediaRefs' AND NOT q.input ? 'mediaIds' AND NOT q.input ? 'datasetQuery'
+ AND q.input=jsonb_build_object('intent',u.intent,'messageId',u.id::text)
  AND m.role='assistant' AND m.intent='general'
- AND EXISTS(SELECT 1 FROM planning_messages u WHERE u.workspace_id=q.workspace_id AND u.request_id=q.id AND u.thread_id=q.thread_id
-  AND u.role='user' AND u.created_by=q.actor_id AND u.id::text=q.input->>'messageId' AND u.intent=q.input->>'intent')
+ AND (SELECT count(*) FROM planning_messages sibling WHERE sibling.workspace_id=q.workspace_id AND sibling.request_id=q.id)=2
+ AND a.brand_snapshot IS NOT DISTINCT FROM q.brand_snapshot
+ AND a.brand_snapshot_hash IS NOT DISTINCT FROM q.brand_snapshot_hash
+ AND a.brand_knowledge_revision IS NOT DISTINCT FROM q.brand_knowledge_revision
  AND NOT EXISTS(SELECT 1 FROM planning_messages linked JOIN planning_message_media ref ON ref.workspace_id=linked.workspace_id AND ref.message_id=linked.id
   WHERE linked.workspace_id=q.workspace_id AND linked.request_id=q.id)
  AND (SELECT count(*) FROM planning_proposals sibling WHERE sibling.workspace_id=p.workspace_id AND sibling.request_id=p.request_id)=1
@@ -142,8 +155,29 @@ const proof = `SELECT p.id,p.thread_id,p.request_id,p.message_id,p.version,p.sta
  AND a.billable_units>=0 AND a.billable_units<'Infinity'::numeric AND a.settlement_state IN ('capture_pending','captured')
  AND EXISTS(SELECT 1 FROM planning_billing_settlement_outbox o WHERE o.workspace_id=q.workspace_id AND o.request_id=q.id AND o.attempt_id=a.id
   AND o.action='capture' AND o.reservation_id=a.billing_reservation_id AND o.delivery_reference=a.delivery_reference AND o.units=a.billable_units)`;
+// appendMessage used JSON.stringify in this exact field order. Older
+// unbranded messages predate the optional Brand reference.
+function matchesPrompt(row: Row) {
+  if (!row.prompt_text.trim()) return false;
+  const hash = (value: unknown) =>
+    createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const message = { text: row.prompt_text, intent: row.prompt_intent };
+  const revision = row.brand_knowledge_revision;
+  if (revision === null && hash(message) === row.input_hash) return true;
+  const brandReference =
+    revision === null
+      ? null
+      : { kind: "current", expectedKnowledgeRevision: revision };
+  return hash({ ...message, brandReference }) === row.input_hash;
+}
 function verified(row: Row): ProposalDraft | null {
   if (
+    !matchesPrompt(row) ||
+    ![
+      row.remote_operation_id,
+      row.billing_reservation_id,
+      row.delivery_reference,
+    ].every((value) => typeof value === "string" && !!value.trim()) ||
     row.schema_version !== 1 ||
     !Number.isSafeInteger(row.version) ||
     row.version < 1 ||
