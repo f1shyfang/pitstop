@@ -288,6 +288,15 @@ function StudioBuilderForm({
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  const initialSlideBusy = useRef(false);
+  const slideEditLocked = () =>
+    initialSlideBusy.current ||
+    Boolean(
+      slideRecovery.write?.kind === "initial" && slideRecovery.write.busy,
+    );
+  const slideControlsLocked = Boolean(
+    slideDraft && (savingDraft || slideEditLocked()),
+  );
   const [savedCreative, setSavedCreative] = useState<CreativeDraft | null>(
     recoveredSlides?.creative ?? restored?.creative ?? null,
   );
@@ -506,7 +515,7 @@ function StudioBuilderForm({
   }, [slideDirty, sessionBoundApi]);
 
   const invalidateQuote = () => {
-    if (brandLockRef.current) return;
+    if (brandLockRef.current || slideEditLocked()) return;
     const invalidation = invalidateGenerationQuote({
       inputRevision: inputRevision.current,
       hasQuote: Boolean(quote),
@@ -899,6 +908,7 @@ function StudioBuilderForm({
   const changeSlideDraft = (next: SlideDraft) => {
     if (
       savingDraft ||
+      slideEditLocked() ||
       brandLockRef.current ||
       !sessionBoundApi.isCurrent() ||
       !slideSupported
@@ -1224,6 +1234,8 @@ function StudioBuilderForm({
   const saveDraft = async () => {
     if (
       brandLockRef.current ||
+      initialSlideBusy.current ||
+      (slideDraft && slideRecovery.hasInitialWrite()) ||
       slideSaveUncertain ||
       (slideDraft && slideRecoveryCheck !== "ready")
     )
@@ -1289,14 +1301,46 @@ function StudioBuilderForm({
         return;
       }
     }
+    if (
+      slideDraft &&
+      !slideRecovery.put({
+        slideDraft,
+        title,
+        prompt,
+        duration,
+        captionStyle,
+        ratio,
+        mentionBrand,
+        language: writingLanguage.choice,
+        savedSignature: savedSlideSignature,
+        creative: savedCreative,
+        variant: savedVariant,
+        uncertain: slideSaveUncertain,
+      })
+    ) {
+      setSlideError(
+        "Page recovery is full or unavailable. Resolve the earlier slide save before starting another request.",
+      );
+      return;
+    }
     const capturedOwner = currentOwner.current;
     const sequence = ++operationSequence.current;
     const valid = () =>
       isOwnerCurrent(capturedOwner, sequence) && sessionBoundApi.isCurrent();
     let savingLinkedVariant = false;
+    let knownParent = Boolean(savedCreative?.id);
+    let variantDispatched = false;
     const slideTransport = slideDraft
       ? slideRecovery.hold("initial")
       : undefined;
+    if (slideTransport && !slideTransport.admitted) {
+      setSlideError(
+        "Resolve the earlier slide save before starting another request.",
+      );
+      return;
+    }
+    if (slideDraft) initialSlideBusy.current = true;
+    if (savedCreative) slideTransport?.parentKnown(savedCreative.id);
     const requestRevision = inputRevision.current;
     setSavingDraft(true);
     setDraftError("");
@@ -1319,6 +1363,8 @@ function StudioBuilderForm({
         });
         if (!valid()) return;
         creative = result.creative;
+        knownParent = Boolean(creative?.id);
+        if (creative?.id) slideTransport?.parentKnown(creative.id);
         setSavedCreative(creative);
       } else if (creative.title !== title.trim()) {
         const result = await sessionBoundApi.request<{
@@ -1335,6 +1381,8 @@ function StudioBuilderForm({
         );
         if (!valid()) return;
         creative = result.creative;
+        knownParent = Boolean(creative?.id);
+        if (creative?.id) slideTransport?.parentKnown(creative.id);
         setSavedCreative(creative);
       }
       if (
@@ -1357,6 +1405,8 @@ function StudioBuilderForm({
         ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
         ...writingLanguage.payload,
       };
+      variantDispatched = true;
+      slideTransport?.variantSent();
       const variantResult = await sessionBoundApi.request<{
         variant: VariantDraft;
       }>(
@@ -1414,7 +1464,8 @@ function StudioBuilderForm({
     } catch (error) {
       if (!valid()) return;
       if (slideTransport) {
-        if (
+        if (!variantDispatched && knownParent) slideRecovery.acknowledge();
+        else if (
           error instanceof ApiError &&
           error.status >= 400 &&
           error.status < 500 &&
@@ -1452,6 +1503,7 @@ function StudioBuilderForm({
       setDraftError(apiMessage(error));
     } finally {
       slideTransport?.finish();
+      initialSlideBusy.current = false;
       if (valid()) setSavingDraft(false);
     }
   };
@@ -1565,6 +1617,7 @@ function StudioBuilderForm({
   const onUpload = async (files: File[]) => {
     if (
       brandLockRef.current ||
+      slideEditLocked() ||
       mediaLoading ||
       mediaRecovery ||
       uploadBusy.current ||
@@ -1677,17 +1730,23 @@ function StudioBuilderForm({
             : "The saved slide draft could not be verified or changed. Recovered text stays on this page; review the Studio Library before saving another copy."}
         </p>
       )}
-      {recoveredSlides && (slideSaveUncertain || slideRecovery.write) && (
-        <p role="alert">
-          An earlier slide save may still complete. Check the Studio Library;
-          another copy is blocked.
-        </p>
-      )}
+      {slug === "slideshow" &&
+        (slideSaveUncertain || slideRecovery.write?.kind === "initial") && (
+          <p role="alert">
+            An earlier slide save may still complete. Check the Studio Library;
+            another copy is blocked.
+          </p>
+        )}
       <div className="builder-top">
         {brandCommandLocked ? (
           <span>Resolve the original request before leaving this draft.</span>
         ) : slideDirty ? (
-          <Button onClick={() => setLeaveSlides(true)}>‹ Studio</Button>
+          <Button
+            disabled={slideControlsLocked}
+            onClick={() => setLeaveSlides(true)}
+          >
+            ‹ Studio
+          </Button>
         ) : (
           <Button href="/studio/create">‹ Studio</Button>
         )}
@@ -1732,7 +1791,7 @@ function StudioBuilderForm({
         <div className="builder-form">
           <section className="form-panel">
             <fieldset
-              disabled={brandCommandLocked}
+              disabled={brandCommandLocked || slideControlsLocked}
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
               <label>
@@ -1741,7 +1800,7 @@ function StudioBuilderForm({
                   value={title}
                   maxLength={200}
                   onChange={(event) => {
-                    if (brandLockRef.current) return;
+                    if (brandLockRef.current || slideEditLocked()) return;
                     if (slug === "custom") {
                       operationSequence.current++;
                       draftController.current?.abort();
@@ -1782,7 +1841,7 @@ function StudioBuilderForm({
                       maxLength={2000}
                       value={customNotes}
                       onChange={(event) => {
-                        if (brandLockRef.current) return;
+                        if (brandLockRef.current || slideEditLocked()) return;
                         operationSequence.current++;
                         draftController.current?.abort();
                         draftController.current = null;
@@ -1803,7 +1862,7 @@ function StudioBuilderForm({
                       maxLength={10_000}
                       value={prompt}
                       onChange={(event) => {
-                        if (brandLockRef.current) return;
+                        if (brandLockRef.current || slideEditLocked()) return;
                         setPrompt(event.target.value);
                         invalidateQuote();
                       }}
@@ -1822,7 +1881,8 @@ function StudioBuilderForm({
                           items={["9:16", "1:1", "16:9"]}
                           value={ratio}
                           onChange={(value) => {
-                            if (brandLockRef.current) return;
+                            if (brandLockRef.current || slideEditLocked())
+                              return;
                             setRatio(value);
                             invalidateQuote();
                           }}
@@ -1835,7 +1895,7 @@ function StudioBuilderForm({
                       <select
                         value={writingLanguage.choice}
                         onChange={(event) => {
-                          if (brandLockRef.current) return;
+                          if (brandLockRef.current || slideEditLocked()) return;
                           writingLanguage.choose(event.target.value);
                           invalidateQuote();
                         }}
@@ -1904,7 +1964,8 @@ function StudioBuilderForm({
                         <select
                           value={duration}
                           onChange={(event) => {
-                            if (brandLockRef.current) return;
+                            if (brandLockRef.current || slideEditLocked())
+                              return;
                             setDuration(event.target.value);
                             invalidateQuote();
                           }}
@@ -1921,7 +1982,7 @@ function StudioBuilderForm({
                       <select
                         value={captionStyle}
                         onChange={(event) => {
-                          if (brandLockRef.current) return;
+                          if (brandLockRef.current || slideEditLocked()) return;
                           setCaptionStyle(event.target.value);
                           invalidateQuote();
                         }}
@@ -1940,7 +2001,7 @@ function StudioBuilderForm({
                         items={["Yes", "No"]}
                         value={mentionBrand}
                         onChange={(value) => {
-                          if (brandLockRef.current) return;
+                          if (brandLockRef.current || slideEditLocked()) return;
                           setMentionBrand(value);
                           invalidateQuote();
                         }}
@@ -1958,7 +2019,7 @@ function StudioBuilderForm({
           </section>
           <section className="form-panel">
             <fieldset
-              disabled={brandCommandLocked}
+              disabled={brandCommandLocked || slideControlsLocked}
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
               <h3 className="label">
@@ -2066,7 +2127,8 @@ function StudioBuilderForm({
                               : selectedMedia.includes(item.id)
                           }
                           onChange={(event) => {
-                            if (brandLockRef.current) return;
+                            if (brandLockRef.current || slideEditLocked())
+                              return;
                             if (
                               event.target.checked &&
                               !canSelectMedia(item.id)
@@ -2197,7 +2259,8 @@ function StudioBuilderForm({
                               : selectedSets.includes(set.id)
                           }
                           onChange={(event) => {
-                            if (brandLockRef.current) return;
+                            if (brandLockRef.current || slideEditLocked())
+                              return;
                             if (event.target.checked && !canSelectSet(set))
                               return;
                             if (slideDraft) {
@@ -2272,7 +2335,11 @@ function StudioBuilderForm({
               sources={{ media: directMedia, sets: selectedSetSnapshots }}
               supported={slideSupported}
               disabled={
-                savingDraft || uploading || mediaLoading || capabilityLoading
+                slideControlsLocked ||
+                savingDraft ||
+                uploading ||
+                mediaLoading ||
+                capabilityLoading
               }
               loading={capabilityLoading}
               onRetry={() => void retrySlideCapability()}
@@ -2331,6 +2398,7 @@ function StudioBuilderForm({
                   disabled={
                     brandCommandLocked ||
                     slideSaveUncertain ||
+                    Boolean(slideDraft && slideRecovery.hasInitialWrite()) ||
                     (Boolean(slideDraft) && slideRecoveryCheck !== "ready") ||
                     savingDraft ||
                     !writingLanguage.ready ||

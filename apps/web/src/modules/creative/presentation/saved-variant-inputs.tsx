@@ -289,7 +289,13 @@ export class SavedVariantSession {
   private markerFrames = new Map<string, MarkerFrame>();
   readonly markerReviews = new Map<string, MarkerReview>();
   readonly resolved = new Map<string, Recovery & { ticket: number }>();
-  storageError = "";
+  private storageError = "";
+  private unreadable = new Set<string>();
+  recoveryWarning(key: string) {
+    return this.unreadable.has(key)
+      ? "Reload recovery is unavailable. Keep this page open to retry the exact save."
+      : this.storageError;
+  }
   private checked = new Set<string>();
   constructor(readonly scope?: { workspaceId: string; actorId: string }) {}
   activate() {
@@ -308,6 +314,8 @@ export class SavedVariantSession {
     this.checked.add(key);
     try {
       const raw = sessionStorage.getItem(this.storageKey(creativeId, parentId));
+      const previous = this.markerFrames.get(key);
+      const recovered = this.unreadable.delete(key);
       if (
         !this.markerFrames.has(key) ||
         this.markerFrames.get(key)?.raw !== raw
@@ -320,8 +328,15 @@ export class SavedVariantSession {
         });
         this.markerReviews.delete(key);
       }
-      if (!raw) {
-        if (this.invalidMarkers.delete(key)) this.publish();
+      if (raw === null) {
+        // A fresh read can retire a previous browser receipt. Keep an active
+        // in-memory write when its own storage update failed.
+        const removed =
+          previous?.raw != null &&
+          !this.writes.has(key) &&
+          this.recoveries.delete(key);
+        if (this.invalidMarkers.delete(key) || removed || recovered)
+          this.publish();
         return;
       }
       let decoded: unknown;
@@ -346,8 +361,7 @@ export class SavedVariantSession {
       this.recoveries.set(key, parsed.data);
       this.publish();
     } catch {
-      this.storageError =
-        "Reload recovery is unavailable. Keep this page open to retry the exact save.";
+      this.unreadable.add(key);
       this.publish();
     }
   }
@@ -960,7 +974,7 @@ function SavedInputs({
           currentMarker;
         if (
           session.invalidMarkers.has(key) ||
-          session.storageError ||
+          session.recoveryWarning(key) ||
           (receipt &&
             currentMarker &&
             (currentMarker.creationId !== receipt.creationId ||
@@ -1394,7 +1408,9 @@ function SavedInputs({
           </div>
         ))}
       </dl>
-      {session.storageError && <p role="alert">{session.storageError}</p>}
+      {session.recoveryWarning(writeKey) && (
+        <p role="alert">{session.recoveryWarning(writeKey)}</p>
+      )}
       {invalidMarker && (
         <section>
           <p role="alert">
@@ -1846,6 +1862,9 @@ function SavedInputs({
                     : !resolvedReconstruction
                 )
                   return;
+                // This review ends the prior child attempt for this parent.
+                if (slideRecovery.write?.kind === "child")
+                  slideRecovery.acknowledge();
                 changeDraft({
                   editing,
                   reconstruction: undefined,

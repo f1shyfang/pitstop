@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
   supported: true,
   fresh: true,
   generation: 1,
+  recoveryEpoch: 0,
   sessionId: "slide-session",
   actorId: "slide-actor",
   workspaceId: "ae000000-0000-4000-8000-000000000001",
@@ -64,11 +65,28 @@ vi.mock("@/modules/creative/client/workspace-client", () => ({
 }));
 vi.mock("./reviewed-brand-recovery", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./reviewed-brand-recovery")>()),
-  useBrandRecoveryScope: () => ({
-    key: "slides",
-    journey: "test",
-    authorized: () => false,
-  }),
+  useBrandRecoveryScope: (journey: string) => {
+    const owner = {
+      actorId: h.actorId,
+      workspaceId: h.workspaceId,
+      sessionId: h.sessionId,
+      epoch: h.recoveryEpoch,
+    };
+    return {
+      key: JSON.stringify(owner),
+      journey,
+      // Builder admission needs controlled page authority. Standalone saved
+      // controls keep their original session-only fixture; real refresh authority
+      // is exercised separately with the mounted WorkspaceProvider.
+      authorized: () =>
+        journey.startsWith("slide-draft:builder:") &&
+        h.fresh &&
+        h.actorId === owner.actorId &&
+        h.workspaceId === owner.workspaceId &&
+        h.sessionId === owner.sessionId &&
+        h.recoveryEpoch === owner.epoch,
+    };
+  },
 }));
 vi.mock("@/components/fastlane/app", () => ({
   UploadArea: ({ onFiles }: { onFiles: (files: File[]) => void }) => (
@@ -146,6 +164,7 @@ const saved = () => ({
 });
 beforeEach(() => {
   sessionStorage.clear();
+  h.recoveryEpoch++;
   h.supported = true;
   h.fresh = true;
   h.generation = 1;

@@ -11,6 +11,8 @@ type HeldWrite = {
   busy: boolean;
   receipt?: VariantCreationReceipt;
   childId?: string;
+  phase?: "parent" | "variant";
+  parentId?: string;
 };
 type Entry = {
   scope: BrandRecoveryScope;
@@ -46,18 +48,18 @@ function read(scope: BrandRecoveryScope): Entry | null {
     if (original.key !== scope.key || !original.authorized())
       unavailable.delete(key);
   for (const [key, entry] of entries) {
+    if (entry.scope.key !== scope.key || !entry.scope.authorized()) {
+      entries.delete(key);
+      continue;
+    }
     if (
       entry.expiresAt <= Date.now() &&
-      entry.scope.key === scope.key &&
-      entry.scope.authorized()
-    )
+      !(entry.write?.kind === "initial" && entry.write.busy)
+    ) {
       rememberUnavailable(key, entry.scope);
-    if (
-      entry.expiresAt <= Date.now() ||
-      entry.scope.key !== scope.key ||
-      !entry.scope.authorized()
-    )
-      entries.delete(key);
+      if (entry.write?.kind === "initial") entry.value = undefined;
+      else entries.delete(key);
+    }
   }
   return entries.get(slot(scope)) ?? null;
 }
@@ -72,35 +74,49 @@ export function useSlideRecovery<T>(journey: string) {
     () => revision,
     () => 0,
   );
-  const active = () =>
+  const owned = () =>
     current.current &&
     entries.get(slot(scope)) === current.current &&
     current.current.scope.authorized() &&
-    scope.authorized() &&
-    current.current.expiresAt > Date.now()
+    scope.authorized()
       ? current.current
       : null;
+  const active = () => {
+    const entry = owned();
+    return entry && (entry.expiresAt > Date.now() || entry.write?.busy)
+      ? entry
+      : null;
+  };
   return {
     restored,
     denied: Boolean(initial?.denied),
     unavailable: unavailable.has(slot(scope)),
-    write: active()?.write,
+    write: owned()?.write,
+    hasInitialWrite: () => owned()?.write?.kind === "initial",
     authorized: scope.authorized,
     put(value: T) {
-      if (!scope.authorized() || current.current?.denied) return;
-      let entry = active();
+      if (!scope.authorized() || current.current?.denied) return false;
+      let entry = owned();
       if (!entry) {
+        // A stale mounted owner must not replace a newer entry at this slot.
+        if (entries.has(slot(scope))) return false;
         if (entries.size >= 4) {
-          const key = entries.keys().next().value ?? "";
-          const evicted = entries.get(key);
-          if (evicted) rememberUnavailable(key, evicted.scope);
-          entries.delete(key);
+          const victim = [...entries].find(
+            ([, candidate]) => candidate.write?.kind !== "initial",
+          );
+          if (!victim) return false;
+          rememberUnavailable(victim[0], victim[1].scope);
+          entries.delete(victim[0]);
         }
         unavailable.delete(slot(scope));
         entry = { scope, expiresAt: Date.now() + 15 * 60 * 1000, value };
         entries.set(slot(scope), entry);
         current.current = entry;
-      } else entry.value = value;
+      } else {
+        entry.value = value;
+        entry.expiresAt = Date.now() + 15 * 60 * 1000;
+      }
+      return true;
     },
     retireDenied() {
       const entry = current.current;
@@ -111,32 +127,63 @@ export function useSlideRecovery<T>(journey: string) {
       emit();
     },
     clear() {
-      const entry = active();
+      const entry = owned();
       if (entry) {
-        entries.delete(slot(scope));
-        unavailable.delete(slot(scope));
-        current.current = null;
+        if (entry.write?.kind === "initial") {
+          // Discarding local text cannot authorize another unkeyed write.
+          entry.value = undefined;
+          entry.expiresAt = Date.now();
+          rememberUnavailable(slot(scope), entry.scope);
+        } else {
+          entries.delete(slot(scope));
+          unavailable.delete(slot(scope));
+          current.current = null;
+        }
         emit();
       }
     },
     hold(kind: HeldWrite["kind"], receipt?: VariantCreationReceipt) {
-      const entry = active();
-      if (!entry) return { finish(_childId?: string) {} };
-      const write: HeldWrite = { kind, receipt, busy: true };
+      const entry = kind === "initial" ? owned() : active();
+      const refused = {
+        admitted: false,
+        parentKnown(_id: string) {},
+        variantSent() {},
+        finish(_id?: string) {},
+      };
+      if (!entry || (kind === "initial" && entry.write)) return refused;
+      const write: HeldWrite = {
+        kind,
+        receipt,
+        busy: true,
+        ...(kind === "initial" ? { phase: "parent" as const } : {}),
+      };
       entry.write = write;
       emit();
+      const owns = () =>
+        entries.get(slot(scope)) === entry && entry.write === write;
       return {
+        admitted: true,
+        parentKnown(id: string) {
+          if (owns() && kind === "initial") write.parentId = id;
+        },
+        variantSent() {
+          if (owns() && kind === "initial") write.phase = "variant";
+        },
         finish(childId?: string) {
-          if (entries.get(slot(scope)) !== entry || entry.write !== write)
-            return;
+          if (!owns()) return;
           write.busy = false;
           write.childId = childId;
+          if (kind === "initial") {
+            entry.expiresAt = Date.now() + 15 * 60 * 1000;
+            if (write.phase === "parent" && write.parentId)
+              entry.write = undefined;
+          }
           emit();
         },
       };
     },
     acknowledge() {
-      const entry = active();
+      const entry = owned();
       if (entry) {
         entry.write = undefined;
         emit();
