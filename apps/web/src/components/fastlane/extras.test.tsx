@@ -22,6 +22,13 @@ const fixture = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "extras-session",
+  }),
+}));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({ ...fixture.workspace, current: currentWorkspace }),
 }));
@@ -175,6 +182,9 @@ describe("Radar research audience entrypoint", () => {
     const view = render(<Extras path="/radar" notify={vi.fn()} />);
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     view.rerender(<Extras path="/analytics" notify={vi.fn()} />);
+    expect(
+      screen.getByRole("region", { name: "Analytics sources" }),
+    ).toBeTruthy();
     expect(screen.queryByText("Support panel boundary")).toBeNull();
     expect(
       screen.queryByRole("region", { name: "Manual evidence" }),

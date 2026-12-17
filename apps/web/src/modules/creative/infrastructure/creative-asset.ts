@@ -467,6 +467,46 @@ function manifest<TUsage extends string>(
   };
 }
 
+/** Discovery only: known per-item policy misses are omitted; database failures propagate.
+ * Writes must continue to use withReadyAssets for all-or-nothing validation.
+ */
+export async function readEligibleCreativeAssets<TUsage extends string>(
+  transaction: AppTx,
+  assets: CreativeAssetRequest<TUsage>[],
+): Promise<CreativeReadyAsset<TUsage>[]> {
+  if (assets.length === 0) return [];
+  const first = assets[0];
+  if (
+    !first ||
+    assets.length > 50 ||
+    assets.some(
+      (asset) =>
+        asset.workspaceId !== first.workspaceId ||
+        !validConstraint(asset.constraints),
+    ) ||
+    !validIds(assets.map((asset) => asset.assetId))
+  ) {
+    throw new CreativeAssetUnavailableError();
+  }
+  const rows = await selectRows(
+    transaction,
+    first.workspaceId,
+    assets.map((asset) => asset.assetId),
+    "share",
+  );
+  const byId = new Map(
+    rows
+      .filter((row) => row.workspace_id === first.workspaceId)
+      .map((row) => [row.id, row]),
+  );
+  return assets.flatMap((asset) => {
+    const row = byId.get(asset.assetId);
+    return row && rowSatisfies(row, asset.expectedVersion, asset.constraints)
+      ? [manifest(row, asset)]
+      : [];
+  });
+}
+
 /** Transaction-bound readiness, version, policy, and immutable manifest engine. */
 /**
  * Non-locking, ordered readback for a page of already linked versions. A
