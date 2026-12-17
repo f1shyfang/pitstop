@@ -3638,3 +3638,168 @@ it("preserves an exact uncertain command when a held history page reveals a newe
     { evidenceId: pickerOld.id, revision: 3 },
   ]);
 });
+
+it.each([
+  "picker",
+  "parent checkbox",
+  "parent then older picker",
+  "mixed expiry",
+  "correction only",
+  "expiry only",
+] as const)(
+  "citation refresh preserves source order and revision history for %s",
+  async (mode) => {
+    const normal = implementation();
+    const expired = {
+      ...pickerOther,
+      id: "88888888-0000-4111-8111-000000000008",
+      expired: true,
+      excerpt: "",
+      reference_url: null,
+    };
+    let corrected = false;
+    let stage = "initial";
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/evidence?view=manual&")) {
+        if (stage === "mixed")
+          return {
+            items: [
+              corrected ? pickerFixed : pickerOld,
+              ...(mode === "correction only" ? [] : [expired]),
+            ],
+            nextCursor: null,
+          };
+        return {
+          items: [corrected && stage !== "older" ? pickerFixed : pickerOld],
+          nextCursor: null,
+        };
+      }
+      if (path.endsWith("/evidence/" + pickerOld.id))
+        return corrected && stage !== "older" ? pickerFixed : pickerOld;
+      if (path.endsWith("/evidence/" + pickerOther.id)) return pickerOther;
+      if (path.endsWith("/evidence")) return [pickerOther];
+      if (
+        init?.method &&
+        corrected &&
+        JSON.parse(init.body).sources.some(
+          (r: { evidenceId: string; revision: number }) =>
+            r.evidenceId === pickerOld.id && r.revision === 3,
+        )
+      )
+        throw new ApiError(
+          "CONFLICT",
+          "The record changed. Refresh and try again.",
+          409,
+        );
+      return normal(path, init);
+    });
+    await pickerNew();
+    await act(async () => click("Browse manual customer history"));
+    await pickerCommitChoice(3);
+    fireEvent.click(screen.getByLabelText(/Customer observation/));
+    expect(screen.getByText(/2 of 100/)).toBeTruthy();
+    corrected = mode !== "expiry only";
+    const page =
+      mode === "mixed expiry" ||
+      mode === "correction only" ||
+      mode === "expiry only";
+    if (page) {
+      stage = "mixed";
+      await act(async () => click("Reload citation history"));
+    } else {
+      stage = "parent";
+      await act(async () => click("Reload evidence choices"));
+      expect(
+        screen.getByLabelText(/Corrected older private note/),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Save insight" }),
+      ).toHaveProperty("disabled", true);
+      if (mode === "parent checkbox")
+        fireEvent.click(screen.getByLabelText(/Corrected older private note/));
+      else {
+        if (mode === "parent then older picker") stage = "older";
+        await act(async () => click("Browse manual customer history"));
+        const review = screen.queryByRole("button", { name: "Review source" });
+        if (review) await act(async () => fireEvent.click(review));
+        const choose = screen.queryByRole("button", {
+          name:
+            mode === "picker"
+              ? "Select reviewed revision 4"
+              : "Select reviewed revision 3",
+        });
+        if (choose) fireEvent.click(choose);
+      }
+    }
+    const allowed = ["picker", "parent checkbox", "expiry only"].includes(mode);
+    expect(screen.getByDisplayValue("My retained new draft")).toBeTruthy();
+    await act(async () => click("Save insight"));
+    const writes = pickerWrites().map(
+      ([, init]) => JSON.parse(init.body).sources,
+    );
+    expect(writes).toEqual(
+      allowed
+        ? [
+            [
+              { evidenceId: pickerOld.id, revision: corrected ? 4 : 3 },
+              { evidenceId: pickerOther.id, revision: 3 },
+            ],
+          ]
+        : [],
+    );
+  },
+);
+
+it.each(["newer list", "ineligible detail", "retained review"] as const)(
+  "never offers a previously reviewed revision after a correction from %s",
+  async (source) => {
+    const normal = implementation();
+    let corrected = false;
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/evidence?view=manual&"))
+        return { items: [pickerOld], nextCursor: null };
+      if (path.endsWith("/evidence/" + pickerOld.id)) {
+        if (corrected && source === "ineligible detail")
+          return { ...pickerFixed, sourceClass: null };
+        if (corrected && source === "retained review") return pickerFixed;
+        return pickerOld;
+      }
+      if (path.endsWith("/evidence"))
+        return corrected && source === "newer list"
+          ? [pickerOther, pickerFixed]
+          : [pickerOther];
+      return normal(path, init);
+    });
+    await pickerNew();
+    await act(async () => click("Browse manual customer history"));
+    await pickerCommitChoice(3);
+    if (source === "retained review") {
+      await act(async () => click("Review source"));
+      expect(
+        screen.getByRole("button", { name: "Select reviewed revision 3" }),
+      ).toBeTruthy();
+    }
+    corrected = true;
+    await act(async () =>
+      click(
+        source === "ineligible detail"
+          ? "Review source"
+          : "Reload evidence choices",
+      ),
+    );
+    if (source === "ineligible detail") {
+      corrected = false;
+      await act(async () => click("Reload evidence choices"));
+    }
+    expect(
+      screen.queryByRole("button", { name: "Select reviewed revision 3" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Save insight" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await act(async () => click("Save insight"));
+    expect(pickerWrites()).toHaveLength(0);
+    expect(screen.getByDisplayValue("My retained new draft")).toBeTruthy();
+  },
+);

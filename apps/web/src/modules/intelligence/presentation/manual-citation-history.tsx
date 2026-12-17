@@ -109,6 +109,9 @@ export function ManualCitationHistory(props: Props) {
     unavailableIds.current.has(id) ||
     !!expiry?.has(id) ||
     !!live.current.isUnavailable?.(id);
+  const reviewCurrent = (row: ManualCitation) =>
+    !isUnavailable(row.id) &&
+    row.current_revision >= (live.current.minimumRevision?.(row.id) ?? 0);
   const reading = useRef<{ token: object; id: string } | null>(null);
   const [kind, setKind] = useState<"manual_customer" | "trend_source">(
     "manual_customer",
@@ -181,6 +184,9 @@ export function ManualCitationHistory(props: Props) {
       );
       const newlyDue = due.filter((row) => !isUnavailable(row.id));
       for (const row of due) unavailableIds.current.add(row.id);
+      const available = result.items.filter((row) => !isUnavailable(row.id));
+      // Preserve verified corrections before a sibling expiry clears the page.
+      live.current.onHeads?.(available);
       if (newlyDue.length) {
         clear();
         for (const row of newlyDue)
@@ -190,8 +196,6 @@ export function ManualCitationHistory(props: Props) {
         );
         return;
       }
-      const available = result.items.filter((row) => !isUnavailable(row.id));
-      live.current.onHeads?.(available);
       setRows((old) =>
         continuation
           ? [
@@ -270,6 +274,13 @@ export function ManualCitationHistory(props: Props) {
         );
         return;
       }
+      // A verified newer source can invalidate an older selection even
+      // when its new classification makes it ineligible for selection.
+      if (
+        row.current_revision >= selected.current_revision &&
+        row.version >= selected.version
+      )
+        live.current.onHeads?.([row]);
       if (
         !citable(row) ||
         row.current_revision <
@@ -288,7 +299,6 @@ export function ManualCitationHistory(props: Props) {
         throw Error(
           "Current source could not be verified. Reload history and review it again.",
         );
-      live.current.onHeads?.([row]);
       setReview({
         row,
         changed:
@@ -406,7 +416,7 @@ export function ManualCitationHistory(props: Props) {
               Load older manual citations
             </Button>
           )}
-          {review && !isUnavailable(review.row.id) && (
+          {review && reviewCurrent(review.row) && (
             <section aria-label="Reviewed manual citation">
               {review.changed && (
                 <p>
@@ -437,7 +447,7 @@ export function ManualCitationHistory(props: Props) {
                     !live.current.current() ||
                     live.current.disabled ||
                     flight.current ||
-                    isUnavailable(review.row.id) ||
+                    !reviewCurrent(review.row) ||
                     live.current.canSelect?.(review.row.id) === false
                   )
                     return;

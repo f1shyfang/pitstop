@@ -89,6 +89,24 @@ type Evidence = {
   limitations?: string | null;
 };
 type Selection = { evidenceId: string; revision: number };
+function selectRevision(sources: Selection[], row: Evidence): Selection[] {
+  const selection = { evidenceId: row.id, revision: row.current_revision };
+  if (sources.some((ref) => ref.evidenceId === row.id)) {
+    return sources.map((ref) => (ref.evidenceId === row.id ? selection : ref));
+  }
+  return sources.length >= 100 ? sources : [...sources, selection];
+}
+
+// A later reply can come from an older read. All three views of a citation
+// (recent list, history page and exact detail) share this lower bound.
+function rememberRevision(revisions: Map<string, number>, row: Evidence) {
+  if (
+    Number.isSafeInteger(row.current_revision) &&
+    row.current_revision > (revisions.get(row.id) ?? 0)
+  ) {
+    revisions.set(row.id, row.current_revision);
+  }
+}
 type Editor = ObservationDraft & {
   kind: "customer" | "trend";
   detailsEnabled: boolean;
@@ -286,8 +304,10 @@ function ManualInsights({
               (trendsRef.current && row.kind === "trend_source"),
           ))
             if (row.expired) due.add(row.id);
-            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id))
+            else if (!removedIds.current.has(row.id) && !expiry?.has(row.id)) {
+              rememberRevision(knownCitationRevisions.current, row);
               byId.set(row.id, row);
+            }
           if ([...due].some((id) => !expiry?.has(id))) {
             invalidateSummaries();
             expiry?.report("insights", due);
@@ -323,6 +343,7 @@ function ManualInsights({
           ) {
             // Capability loss is not evidence removal. Keep exact heads for a
             // suspended draft, while denying new use until support returns.
+            rememberRevision(knownCitationRevisions.current, row);
             byId.set(id, row);
             if (row.kind === "trend_source" && !trendsRef.current)
               failed = true;
@@ -1586,13 +1607,7 @@ function ManualInsights({
               onHeads={(heads) => {
                 if (!current()) return;
                 for (const row of heads)
-                  knownCitationRevisions.current.set(
-                    row.id,
-                    Math.max(
-                      row.current_revision,
-                      knownCitationRevisions.current.get(row.id) ?? 0,
-                    ),
-                  );
+                  rememberRevision(knownCitationRevisions.current, row);
                 setEvidence((rows) =>
                   rows.filter(
                     (row) =>
@@ -1680,31 +1695,9 @@ function ManualInsights({
                   row,
                 ]);
                 setEditor((draft) =>
-                  !draft ||
-                  (draft.sources.length >= 100 &&
-                    !draft.sources.some((ref) => ref.evidenceId === row.id))
-                    ? draft
-                    : {
-                        ...draft,
-                        sources: draft.sources.some(
-                          (ref) => ref.evidenceId === row.id,
-                        )
-                          ? draft.sources.map((ref) =>
-                              ref.evidenceId === row.id
-                                ? {
-                                    evidenceId: row.id,
-                                    revision: row.current_revision,
-                                  }
-                                : ref,
-                            )
-                          : [
-                              ...draft.sources,
-                              {
-                                evidenceId: row.id,
-                                revision: row.current_revision,
-                              },
-                            ],
-                      },
+                  draft
+                    ? { ...draft, sources: selectRevision(draft.sources, row) }
+                    : draft,
                 );
               }}
             />
@@ -1770,20 +1763,7 @@ function ManualInsights({
                             ? editor.sources.filter(
                                 (ref) => ref.evidenceId !== row.id,
                               )
-                            : editor.sources.length >= 100 &&
-                                !editor.sources.some(
-                                  (ref) => ref.evidenceId === row.id,
-                                )
-                              ? editor.sources
-                              : [
-                                  ...editor.sources.filter(
-                                    (ref) => ref.evidenceId !== row.id,
-                                  ),
-                                  {
-                                    evidenceId: row.id,
-                                    revision: row.current_revision,
-                                  },
-                                ],
+                            : selectRevision(editor.sources, row),
                         });
                       }}
                     />
