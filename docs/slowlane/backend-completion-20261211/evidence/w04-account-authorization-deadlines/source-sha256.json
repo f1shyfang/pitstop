@@ -1,0 +1,9 @@
+{
+  "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts": "935671c6322cc5ad141c117ea00c8294cbc95ce811220b8acfb7898448ef8d1d",
+  "apps/web/src/modules/publishing/client/connection-recovery-list.test.tsx": "2ea2c0478a9b407e517fc8e404307f165435e70163e5edfcceefb885ca59231e",
+  "apps/web/src/modules/publishing/client/connection-recovery-list.tsx": "ec155628ffffe87a1cc0adc0767056a056f98b1c640d37a62ea7f72fd787f213",
+  "apps/web/src/modules/publishing/client/connections-client.test.tsx": "3b97e07ffb3ad9cc023f57ab6cb7ba1711ff18d25b25ca1834965de4c2002e71",
+  "apps/web/src/modules/publishing/client/connections-client.tsx": "a25c690629768ca73d49f6d645ac8a3c2c3455ec2a9a14cc2f6cb03169ef7ee8",
+  "apps/web/src/modules/publishing/client/oauth-selection-recovery.ts": "115dc0a11f1239f4b9dd18c4da69024366783208b6f91391a1e6c8fc69a52baa",
+  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-recovery.postgres.integration.test.ts": "6a02af272ebd04f64b79b0789e4c77f7564d87fe694b5a7f5999a1db0dce6825"
+}
