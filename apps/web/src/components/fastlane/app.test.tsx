@@ -129,6 +129,9 @@ vi.mock("./studio", () => ({ Studio: () => null }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.removeItem(
+    `identity.workspace-create.v1:${JSON.stringify(["actor-1", "session-a"])}`,
+  );
   vi.useRealTimers();
   vi.unstubAllGlobals();
   fixture.path = "/home";
@@ -163,6 +166,7 @@ beforeEach(() => {
 
 describe("MVP shell", () => {
   it("creates a first workspace at the Guido entry and opens the console only after bootstrap is ready", async () => {
+    const firstWorkspaceId = "26093b58-8c1c-4352-b9d4-8ba372ad2506";
     fixture.path = "/home/new";
     fixture.state.selectedWorkspace = null;
     fixture.state.workspaces = [];
@@ -177,7 +181,7 @@ describe("MVP shell", () => {
       async () =>
         new Response(
           JSON.stringify({
-            data: { workspace: { id: "first-workspace", name: "My studio" } },
+            data: { workspace: { id: firstWorkspaceId, name: "My studio" } },
           }),
           {
             status: 201,
@@ -215,7 +219,7 @@ describe("MVP shell", () => {
       fixture.state.status = "ready";
       fixture.state.generation += 2;
       fixture.state.selectedWorkspace = {
-        id: "first-workspace",
+        id: firstWorkspaceId,
         name: "My studio",
         role: "owner",
       };
