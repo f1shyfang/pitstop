@@ -1,0 +1,14 @@
+{
+  "apps/web/src/lib/client/api-fetch.ts": "976aa79222b5c0905de01f8e6c6ebde9cc75e7bfc48272e527a8f2b48e7e4ba1",
+  "apps/web/src/modules/intelligence/presentation/http.ts": "5c4638ec53adf00d44bfb2764db319686879559312d51770e1650381ddb7264a",
+  "apps/web/src/modules/intelligence/presentation/manual-citation-access.integration.test.tsx": "6959299fc8de5efa33eebbce9df0f7b0cca63533e88334e9aa814cac07b40730",
+  "apps/web/src/modules/intelligence/presentation/manual-citation-history.test.tsx": "79fb4c2b5ed0fd3716b772bace62a211b024a6c9a91da5030c793bfcc8c7ed43",
+  "apps/web/src/modules/intelligence/presentation/manual-citation-history.tsx": "2a83eb7eb6ad4a34463ee0bf58766a540fc34e4b8ed79d8eb6f36f5972b72ff3",
+  "apps/web/src/modules/intelligence/presentation/manual-evidence-history.test.ts": "e0182b66882704c8622ec246c77b3393799e3b7b5fb5efab98178b86dcdac8c0",
+  "apps/web/src/modules/intelligence/presentation/manual-evidence.test.tsx": "358cfcfc26377e1f03a6863804389b6069553cfcebecf07032c7fc64eda5db46",
+  "apps/web/src/modules/intelligence/presentation/manual-evidence.tsx": "31ecf9969004183cf3fc869b2f631ff5521da1fc0a07b2bc44ec9b795332b9dc",
+  "apps/web/src/modules/intelligence/presentation/manual-expiry.tsx": "7fabc9b8f6c943dd9a27c7c2a286bc7cc2d9371ebb23a4786a051d99f30b2ad6",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.test.tsx": "1bf28e141386be2bec1852f4b6da98fb1551edc8e7f0fd3eb42a4ba7da4ade35",
+  "apps/web/src/modules/intelligence/presentation/manual-insights.tsx": "a3b795fbce79fccc207c76e544f4fd873bdfd9cc3ebe82b125b392a77b177c01",
+  "apps/web/src/modules/intelligence/presentation/manual-retention.test.tsx": "8c03593f91d288b2f9c209b9fd540e35696b6f96ca469ea8c0c164557e51aa23"
+}
