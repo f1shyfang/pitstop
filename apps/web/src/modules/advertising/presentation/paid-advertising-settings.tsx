@@ -469,6 +469,7 @@ export function PaidAdvertisingSettings() {
     actorId: workspace.actor?.id ?? "",
     workspaceId: workspace.selectedWorkspace?.id ?? "",
     sessionId: auth.sessionId ?? "",
+    membershipKey: workspace.selectedWorkspace?.joinedAt ?? "",
     owner: isOwner,
     authorityValid: () => {
       const current = workspace.current();
@@ -1842,7 +1843,8 @@ export function PaidAdvertisingSettings() {
                 </ul>
               </section>
             ))}
-            {detail.adSets.some((set) => !set.archivedAt) && (
+            {(detail.adSets.some((set) => !set.archivedAt) ||
+              (adCreation.view.marker && !adCreation.view.receipt)) && (
               <form
                 onSubmit={createAd}
                 onChange={() => {

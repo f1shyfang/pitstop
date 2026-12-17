@@ -23,6 +23,7 @@ const markerSchema = z
     requestKey: childCreateRequestKeySchema,
     commandHash: z.string().regex(/^[0-9a-f]{64}$/),
     expectedRevision: z.number().int().positive().max(8999999999999999),
+    acknowledgedReceipt: childCreateReceiptSchema.optional(),
   })
   .strict();
 export type ChildCreateMarker = z.infer<typeof markerSchema>;
@@ -95,6 +96,7 @@ type Props = {
   actorId: string;
   workspaceId: string;
   sessionId: string;
+  membershipKey?: string;
   owner: boolean;
   authorityValid: () => boolean;
   campaignId: string | null;
@@ -115,6 +117,7 @@ type Frame = {
   busy: boolean;
   blocked: boolean;
   storageKey: string;
+  memoryKey: string;
   raw: string | null;
   marker: ChildCreateMarker | null;
   intent: Intent | null;
@@ -122,6 +125,42 @@ type Frame = {
   uncertain: boolean;
   controllers: Set<AbortController>;
 };
+// Page-local IDs and receipt facts only. Never retain private inputs, callbacks,
+// transport closures or authority. No automatic checks or redispatch on restore.
+type Metadata = {
+  marker: ChildCreateMarker;
+  raw: string | null;
+  receipt: ChildCreateReceipt | null;
+};
+const pageMetadata = new Map<string, Metadata>();
+export function clearChildCreatePageMetadata() {
+  pageMetadata.clear();
+}
+function remember(frame: Frame) {
+  if (pageMetadata.size >= 100 && !pageMetadata.has(frame.memoryKey)) return;
+  if (frame.marker && frame.memoryKey)
+    pageMetadata.set(frame.memoryKey, {
+      marker: { ...frame.marker },
+      raw: frame.raw,
+      receipt: frame.receipt ? { ...frame.receipt } : null,
+    });
+}
+function sameReceipt(a: ChildCreateReceipt, b: ChildCreateReceipt) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+function definitiveRefusal(error: unknown, operation: ChildCreateOperation) {
+  if (!(error instanceof ApiError)) return false;
+  if ([400, 422].includes(error.status)) return true;
+  if (error.status === 413 && error.code === "VALIDATION_ERROR") return true;
+  return (
+    error.status === 409 &&
+    error.code === "CONFLICT" &&
+    error.message ===
+      (operation === "adset.create"
+        ? "A campaign can contain at most 100 ad sets."
+        : "The ad set or campaign has reached its supported ad limit.")
+  );
+}
 type View = {
   scope: string;
   loading: boolean;
@@ -178,6 +217,8 @@ export function useChildCreateRecovery(props: Props) {
       (value.operation === "ad.create" && value.adSetId === null)
     )
       throw Error("Invalid recovery scope.");
+    if (value.acknowledgedReceipt)
+      verifyChildCreationReceipt(value.acknowledgedReceipt, value);
     return value;
   }, []);
   useEffect(() => {
@@ -187,6 +228,7 @@ export function useChildCreateRecovery(props: Props) {
       busy: false,
       blocked: false,
       storageKey: "",
+      memoryKey: "",
       raw: null,
       marker: null,
       intent: null,
@@ -215,16 +257,71 @@ export function useChildCreateRecovery(props: Props) {
         );
         if (!current(frame)) return;
         frame.storageKey = `advertising.child-create.v1:${digest}:${props.campaignId}:${props.operation}`;
+        frame.memoryKey = `${frame.storageKey}:${props.membershipKey ?? ""}`;
+        const saved = pageMetadata.get(frame.memoryKey);
+        if (saved) {
+          frame.marker = { ...saved.marker };
+          frame.raw = saved.raw;
+          frame.receipt = saved.receipt;
+          frame.uncertain = true;
+        }
+        let observedRaw: string | null | undefined;
         try {
           const raw = sessionStorage.getItem(frame.storageKey);
-          frame.raw = raw;
-          if (raw !== null) {
-            frame.marker = validMarker(raw, digest);
-            frame.uncertain = true;
+          observedRaw = raw;
+          if (saved && raw !== null && raw !== saved.raw) {
+            const other = validMarker(raw, digest);
+            if (
+              other.requestKey !== saved.marker.requestKey ||
+              other.commandHash !== saved.marker.commandHash ||
+              (saved.receipt &&
+                other.acknowledgedReceipt &&
+                !sameReceipt(saved.receipt, other.acknowledgedReceipt))
+            )
+              throw Error("Conflicting recovery");
+            frame.raw = raw;
+            if (!frame.receipt)
+              frame.receipt = other.acknowledgedReceipt ?? null;
+          } else if (!saved) {
+            frame.raw = raw;
+            if (raw !== null) {
+              frame.marker = validMarker(raw, digest);
+              frame.receipt = frame.marker.acknowledgedReceipt ?? null;
+              frame.uncertain = true;
+            }
           }
-          show(frame, { loading: false, marker: frame.marker });
+          if (frame.marker) remember(frame);
+          show(frame, {
+            loading: false,
+            marker: frame.marker,
+            receipt: Boolean(frame.receipt),
+            warning:
+              saved && raw === null
+                ? "The device marker is missing. Page-local receipt metadata still blocks a new creation. Re-enter original details or check the original receipt; reloading can lose this recovery."
+                : "",
+          });
         } catch {
-          if (frame.raw !== null) {
+          if (frame.marker) {
+            remember(frame);
+            if (observedRaw !== undefined && observedRaw !== null) {
+              frame.blocked = true;
+              show(frame, {
+                loading: false,
+                blocked: true,
+                marker: frame.marker,
+                receipt: Boolean(frame.receipt),
+                error:
+                  "Stored creation recovery is invalid. Check the current hierarchy before seeking recovery support.",
+              });
+            } else
+              show(frame, {
+                loading: false,
+                marker: frame.marker,
+                receipt: Boolean(frame.receipt),
+                warning:
+                  "Device recovery is unavailable or changed. Page-local metadata blocks another creation. Check the original receipt; reloading can lose this recovery.",
+              });
+          } else if (frame.raw !== null) {
             frame.blocked = true;
             show(frame, {
               loading: false,
@@ -258,6 +355,7 @@ export function useChildCreateRecovery(props: Props) {
     props.actorId,
     props.workspaceId,
     props.sessionId,
+    props.membershipKey,
     props.owner,
     props.campaignId,
     props.operation,
@@ -271,38 +369,35 @@ export function useChildCreateRecovery(props: Props) {
       const raw = sessionStorage.getItem(frame.storageKey);
       if (raw === frame.raw) sessionStorage.removeItem(frame.storageKey);
       else if (raw !== null) {
-        frame.raw = raw;
-        frame.intent = null;
-        frame.receipt = null;
-        frame.uncertain = true;
+        frame.blocked = true;
+        let error =
+          "Stored creation recovery changed and cannot be verified. Seek recovery support before a new creation.";
         try {
-          frame.marker = validMarker(raw, frame.marker?.scopeDigest ?? "");
-          show(frame, {
-            marker: frame.marker,
-            hasBody: false,
-            receipt: false,
-            canRetire: false,
-            error:
-              "Another creation request is retained. Check its original receipt.",
-          });
+          validMarker(raw, frame.marker?.scopeDigest ?? "");
+          error =
+            "Another creation request is retained. Check its original receipt.";
         } catch {
-          frame.blocked = true;
-          frame.marker = null;
-          show(frame, {
-            blocked: true,
-            marker: null,
-            hasBody: false,
-            receipt: false,
-            canRetire: false,
-            error:
-              "Stored creation recovery changed and cannot be verified. Seek recovery support before a new creation.",
-          });
+          /* Keep both the original ownership and the device record. */
         }
+        show(frame, {
+          blocked: true,
+          canRetire: false,
+          error,
+          warning: frame.receipt
+            ? "The original acknowledged receipt remains retained. No record is reassigned or overwritten."
+            : "The original unconfirmed request remains retained. No record is reassigned or overwritten.",
+        });
+        remember(frame);
         return false;
       }
     } catch {
       /* Never remove a different marker when durable storage is unavailable. */
     }
+    if (
+      pageMetadata.get(frame.memoryKey)?.marker.requestKey ===
+      frame.marker?.requestKey
+    )
+      pageMetadata.delete(frame.memoryKey);
     frame.raw = null;
     frame.marker = null;
     frame.intent = null;
@@ -319,7 +414,20 @@ export function useChildCreateRecovery(props: Props) {
   }
   async function complete(frame: Frame, receipt: ChildCreateReceipt) {
     if (!current(frame) || !frame.marker) return;
+    if (frame.receipt && !sameReceipt(frame.receipt, receipt))
+      throw Error("Contradictory creation receipt.");
     frame.receipt = receipt;
+    frame.marker = { ...frame.marker, acknowledgedReceipt: receipt };
+    try {
+      if (sessionStorage.getItem(frame.storageKey) === frame.raw) {
+        const raw = JSON.stringify(frame.marker);
+        sessionStorage.setItem(frame.storageKey, raw);
+        frame.raw = raw;
+      }
+    } catch {
+      /* The receipt remains in scoped page metadata. */
+    }
+    remember(frame);
     show(frame, { receipt: true, canRetire: false });
     const marker = frame.marker;
     const row = await live.current.readCurrent(
@@ -384,13 +492,15 @@ export function useChildCreateRecovery(props: Props) {
       if (
         !hadUncertainty &&
         !frame.receipt &&
-        error instanceof ApiError &&
-        [400, 422].includes(error.status)
+        definitiveRefusal(error, marker.operation)
       ) {
         clearOwn(frame);
-        live.current.onStatus(error.message);
+        live.current.onStatus(
+          error instanceof Error ? error.message : "Creation refused.",
+        );
       } else {
         frame.uncertain = true;
+        remember(frame);
         show(frame, {
           error: frame.receipt
             ? "Creation is acknowledged. Reload its receipt and current hierarchy before another creation."
@@ -436,6 +546,13 @@ export function useChildCreateRecovery(props: Props) {
       !live.current.canCreate
     )
       return;
+    if (pageMetadata.size >= 100 && !pageMetadata.has(frame.memoryKey)) {
+      show(frame, {
+        error:
+          "Too many unresolved page recovery records. Check existing receipts before another creation.",
+      });
+      return;
+    }
     const ownerProps = live.current;
     await run(async (frame) => {
       const parsed = (
@@ -513,6 +630,7 @@ export function useChildCreateRecovery(props: Props) {
       frame.marker = marker;
       frame.intent = { body: bodyText, onConfirmed };
       frame.uncertain = false;
+      remember(frame);
       show(frame, { marker, hasBody: true, receipt: false, canRetire: false });
       await post(frame);
     });
@@ -536,6 +654,15 @@ export function useChildCreateRecovery(props: Props) {
       } catch (error) {
         if (!current(frame)) return;
         if (error instanceof ApiError && error.status === 404) {
+          if (frame.receipt) {
+            show(frame, {
+              receipt: true,
+              canRetire: false,
+              error:
+                "Creation is acknowledged but its receipt read is contradictory. Keep the original acknowledged receipt and retry readback; retirement is unavailable.",
+            });
+            return;
+          }
           show(frame, {
             error:
               "No creation receipt was found. The original request may still be unresolved.",
@@ -601,8 +728,15 @@ export function useChildCreateRecovery(props: Props) {
   }
   function retire() {
     const frame = frameRef.current;
-    if (!frame || !current(frame) || frame.busy || !view.canRetire) return;
-    clearOwn(frame);
+    if (
+      !frame ||
+      !current(frame) ||
+      frame.busy ||
+      frame.receipt ||
+      !view.canRetire
+    )
+      return;
+    if (!clearOwn(frame)) return;
     live.current.onStatus(
       "Stale creation request retired after current revision and missing-receipt checks. Submit a separate request deliberately.",
     );

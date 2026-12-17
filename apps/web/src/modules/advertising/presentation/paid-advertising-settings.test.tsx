@@ -1,3 +1,4 @@
+import { clearChildCreatePageMetadata } from "./child-create-recovery";
 // @vitest-environment jsdom
 
 import { createHash, webcrypto } from "node:crypto";
@@ -398,6 +399,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearChildCreatePageMetadata();
   vi.unstubAllGlobals();
 });
 
@@ -2855,5 +2857,489 @@ it.each(["session", "actor", "workspace", "role"] as const)(
         sessionStorage.getItem(sessionStorage.key(i) ?? ""),
       ),
     ).toEqual(raw);
+  },
+);
+
+it.each(["last archived", "still active", "committed archived"] as const)(
+  "independent W07 can recover a missing ad after remount with its parent %s",
+  async (mode) => {
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation();
+    const writes: RequestInit[] = [];
+    let after = false,
+      receipt: unknown;
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (String(input).endsWith("/ads")) {
+          if (init.method === "POST") {
+            writes.push(init);
+            if (mode === "committed archived")
+              receipt = (await childSuccess(init, "ad.create").json()).data
+                .creationReceipt;
+            throw TypeError("Dropped response");
+          }
+          return receipt
+            ? envelope(receipt)
+            : apiError("NOT_FOUND", "No receipt", 404);
+        }
+        if (
+          after &&
+          String(input).endsWith(`/campaigns/${campaignId}`) &&
+          !init.method
+        ) {
+          const row = campaign();
+          return envelope({
+            ...row,
+            adSets: row.adSets.map((set) => ({
+              ...set,
+              archivedAt:
+                mode === "still active" ? null : "2026-12-17T00:00:00.000Z",
+            })),
+          });
+        }
+        return normal?.(input, init);
+      },
+    );
+    const view = render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: firstImage.id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+    await screen.findByRole("button", { name: "Retry original ad creation" });
+    view.unmount();
+    after = true;
+    revision++;
+    render(<PaidAdvertisingSettings />);
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    const next = await screen.findByLabelText("New ad set");
+    fireEvent.change(next, { target: { value: "Next set" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Check original ad creation" }),
+    );
+    if (mode === "committed archived") {
+      await screen.findByText(/Ad creation verified/);
+    } else {
+      await screen.findByText(
+        /Verify the re-entered original details before checking retirement/,
+      );
+      expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(screen.queryByLabelText("New ad")).toBeTruthy();
+      for (const [label, value] of [
+        ["New ad", "Workspace A ad"],
+        ["Copy", "Workspace A private copy"],
+        ["Destination URL", "https://workspace-a.example/private"],
+        ["Original image ID", firstImage.id],
+        ["Original image version", "1"],
+      ]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      fireEvent.click(
+        screen.getByRole("button", { name: "Verify original ad details" }),
+      );
+      await screen.findByText(/Original details verified/);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Check original ad creation" }),
+      );
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Retire stale ad creation request",
+        }),
+      );
+    }
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(writes).toHaveLength(1);
+    expect(sessionStorage.length).toBe(0);
+  },
+);
+
+it.each([
+  "large UTF-8",
+  "ad limit",
+  "ad set limit",
+  "ad set large",
+  "ad set uncertain refusal",
+  "invalid",
+  "unknown conflict",
+  "unavailable",
+  "uncertain refusal",
+] as const)(
+  "independent W07 distinguishes a definitive uncommitted child response for %s",
+  async (mode) => {
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation(),
+      writes: RequestInit[] = [];
+    const isSet =
+      mode === "ad set limit" ||
+      mode === "ad set large" ||
+      mode === "ad set uncertain refusal";
+    const target = isSet ? "/ad-sets" : "/ads";
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (String(input).endsWith(target)) {
+          if (init.method !== "POST")
+            return apiError("NOT_FOUND", "No receipt", 404);
+          writes.push(init);
+          if (
+            (mode === "uncertain refusal" ||
+              mode === "ad set uncertain refusal") &&
+            writes.length === 1
+          )
+            throw TypeError("Lost reply");
+          if (
+            mode === "large UTF-8" ||
+            mode === "uncertain refusal" ||
+            mode === "ad set large" ||
+            mode === "ad set uncertain refusal"
+          )
+            return apiError("VALIDATION_ERROR", "Request is too large.", 413);
+          if (mode === "ad limit")
+            return apiError(
+              "CONFLICT",
+              "The ad set or campaign has reached its supported ad limit.",
+              409,
+            );
+          if (mode === "ad set limit")
+            return apiError(
+              "CONFLICT",
+              "A campaign can contain at most 100 ad sets.",
+              409,
+            );
+          if (mode === "invalid")
+            return apiError(
+              "VALIDATION_ERROR",
+              "Check the highlighted fields.",
+              400,
+            );
+          if (mode === "unknown conflict")
+            return apiError("CONFLICT", "Unknown conflict", 409);
+          return apiError("PROVIDER_UNAVAILABLE", "Unknown outcome", 503);
+        }
+        return normal?.(input, init);
+      },
+    );
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft();
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: firstImage.id },
+    });
+    if (mode === "large UTF-8")
+      fireEvent.change(screen.getByLabelText("Copy"), {
+        target: { value: "雪".repeat(6000) },
+      });
+    const submit = isSet ? "Add ad set" : "Save ad draft";
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+    await waitFor(() =>
+      expect(writes.length === 1 || !!screen.queryByText(/too large/i)).toBe(
+        true,
+      ),
+    );
+    if (mode === "large UTF-8" && writes.length === 1) {
+      expect(
+        new TextEncoder().encode(String(writes[0].body)).length,
+      ).toBeGreaterThan(16384);
+    }
+    if (mode === "uncertain refusal" || mode === "ad set uncertain refusal") {
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: isSet
+            ? "Retry original ad set creation"
+            : "Retry original ad creation",
+        }),
+      );
+      await waitFor(() => expect(writes.length).toBe(2));
+    }
+    const checkName = isSet
+      ? "Check original ad set creation"
+      : "Check original ad creation";
+    if (screen.queryByRole("button", { name: checkName })) {
+      const check = screen.getByRole("button", { name: checkName });
+      await waitFor(() => expect(check).toHaveProperty("disabled", false));
+      fireEvent.click(check);
+      await screen.findByText(/No creation receipt was found/);
+      await waitFor(() => expect(check).toHaveProperty("disabled", false));
+      expect(screen.queryByText(/Retire stale/)).toBeNull();
+    }
+    fireEvent.change(screen.getByLabelText("Copy"), {
+      target: { value: "Corrected short text" },
+    });
+    if (
+      [
+        "unknown conflict",
+        "unavailable",
+        "uncertain refusal",
+        "ad set uncertain refusal",
+      ].includes(mode)
+    ) {
+      expect(sessionStorage.length).toBe(1);
+      expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(
+        screen.getByRole("button", { name: "Save ad draft" }),
+      ).toHaveProperty("disabled", true);
+    } else {
+      const alternate = isSet ? "Save ad draft" : "Add ad set";
+      expect(screen.getByRole("button", { name: alternate })).toHaveProperty(
+        "disabled",
+        false,
+      );
+      expect(sessionStorage.length).toBe(0);
+    }
+  },
+);
+
+it.each([
+  "missing after verified POST",
+  "different child after verified POST",
+  "same after verified POST",
+  "failed hierarchy after verified POST",
+  "missing after verified POST remount",
+  "different child after verified POST remount",
+] as const)(
+  "independent W07 keeps the original receipt authoritative for %s",
+  async (mode) => {
+    const remount = mode.endsWith(" remount");
+    const outcome = mode.replace(" remount", "");
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation();
+    let receipt: Record<string, unknown> | undefined,
+      checking = false;
+    let posts = 0,
+      reads = 0;
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (String(input).endsWith("/ad-sets")) {
+          if (init.method === "POST") {
+            posts++;
+            const ack = childSuccess(init, "adset.create");
+            receipt = (await ack.clone().json()).data.creationReceipt;
+            return ack;
+          }
+          reads++;
+          if (outcome === "missing after verified POST")
+            return apiError("NOT_FOUND", "Resource not found", 404);
+          if (outcome === "different child after verified POST") {
+            const second = String(campaign().adSets[0].id);
+            return envelope({ ...receipt, adSetId: second, childId: second });
+          }
+          return envelope(receipt);
+        }
+        if (receipt && String(input).endsWith(`/campaigns/${campaignId}`)) {
+          if (!checking || outcome === "failed hierarchy after verified POST")
+            throw TypeError("Current campaign unavailable");
+        }
+        return normal?.(input, init);
+      },
+    );
+    const view = render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    fireEvent.change(screen.getByLabelText("New ad set"), {
+      target: { value: "Acknowledged" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add ad set" }));
+    await screen.findByText(/Creation is acknowledged/);
+    checking = true;
+    if (remount) {
+      view.unmount();
+      render(<PaidAdvertisingSettings />);
+      await openAdDraft();
+    }
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Check original ad set creation" }),
+      );
+    });
+    expect(posts).toBe(1);
+    expect(reads).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.queryByRole("button", { name: "Retry original ad set creation" }),
+    ).toBeNull();
+    if (outcome === "same after verified POST") {
+      expect(sessionStorage.length).toBe(0);
+      expect(screen.getByText(/Ad set creation verified/)).toBeTruthy();
+    } else {
+      expect(
+        screen.queryByRole("button", {
+          name: "Retire stale ad set creation request",
+        }),
+      ).toBeNull();
+      expect(screen.queryByText(/Ad set creation verified/)).toBeNull();
+      expect(sessionStorage.length).toBe(1);
+    }
+  },
+);
+
+it.each(["ad first", "set first"])(
+  "independent W07 checks pending operations separately with %s",
+  async (mode) => {
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation(),
+      actorId = context.workspace.actor.id,
+      workspaceId = context.workspace.selectedWorkspace.id;
+    const parent = String(campaign().adSets[0].id);
+    const digest = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "advertising.child-create-authority.v1",
+          actorId,
+          workspaceId,
+          "session-a",
+          "owner",
+        ]),
+      )
+      .digest("hex");
+    const reads: string[] = [];
+    const setId = "eeeeeeee-4444-4444-8444-eeeeeeeeeeee",
+      adId = "ffffffff-4444-4444-8444-ffffffffffff";
+    const receipts = new Map<string, Record<string, unknown>>();
+    revision = 9;
+    savedChildSets = [
+      {
+        id: setId,
+        campaignId,
+        name: "Old set",
+        ads: [],
+        archivedAt: null,
+        targeting: {},
+        placements: {},
+      },
+    ];
+    savedChildAds = [
+      {
+        id: adId,
+        campaignId,
+        adSetId: parent,
+        name: "Old ad",
+        archivedAt: null,
+      },
+    ];
+    for (const operation of ["adset.create", "ad.create"] as const) {
+      const set = operation === "adset.create";
+      const key = "a-valid-shared-key123";
+      const expectedRevision = set ? 6 : 7;
+      const body: ChildCreateBody = set
+        ? { expectedRevision, adSet: { name: "Old set" } }
+        : { expectedRevision, ad: { name: "Old ad" } };
+      const adSetId = set ? null : parent;
+      const commandHash = createHash("sha256")
+        .update(
+          childCreateCommandText({
+            operation,
+            actorId,
+            workspaceId,
+            campaignId,
+            adSetId,
+            body,
+          }),
+        )
+        .digest("hex");
+      const scopeKey =
+        "advertising.child-create.v1:" +
+        digest +
+        ":" +
+        campaignId +
+        ":" +
+        operation;
+      sessionStorage.setItem(
+        scopeKey,
+        JSON.stringify({
+          version: 1,
+          scopeDigest: digest,
+          operation,
+          campaignId,
+          adSetId,
+          requestKey: key,
+          commandHash,
+          expectedRevision,
+        }),
+      );
+      receipts.set(operation, {
+        protocol: "advertising.child-create.v1",
+        operation,
+        requestKey: key,
+        commandHash,
+        campaignId,
+        adSetId: set ? setId : parent,
+        childId: set ? setId : adId,
+        campaignRevisionAfterCreate: expectedRevision + 1,
+      });
+    }
+    context.fetch.mockImplementation(
+      async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const path = String(input);
+        if (path.endsWith("/ad-sets") || path.endsWith("/ads")) {
+          if (init.method === "POST") throw Error("unexpected");
+          const operation = path.endsWith("/ad-sets")
+            ? "adset.create"
+            : "ad.create";
+          reads.push(operation);
+          return envelope(receipts.get(operation));
+        }
+        return normal?.(input, init);
+      },
+    );
+    render(<PaidAdvertisingSettings />);
+    await openAdDraft();
+    enterPrivateAdDraft("Fresh");
+    fireEvent.change(screen.getByLabelText("Ready image"), {
+      target: { value: firstImage.id },
+    });
+    expect(reads).toEqual([]);
+    const order = mode === "ad first" ? ["ad", "ad set"] : ["ad set", "ad"];
+    for (const label of order) {
+      expect(screen.getByRole("button", { name: "Add ad set" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(
+        screen.getByRole("button", { name: "Save ad draft" }),
+      ).toHaveProperty("disabled", true);
+      const check = screen.getByRole("button", {
+        name: `Check original ${label} creation`,
+      });
+      await waitFor(() => expect(check).toHaveProperty("disabled", false));
+      fireEvent.click(check);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", {
+            name: `Check original ${label} creation`,
+          }),
+        ).toBeNull(),
+      );
+      expect(sessionStorage.length).toBe(2 - reads.length);
+      expect(screen.getByLabelText("Copy")).toHaveProperty(
+        "value",
+        "Fresh private copy",
+      );
+    }
+    expect(reads).toEqual(
+      order.map((label) => (label === "ad set" ? "adset.create" : "ad.create")),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Save ad draft" }),
+      ).toHaveProperty("disabled", false),
+    );
+    expect(
+      context.fetch.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
   },
 );
