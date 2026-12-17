@@ -18,7 +18,8 @@ import type {
   PlanningCampaignAuditRecorder,
   PlanningCampaignCapacityCommand,
 } from "./audit-actions";
-
+import type { MessageReference } from "./message-media";
+import { requestHasMedia } from "./message-media-sql";
 import type { PilotRelayAdmission } from "./pilot-relay-admission";
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
@@ -1813,6 +1814,7 @@ export class PlanningPostgresRepository {
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
     executionAvailable?: boolean;
+    media?: { refs: MessageReference[]; lock(): Promise<void> };
     pilot?: {
       datasetQuery: string | null;
       prepare(input: {
@@ -1828,13 +1830,23 @@ export class PlanningPostgresRepository {
     request: Record<string, unknown>;
     changed: boolean;
   }> {
-    const operation = `thread.${input.threadId}.message.create`;
+    const operation = `thread.${input.threadId.toLowerCase()}.message.create`;
+    if (
+      input.media &&
+      (input.pilot || input.brandReference || input.captureBrandSnapshot)
+    )
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Attachments require a separate message.",
+        422,
+      );
     const datasetQuery = input.pilot?.datasetQuery ?? null;
     const brandRevision = input.pilot
       ? (input.brandReference?.expectedKnowledgeRevision ?? null)
       : null;
     const requestInput = {
       intent: input.intent,
+      ...(input.media ? { mediaRefs: input.media.refs } : {}),
       ...(datasetQuery === null ? {} : { datasetQuery }),
     };
     const digest = hash({
@@ -1864,15 +1876,16 @@ export class PlanningPostgresRepository {
           409,
         );
     }
-    const known = input.pilot
-      ? await this.findIdempotency(
-          input.workspaceId,
-          input.actorId,
-          operation,
-          input.idempotencyKey,
-          true,
-        )
-      : null;
+    // Old ordinary operations could contain mixed-case UUIDs. Look up
+    // those receipts before claiming a normalized key.
+    const known = await this.findIdempotency(
+      input.workspaceId,
+      input.actorId,
+      operation,
+      input.idempotencyKey,
+      Boolean(input.pilot || input.media),
+      true,
+    );
     const claimed =
       !known &&
       (await this.claimIdempotency(
@@ -1898,6 +1911,7 @@ export class PlanningPostgresRepository {
           409,
         );
       if (
+        !input.media &&
         prior.permanent &&
         prior.result &&
         typeof prior.result === "object" &&
@@ -1921,6 +1935,14 @@ export class PlanningPostgresRepository {
       );
       if (rows.rows[0]) {
         const row = rows.rows[0];
+        if (input.media) {
+          const { state, error_code, ...message } = row;
+          return {
+            message,
+            request: { id: row.request_id, state, error_code },
+            changed: false,
+          };
+        }
         return {
           message: row,
           request: {
@@ -1931,6 +1953,8 @@ export class PlanningPostgresRepository {
           changed: false,
         };
       }
+      if (input.media)
+        throw new PlanningError("NOT_FOUND", "Message not found.", 404);
       if (prior.result && typeof prior.result === "object")
         return {
           ...(prior.result as {
@@ -1949,6 +1973,7 @@ export class PlanningPostgresRepository {
     );
     const current = thread.rows[0];
     if (!current) throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
+    await input.media?.lock();
     const brandSnapshot = input.captureBrandSnapshot
       ? await input.captureBrandSnapshot()
       : null;
@@ -1957,7 +1982,7 @@ export class PlanningPostgresRepository {
       input.intent,
     );
     const pilot =
-      !unsupportedCreativeIntent && !brandSnapshot
+      !input.media && !unsupportedCreativeIntent && !brandSnapshot
         ? await input.pilot?.prepare({
             beforeSequence: String(current.next_sequence),
             datasetQuery,
@@ -1968,17 +1993,19 @@ export class PlanningPostgresRepository {
     const requestState = (
       pilot
         ? ready !== undefined
-        : !unsupportedCreativeIntent && input.executionAvailable
+        : !input.media && !unsupportedCreativeIntent && input.executionAvailable
     )
       ? "pending"
       : "unavailable";
-    const requestError = unsupportedCreativeIntent
-      ? "CREATIVE_HANDOFF_UNAVAILABLE"
-      : pilot?.kind === "unavailable"
-        ? pilot.code
-        : requestState === "pending"
-          ? null
-          : "RUNNER_UNAVAILABLE";
+    const requestError = input.media
+      ? "MEDIA_CONTEXT_UNAVAILABLE"
+      : unsupportedCreativeIntent
+        ? "CREATIVE_HANDOFF_UNAVAILABLE"
+        : pilot?.kind === "unavailable"
+          ? pilot.code
+          : requestState === "pending"
+            ? null
+            : "RUNNER_UNAVAILABLE";
     const request = await this.connection.query<{
       id: string;
       state: string;
@@ -2034,6 +2061,14 @@ export class PlanningPostgresRepository {
       "UPDATE planning_requests SET input=input || jsonb_build_object('messageId',$3::text) WHERE workspace_id=$1 AND id=$2",
       [input.workspaceId, requestRow.id, String(messageRow.id)],
     );
+    if (input.media) {
+      await this.connection.query(
+        `INSERT INTO planning_message_media(workspace_id,message_id,media_id,media_version,position)
+         SELECT $1,$2,(ref->>'id')::uuid,(ref->>'version')::int,ordinal-1
+         FROM jsonb_array_elements($3::text::jsonb) WITH ORDINALITY AS item(ref,ordinal)`,
+        [input.workspaceId, messageRow.id, JSON.stringify(input.media.refs)],
+      );
+    }
     await this.connection.query(
       "UPDATE planning_threads SET next_sequence=next_sequence+1,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2",
       [input.workspaceId, input.threadId],
@@ -2044,8 +2079,10 @@ export class PlanningPostgresRepository {
       operation,
       input.idempotencyKey,
       digest,
-      { message: messageRow, request: requestRow },
-      pilot !== undefined,
+      input.media
+        ? { id: messageRow.id }
+        : { message: messageRow, request: requestRow },
+      input.media !== undefined || pilot !== undefined,
     );
     await ready?.persist(requestRow.id);
     return { message: messageRow, request: requestRow, changed: true };
@@ -2142,6 +2179,7 @@ export class PlanningPostgresRepository {
       version: number;
       error_code: string | null;
       pilot_operation_id: string | null;
+      media_context: boolean;
       cancel_requested_at: Date | null;
       brand_snapshot: BrandConsumerSnapshotV2 | null;
       brand_snapshot_hash: string | null;
@@ -2149,7 +2187,7 @@ export class PlanningPostgresRepository {
       created_at: Date;
       updated_at: Date;
     }>(
-      "SELECT id,kind,state,attempt,version,error_code,pilot_operation_id,cancel_requested_at,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at,updated_at FROM planning_requests WHERE workspace_id=$1 AND id=$2",
+      `SELECT id,kind,state,attempt,version,error_code,pilot_operation_id,cancel_requested_at,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at,updated_at,${requestHasMedia} AS media_context FROM planning_requests r WHERE workspace_id=$1 AND id=$2`,
       [workspaceId, requestId],
     );
     const row = request.rows[0];
@@ -2192,6 +2230,7 @@ export class PlanningPostgresRepository {
             (row.state === "failed" && row.error_code === "OUTCOME_UNKNOWN"))
         : active,
       canRetry:
+        !row.media_context &&
         ["failed", "unavailable", "denied"].includes(row.state) &&
         row.attempt < 3 &&
         row.error_code !== "OUTCOME_UNKNOWN" &&
@@ -2258,6 +2297,12 @@ export class PlanningPostgresRepository {
     const current = locked.rows[0];
     if (!current)
       throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+    if (current.error_code === "MEDIA_CONTEXT_UNAVAILABLE")
+      throw new PlanningError(
+        "INVALID_TRANSITION",
+        "Saved attachments have no active execution to cancel.",
+        409,
+      );
     if (current.pilot_protocol === "pilot_planning_relay_v1") {
       const operationId = current.pilot_operation_id;
       let changed = false;
@@ -2417,15 +2462,22 @@ export class PlanningPostgresRepository {
       pilot_protocol?: string | null;
       pilot_operation_id?: string | null;
       actor_id?: string;
+      media_context: boolean;
     }>(
-      input.preparePilotExecution
-        ? "SELECT state,attempt,error_code,pilot_protocol,pilot_operation_id,actor_id FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE"
-        : "SELECT state,attempt,error_code FROM planning_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+      `SELECT state,attempt,error_code,${requestHasMedia} AS media_context
+        ${input.preparePilotExecution ? ",pilot_protocol,pilot_operation_id,actor_id" : ""}
+       FROM planning_requests r WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,
       [input.workspaceId, input.requestId],
     );
     const current = locked.rows[0];
     if (!current)
       throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+    if (current.media_context)
+      throw new PlanningError(
+        "INVALID_TRANSITION",
+        "Messages with attachments cannot be retried as text.",
+        409,
+      );
     const isPilot = current.pilot_protocol === "pilot_planning_relay_v1";
     if (isPilot && current.actor_id !== input.actorId)
       throw new PlanningError(
@@ -2575,6 +2627,7 @@ export class PlanningPostgresRepository {
     operation: string,
     key: string,
     includeExpired = false,
+    matchMessageCase = false,
   ): Promise<{
     input_hash: string;
     result_id: string | null;
@@ -2587,7 +2640,7 @@ export class PlanningPostgresRepository {
       result: unknown;
       permanent: boolean;
     }>(
-      `SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 ${includeExpired ? "" : " AND expires_at>now()"}`,
+      `SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result,expires_at='infinity'::timestamptz AS permanent FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND ${matchMessageCase ? "lower(operation)=$3" : "operation=$3"} AND key=$4 ${includeExpired ? "" : " AND expires_at>now()"}`,
       [workspaceId, actorId, operation, key],
     );
     return result.rows[0] ?? null;

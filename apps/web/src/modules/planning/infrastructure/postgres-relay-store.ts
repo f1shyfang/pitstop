@@ -7,6 +7,7 @@ import type {
   RelaySettlement,
   ValidatedRelayOutput,
 } from "../application/relay-worker";
+import { requestHasMedia } from "./message-media-sql";
 import type { PlanningSqlConnection } from "./postgres-repository";
 import type { RelayOperation } from "./relay-gateway";
 
@@ -321,6 +322,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
                     error_code=NULL, version=version+1, updated_at=now()
               WHERE r.id=$1 AND r.workspace_id=$2 AND r.actor_id=$5
                 AND r.state='pending' AND r.next_attempt_at <= clock_timestamp()
+                AND NOT ${requestHasMedia}
                 AND r.cancel_requested_at IS NULL
                 AND r.attempt BETWEEN 1 AND 3
                 AND r.attempt=$6
