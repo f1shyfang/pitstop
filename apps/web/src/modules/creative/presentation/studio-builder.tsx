@@ -41,6 +41,10 @@ import {
   slideRequestProblem,
   supportsSlideDraft,
 } from "./slideshow-draft-editor";
+import {
+  StaticTextBuilder,
+  type StaticTextRecovery,
+} from "./static-text-builder";
 import { useDraftWritingLanguage } from "./use-draft-writing-language";
 
 type Capability = {
@@ -161,8 +165,9 @@ export function StudioBuilder({
       />
     );
   }
+  const Entry = slug === "wall-of-text" ? WallTextEntry : StudioBuilderForm;
   return (
-    <StudioBuilderForm
+    <Entry
       key={`${slug}:${modeKey}:${workspaceScopeKey(workspace)}:${auth.sessionId ?? ""}:${Boolean(auth.isLoaded && auth.isSignedIn)}`}
       slug={slug}
       format={format}
@@ -173,19 +178,57 @@ export function StudioBuilder({
   );
 }
 
+function WallTextEntry(props: Parameters<typeof StudioBuilderForm>[0]) {
+  const api = useWorkspaceApi();
+  const recovery = useSlideRecovery<StaticTextRecovery>(
+    "builder:wall-of-text:image",
+  );
+  const [typed, setTyped] = useState(
+    Boolean(recovery.restored || recovery.write),
+  );
+  const [epoch, setEpoch] = useState(0);
+  return typed ? (
+    <StaticTextBuilder
+      key={epoch}
+      api={api}
+      recovery={recovery}
+      restored={epoch === 0 ? recovery.restored : undefined}
+      notify={props.notify}
+      onSaved={props.onSaved}
+      onLeave={() => {
+        setTyped(false);
+        setEpoch((value) => value + 1);
+      }}
+    />
+  ) : (
+    <>
+      {recovery.unavailable && (
+        <p role="alert">
+          Earlier local static text could not be restored safely. Review saved
+          drafts in the Library before deliberately starting another draft.
+        </p>
+      )}
+      <StudioBuilderForm {...props} onStartStatic={() => setTyped(true)} />
+    </>
+  );
+}
+
 function StudioBuilderForm({
+  onStartStatic,
   slug,
   format,
   modeKey,
   notify,
   onSaved,
 }: {
+  onStartStatic?: () => void;
   slug: string;
   format: Format;
   modeKey: "ai:image" | "ai:video" | "video" | "image" | "slideshow" | "custom";
   notify: (message: string) => void;
   onSaved: () => void;
 }) {
+  const [staticLeaveConfirm, setStaticLeaveConfirm] = useState(false);
   const api = useWorkspaceApi();
   const workspace = useWorkspace();
   const auth = useAuth();
@@ -1232,6 +1275,7 @@ function StudioBuilderForm({
   };
 
   const saveDraft = async () => {
+    if (staticLeaveConfirm) return;
     if (
       brandLockRef.current ||
       initialSlideBusy.current ||
@@ -1615,6 +1659,7 @@ function StudioBuilderForm({
   };
 
   const onUpload = async (files: File[]) => {
+    if (staticLeaveConfirm) return;
     if (
       brandLockRef.current ||
       slideEditLocked() ||
@@ -1700,6 +1745,41 @@ function StudioBuilderForm({
 
   return (
     <>
+      {onStartStatic && (
+        <>
+          <Button
+            disabled={
+              savingDraft ||
+              uploading ||
+              brandCommandLocked ||
+              staticLeaveConfirm
+            }
+            onClick={() => setStaticLeaveConfirm(true)}
+          >
+            Start separate static text draft
+          </Button>
+          {staticLeaveConfirm && (
+            <div role="dialog" aria-label="Start static text draft">
+              <p>
+                Start a separate blank static text draft? Current prompt and
+                sources will not be copied. Saved variants stay unchanged.
+              </p>
+              <Button onClick={() => setStaticLeaveConfirm(false)}>
+                Keep legacy prompt draft
+              </Button>
+              <Button
+                disabled={savingDraft || uploading}
+                onClick={() => {
+                  if (api.isCurrent() && !savingDraft && !uploading)
+                    onStartStatic();
+                }}
+              >
+                Start blank static text draft
+              </Button>
+            </div>
+          )}
+        </>
+      )}
       {slideRecoveryCheck === "blocked" && (
         <Button
           onClick={() => {
@@ -1791,7 +1871,9 @@ function StudioBuilderForm({
         <div className="builder-form">
           <section className="form-panel">
             <fieldset
-              disabled={brandCommandLocked || slideControlsLocked}
+              disabled={
+                brandCommandLocked || slideControlsLocked || staticLeaveConfirm
+              }
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
               <label>
@@ -2019,7 +2101,9 @@ function StudioBuilderForm({
           </section>
           <section className="form-panel">
             <fieldset
-              disabled={brandCommandLocked || slideControlsLocked}
+              disabled={
+                brandCommandLocked || slideControlsLocked || staticLeaveConfirm
+              }
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
               <h3 className="label">
@@ -2396,6 +2480,7 @@ function StudioBuilderForm({
                 <Button
                   className="dark"
                   disabled={
+                    staticLeaveConfirm ||
                     brandCommandLocked ||
                     slideSaveUncertain ||
                     Boolean(slideDraft && slideRecovery.hasInitialWrite()) ||

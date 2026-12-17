@@ -25,6 +25,11 @@ import {
   slideCompositionSchema,
 } from "../domain/slideshow-draft";
 import {
+  type StaticTextComposition,
+  staticTextCompositionSchema,
+  staticTextInputSchema,
+} from "../domain/static-text-draft";
+import {
   creationReceiptSchema,
   type VariantCreationReceipt,
 } from "../domain/variant-creation";
@@ -44,6 +49,12 @@ import {
   slideRequestProblem,
   useSlideDiscovery,
 } from "./slideshow-draft-editor";
+import {
+  StaticTextEditor,
+  StaticTextSupport,
+  staticTextProblem,
+  useStaticTextDiscovery,
+} from "./static-text-editor";
 
 const base = "/api/workspaces/:workspaceId/creative";
 const reference = z.strictObject({
@@ -55,6 +66,7 @@ const savedInput = z.strictObject({
   modeKey: z.string(),
   prompt: z.string().max(10_000).optional(),
   slideComposition: slideCompositionSchema.optional(),
+  staticTextComposition: staticTextCompositionSchema.optional(),
   options: z
     .strictObject({
       aspectRatio: z.enum(["9:16", "1:1", "16:9"]).optional(),
@@ -129,7 +141,18 @@ export function parseSavedVariantInput(
   )
     return null;
   const input = parsed.data;
-  if (input.prompt === undefined && !input.slideComposition) return null;
+  if (
+    input.prompt === undefined &&
+    !input.slideComposition &&
+    !input.staticTextComposition
+  )
+    return null;
+  if (
+    input.staticTextComposition &&
+    (!staticTextInputSchema.safeParse(variant.draftInput).success ||
+      variant.script)
+  )
+    return null;
   if (
     input.slideComposition &&
     (input.formatKey !== "slideshow" ||
@@ -218,6 +241,7 @@ type ResumeDraft = {
   script: string;
   options: Record<string, unknown> | undefined;
   slideDraft?: SlideDraft;
+  staticText?: StaticTextComposition;
 };
 type ChildWrite = {
   command: CreateVariant;
@@ -814,7 +838,9 @@ function SavedInputs({
     `resume:${creative.id}:${variant.id}`,
   );
   const recoveredSlides =
-    creative.formatKey === "slideshow" ? slideRecovery.restored : undefined;
+    creative.formatKey === "slideshow" || parsed?.input.staticTextComposition
+      ? slideRecovery.restored
+      : undefined;
   const originalProof = stableInput({
     creative: {
       id: creative.id,
@@ -849,6 +875,7 @@ function SavedInputs({
         language: savedLanguage,
         script: parsed?.script ?? "",
         options: parsed?.input.options,
+        staticText: parsed?.input.staticTextComposition,
         slideDraft: parsed?.input.slideComposition
           ? {
               composition: parsed.input.slideComposition,
@@ -861,6 +888,8 @@ function SavedInputs({
       },
   );
   const draft = session.drafts.get(identity) ?? localDraft;
+  const recoveredStaticText =
+    draft.staticText ?? recoveredSlides?.draft.staticText;
   const changeDraft = (patch: Partial<ResumeDraft>) => {
     const next = { ...(session.drafts.get(identity) ?? draft), ...patch };
     session.drafts.set(identity, next);
@@ -872,6 +901,12 @@ function SavedInputs({
     identity,
     editing && Boolean(parsed?.input.slideComposition),
   );
+  const staticDiscovery = useStaticTextDiscovery(
+    api,
+    identity,
+    editing && Boolean(parsed?.input.staticTextComposition),
+  );
+  const typedComposition = Boolean(draft.slideDraft || draft.staticText);
   const originalSlideDraft: SlideDraft | undefined = parsed?.input
     .slideComposition
     ? {
@@ -884,12 +919,13 @@ function SavedInputs({
     : undefined;
   const slideResumeDirty = Boolean(
     editing &&
-      draft.slideDraft &&
+      typedComposition &&
       stableInput({
         prompt,
         script,
         options,
         language,
+        staticText: draft.staticText,
         slideDraft: draft.slideDraft,
       }) !==
         stableInput({
@@ -897,6 +933,7 @@ function SavedInputs({
           script: parsed?.script ?? "",
           options: parsed?.input.options,
           language: savedLanguage,
+          staticText: parsed?.input.staticTextComposition,
           slideDraft: originalSlideDraft,
         }),
   );
@@ -983,8 +1020,7 @@ function SavedInputs({
 
   useEffect(() => {
     if (
-      creative.formatKey !== "slideshow" ||
-      !draft.slideDraft ||
+      !typedComposition ||
       recoveryCheck !== "ready" ||
       (initialChildFence && !recoveredSlides && !draft.separateCopy)
     )
@@ -993,7 +1029,12 @@ function SavedInputs({
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: captured recovery is checked once per immutable parent or explicit read retry; current authority is checked on every result.
   useEffect(() => {
-    if (!recoveredSlides && !initialChildFence) return;
+    if (
+      !recoveredSlides &&
+      !initialChildFence &&
+      !(parsed?.input.staticTextComposition && recoveryRead > 0)
+    )
+      return;
     const heldAtRead = slideRecovery.currentWrite();
     const busyAtRead = Boolean(heldAtRead?.busy);
     let valid = true;
@@ -1082,6 +1123,9 @@ function SavedInputs({
         )
           throw Error("recovery marker changed or unavailable");
         setRecoveryReadSucceeded(true);
+        const currentStaticEdits = parsed?.input.staticTextComposition
+          ? (session.drafts.get(identity) ?? localDraft)
+          : undefined;
         session.readCompleted(creative.id, ticket, variants);
         if (busyAtRead || held?.busy) session.markerReviews.delete(key);
         const marker = session.recoveries.get(key);
@@ -1114,7 +1158,8 @@ function SavedInputs({
             });
         }
         const next = {
-          ...(recoveredSlides?.draft ??
+          ...(currentStaticEdits ??
+            recoveredSlides?.draft ??
             session.drafts.get(identity) ??
             localDraft),
           ...(receipt
@@ -1169,7 +1214,12 @@ function SavedInputs({
         <Button onClick={onSaved}>Reload saved variants</Button>
       </section>
     );
-  if ((recoveredSlides || initialChildFence) && recoveryCheck !== "ready")
+  if (
+    (recoveredSlides ||
+      initialChildFence ||
+      (parsed?.input.staticTextComposition && recoveryRead > 0)) &&
+    recoveryCheck !== "ready"
+  )
     return (
       <section aria-label="Recovered slide draft">
         <p role="alert">
@@ -1230,6 +1280,7 @@ function SavedInputs({
                   script: parsed?.script ?? "",
                   options: parsed?.input.options,
                   language: savedLanguage,
+                  staticText: parsed?.input.staticTextComposition,
                   slideDraft: originalSlideDraft,
                 });
                 setRecoveryCheck("ready");
@@ -1237,6 +1288,9 @@ function SavedInputs({
             >
               Discard recovered slide edits
             </Button>
+            {recoveredStaticText && (
+              <StaticTextEditor value={recoveredStaticText} readOnly />
+            )}
             {recoveredSlides?.draft.slideDraft?.composition.slides.map(
               (slide, index) => (
                 <label key={slide.media.assetId}>
@@ -1266,7 +1320,7 @@ function SavedInputs({
   const requiredType = draftMediaType(creative.formatKey, creative.modeKey);
   const unavailable = creative.archivedAt || variant.lifecycle === "archived";
   function claimChild(receipt: VariantCreationReceipt) {
-    if (!draft.slideDraft) return undefined;
+    if (!typedComposition) return undefined;
     if (!slideRecovery.put({ draft, proof: originalProof })) return undefined;
     const claim = slideRecovery.hold("child", receipt);
     return claim.admitted ? claim : undefined;
@@ -1284,13 +1338,24 @@ function SavedInputs({
       return;
     if (language === null) return;
     if (
-      draft.slideDraft &&
+      typedComposition &&
       slideRecovery.currentWrite()?.kind === "child" &&
       !recovery &&
       !draft.reconstruction
     ) {
       setError(
         "An earlier child save is unresolved. Refresh its readback and review a separate copy before saving.",
+      );
+      return;
+    }
+    if (
+      draft.staticText &&
+      (!staticDiscovery.supported ||
+        staticDiscovery.loading ||
+        staticTextProblem(draft.staticText))
+    ) {
+      setError(
+        "Verify static draft support and keep valid text before saving. Your edits are preserved.",
       );
       return;
     }
@@ -1330,7 +1395,9 @@ function SavedInputs({
             slideComposition: draft.slideDraft.composition,
           }
         : {}),
-      prompt,
+      ...(draft.staticText
+        ? { staticTextComposition: draft.staticText }
+        : { prompt }),
       ...(options
         ? {
             options: parsed.input.options?.language
@@ -1340,7 +1407,7 @@ function SavedInputs({
         : {}),
     };
     const byteIssue = slideRequestProblem({ input, script, language });
-    if (draft.slideDraft && byteIssue) {
+    if (typedComposition && byteIssue) {
       setError(byteIssue);
       return;
     }
@@ -1370,7 +1437,7 @@ function SavedInputs({
         ...(checked.script === undefined ? {} : { script: checked.script }),
         ...(language ? { language } : {}),
       });
-      if (draft.slideDraft && slideRequestProblem(command))
+      if (typedComposition && slideRequestProblem(command))
         throw Error(slideRequestProblem(command));
       if (!session.scope)
         throw Error("Reload the current workspace before saving.");
@@ -1394,7 +1461,7 @@ function SavedInputs({
     }
     const receipt = { creationId: command.creationId ?? "", requestHash };
     const claim = claimChild(receipt);
-    if (draft.slideDraft && !claim) {
+    if (typedComposition && !claim) {
       setError(
         "Page recovery is unavailable or belongs to an earlier save. No request was sent.",
       );
@@ -1412,6 +1479,7 @@ function SavedInputs({
         prompt: parsed.input.prompt ?? "",
         script: parsed.script ?? "",
         options: parsed.input.options,
+        staticText: parsed.input.staticTextComposition,
         slideDraft: originalSlideDraft,
       },
       command,
@@ -1457,8 +1525,18 @@ function SavedInputs({
       );
       return;
     }
+    if (
+      draft.staticText &&
+      (!staticDiscovery.supported || staticDiscovery.loading)
+    ) {
+      admitted?.abort();
+      setError(
+        "Verify static draft support before retrying. The exact earlier command is preserved.",
+      );
+      return;
+    }
     const slideTransport = admitted ?? claimChild(write.receipt);
-    if (draft.slideDraft && !slideTransport) {
+    if (typedComposition && !slideTransport) {
       setError(
         "Page recovery is unavailable or belongs to an earlier save. No request was sent.",
       );
@@ -1512,7 +1590,7 @@ function SavedInputs({
         );
       acknowledgedChild = result.variant.id;
       session.acknowledged(writeKey, write, result.variant.id);
-      if (draft.slideDraft && current())
+      if (typedComposition && current())
         slideRecovery.put({ draft: write.resetDraft, proof: originalProof });
       if (!current()) return;
       notify(
@@ -1592,10 +1670,16 @@ function SavedInputs({
             ` version ${variant.writingLanguage.version}`}
         </p>
       )}
-      <p>Saved prompt</p>
-      <p style={{ whiteSpace: "pre-wrap" }}>
-        {parsed.input.prompt || "No saved prompt text"}
-      </p>
+      {parsed.input.staticTextComposition ? (
+        <StaticTextEditor value={parsed.input.staticTextComposition} readOnly />
+      ) : (
+        <>
+          <p>Saved prompt</p>
+          <p style={{ whiteSpace: "pre-wrap" }}>
+            {parsed.input.prompt || "No saved prompt text"}
+          </p>
+        </>
+      )}
       {parsed.script !== undefined && (
         <>
           <p>Saved script · {parsed.language}</p>
@@ -1724,15 +1808,35 @@ function SavedInputs({
             order remain explicit; generation requires its own supported
             workflow.
           </p>
-          <label>
-            Resumed prompt
-            <textarea
-              value={prompt}
-              disabled={busy || Boolean(trackedWrite)}
-              maxLength={10000}
-              onChange={(event) => setPrompt(event.target.value)}
-            />
-          </label>
+          {!draft.staticText && (
+            <label>
+              Resumed prompt
+              <textarea
+                value={prompt}
+                disabled={busy || Boolean(trackedWrite)}
+                maxLength={10000}
+                onChange={(event) => setPrompt(event.target.value)}
+              />
+            </label>
+          )}
+          {draft.staticText && (
+            <>
+              <StaticTextSupport
+                {...staticDiscovery}
+                disabled={busy}
+                onRetry={() => {
+                  if (!busy) void staticDiscovery.load();
+                }}
+              />
+              <StaticTextEditor
+                value={draft.staticText}
+                disabled={
+                  busy || Boolean(trackedWrite) || !staticDiscovery.supported
+                }
+                onChange={(staticText) => changeDraft({ staticText })}
+              />
+            </>
+          )}
           {parsed.script !== undefined && (
             <label>
               Resumed script
@@ -1865,6 +1969,12 @@ function SavedInputs({
               busy ||
               Boolean(trackedWrite) ||
               language === null ||
+              Boolean(
+                draft.staticText &&
+                  (!staticDiscovery.supported ||
+                    staticDiscovery.loading ||
+                    staticTextProblem(draft.staticText)),
+              ) ||
               Boolean(draft.reconstruction && !recovery) ||
               Boolean(
                 draft.slideDraft &&
@@ -1894,6 +2004,7 @@ function SavedInputs({
                 prompt: parsed.input.prompt ?? "",
                 script: parsed.script ?? "",
                 options: parsed.input.options,
+                staticText: parsed.input.staticTextComposition,
                 slideDraft: originalSlideDraft,
               });
               if (!blocked) setError("");
@@ -1936,7 +2047,14 @@ function SavedInputs({
               Retry earlier save
             </Button>
           )}
-          <Button disabled={busy} onClick={onSaved}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (parsed.input.staticTextComposition)
+                setRecoveryRead((value) => value + 1);
+              onSaved();
+            }}
+          >
             Reload saved variants
           </Button>
           {!busy &&
