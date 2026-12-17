@@ -73,11 +73,15 @@ function transport(mode = "normal") {
     throw Error("No held rename");
   };
   const patches: RequestInit[] = [];
+  const refresh = Promise.withResolvers<void>();
+  let boot = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = new URL(url, "http://controlled.test").pathname;
-      if (path === "/api/identity/bootstrap")
+      if (path === "/api/identity/bootstrap") {
+        if (++boot > 1 && mode === "delayed confirmation")
+          await refresh.promise;
         return reply({
           actor: {
             id: "actor-a",
@@ -97,6 +101,7 @@ function transport(mode = "normal") {
           preferenceVersion: 1,
           nextWorkspaceCursor: null,
         });
+      }
       if (path === "/api/identity/me/preferences") {
         selected = other;
         return reply({ preferences: { version: 2 } });
@@ -114,6 +119,9 @@ function transport(mode = "normal") {
             return new Promise<Response>((resolve) => {
               release = resolve;
             });
+          if (mode === "rejected") return reply(null, 409);
+          if (mode === "unknown" || mode === "inconsistent")
+            throw new Error("Lost request");
           name = input.name;
           version = input.version + 1;
           if (mode === "lost") throw Error("Controlled committed loss");
@@ -123,6 +131,8 @@ function transport(mode = "normal") {
           });
         }
         reads++;
+        if (mode === "reload failure" && reads === 2) return reply(null, 503);
+        if (mode === "inconsistent" && reads === 2) name = "Contradictory";
         if (mode === "initial failure" && reads === 1) return reply(null, 500);
         return reply({
           workspace: { id: workspace, name, role: "owner" },
@@ -132,7 +142,12 @@ function transport(mode = "normal") {
       throw Error(`Unexpected controlled route ${path}`);
     }),
   );
-  return { patches, release: (r: Response) => release(r) };
+  return {
+    patches,
+    release: (r: Response) => release(r),
+    reads: () => reads,
+    refresh: () => refresh.resolve(),
+  };
 }
 describe("Workspace rename actual provider", () => {
   it("recovers initial read, cancels local changes and saves/reloads the normalized current name", async () => {
@@ -248,5 +263,142 @@ describe("Workspace rename actual provider", () => {
     );
     expect(notify).not.toHaveBeenCalled();
     expect(screen.queryByText("Old workspace edit")).toBeNull();
+  });
+});
+
+function RoutedEditor({ notify }: { notify: (message: string) => void }) {
+  const state = useWorkspace();
+  if (state.status !== "ready" || !state.actor || !state.selectedWorkspace)
+    return null;
+  return (
+    <WorkspaceRename
+      key={
+        state.actor.id +
+        ":" +
+        state.selectedWorkspace.id +
+        ":" +
+        state.generation
+      }
+      notify={notify}
+    />
+  );
+}
+const control = (name: string) => screen.getByRole("button", { name });
+const input = () => screen.getByRole("textbox", { name: "Workspace name" });
+async function mountedEdit(mode: string, edit = true) {
+  const request = transport(mode),
+    notify = vi.fn();
+  const view = () => (
+    <WorkspaceProvider>
+      <RoutedEditor notify={notify} />
+    </WorkspaceProvider>
+  );
+  const { rerender } = render(view());
+  await waitFor(() =>
+    expect(control("Rename")).toHaveProperty("disabled", false),
+  );
+  if (edit) {
+    fireEvent.click(control("Rename"));
+    fireEvent.change(input(), { target: { value: "Proposed" } });
+    fireEvent.click(control("Save name"));
+    await waitFor(() => expect(request.patches).toHaveLength(1));
+  }
+  return { ...request, notify, renderAgain: () => rerender(view()) };
+}
+const pending = () =>
+  screen.queryByText(/earlier save is unconfirmed and may still finish/i);
+describe("Workspace rename across actual generation changes", () => {
+  it.each(["focus", "online"])(
+    "keeps a lost rename visible after %s for the same owner",
+    async (event) => {
+      const f = await mountedEdit("unknown");
+      await waitFor(() => expect(pending()).toBeTruthy());
+      await act(async () => fireEvent(window, new Event(event)));
+      await waitFor(() => expect(f.reads()).toBe(2));
+      expect(pending()).toBeTruthy();
+      expect(input()).toHaveProperty("value", "Proposed");
+      expect(control("Save name")).toHaveProperty("disabled", true);
+      expect(f.patches).toHaveLength(1);
+      expect(sessionStorage.length).toBe(0);
+    },
+  );
+  it("shows an unresolved outcome when a held save finishes after same-member reload", async () => {
+    const f = await mountedEdit("held");
+    await act(async () => fireEvent(window, new Event("focus")));
+    await waitFor(() => expect(f.reads()).toBe(2));
+    await act(async () =>
+      f.release(
+        reply({
+          workspace: { id: workspace, name: "Proposed", role: "owner" },
+          version: 8,
+        }),
+      ),
+    );
+    expect(f.notify).not.toHaveBeenCalled();
+    expect(pending()).toBeTruthy();
+    expect(f.patches).toHaveLength(1);
+  });
+  it("does not imply cancellation after an inconclusive read and Keep current", async () => {
+    const f = await mountedEdit("unknown");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Reload current workspace name",
+      }),
+    );
+    await screen.findByText(
+      "Current saved name: Current workspace. Version 7.",
+    );
+    fireEvent.change(input(), { target: { value: "Current workspace" } });
+    fireEvent.click(control("Keep current workspace name"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Workspace name" }),
+      ).toBeNull(),
+    );
+    expect(pending()).toBeTruthy();
+    expect(f.patches).toHaveLength(1);
+  });
+  it("requires a successful detail read after idle refresh fails", async () => {
+    const f = await mountedEdit("reload failure", false);
+    fireEvent.click(control("Reload workspace details"));
+    await screen.findByRole("alert");
+    expect(control("Rename")).toHaveProperty("disabled", true);
+    expect(f.patches).toHaveLength(0);
+    fireEvent.click(control("Reload workspace details"));
+    await waitFor(() =>
+      expect(control("Rename")).toHaveProperty("disabled", false),
+    );
+  });
+  it.each(["inconsistent", "rejected"])(
+    "refuses to adopt a %s revision",
+    async (mode) => {
+      const f = await mountedEdit(mode);
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Reload current workspace name",
+        }),
+      );
+      await waitFor(() => expect(f.reads()).toBe(2));
+      expect(
+        screen.queryByRole("button", {
+          name: "Use current version for this draft",
+        }),
+      ).toBeNull();
+      expect(control("Save name")).toHaveProperty("disabled", true);
+      expect(input()).toHaveProperty("value", "Proposed");
+    },
+  );
+  it("delivers a confirmed name once after delayed owner refresh", async () => {
+    const f = await mountedEdit("delayed confirmation");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Workspace details" }),
+      ).toBeNull(),
+    );
+    await act(async () => f.refresh());
+    await screen.findByText("Proposed");
+    expect(f.notify).toHaveBeenCalledWith("Workspace name saved.");
+    expect(f.notify).toHaveBeenCalledTimes(1);
+    expect(f.patches).toHaveLength(1);
   });
 });

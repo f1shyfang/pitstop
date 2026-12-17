@@ -1628,7 +1628,7 @@ describe("Workspace rename recovery", () => {
     );
     expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
   });
-  it.each(["id", "name", "version"])(
+  it.each(["id", "missing id", "name", "version"])(
     "keeps an unverified %s acknowledgement unresolved",
     async (mismatch) => {
       const requests = mockFetch(),
@@ -1650,7 +1650,12 @@ describe("Workspace rename recovery", () => {
         requests[1].resolve(
           jsonResponse({
             workspace: {
-              id: mismatch === "id" ? "workspace-b" : "workspace-a",
+              id:
+                mismatch === "missing id"
+                  ? undefined
+                  : mismatch === "id"
+                    ? "workspace-b"
+                    : "workspace-a",
               name: mismatch === "name" ? "Different" : "Target",
             },
             version: mismatch === "version" ? 9 : 8,
