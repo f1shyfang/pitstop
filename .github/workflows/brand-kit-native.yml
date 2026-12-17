@@ -196,6 +196,7 @@ jobs:
             src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
+            src/modules/planning/infrastructure/campaign-proposals.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Guido Pilot admission, cancellation and dataset access
         timeout-minutes: 5
