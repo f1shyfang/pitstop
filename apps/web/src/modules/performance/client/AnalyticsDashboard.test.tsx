@@ -20,6 +20,14 @@ const fixture = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    sessionId: "controlled-dashboard-session",
+    userId: "controlled-dashboard-user",
+  }),
+}));
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({
     ...fixture.workspace,
@@ -1025,3 +1033,134 @@ it.each(["success", "failure"] as const)(
     expect(recoveryWrites()).toHaveLength(0);
   },
 );
+
+it("shows every saved comparison and its exact thresholds on the learning and Planning proposal", async () => {
+  const query = {
+    platform: "youtube",
+    dimension: "campaignId",
+    winner: "leading",
+    from: "2026-12-01T00:00:00.000Z",
+    to: "2026-12-02T00:00:00.000Z",
+    comparison: { unmappedRows: 2, issues: [] },
+    candidates: [
+      { id: "leading", impressions: "1000", engagements: "30", exclusions: [] },
+      {
+        id: "other",
+        impressions: "9007199254740993",
+        engagements: "20",
+        exclusions: [],
+      },
+    ],
+  };
+  const read = reads(() => [
+    decision({ learning_query: query, numerator: "30", denominator: "1000" }),
+  ]);
+  fixture.request.mockImplementation((path, init) =>
+    path.endsWith("/learnings") && !init?.method
+      ? Promise.resolve([
+          {
+            id: "learning-a",
+            status: "ready",
+            canonical_query: query,
+            numerator: "30",
+            denominator: "1000",
+          },
+        ])
+      : read(path, init),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByRole("button", { name: "Propose to Planning" });
+  const summaries = screen.getAllByText("Review comparison (2 candidates)");
+  expect(summaries).toHaveLength(2);
+  for (const el of summaries) fireEvent.click(el);
+  expect(
+    screen.getAllByRole("row", { name: /other 9007199254740993 20/ }),
+  ).toHaveLength(2);
+  expect(
+    screen.getAllByText(/1,000 impressions and 20 engagements/),
+  ).toHaveLength(2);
+  expect(screen.getAllByText(/2 metric rows had no campaign ID/)).toHaveLength(
+    2,
+  );
+  expect(screen.getAllByText(/2026-12-01T00:00:00.000Z/)).toHaveLength(2);
+  expect(fixture.request.mock.calls.every(([, init]) => !init?.method)).toBe(
+    true,
+  );
+});
+it("explains insufficient metrics without presenting missing totals as zero", async () => {
+  const read = reads(() => []);
+  fixture.request.mockImplementation((path, init) =>
+    path.endsWith("/learnings") && !init?.method
+      ? Promise.resolve([
+          {
+            id: "incomplete",
+            status: "insufficient",
+            numerator: null,
+            denominator: null,
+            canonical_query: {
+              platform: "youtube",
+              dimension: "campaignId",
+              winner: null,
+              comparison: { unmappedRows: 0, issues: [] },
+              candidates: [
+                {
+                  id: "unmeasured",
+                  impressions: "1000",
+                  engagements: null,
+                  exclusions: ["missing_engagements"],
+                },
+                {
+                  id: "measured",
+                  impressions: "1000",
+                  engagements: "0",
+                  exclusions: ["low_engagements"],
+                },
+              ],
+            },
+          },
+        ])
+      : read(path, init),
+  );
+  render(<AnalyticsDashboard />);
+  fireEvent.click(await screen.findByText("Review comparison (2 candidates)"));
+  expect(
+    screen.getByRole("row", { name: /unmeasured 1000 Unknown .*incomplete/i }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("row", { name: /measured 1000 0 .*below/i }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Propose to Planning" }),
+  ).toBeNull();
+});
+
+it("distinguishes legacy totals on a historical proposal from verified counts and a current winner", async () => {
+  fixture.request.mockImplementation(
+    reads(() => [
+      decision({
+        learning_status: "stale",
+        learning_query: {
+          platform: "youtube",
+          dimension: "campaignId",
+          winner: "old",
+          candidates: [
+            { id: "old", impressions: "1000", engagements: "25" },
+            { id: "unknown", impressions: "0", engagements: "0" },
+          ],
+        },
+      }),
+    ]),
+  );
+  render(<AnalyticsDashboard />);
+  fireEvent.click(await screen.findByText("Review comparison (2 candidates)"));
+  expect(screen.getByText(/historical evidence/i)).toBeTruthy();
+  expect(
+    screen.getByText(/recorded zero may reflect missing data/i),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("row", { name: "unknown 0 0 Unavailable" }),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Winner old/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+});

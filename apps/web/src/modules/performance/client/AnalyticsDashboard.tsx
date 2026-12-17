@@ -2,11 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import type { PerformancePlanningDestination } from "../domain/contracts";
+import type { LearningQuery } from "../domain/learning-comparison";
+import { AnalyticsSync } from "./analytics-sync";
+import type { SyncRange } from "./analytics-sync-recovery";
 import {
   type AnalyticsSummary,
   defaultRange,
   usePerformanceRequest,
 } from "./api";
+import { LearningComparison } from "./learning-comparison";
 
 type Conversion = {
   source_event_id: string;
@@ -25,13 +29,7 @@ type Conversion = {
 type Learning = {
   id: string;
   status: string;
-  canonical_query: {
-    platform?: string;
-    dimension?: string;
-    candidates?: { id: string; impressions: string; engagements: string }[];
-    winner?: string | null;
-    label?: string;
-  };
+  canonical_query: LearningQuery;
   numerator: string | null;
   denominator: string | null;
 };
@@ -69,11 +67,6 @@ function handoffMessage(decision: Decision): string | null {
   return "The accepted recommendation is awaiting verified Planning handoff status. No draft destination has been confirmed.";
 }
 
-type SyncRun = {
-  id: string;
-  status: string;
-  sanitized_error?: string | null;
-};
 const platforms = [
   "all",
   "meta",
@@ -195,9 +188,10 @@ export function AnalyticsDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [selectedSourceId, setSelectedSourceId] = useState("");
-  const [syncRun, setSyncRun] = useState<SyncRun | null>(null);
+  const [actionBusy, setBusy] = useState(false);
+  const [syncPending, setSyncPending] = useState(false);
+  const busy = actionBusy || syncPending;
+  const [fixedRange, setFixedRange] = useState<SyncRange | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -277,7 +271,7 @@ export function AnalyticsDashboard() {
       setLearnings(null);
       setDecisions(null);
       setError(null);
-      const range = defaultRange(days);
+      const range = fixedRange ?? defaultRange(days);
       const search = new URLSearchParams(range);
       if (platform !== "all") search.set("platform", platform);
       const conversionSearch = new URLSearchParams(range);
@@ -302,13 +296,13 @@ export function AnalyticsDashboard() {
             ),
           ]);
         if (!stillCurrent()) return;
+        if (
+          fixedRange &&
+          (Date.parse(nextSummary.range.from) !== Date.parse(fixedRange.from) ||
+            Date.parse(nextSummary.range.to) !== Date.parse(fixedRange.to))
+        )
+          throw Error("Measurement range changed");
         setSummary(nextSummary);
-        setSelectedSourceId((current) =>
-          current && nextSummary.sources.some((source) => source.id === current)
-            ? current
-            : (nextSummary.sources.find((source) => source.state === "active")
-                ?.id ?? ""),
-        );
         setConversions(nextConversions);
         setLearnings(nextLearnings);
         if (decisionTicket === decisionReadSequence.current) {
@@ -323,7 +317,7 @@ export function AnalyticsDashboard() {
         if (stillCurrent()) setLoading(false);
       }
     },
-    [days, platform, scopeKey],
+    [days, platform, scopeKey, fixedRange],
   );
 
   useEffect(() => {
@@ -332,8 +326,6 @@ export function AnalyticsDashboard() {
     setConversions(null);
     setLearnings(null);
     setDecisions(null);
-    setSyncRun(null);
-    setSelectedSourceId("");
     setError(null);
     void load(controller.signal);
     return () => controller.abort();
@@ -342,59 +334,11 @@ export function AnalyticsDashboard() {
   useEffect(() => {
     if (confirming.current !== scopeKey) confirming.current = null;
     setBusy(false);
+    setSyncPending(false);
+    setFixedRange(null);
     setActionMessage("");
     setUncertain((previous) => (previous === scopeKey ? previous : null));
   }, [scopeKey]);
-
-  async function queueSourceSync() {
-    if (!selectedSourceId) return;
-    const generationAtStart = generation;
-    setBusy(true);
-    setActionMessage("");
-    try {
-      const queued = await requestRef.current<SyncRun>(
-        "/api/workspaces/:workspaceId/performance/sync",
-        {
-          method: "POST",
-          headers: { "Idempotency-Key": crypto.randomUUID() },
-          body: JSON.stringify({
-            sourceId: selectedSourceId,
-            ...defaultRange(days),
-          }),
-        },
-      );
-      if (generationRef.current === generationAtStart) {
-        setSyncRun(queued);
-        setActionMessage("Sync request queued. Provider work is asynchronous.");
-      }
-    } catch (reason) {
-      if (generationRef.current === generationAtStart)
-        setActionMessage(
-          reason instanceof Error ? reason.message : "Sync request failed",
-        );
-    } finally {
-      if (generationRef.current === generationAtStart) setBusy(false);
-    }
-  }
-
-  async function refreshSyncStatus() {
-    if (!syncRun) return;
-    const generationAtStart = generation;
-    setBusy(true);
-    try {
-      const current = await requestRef.current<SyncRun>(
-        `/api/workspaces/:workspaceId/performance/sync/${syncRun.id}`,
-      );
-      if (generationRef.current === generationAtStart) setSyncRun(current);
-    } catch (reason) {
-      if (generationRef.current === generationAtStart)
-        setActionMessage(
-          reason instanceof Error ? reason.message : "Sync status unavailable",
-        );
-    } finally {
-      if (generationRef.current === generationAtStart) setBusy(false);
-    }
-  }
 
   function formatMinorUnits(amount: string, currency: string): string {
     const formatter = new Intl.NumberFormat(undefined, {
@@ -435,7 +379,7 @@ export function AnalyticsDashboard() {
     setBusy(true);
     setActionMessage("");
     try {
-      const range = defaultRange(days);
+      const range = fixedRange ?? defaultRange(days);
       await requestRef.current(
         "/api/workspaces/:workspaceId/performance/learnings",
         {
@@ -605,13 +549,23 @@ export function AnalyticsDashboard() {
             <label>
               Range{" "}
               <select
-                value={days}
+                value={fixedRange ? "sync" : days}
                 disabled={busy}
                 onChange={(event) => {
-                  if (!busy && confirming.current !== scopeKey)
-                    setDays(Number(event.target.value));
+                  const next = Number(event.target.value);
+                  if (
+                    !busy &&
+                    confirming.current !== scopeKey &&
+                    [7, 28, 90, 366].includes(next)
+                  ) {
+                    setFixedRange(null);
+                    setDays(next);
+                  }
                 }}
               >
+                {fixedRange && (
+                  <option value="sync">Selected sync range</option>
+                )}
                 <option value={7}>7 days</option>
                 <option value={28}>28 days</option>
                 <option value={90}>90 days</option>
@@ -690,63 +644,21 @@ export function AnalyticsDashboard() {
                 </span>
               ))}
             </div>
-            <div className="inline section-space">
-              <label>
-                Source{" "}
-                <select
-                  value={selectedSourceId}
-                  onChange={(event) => setSelectedSourceId(event.target.value)}
-                  disabled={
-                    !summary.sources.some((source) => source.state === "active")
-                  }
-                >
-                  {summary.sources.filter((source) => source.state === "active")
-                    .length === 0 ? (
-                    <option value="">No active sources</option>
-                  ) : null}
-                  {summary.sources
-                    .filter((source) => source.state === "active")
-                    .map((source) => (
-                      <option key={source.id} value={source.id}>
-                        {source.provider} · {source.id.slice(0, 8)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <button
-                className="button"
-                type="button"
-                disabled={busy || !selectedSourceId}
-                onClick={() => void queueSourceSync()}
-              >
-                Queue sync
-              </button>
-              {syncRun ? (
-                <>
-                  <span role="status">
-                    Sync {syncRun.status}
-                    {syncRun.sanitized_error
-                      ? ` · ${syncRun.sanitized_error}`
-                      : ""}
-                  </span>
-                  <button
-                    className="button"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void refreshSyncStatus()}
-                  >
-                    Check sync status
-                  </button>
-                </>
-              ) : null}
-            </div>
-            <p className="muted">
-              Sync queues background provider work. A queued run does not mean a
-              provider is connected; missing credentials or adapters remain a
-              failed or partial run.
-            </p>
           </>
         )}
+        <AnalyticsSync
+          key={scopeKey}
+          sources={summary?.sources ?? null}
+          range={summary?.range ?? fixedRange ?? defaultRange(days)}
+          disabled={busy}
+          onPending={setSyncPending}
+          onMeasurements={(range) => {
+            if (!busy && current()) {
+              setPlatform("all");
+              setFixedRange({ ...range });
+            }
+          }}
+        />
       </section>
       <section
         className="surface section-space"
@@ -858,6 +770,10 @@ export function AnalyticsDashboard() {
                   : "none"}
                 . {item.canonical_query.label ?? ""}
               </p>
+              <LearningComparison
+                query={item.canonical_query}
+                status={item.status}
+              />
             </div>
           ))
         ) : learnings !== null ? (
@@ -912,6 +828,10 @@ export function AnalyticsDashboard() {
                   {decision.numerator ?? "unknown"}/
                   {decision.denominator ?? "unknown"}
                 </p>
+                <LearningComparison
+                  query={decision.learning_query}
+                  status={decision.learning_status}
+                />
                 {handoffMessage(decision) && (
                   <p role="status">{handoffMessage(decision)}</p>
                 )}

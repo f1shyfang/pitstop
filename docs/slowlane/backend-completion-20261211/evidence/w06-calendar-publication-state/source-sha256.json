@@ -1,0 +1,11 @@
+{
+  "apps/web/src/modules/publishing/application/calendar.test.ts": "587f175c612729d23de8587fbf777d192a1131be0473060512b5d66fc72f6304",
+  "apps/web/src/modules/publishing/application/calendar.ts": "016157f0aa98ae28a783de957eba64e46eef18abc8233057a69ce6c047545269",
+  "apps/web/src/modules/publishing/client/calendar-client.test.tsx": "fccfbe4d5e490ae8f318044188d7af1e7d0796f3666ecef416e4f043aac07a79",
+  "apps/web/src/modules/publishing/client/calendar-client.tsx": "18e81836dc3bc367a838c20040d5303379fc86a1ab9773766df6a4893a0dc384",
+  "apps/web/src/modules/publishing/composition.ts": "1aff3ca31111748884a1782d4ff9ea2df0eb38ebcf601ed7f7cf10cacd33533e",
+  "apps/web/src/modules/publishing/contracts.ts": "8e884c9a9e2e8563883fc096598f43239395ae602b149ac4380520ce80e8adc4",
+  "apps/web/src/modules/publishing/infrastructure/calendar-read.integration.test.ts": "91df5fc53d2deca361217f1a0af10144fd989cd91851e70e0ed9c8c1d3b9af1e",
+  "apps/web/src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts": "5439c108c2f6ec118fb0dfbf4e4d7f3c46ddb76162bd4ffd993f2a4dedd1c3df",
+  "apps/web/src/modules/publishing/infrastructure/repository.ts": "16fd9d3741670f07004c9d33312257883bb07d5f7bd38c838a43c205036735f3"
+}
