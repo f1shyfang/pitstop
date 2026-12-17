@@ -19,7 +19,10 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: playwrightExpect } = require("@playwright/test");
+// Each route can compile on first use in the isolated dev server. Keep the
+// same visibility requirements and deadline as the browser actions.
+const expect = playwrightExpect.configure({ timeout: 45_000 });
 const clerkEnvKeys = [
   "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
   "CLERK_SECRET_KEY",
@@ -363,8 +366,7 @@ try {
     profilePath = `/api/brand/${primaryId}/profile`;
     await page.goto(`${state.url}/brand`);
     const nameField = page.getByRole("button", { name: /Name\s+Add name/u });
-    // A cold dev server may still be compiling the first profile and context reads.
-    await expect(nameField).toBeVisible({ timeout: 45_000 });
+    await expect(nameField).toBeVisible();
     const empty = await api(profilePath);
     if (empty.revision !== 0 || empty.fields.name !== undefined)
       throw Error("New workspace Brand profile was not empty");

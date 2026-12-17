@@ -23,7 +23,8 @@ selector can also prevent its hydrated failure capture.
 ### Optional complete text-field controls
 
 Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to exercise all 15 text fields in
-the verified second session. Each field must save, cancel and reject oversized
+the verified second session. Locator assertions allow up to 45 seconds for a
+cold route to compile and hydrate. Each field must save, cancel and reject oversized
 text. The concurrent-tab check holds a draft across a conflict, reloads the newer
 revision and checks the saved value. Save must stay disabled until the reviewer
 chooses **Apply my draft to the reviewed version**. That choice alone must leave
