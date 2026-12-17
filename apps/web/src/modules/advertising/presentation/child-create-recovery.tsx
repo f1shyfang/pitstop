@@ -133,8 +133,36 @@ type Metadata = {
   receipt: ChildCreateReceipt | null;
 };
 const pageMetadata = new Map<string, Metadata>();
+// A definitive first refusal can outlast a failed storage removal. Only the
+// identical ID-only record in the same membership can be cleared on a later read.
+const refusedMarkers = new Map<string, string>();
 export function clearChildCreatePageMetadata() {
   pageMetadata.clear();
+  refusedMarkers.clear();
+}
+function readCreationMarker(frame: Frame) {
+  const raw = sessionStorage.getItem(frame.storageKey);
+  const refused = refusedMarkers.get(frame.memoryKey);
+  if (refused === undefined) return raw;
+  if (raw !== refused) {
+    refusedMarkers.delete(frame.memoryKey);
+    return raw;
+  }
+  try {
+    sessionStorage.removeItem(frame.storageKey);
+    refusedMarkers.delete(frame.memoryKey);
+  } catch {
+    // Keep the comparison for the next read. This exact request was refused.
+  }
+  return null;
+}
+function rememberRefusal(frame: Frame) {
+  if (frame.raw === null) return;
+  if (refusedMarkers.size >= 100 && !refusedMarkers.has(frame.memoryKey)) {
+    const oldest = refusedMarkers.keys().next();
+    if (!oldest.done) refusedMarkers.delete(oldest.value);
+  }
+  refusedMarkers.set(frame.memoryKey, frame.raw);
 }
 function remember(frame: Frame) {
   if (pageMetadata.size >= 100 && !pageMetadata.has(frame.memoryKey)) return;
@@ -273,7 +301,7 @@ export function useChildCreateRecovery(props: Props) {
         }
         let observedRaw: string | null | undefined;
         try {
-          const raw = sessionStorage.getItem(frame.storageKey);
+          const raw = readCreationMarker(frame);
           observedRaw = raw;
           if (saved && raw !== null && raw !== saved.raw) {
             const other = validMarker(raw, digest);
@@ -366,10 +394,11 @@ export function useChildCreateRecovery(props: Props) {
     validMarker,
   ]);
   const view = state.scope === props.scopeKey ? state : empty(props.scopeKey);
-  function clearOwn(frame: Frame) {
+  function clearOwn(frame: Frame, refused = false) {
     try {
-      const raw = sessionStorage.getItem(frame.storageKey);
-      if (raw === frame.raw) sessionStorage.removeItem(frame.storageKey);
+      const raw = readCreationMarker(frame);
+      if (raw !== null && raw === frame.raw)
+        sessionStorage.removeItem(frame.storageKey);
       else if (raw !== null) {
         frame.blocked = true;
         let error =
@@ -393,7 +422,7 @@ export function useChildCreateRecovery(props: Props) {
         return false;
       }
     } catch {
-      /* Never remove a different marker when durable storage is unavailable. */
+      if (refused) rememberRefusal(frame);
     }
     if (
       pageMetadata.get(frame.memoryKey)?.marker.requestKey ===
@@ -496,7 +525,7 @@ export function useChildCreateRecovery(props: Props) {
         !frame.receipt &&
         definitiveRefusal(error, marker.operation)
       ) {
-        clearOwn(frame);
+        clearOwn(frame, true);
         live.current.onStatus(
           error instanceof Error ? error.message : "Creation refused.",
         );
@@ -591,7 +620,7 @@ export function useChildCreateRecovery(props: Props) {
       };
       const raw = JSON.stringify(marker);
       try {
-        const existing = sessionStorage.getItem(frame.storageKey);
+        const existing = readCreationMarker(frame);
         if (existing !== frame.raw) {
           frame.raw = existing;
           frame.blocked = true;

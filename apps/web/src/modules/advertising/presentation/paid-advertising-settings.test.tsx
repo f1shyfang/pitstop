@@ -3482,3 +3482,165 @@ it.each([
     retained: mode !== "denied then same",
   });
 });
+
+it.each([
+  "read during refusal",
+  "remove during refusal",
+  "available",
+  "write initially denied",
+  "changed marker",
+  "replacement after blocked removal",
+  "remount after blocked removal",
+] as const)(
+  "clears a typed oversize refusal when storage is %s",
+  async (mode) => {
+    includeAdDrafts = true;
+    installFetch();
+    const normal = context.fetch.getMockImplementation(),
+      posts: RequestInit[] = [];
+    let interrupted = false,
+      changed = "";
+    const oldRead = Storage.prototype.getItem;
+    const oldWrite = Storage.prototype.setItem;
+    const oldRemove = Storage.prototype.removeItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (
+        interrupted &&
+        mode === "read during refusal" &&
+        key.startsWith("advertising.child-create.")
+      )
+        throw Error("transient failure");
+      return oldRead.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (
+        interrupted &&
+        (mode === "remove during refusal" ||
+          mode.endsWith("blocked removal")) &&
+        key.startsWith("advertising.child-create.")
+      )
+        throw Error("transient failure");
+      return oldRemove.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (
+        posts.length === 0 &&
+        mode === "write initially denied" &&
+        key.startsWith("advertising.child-create.")
+      )
+        throw Error("write denied");
+      return oldWrite.call(this, key, value);
+    });
+    try {
+      context.fetch.mockImplementation(
+        async (input: RequestInfo | URL, init: RequestInit = {}) => {
+          if (String(input).endsWith("/ads")) {
+            if (init.method !== "POST")
+              return apiError("NOT_FOUND", "Missing receipt", 404);
+            posts.push(init);
+            if (posts.length === 1) {
+              if (mode === "changed marker") {
+                const k = sessionStorage.key(0) ?? "";
+                changed = JSON.stringify({
+                  ...JSON.parse(sessionStorage.getItem(k) ?? "{}"),
+                  requestKey: "different-request-key123",
+                });
+                sessionStorage.setItem(k, changed);
+              }
+              interrupted = true;
+              return apiError("VALIDATION_ERROR", "Request is too large.", 413);
+            }
+            return childSuccess(init, "ad.create");
+          }
+          return normal?.(input, init);
+        },
+      );
+      const initial = render(<PaidAdvertisingSettings />);
+      await openAdDraft();
+      enterPrivateAdDraft();
+      fireEvent.change(screen.getByLabelText("Ready image"), {
+        target: { value: firstImage.id },
+      });
+      fireEvent.change(screen.getByLabelText("Copy"), {
+        target: { value: "雪".repeat(6000) },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+      await screen.findByText(/Request is too large/);
+      interrupted = false;
+      if (mode === "replacement after blocked removal") {
+        const k = sessionStorage.key(0) ?? "";
+        changed = JSON.stringify({
+          ...JSON.parse(sessionStorage.getItem(k) ?? "{}"),
+          requestKey: "new-request-after-failure",
+        });
+        sessionStorage.setItem(k, changed);
+      }
+      if (mode === "remount after blocked removal") {
+        initial.unmount();
+        render(<PaidAdvertisingSettings />);
+        await openAdDraft();
+        enterPrivateAdDraft();
+        fireEvent.change(screen.getByLabelText("Ready image"), {
+          target: { value: firstImage.id },
+        });
+      }
+      expect(posts).toHaveLength(1);
+      expect(
+        new TextEncoder().encode(String(posts[0].body)).length,
+      ).toBeGreaterThan(16384);
+      fireEvent.change(screen.getByLabelText("Copy"), {
+        target: { value: "Short corrected copy" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save ad draft" }));
+      if (
+        mode === "changed marker" ||
+        mode === "replacement after blocked removal"
+      ) {
+        if (mode === "replacement after blocked removal")
+          await screen.findByText(/Another creation request is retained/);
+        expect(posts).toHaveLength(1);
+        expect(sessionStorage.getItem(sessionStorage.key(0) ?? "")).toBe(
+          changed,
+        );
+        return;
+      }
+      await waitFor(() =>
+        expect(
+          posts.length === 2 ||
+            !!screen.queryByText(/Another creation request is retained/),
+        ).toBe(true),
+      );
+      const check = screen.queryByRole("button", {
+        name: "Check original ad creation",
+      });
+      if (check && posts.length === 1) {
+        fireEvent.click(check);
+        await screen.findByText(/No creation receipt was found/);
+        expect(screen.queryByText(/Retire stale/)).toBeNull();
+      }
+      expect({
+        posts: posts.length,
+        blockedByPriorRefusal: posts.length === 1 && !!check,
+      }).toEqual({ posts: 2, blockedByPriorRefusal: false });
+      expect(JSON.parse(String(posts[1].body)).ad.message).toBe(
+        "Short corrected copy",
+      );
+      expect(new Headers(posts[1].headers).get("Idempotency-Key")).not.toBe(
+        new Headers(posts[0].headers).get("Idempotency-Key"),
+      );
+      await screen.findByText(/Ad creation verified/);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  },
+);
