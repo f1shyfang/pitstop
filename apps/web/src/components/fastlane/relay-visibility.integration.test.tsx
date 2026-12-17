@@ -477,3 +477,274 @@ it("checks again after another denial overlaps a membership read", async () => {
   expect(screen.queryByText(first.text)).toBeNull();
   expect(bootstraps).toBe(3);
 });
+
+it.each([
+  "read 403",
+  "read 404",
+  "cancel 403",
+  "thread 404",
+  "other pending",
+] as const)(
+  "checks current access on the final queued history tick after %s",
+  async (phase) => {
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const timers = vi.spyOn(globalThis, "setInterval");
+    const clears = vi.spyOn(globalThis, "clearInterval");
+    const other = "10000000-0000-4000-8000-000000000003";
+    let blocked = false,
+      after = 0,
+      lookups = 0,
+      post = 0;
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (path: string) => {
+          if (path === "/api/identity/bootstrap") return bootstrap();
+          if (path.includes("/cancel?")) {
+            post++;
+            return failure(403);
+          }
+          if (path.startsWith("/api/planning/requests/")) {
+            const secondary = path.includes(other);
+            if (!secondary) lookups++;
+            if (!secondary && blocked)
+              return failure(phase === "read 404" ? 404 : 403);
+            return success({
+              id: secondary ? other : requestId,
+              state: "running",
+              version: 2,
+              canCancel: phase === "cancel 403" && !secondary,
+              errorCode: null,
+              cancellationPending: phase !== "cancel 403" && !secondary,
+            });
+          }
+          if (path.includes("afterSequence=")) {
+            after++;
+            return phase === "thread 404"
+              ? failure(404)
+              : success({ items: [], nextAfterSequence: null });
+          }
+          if (path.includes("/messages?")) {
+            const question = {
+              id: "q",
+              sequence: 1,
+              role: "user",
+              text: "First question",
+              intent: "general",
+              requestId,
+              requestState: "running",
+            };
+            return success({
+              items: [
+                question,
+                ...(phase === "other pending"
+                  ? [
+                      {
+                        ...question,
+                        id: "other",
+                        sequence: 2,
+                        text: "Second question",
+                        requestId: other,
+                      },
+                    ]
+                  : []),
+              ],
+              nextBeforeSequence: null,
+            });
+          }
+          if (path.startsWith("/api/planning/threads/"))
+            return success({ id: threadId, title: "Current chat", version: 2 });
+          throw Error("Unexpected path");
+        }),
+      );
+      render(
+        <WorkspaceProvider>
+          <Pitstop />
+        </WorkspaceProvider>,
+      );
+      if (phase === "cancel 403")
+        await screen.findByRole("button", { name: "Cancel request" });
+      else await screen.findByText(/Cancellation requested/);
+      await act(async () => {});
+      const ticks = timers.mock.calls.flatMap(([handler, delay], i) => {
+        const id = timers.mock.results[i]?.value;
+        return delay === 3000 &&
+          typeof handler === "function" &&
+          !clears.mock.calls.some(([v]) => v === id)
+          ? [handler]
+          : [];
+      });
+      expect(ticks.length).toBe(phase === "other pending" ? 3 : 2);
+      if (phase === "thread 404") {
+        await act(async () => {
+          vi.advanceTimersByTime(3000);
+        });
+        await screen.findByText("Chat history unavailable");
+      } else {
+        blocked = true;
+        fireEvent.click(
+          screen.getAllByRole("button", {
+            name:
+              phase === "cancel 403"
+                ? "Cancel request"
+                : "Refresh request status",
+          })[0],
+        );
+        await screen.findByText("Request unavailable.");
+      }
+      after = 0;
+      lookups = 0;
+      await act(async () => {
+        for (const tick of ticks) tick();
+      });
+      expect({ after, lookups, post }).toEqual({
+        after: phase === "other pending" ? 1 : 0,
+        lookups: 0,
+        post: phase === "cancel 403" ? 1 : 0,
+      });
+    } finally {
+      timers.mockRestore();
+      clears.mockRestore();
+    }
+  },
+);
+
+it.each([
+  "metadata unavailable then messages denied",
+  "messages unavailable then metadata denied",
+  "messages unavailable only",
+  "metadata denied first",
+  "older denial after retry",
+] as const)(
+  "handles a partial failure while reloading a saved message for %s",
+  async (mode) => {
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const pending = Promise.withResolvers<Response>();
+    let sent = 0,
+      bootstraps = 0,
+      retrying = false;
+    const outage = () =>
+      Response.json(
+        { error: { code: "SERVICE_UNAVAILABLE", message: "Please retry." } },
+        { status: 503 },
+      );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/identity/bootstrap") {
+          bootstraps++;
+          return bootstrap();
+        }
+        if (path.includes("/requests/"))
+          return success({
+            id: requestId,
+            state: "succeeded",
+            version: 2,
+            canCancel: false,
+            cancellationPending: false,
+            errorCode: null,
+          });
+        if (path.includes("/messages?") && init?.method === "POST") {
+          sent++;
+          return success({ message: { id: "saved" } });
+        }
+        if (path.includes("/messages?")) {
+          if (sent && !retrying)
+            return mode === "metadata unavailable then messages denied"
+              ? pending.promise
+              : outage();
+          const q = {
+            id: "q",
+            sequence: 1,
+            role: "user",
+            text: "Earlier question",
+            intent: "general",
+            requestId,
+            requestState: "succeeded",
+          };
+          return success({
+            items: [
+              q,
+              {
+                ...q,
+                role: "assistant",
+                id: "a",
+                sequence: 2,
+                text: retrying ? "Current answer" : "Protected answer",
+              },
+            ],
+            nextBeforeSequence: null,
+          });
+        }
+        if (path.startsWith("/api/planning/threads/")) {
+          if (sent && mode === "metadata unavailable then messages denied")
+            return outage();
+          if (
+            sent &&
+            !retrying &&
+            (mode === "messages unavailable then metadata denied" ||
+              mode === "older denial after retry")
+          )
+            return pending.promise;
+          if (sent && mode === "metadata denied first") return failure(404);
+          return success({
+            id: threadId,
+            title: "Protected title",
+            version: 1,
+          });
+        }
+        throw Error("Unexpected path");
+      }),
+    );
+    render(
+      <WorkspaceProvider>
+        <Pitstop />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Protected answer");
+    const input = await screen.findByRole("textbox", { name: "Message Guido" });
+    fireEvent.change(input, { target: { value: "One more question" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const retry = await screen.findByRole("button", {
+      name: "Retry chat history",
+    });
+    if (mode === "older denial after retry") {
+      retrying = true;
+      fireEvent.click(retry);
+      await screen.findByText("Current answer");
+      await act(async () => {
+        pending.resolve(failure(404));
+      });
+      await waitFor(() => expect(bootstraps).toBe(2));
+      expect(screen.getByText("Current answer")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Retry chat history" }),
+      ).toBeNull();
+      expect(sent).toBe(1);
+      return;
+    }
+    if (mode.includes("then"))
+      await act(async () => {
+        pending.resolve(failure(404));
+      });
+    const withdrawn = mode !== "messages unavailable only";
+    expect({
+      sent,
+      bootstraps,
+      answer: !!screen.queryByText("Protected answer"),
+      composer: !!screen.queryByRole("textbox", { name: "Message Guido" }),
+    }).toEqual({
+      sent: 1,
+      bootstraps: withdrawn ? 2 : 1,
+      answer: !withdrawn,
+      composer: !withdrawn,
+    });
+  },
+);

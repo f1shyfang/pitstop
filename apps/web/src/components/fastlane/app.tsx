@@ -935,6 +935,20 @@ type ThreadMessage = {
   requestState?: string;
   errorCode?: string;
 };
+function hasPendingRequest(
+  messages: ThreadMessage[],
+  blocked: ReadonlySet<string>,
+  current?: ReadonlyMap<string, RelayRequestStatus>,
+) {
+  return messages.some((message) => {
+    const id = message.requestId;
+    if (id && blocked.has(id)) return false;
+    const state =
+      (id ? current?.get(id)?.state : undefined) ?? message.requestState;
+    return state === "pending" || state === "running";
+  });
+}
+
 function Thread({ threadId }: { threadId: string | null }) {
   const planningFetch = usePlanningFetch("resource-denied");
   // A context render can replace the client without changing the conversation.
@@ -965,12 +979,16 @@ function Thread({ threadId }: { threadId: string | null }) {
     scope: threadScope,
     rows: new Map<string, RelayRequestStatus>(),
     pendingKeys: new Map<string, string>(),
+    blocked: new Set<string>(),
+    historyLoaded: false,
   });
   if (requestStatuses.current.scope !== threadScope)
     requestStatuses.current = {
       scope: threadScope,
       rows: new Map(),
       pendingKeys: new Map(),
+      blocked: new Set(),
+      historyLoaded: false,
     };
   const [loadedScope, setLoadedScope] = useState("");
   const [title, setTitle] = useState("New chat");
@@ -1043,6 +1061,7 @@ function Thread({ threadId }: { threadId: string | null }) {
         return false;
       threadReadEpoch.current++;
       requestStatuses.current.rows.clear();
+      requestStatuses.current.historyLoaded = false;
       setLoadedScope("");
       setMessages([]);
       setRenameOpen(false);
@@ -1153,12 +1172,23 @@ function Thread({ threadId }: { threadId: string | null }) {
       setLoadedScope(threadScope);
       return;
     }
+    // Promise.all reports only the first failure. A later denial on the other
+    // read must still withdraw this snapshot unless a newer load superseded it.
+    async function readHistory<T>(path: string) {
+      try {
+        return await currentFetch.current<T>(path);
+      } catch (cause) {
+        if (currentThread() && threadReadEpoch.current === epoch)
+          withdrawOnDenial(cause);
+        throw cause;
+      }
+    }
     try {
       const [thread, page] = await Promise.all([
-        currentFetch.current<{ id: string; title: string; version: number }>(
+        readHistory<{ id: string; title: string; version: number }>(
           `/api/planning/threads/${threadId}`,
         ),
-        currentFetch.current<{
+        readHistory<{
           items: typeof messages;
           nextBeforeSequence: number | null;
         }>(`/api/planning/threads/${threadId}/messages`),
@@ -1169,10 +1199,12 @@ function Thread({ threadId }: { threadId: string | null }) {
       // Retire reads from before this snapshot. For an answer that committed
       // while it was in flight, ask again using current viewer permissions.
       threadReadEpoch.current++;
+      requestStatuses.current.historyLoaded = true;
       const missing = page.items.find(
         (question) =>
           question.role === "user" &&
           question.requestId &&
+          !requestStatuses.current.blocked.has(question.requestId) &&
           requestStatuses.current.rows.get(question.requestId)?.state ===
             "succeeded" &&
           !page.items.some(
@@ -1206,7 +1238,7 @@ function Thread({ threadId }: { threadId: string | null }) {
   ]);
   useEffect(() => {
     setLoadedScope("");
-    setBlockedRequests(new Set());
+    setBlockedRequests(requestStatuses.current.blocked);
     setError("");
     setRenameOpen(false);
     setBusy(false);
@@ -1215,30 +1247,35 @@ function Thread({ threadId }: { threadId: string | null }) {
     void load();
   }, [load]);
   useEffect(() => {
-    if (
-      !visibleMessages.some(
-        (item) =>
-          (!item.requestId || !blockedRequests.has(item.requestId)) &&
-          (item.requestState === "pending" || item.requestState === "running"),
+    if (!hasPendingRequest(visibleMessages, blockedRequests)) return;
+    const session = requestStatuses.current;
+    const timer = setInterval(() => {
+      // A final callback may already be queued when a denial clears the timer.
+      if (
+        session === requestStatuses.current &&
+        session.historyLoaded &&
+        hasPendingRequest(messagesRef.current, session.blocked, session.rows)
       )
-    )
-      return;
-    const timer = setInterval(() => void refreshNewMessages(), 3000);
+        void refreshNewMessages();
+    }, 3000);
     return () => clearInterval(timer);
   }, [visibleMessages, refreshNewMessages, blockedRequests]);
   const blockRequest = (id: string) => {
-    if (currentThread()) setBlockedRequests((keys) => new Set(keys).add(id));
+    if (!currentThread()) return;
+    const session = requestStatuses.current;
+    session.blocked = new Set(session.blocked).add(id);
+    setBlockedRequests(session.blocked);
   };
   const acceptRequestStatus = (status: RelayRequestStatus) => {
     if (!currentThread()) return;
     const previous = requestStatuses.current.rows.get(status.id);
     if (previous && previous.version > status.version) return;
-    setBlockedRequests((keys) => {
-      if (!keys.has(status.id)) return keys;
-      const next = new Set(keys);
-      next.delete(status.id);
-      return next;
-    });
+    const session = requestStatuses.current;
+    if (session.blocked.has(status.id)) {
+      session.blocked = new Set(session.blocked);
+      session.blocked.delete(status.id);
+      setBlockedRequests(session.blocked);
+    }
     if (!previous || previous.version < status.version) {
       requestStatuses.current.rows.set(status.id, status);
       setMessages((current) => mergeRequestStates(current));
