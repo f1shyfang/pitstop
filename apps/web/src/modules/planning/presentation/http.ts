@@ -103,6 +103,7 @@ const routes: Array<{
     path: /^requests\/[^/]+\/(retry|cancel)$/u,
     capability: "planning.chat",
   },
+  { method: "GET", path: /^proposals\/[^/]+$/u, capability: "planning.read" },
   {
     method: "POST",
     path: /^proposals\/[^/]+\/(accept|reject)$/u,

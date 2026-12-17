@@ -34,6 +34,7 @@ import {
   ensurePlanningAuditActionsRegistered,
 } from "./audit-actions";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
+import { campaignProposals, parseProposalDecision } from "./campaign-proposals";
 import {
   createCampaignResearchService,
   lockPlanningResearchPrefix,
@@ -232,6 +233,49 @@ export function createPlanningIdentityPorts(
             throw mapIntelligenceError(error);
           }
         };
+        const proposals = campaignProposals(connection, {
+          workspaceId,
+          actorId: actor.userId,
+          resolveAudience: resolveActiveAudience,
+          campaignAudit: createPlanningCampaignAuditRecorder(tx, context),
+          audit: async (action, id) =>
+            recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              `proposal.${action}`,
+              "proposal",
+              id,
+              {},
+            ),
+        });
+        if (command.segments[0] === "proposals") {
+          const id = requireUuid(
+            command.segments[1],
+            "proposalId",
+          ).toLowerCase();
+          if (command.method === "GET" && command.segments.length === 2)
+            return { data: await proposals.detail(id) };
+          const action = command.segments[2];
+          if (
+            command.method !== "POST" ||
+            command.segments.length !== 3 ||
+            (action !== "accept" && action !== "reject")
+          )
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Planning route not found.",
+              404,
+            );
+          return {
+            data: await proposals.decide(
+              id,
+              action,
+              parseProposalDecision(body, action),
+              requireKey(command.idempotencyKey),
+            ),
+          };
+        }
         const suggestions = angleSuggestions(connection, {
           workspaceId,
           actorId: actor.userId,
@@ -1630,7 +1674,9 @@ export function createPlanningIdentityPorts(
           return {
             data: {
               ...page,
-              items: await withMessageMedia(tx, context.workspaceId, items),
+              items: await proposals.withPointers(
+                await withMessageMedia(tx, context.workspaceId, items),
+              ),
             },
           };
         }
