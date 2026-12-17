@@ -470,5 +470,29 @@
   "w09-relay-status-await-format.log": {
     "raw": "6f40989ee3ca53feedc4411fc5a21cf0934d96ce47235ec221e7892df75abce2",
     "gzip": "cb3996e1e644aa6d8c8dcebc2aa5dd008389a4f8bfafa844e8a7a3187c0ff57f"
+  },
+  "w09-relay-ih-current46.log": {
+    "raw": "09ade9b52da4ea9dd387ac8c36d083d22ebdb41a17dd391c9ba7d3323ebd9097",
+    "gzip": "ccc4213aac62e87d56df4af6c2221204dfb4f3fcaba72faaf8448e0d6d2983d6"
+  },
+  "w09-relay-ih-joined-biome.log": {
+    "raw": "fd4dd928e76017682398c138bb0cbe46f9006bf907241572db280c05e8e98d04",
+    "gzip": "84657c87a852ef82d556825b8c69e10c9a6fbcc6bc05f8ce30130b7df1438995"
+  },
+  "w09-relay-ih-joined-portable.log": {
+    "raw": "3e7e5cda23379dd5b64f6ee21bd64ed0a7c91bbbc7787811f0ac16a44e8f83d8",
+    "gzip": "f1ef69ac6f3580f0ac6048ae454ee48f9dc6ac9589e5b44a46b1c68b065e708d"
+  },
+  "w09-relay-ih-joined-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w09-relay-ih-joined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+  },
+  "w09-relay-ih-legacy46.log": {
+    "raw": "d314fc88c1593a0664c5a41773e1d52ada4dfeaa4487f0691ec9e86663f2fa4c",
+    "gzip": "894a346b83f52e72d023973122c0c6082a3979ae2f7f08d074aa19062a515826"
   }
 }
