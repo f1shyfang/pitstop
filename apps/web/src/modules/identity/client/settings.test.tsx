@@ -1038,6 +1038,39 @@ async function creationFixture() {
   await waitFor(() => expect(posts()).toHaveLength(1));
   return { requests, notify, view, posts };
 }
+it("retains the original operation when creation replies with an invalid workspace ID", async () => {
+  const f = await creationFixture();
+  const initial = f.posts()[0].body;
+  await act(async () =>
+    f.posts()[0].resolve(
+      jsonResponse({
+        workspace: { id: "invalid", name: "Private creation" },
+      }),
+    ),
+  );
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "The workspace creation response could not be verified. Retry the exact request.",
+  );
+  expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+  expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+  expect(
+    JSON.parse(sessionStorage.getItem(creationStoreKey()) ?? "null"),
+  ).not.toHaveProperty("acknowledgedWorkspaceId");
+  f.view.unmount();
+  render(<IdentityWorkspaces notify={f.notify} initialCreating />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Private creation" },
+  });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Retry earlier workspace creation",
+    }),
+  );
+  await waitFor(() => expect(f.posts()).toHaveLength(2));
+  expect(f.posts()[1].body).toBe(initial);
+  await act(async () => f.posts()[1].reject(Error("Keep pending")));
+  expect(f.notify).not.toHaveBeenCalled();
+});
 it("rejects a different reconstructed name without sending a new operation", async () => {
   const f = await creationFixture();
   await act(async () => f.posts()[0].reject(Error("Reply lost")));
