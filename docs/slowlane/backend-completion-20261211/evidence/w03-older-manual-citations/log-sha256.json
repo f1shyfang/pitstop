@@ -374,5 +374,21 @@
   "w03-37ed-independent-objects.log": {
     "raw": "7644d0f3ff3241ae08cf2d3d5a3ba1ad903432d5f7a70ab2bfe63a8cbb9eddfb",
     "gzip": "af59c6c8c7b5d95121b8494317f9c780237974ae999500910a1ad75912ee9a77"
+  },
+  "w03-oc-current-combined-biome.log": {
+    "raw": "4ed1c06e89631f028b95879d1cd5a832facaa418788839adb79681eab159271f",
+    "gzip": "ac78dbfabac57b745e832611f447dc23b6f02df54c4ac9e7681526d625d3c8b5"
+  },
+  "w03-oc-current-combined-portable.log": {
+    "raw": "49ac901b39ca4c2a8024cdf299a0e700abd1dfc6f19b124f610f8fcdf6fc99e2",
+    "gzip": "f6b6bbbf4c8e75e0fbbd3ad1d91f1c2fa820773efd527c2dbef729dab8bea17d"
+  },
+  "w03-oc-current-combined-typegen.log": {
+    "raw": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a",
+    "gzip": "efb45e053770c96dea2268749bf5ca617bd5399e9d5659572d31edcbf2b225ef"
+  },
+  "w03-oc-current-combined-types.log": {
+    "raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "gzip": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
   }
 }
