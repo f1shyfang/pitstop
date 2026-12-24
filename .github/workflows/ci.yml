@@ -15,7 +15,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  quality:
+  web-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -46,6 +50,7 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - name: Cache Next.js build artifacts
+        if: matrix.shard == 1
         uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
         with:
           path: apps/web/.next/cache
@@ -53,8 +58,23 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: python3 scripts/verify-github-project-sync.py --script-path scripts/sync-github-project.py
+        if: matrix.shard == 1
       - run: pnpm install --frozen-lockfile
+      # Each shard keeps the single-worker Vitest setting and its own PostgreSQL service.
+      - run: pnpm --filter @repo/web test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Run workspace-wide checks once, excluding the root test dispatcher and sharded web tests.
+      - run: pnpm --filter '!@repo/web' --filter '!.' --recursive --if-present test
+        if: matrix.shard == 1
       - run: pnpm lint
+        if: matrix.shard == 1
       - run: pnpm typecheck
-      - run: pnpm test
+        if: matrix.shard == 1
       - run: pnpm build
+        if: matrix.shard == 1
+
+  quality:
+    needs: web-tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.web-tests.result }}" = success
