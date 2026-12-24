@@ -1,6 +1,6 @@
 # GitHub Issues and Projects
 
-[Issues](https://github.com/f1shyfang/fastlane-proj/issues) track work;
+[Issues](https://github.com/f1shyfang/pitstop/issues) track work;
 [Fastlane delivery](https://github.com/users/f1shyfang/projects/2) tracks its status.
 The project is private and linked to this repository.
 
@@ -22,9 +22,9 @@ Existing GitHub type labels (`bug`, `enhancement`, `documentation`) remain avail
 - **In Progress**: someone is actively implementing or verifying the issue.
 - **Done**: acceptance criteria met with linked review and verification evidence.
 
-Use real parent/sub-issue relationships for the Slowlane epic (#1). Issues #2–#11
-track domain acceptance; #12–#13 track migration parity and integrated validation.
-They mirror the existing program rather than starting new implementations.
+Track backend acceptance in [#1](https://github.com/f1shyfang/pitstop/issues/1) and product work in [#15](https://github.com/f1shyfang/pitstop/issues/15).
+Issues #2–#13 and #16–#22 closed during consolidation. Use their plans and evidence when checking the acceptance criteria in the open epics.
+
 The integrated backend program, shared contracts and verification records live
 on `main` under `docs/slowlane/`. Completed planning packages live under
 `docs/slowlane/feature-planning/`; their document reviews do not establish runtime
@@ -57,7 +57,7 @@ issue bodies, labels, assignees, or acceptance decisions. Run it after closure i
 GitHub's built-in status workflows are not enabled. It fails visibly on API errors.
 
 Maintainers can enable the project's built-in auto-add workflow with
-`repo:f1shyfang/fastlane-proj is:issue is:open` for future intake without a token.
+`repo:f1shyfang/pitstop is:issue is:open` for future intake without a token.
 No scheduled or event-based synchronization is installed by this setup.
 
 GitHub references: [issue form syntax](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms),

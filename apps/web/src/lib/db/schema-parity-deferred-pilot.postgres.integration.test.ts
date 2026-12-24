@@ -147,7 +147,7 @@ async function afterStatement<T>(
 }
 
 describe.skipIf(!url)(
-  "registered19 deferred Pilot and Publishing behavior",
+  "current journal deferred Pilot and Publishing behavior",
   () => {
     let h: ResearchFixture;
     let catalog: Record<string, unknown>[];
@@ -167,9 +167,9 @@ describe.skipIf(!url)(
           "utf8",
         ),
       );
-      expect(journal.entries).toHaveLength(19);
       expect(journal.entries[18].tag).toBe("0026_pilot_publishing_connections");
-      h = await openResearchFixture(url, journal.entries.length);
+      h = await openResearchFixture(url);
+      expect(h.migrationEntryCount).toBe(journal.entries.length);
       [identity] =
         await h.client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
       vi.stubEnv(
@@ -207,7 +207,7 @@ describe.skipIf(!url)(
               {
                 scope:
                   "Seven prior uncovered deferred FK behaviors plus two registered Publishing FKs; not certification of all constraint triggers",
-                canonicalEntries: 19,
+                canonicalEntries: h?.migrationEntryCount,
                 identity,
                 catalog,
                 receipts,

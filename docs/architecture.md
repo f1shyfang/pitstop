@@ -22,26 +22,7 @@ Some retained replica views and preferences still use fixtures or browser state.
 
 ## Migration authority
 
-`apps/web/drizzle.config.ts` enumerates all domain schemas. **Only entries in `apps/web/drizzle/meta/_journal.json` are applied by the migration command.** Numeric filename order alone is not the migration chain.
-
-The current journal contains fourteen entries:
-
-| Journal order | Migration | Purpose |
-| --- | --- | --- |
-| 0 | `0000_create_users` | Initial users |
-| 1 | `0001_sudden_salo` | Initial schema evolution |
-| 2 | `0002_wakeful_mongu` | Dataset foundation, including pgvector |
-| 3 | `0003_identity_foundation` | Identity persistence and Clerk-subject mapping |
-| 4 | `0004_identity_dataset_bridge` | Explicit workspace binding |
-| 5 | `0005_chat_history` | Persisted Relay conversations |
-| 6 | `0006_recovery_domains` | Reconciled marketing domain schemas |
-| 7 | `0013_brand_demo_refresh_admission` | Brand demo refresh admission |
-| 8 | `0014_billing_pilot_storage_enrollment` | Pilot storage enrollment |
-| 9 | `0015_publishing_scheduling` | Publishing scheduling |
-| 10 | `0016_publishing_review_authors` | Publishing review authors |
-| 11 | `0017_relay_spending` | Relay spending accounting |
-| 12 | `0018_relay_pricing_validation` | Relay pricing validation |
-| 13 | `0019_generated_output_capacity` | Generated output capacity |
+`apps/web/drizzle.config.ts` enumerates all domain schemas. The migration command applies only entries in the [Drizzle journal](../apps/web/drizzle/meta/_journal.json), in journal order. Filenames can skip numbers.
 
 Older domain SQL files remain historical fixtures. Do not apply every SQL file manually or renumber published migrations. Use the combined schema/snapshot and preserve database constraints that need explicit SQL, including deferred owner-membership constraints. Migration tests cover fresh installs and upgrades; native database tests are still needed for multi-connection behavior.
 
