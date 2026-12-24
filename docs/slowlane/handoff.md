@@ -4,27 +4,15 @@ This page replaces the October 2026 operational handoff. The worker handles,
 branches, databases, local paths and active-owner statements in that handoff
 were snapshots and are no longer current.
 
-## Current status
+## Continuing work
 
-PR [#119](https://github.com/f1shyfang/fastlane-proj/pull/119) merged to
-`main` on 26 November 2026. It integrates the finite Pilot backend through
-registered migration `0037` and remains partial delivery of the 112-obligation
-program. The merged [open-units report](backend-completion-20261115/integration-open-units.md)
-records what remains in scope, the PR's deferrals, and the evidence limits.
+Use [#1](https://github.com/f1shyfang/pitstop/issues/1) for backend acceptance and [#15](https://github.com/f1shyfang/pitstop/issues/15) for product priorities. Issues #2–#13 closed during consolidation. Their evidence remains relevant to the open acceptance criteria.
 
-For continuation, read the [backend acceptance checkpoint](backend-completion-20261115/checkpoint.md)
-for retained historical evidence, then the open-units report for current
-integration gaps. Do not use the dated worker ownership, environment or test
-counts below those checkpoints as live status. The original operational handoff
-is available in Git history.
+The [December backlog](backend-completion-20261211/backlog.json) records the 112 obligations and deferrals at its source revision. Compare that revision with current main and the [migration journal](../../apps/web/drizzle/meta/_journal.json) before resuming implementation or verification.
 
-## Scope boundaries
+## Historical evidence
 
-Commercial payments, supplier purchasing and advanced Identity remain deferred.
-Public Guido request admission and new Meta campaign activation were deferred
-from PR #119. Existing Pilot admission, quota, settlement and recovery remain in
-scope. TikTok Inbox and persona training remain gated by the user's accounting
-decisions recorded in the merged checkpoint.
+The [November checkpoint](backend-completion-20261115/checkpoint.md) and [open-units report](backend-completion-20261115/integration-open-units.md) describe the scope of [#119](https://github.com/f1shyfang/pitstop/pull/119) through migration `0037`. Later changes appear in the December backlog and subsequent merged PRs.
 
 No deployment, production migration, purchase or live paid provider action is
 authorized by these documentation updates.

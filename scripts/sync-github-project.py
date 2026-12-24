@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-REPO = "f1shyfang/fastlane-proj"
+REPO = "f1shyfang/pitstop"
 OWNER = "f1shyfang"
 PROJECT_NUMBER = "2"
 

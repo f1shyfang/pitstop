@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-REPO = "f1shyfang/fastlane-proj"
+REPO = "f1shyfang/pitstop"
 
 
 def project_item(item_id: str, number: int, status: str | None) -> dict[str, Any]:

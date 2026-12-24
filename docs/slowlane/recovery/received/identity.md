@@ -13,7 +13,7 @@ Recovery checkpoint only; domain completion is not claimed. No new implementatio
 - Published documentation parent tree: `a22144de142583b724d97dcf0bc894d2abdb91f5`.
 - This recovery document's full commit SHA must be read from the containing Git commit or the post-publication coordinator report; it cannot truthfully embed its own SHA before creation. The coordinator will report it after the leased ref update and remote verification.
 
-GitHub confirms the prior code, planning documents, contracts, review directory and [handoff.md](handoff.md) are recoverable. The inaccessible local checkout is not evidence of additional pushed commits. No branch/worktree was deleted, recreated, reset or force-pushed.
+GitHub confirms the prior code, planning documents, contracts, review directory and `handoff.md` are recoverable. The inaccessible local checkout is not evidence of additional pushed commits. No branch/worktree was deleted, recreated, reset or force-pushed.
 
 ## Latest independent reviews
 

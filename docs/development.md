@@ -22,6 +22,7 @@ Next.js loads app environment files from `apps/web`. Keep local secrets in the i
 | `DATABASE_URL` | Required application PostgreSQL URL |
 | `DATABASE_URL_UNPOOLED` | Optional direct URL used by migrations and dataset operator/worker connections |
 | `APP_ORIGIN` | Exact application origin used by Identity mutation guards; locally `http://localhost:3000` |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Browser key for the same Clerk development instance |
 | `CLERK_SECRET_KEY` | Server credential for the selected Clerk instance |
 | `CLERK_DISABLE_AUTO_PROXY` | Example configuration sets `true`; keep aligned with Clerk/hosting setup |
 | `OPENAI_API_KEY` | Optional general Relay provider credential; also the fallback dataset credential |
@@ -31,7 +32,7 @@ Next.js loads app environment files from `apps/web`. Keep local secrets in the i
 
 The shared server validator accepts local PostgreSQL hosts without TLS parameters; remote URLs require `sslmode=verify-full`. An empty optional direct URL should be omitted rather than set to an empty string.
 
-Configure Clerk for your local origin and sign-in/sign-up flow. If your instance uses an explicit publishable key, provide `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in the application environment. `/`, `/sign-in` and `/sign-up` are public; other application pages require Clerk authentication. Service routes use their own authentication guards. Signing in does not grant Dataset administrator access.
+Configure Clerk for your local origin and sign-in/sign-up flow. Set both Clerk keys in `apps/web/.env.local` before starting Next.js. Clerk middleware runs even on the public landing page. `/`, `/sign-in` and `/sign-up` are public; other application pages require Clerk authentication. Service routes use their own authentication guards. Signing in does not grant Dataset administrator access.
 
 Invitation delivery is disabled in the example. Its signing keys, active key ID, verified-invite marker and delivery provider must be configured before enabling it. Internal job runners require `INTERNAL_JOB_TOKEN` and the scopes for the intended runner. The example's `identity.jobs.run` scope does not authorize Brand or Creative jobs.
 
@@ -56,6 +57,8 @@ These are separate processes, not background tasks started by `pnpm dev`:
 | --- | --- |
 | `pnpm --filter @repo/web dataset:worker` | Durable dataset/media worker |
 | `pnpm --filter @repo/web intelligence:worker` | Intelligence CLI |
+| `pnpm --filter @repo/web publishing:runner` | Publication runner |
+| `pnpm --filter @repo/web publishing:oauth-expiry` | Publishing OAuth expiry CLI |
 | `pnpm --filter @repo/web creative:runner` | Creative runner script |
 | `pnpm --filter @repo/web brand:refresh-runner` | Brand refresh runner script |
 | `pnpm --filter @repo/web identity:deliver-invitations` | Invitation delivery CLI |

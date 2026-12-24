@@ -1,6 +1,6 @@
 # Technical specification review dispositions
 
-Input review: [Initial technical review](reviews/tech-spec-review.md), reviewed spec SHA-256 `240e138b744924447d1b8516460c76777303498c0ab612ebc674feb12a49ae17`. Both medium findings accepted; no implementation performed.
+Input review: [Initial technical review](tech-spec-review.md), reviewed spec SHA-256 `240e138b744924447d1b8516460c76777303498c0ab612ebc674feb12a49ae17`. Both medium findings accepted; no implementation performed.
 
 | Finding | Revision |
 |---|---|

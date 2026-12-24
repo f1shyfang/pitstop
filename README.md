@@ -23,7 +23,7 @@ pnpm install
 cp apps/web/.env.example apps/web/.env
 ```
 
-Set `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `APP_ORIGIN=http://localhost:3000` in `apps/web/.env`. For remote PostgreSQL, use `sslmode=verify-full`. Add your development Clerk keys to the ignored `apps/web/.env.local`; add `OPENAI_API_KEY` there if you want to use Guido. Configure Clerk for `http://localhost:3000`.
+Set `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `APP_ORIGIN=http://localhost:3000` in `apps/web/.env`. For remote PostgreSQL, use `sslmode=verify-full`. Add both development Clerk keys (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`) to the ignored `apps/web/.env.local`; add `OPENAI_API_KEY` there if you want to use Guido. Configure Clerk for `http://localhost:3000`.
 
 Apply migrations and start the web app:
 
@@ -87,4 +87,4 @@ For real browser journeys, use the project-local [verify-slowlane skill](.cursor
 
 ## Contributing
 
-Track work in [GitHub Issues](https://github.com/f1shyfang/fastlane-proj/issues) and the [Fastlane delivery project](https://github.com/users/f1shyfang/projects/2). Follow the [issue-tracking workflow](docs/issue-tracking.md). New branches use the `MichaelF/` prefix.
+Track work in [GitHub Issues](https://github.com/f1shyfang/pitstop/issues) and the [Fastlane delivery project](https://github.com/users/f1shyfang/projects/2). Follow the [issue-tracking workflow](docs/issue-tracking.md). New branches use the `MichaelF/` prefix.
