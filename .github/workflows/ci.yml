@@ -60,14 +60,14 @@ jobs:
       - run: python3 scripts/verify-github-project-sync.py --script-path scripts/sync-github-project.py
         if: matrix.shard == 1
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+        if: matrix.shard == 1
+      - run: pnpm typecheck
+        if: matrix.shard == 1
       # Each shard keeps the single-worker Vitest setting and its own PostgreSQL service.
       - run: pnpm --filter @repo/web test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       # Run workspace-wide checks once, excluding the root test dispatcher and sharded web tests.
       - run: pnpm --filter '!@repo/web' --filter '!.' --recursive --if-present test
-        if: matrix.shard == 1
-      - run: pnpm lint
-        if: matrix.shard == 1
-      - run: pnpm typecheck
         if: matrix.shard == 1
       - run: pnpm build
         if: matrix.shard == 1
