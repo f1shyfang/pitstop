@@ -126,6 +126,14 @@ def launch(path):
     if verify_controlled_instagram:
         from controlled_instagram import validate_controlled_instagram_opt_in
         validate_controlled_instagram_opt_in(os.environ)
+    if os.environ.get('VERIFY_PUBLISHING_RESCHEDULE') == '1':
+        if os.environ.get('VERIFY_POPULATED_PRODUCERS') != '1' or any(
+            os.environ.get(flag) == '1' for flag in (
+                'VERIFY_CONTROLLED_INSTAGRAM', 'VERIFY_LIVE_RELAY', 'VERIFY_BRAND_REFRESH',
+                'VERIFY_MULTI_MEMBER', 'VERIFY_PERFORMANCE_JOBS',
+            )
+        ):
+            raise ValueError('Rescheduling requires a separate populated YouTube instance')
     if os.environ.get('VERIFY_PERFORMANCE_JOBS') == '1':
         if any(os.environ.get(flag) == '1' for flag in (
             'VERIFY_BRAND_REFRESH', 'VERIFY_POPULATED_PRODUCERS', 'VERIFY_LIVE_RELAY',
@@ -216,6 +224,9 @@ def launch(path):
                 'CREATIVE_MEDIA_SESSION_SECRET': 'slowlane-fixture-session-secret-0123456789',
             }
             env.update(fixture_env)
+            if os.environ.get('VERIFY_PUBLISHING_RESCHEDULE') == '1':
+                env['PUBLISHING_RESCHEDULE_ENABLED'] = 'true'
+                state['publishing_reschedule'] = True
             # Confirm's real private Pilot factory requires this purpose. No
             # runner/cron is started and the secret never enters evidence.
             publishing_token = refresh_token if verify_brand_refresh else secrets.token_urlsafe(48)

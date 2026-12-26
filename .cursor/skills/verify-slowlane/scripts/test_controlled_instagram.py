@@ -15,14 +15,14 @@ SCRIPTS=ROOT
 spec=importlib.util.spec_from_file_location('controlled_instagram',SCRIPTS/'controlled_instagram.py');helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 
 class FoldDisabledProfiles(ast.NodeTransformer):
-    performance_opt_in = ast.dump(ast.parse(
-        "os.environ.get('VERIFY_PERFORMANCE_JOBS') == '1'", mode='eval'
-    ).body)
-
+    opt_ins = {
+        ast.dump(ast.parse(f"os.environ.get('{flag}') == '1'", mode='eval').body)
+        for flag in ('VERIFY_PERFORMANCE_JOBS', 'VERIFY_PUBLISHING_RESCHEDULE')
+    }
 
     def visit_If(self,node):
-        # Only omit code behind the literal opt-in, never its default path.
-        if not node.orelse and ast.dump(node.test) == self.performance_opt_in:
+        # Only omit code behind a literal opt-in, never its default path.
+        if not node.orelse and ast.dump(node.test) in self.opt_ins:
             return []
         if isinstance(node.test,ast.Name) and node.test.id=='verify_controlled_instagram':return []
         return self.generic_visit(node)
@@ -48,6 +48,20 @@ class LauncherTests(unittest.TestCase):
                     env['VERIFY_POPULATED_PRODUCERS'] = '1'
                 with self.subTest(flag=flag), patch.dict(os.environ, env, clear=True):
                     with self.assertRaisesRegex(ValueError, 'separate instance'):
+                        control.launch(manifest)
+                    self.assertFalse(manifest.exists())
+
+    def test_rescheduling_requires_isolated_youtube_before_provisioning(self):
+        import control
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / 'run.json'
+            for flag in (None, 'VERIFY_CONTROLLED_INSTAGRAM', 'VERIFY_LIVE_RELAY',
+                         'VERIFY_BRAND_REFRESH', 'VERIFY_MULTI_MEMBER', 'VERIFY_PERFORMANCE_JOBS'):
+                env = {'VERIFY_PUBLISHING_RESCHEDULE': '1'}
+                if flag:
+                    env.update({'VERIFY_POPULATED_PRODUCERS': '1', flag: '1'})
+                with self.subTest(flag=flag), patch.dict(os.environ, env, clear=True):
+                    with self.assertRaisesRegex(ValueError, 'separate populated YouTube'):
                         control.launch(manifest)
                     self.assertFalse(manifest.exists())
 
