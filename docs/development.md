@@ -6,6 +6,17 @@ Checked against repository source on **5 November 2026**.
 
 The root `package.json` pins Node.js **24.22.1** and pnpm **12.14.0**. Workspace packages live under `apps/*` and `packages/*`.
 
+Before installing dependencies, check the active versions:
+
+```sh
+node --version  # v24.22.1
+pnpm --version  # 12.14.0
+```
+
+If Node differs, use your existing Node version manager to select `24.22.1`. For example, with nvm, run `nvm install 24.22.1` and then `nvm use 24.22.1`. Select or install pnpm `12.14.0` with your usual package manager setup and check both versions again in the same shell. The repository enforces the Node pin through `.npmrc`.
+
+With both versions active, run these commands from the repository root:
+
 ```sh
 pnpm install
 cp apps/web/.env.example apps/web/.env

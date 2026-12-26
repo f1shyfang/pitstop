@@ -80,7 +80,7 @@
       "executable": false
     },
     ".agents/pstack/automations/benny/README.md": {
-      "sha256": "0bd1423b40f215678b6f7c3d6ef87835021761cbd4bed4fbd9194863d31edfbc",
+      "sha256": "52371d82df26d3a6bd26848271a2ac80c5b0b65d0e249b6727d48a7bc1f8f83e",
       "executable": false
     },
     ".agents/pstack/automations/benny/skills/reproduce-and-fix-issues/SKILL.md": {
@@ -100,7 +100,7 @@
       "executable": false
     },
     ".agents/pstack/automations/benny/skills/setup-benny/SKILL.md": {
-      "sha256": "7278ddb701a94e78e2d6efba1bb18e5bfefe1d3bb60468f9dbf5869bbae52ad8",
+      "sha256": "0888a11a012b85f99b054140cb1c2ba39d54ad9cff146401f7059dbd571daf01",
       "executable": false
     },
     ".agents/pstack/automations/benny/skills/triage-issue-reports/SKILL.md": {
@@ -116,11 +116,11 @@
       "executable": false
     },
     ".agents/pstack/automations/benny/templates/reproduce-automation-prompt.md": {
-      "sha256": "fa4fadbddceaf758c3544156404afc64a7aae42a7869236593cefefe973f2837",
+      "sha256": "257a992a47d7741ed8a453ba3bd3fa9c9c1a4fb89cb7aa8598dd49d7f5271573",
       "executable": false
     },
     ".agents/pstack/automations/benny/templates/triage-automation-prompt.md": {
-      "sha256": "1c385fc60c0cf9b0381f3ba021bd4ebdaa45a82823cfea67d9244039f5a46d61",
+      "sha256": "2787c76bf60ab2a3264aefe02c54033c963e63b8859dffff1ce6acf8bdd464ef",
       "executable": false
     },
     ".agents/pstack/docs/guide/01-setup.md": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     ".agents/pstack/docs/harness/codex.md": {
-      "sha256": "b32a1e5ed0204e9ed1e7c92d869411bf1f67541d728c70f00859d1824daf71f2",
+      "sha256": "cfed2e5a4972f2a38bb7ee595fed3e4381575c190991b0bf4d56f0789c0f4f4a",
       "executable": false
     },
     ".agents/pstack/models.json": {
@@ -384,7 +384,7 @@
       "executable": false
     },
     ".agents/skills/poteto-help/SKILL.md": {
-      "sha256": "d40c256cc6c6704af7e4b650fd413cbd92aa8b68eb553f538eea3e9c6d897764",
+      "sha256": "3ce9b48ee1d2f363d6bd64920f1463823a857976bda514e8c0b2b80720a83b88",
       "executable": false
     },
     ".agents/skills/poteto-help/agents/openai.yaml": {
@@ -768,15 +768,15 @@
       "executable": false
     },
     ".agents/skills/pstack-automations/SKILL.md": {
-      "sha256": "cd03826f4dc22ebcbb5e3bb60b3b52dc5de307a66efad9f28c2410ffaa10d5ad",
+      "sha256": "46b1971924b743c6cc62dd28b6bda8ab6cf1265d977c3859a2f6f4c019155879",
       "executable": false
     },
     ".agents/skills/pstack-automations/references/benny.md": {
-      "sha256": "e094abc7be7deb33a4b52237fda85319407b7b015130246e2deda4185622f565",
+      "sha256": "853c193ec545cfde6af7d034d8443d3c64cab79802f8f05579aa57217e95afd7",
       "executable": false
     },
     ".agents/skills/pstack-codex/SKILL.md": {
-      "sha256": "97f598ae6d6ac44125e579b150bf5bf3c21a89e2e1ddcacbf9bb3d883beb9065",
+      "sha256": "403a53d9a80d2fc4793431ba97d1326754b3e36763811044767358ed295cc56c",
       "executable": false
     },
     ".agents/skills/pstack-codex/references/routing.md": {

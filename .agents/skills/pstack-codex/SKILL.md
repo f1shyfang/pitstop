@@ -30,7 +30,7 @@ Cross-judges prefer a model ID different from the parent. Different available Co
 - Use skill-creator for authoring, normal source cleanup for unavailable deslop, available CUA/browser tools for UI proof, and exec tools for CLI proof. Missing capabilities remain explicit verification gaps.
 - Read/manage Codex chats with app thread tools. Do not search Cursor chat databases for Codex history. Messaging another user-owned chat still needs user authorization.
 - Use a plan tool when exposed, otherwise a concise task checklist. Do not invent TodoWrite calls.
-- Recurring work uses the app's `automation_update` tool. Read `$pstack-automations` for scheduling and Benny. `/loop` means continued work within the current turn or an explicitly requested heartbeat; it does not create a scheduler by itself. Cursor webhooks and Bugbot have no automatic Codex equivalent. Use GitHub checks and review tools for the available evidence.
+- Recurring work uses the schedule creation or update capability exposed by the current Codex session. Read `$pstack-automations` for scheduling and Benny. `/loop` means continued work within the current turn or an explicitly requested heartbeat; it does not create a scheduler by itself. Cursor webhooks and Bugbot have no automatic Codex equivalent. Use GitHub checks and review tools for the available evidence.
 - Shared docs, agent briefs and dormant automation resources are vendored under `.agents/pstack/`. Use the packaged links; archives and home-directory backups are not operational instructions.
 
 Read [references/routing.md](references/routing.md) when changing routing, and `$pstack-automations` for automation setup.

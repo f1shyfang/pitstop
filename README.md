@@ -16,6 +16,8 @@ Use an isolated development database. Dataset migrations install or use `vector`
 
 ### Setup
 
+Before installing dependencies, run `node --version` and `pnpm --version`. Continue once they report `v24.22.1` and `12.14.0`. If they differ, see [how to select the pinned versions](docs/development.md#runtime-and-installation).
+
 From the repository root:
 
 ```sh
