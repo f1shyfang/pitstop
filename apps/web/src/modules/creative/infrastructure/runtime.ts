@@ -42,6 +42,7 @@ import { createGeneratedOutputDeletionHandler } from "../presentation/generated-
 import { createGenerationHandlers } from "../presentation/generation-handlers";
 import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
+import { runSocialBatch } from "../social-posts/infrastructure/social-worker";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import { createGeneratedOutputDeletionRepository } from "./generated-output-deletion-repository";
@@ -110,7 +111,10 @@ export function createCreativeRuntime(input: {
     model: string;
   }) => GenerationProvider | null;
   materializer: OutputMaterializer;
-  authorizeRunner: (request: Request) => Promise<void>;
+  authorizeRunner: (
+    request: Request,
+  ) => Promise<void> | Promise<ReturnType<typeof requireServiceCapability>>;
+  socialBatch?: typeof runSocialBatch;
   mediaAdapters?: {
     quotaForRequest?: ((request: Request) => MediaQuotaPort) | null;
     billing?: ReturnType<
@@ -187,6 +191,7 @@ export function createCreativeRuntime(input: {
     }),
     runner: createCreativeRunnerHandler({
       authorize: input.authorizeRunner,
+      runSocialBatch: input.socialBatch,
       runner,
       logError: input.logError,
     }),
@@ -373,7 +378,7 @@ export function getCreativeRuntime() {
             version: boundedImage
               ? OPENAI_BRAND_IMAGE_MODEL_VERSION
               : videoAvailable
-                ? videoCapability.modelVersion!
+                ? (videoCapability.modelVersion ?? "unavailable")
                 : "unavailable",
             ...(enabled
               ? {}
@@ -470,10 +475,10 @@ export function getCreativeRuntime() {
       referenceImages,
       providerFor,
       materializer,
-      authorizeRunner(request) {
-        requireServiceCapability(request, "creative.jobs.run");
-        return Promise.resolve();
+      async authorizeRunner(request) {
+        return requireServiceCapability(request, "creative.jobs.run");
       },
+      socialBatch: runSocialBatch,
       mediaAdapters: {
         storage: privateStorage,
         probe,

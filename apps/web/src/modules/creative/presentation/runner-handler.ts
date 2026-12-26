@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ServiceCapability } from "@/lib/jobs/service";
 import { GenerationUnavailableError } from "../application/generation-jobs";
 import {
   errorResponse,
@@ -16,13 +17,18 @@ export interface CreativeJobRunner {
 }
 
 export function createCreativeRunnerHandler(dependencies: {
-  authorize: (request: Request) => Promise<void>;
+  authorize: (request: Request) => Promise<void> | Promise<ServiceCapability>;
+  runSocialBatch?: (
+    service: ServiceCapability,
+    limit: number,
+  ) => Promise<{ claimed: number; completed: number }>;
   runner: CreativeJobRunner;
   logError?: (error: unknown) => void;
 }) {
   return async function post(request: Request) {
+    let service: ServiceCapability | undefined;
     try {
-      await dependencies.authorize(request);
+      service = (await dependencies.authorize(request)) || undefined;
     } catch (error) {
       if (error instanceof GenerationUnavailableError)
         return errorResponse("PROVIDER_UNAVAILABLE", error.message, 503);
@@ -52,8 +58,36 @@ export function createCreativeRunnerHandler(dependencies: {
     if (!parsed.success)
       return errorResponse("VALIDATION_ERROR", "Invalid runner limit.", 400);
     try {
-      const result = await dependencies.runner.runBatch(parsed.data.limit);
-      return successResponse(result);
+      const { limit } = parsed.data;
+      if (!dependencies.runSocialBatch)
+        return successResponse(await dependencies.runner.runBatch(limit));
+      if (!service)
+        return errorResponse(
+          "UNAUTHENTICATED",
+          "Service access is required.",
+          401,
+        );
+      // Share one request budget. Empty social queues leave all slots for media.
+      // Give media a turn even if social infrastructure is unhealthy.
+      let social: { claimed: number; completed: number };
+      try {
+        social = await dependencies.runSocialBatch(
+          service,
+          Math.ceil(limit / 2),
+        );
+      } catch (error) {
+        await dependencies.runner.runBatch(Math.floor(limit / 2) || 1);
+        throw error;
+      }
+      const remaining = limit - social.claimed;
+      const media =
+        remaining > 0
+          ? await dependencies.runner.runBatch(remaining)
+          : { claimed: 0, completed: 0 };
+      return successResponse({
+        claimed: media.claimed + social.claimed,
+        completed: media.completed + social.completed,
+      });
     } catch (error) {
       dependencies.logError?.(error);
       return errorResponse("INTERNAL_ERROR", "Creative runner failed.", 500);
