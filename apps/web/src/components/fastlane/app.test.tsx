@@ -118,7 +118,10 @@ vi.mock("@/modules/performance/client/HomeSummary", () => ({
 }));
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: () => `test-key-${++fixture.keySequence}`,
-  usePlanningWorkspace: () => ({ generation: fixture.state.generation }),
+  usePlanningWorkspace: () => ({
+    generation: fixture.state.generation,
+    isCurrent: (generation: number) => generation === fixture.state.generation,
+  }),
   usePlanningFetch: () => fixture.planningFetch,
 }));
 vi.mock("./brand", () => ({ Brand: () => null }));
@@ -785,6 +788,167 @@ it("accepts the existing terminal legacy cancellation shape without a Pilot pend
   );
   await screen.findByText("cancelled", { exact: true });
   expect(screen.queryByText(/awaiting reconciliation/)).toBeNull();
+});
+
+it("retries the same workspace chat rename after a lost response and requires a reload on conflict", async () => {
+  fixture.path = "/home/planning/thread-1";
+  const title = `x${"🎤".repeat(119)}`;
+  const writes: RequestInit[] = [];
+  let current = { id: "thread-1", title: "Thread one", version: 1 };
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path === "/api/planning/threads/thread-1") {
+      if (init?.method !== "PATCH") return current;
+      writes.push(init);
+      if (writes.length === 1) {
+        current = { ...current, title, version: 2 };
+        throw Error("Response lost");
+      }
+      if (writes.length === 2) return current;
+      current = { ...current, title: "Changed elsewhere", version: 3 };
+      throw Object.assign(Error("Conflict"), { status: 409 });
+    }
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+  const input = screen.getByRole("textbox", {
+    name: "Chat name",
+  }) as HTMLInputElement;
+  expect(input.maxLength).not.toBe(120);
+  fireEvent.change(input, { target: { value: title } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("dialog").textContent).toContain("Retry");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(title);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(JSON.parse(String(writes[1].body))).toEqual({
+    title,
+    expectedVersion: 1,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Chat name" }), {
+    target: { value: "My update" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload chat" }));
+  await screen.findByText("Changed elsewhere");
+  expect(writes).toHaveLength(3);
+});
+
+it.each(["available", "missing", "revoked"])(
+  "rechecks membership for a protected chat link with %s access",
+  async (mode) => {
+    fixture.path = "/home/planning/thread-1";
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", {
+      clipboard: mode === "missing" ? undefined : { writeText },
+    });
+    let reads = 0;
+    fixture.planningFetch.mockImplementation(async (path, init) => {
+      if (
+        path === "/api/planning/threads/thread-1" &&
+        ++reads > 1 &&
+        mode === "revoked"
+      )
+        throw Object.assign(Error("Access lost"), { status: 404 });
+      return originalPlanningFetch?.(path, init);
+    });
+    render(<Pitstop />);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    const url = window.location.origin + fixture.path;
+    if (mode === "available") {
+      await screen.findByText("Chat link copied.");
+      expect(writeText).toHaveBeenCalledWith(url);
+    } else if (mode === "missing") {
+      expect(await screen.findByDisplayValue(url)).toBeTruthy();
+    } else {
+      await screen.findByRole("button", { name: "Retry chat history" });
+      expect(screen.queryByText("Working")).toBeNull();
+      expect(screen.queryByDisplayValue(url)).toBeNull();
+      expect(writeText).not.toHaveBeenCalled();
+    }
+    expect(reads).toBe(2);
+  },
+);
+
+it.each(["Image", "Video", "Script", "Campaign", "General"])(
+  "creates a workspace thread before sending the selected %s intent",
+  async (choice) => {
+    fixture.path = "/home/planning/new";
+    const writes: Array<[string, unknown]> = [];
+    fixture.planningFetch.mockImplementation(async (path, init) => {
+      if (init?.method === "POST") {
+        writes.push([path, JSON.parse(String(init.body))]);
+        return { id: "saved-thread" };
+      }
+      return originalPlanningFetch?.(path, init);
+    });
+    render(<Pitstop />);
+    const editor = await screen.findByRole("textbox", {
+      name: "Message Guido",
+    });
+    const intent = choice === "General" ? "Image" : choice;
+    const chip = screen.getByRole("button", { name: intent });
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    if (choice === "General")
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove image intent" }),
+      );
+    fireEvent.change(editor, { target: { value: "Remember this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(writes).toEqual([
+        ["/api/planning/threads", { title: "New chat" }],
+        [
+          "/api/planning/threads/saved-thread/messages",
+          { text: "Remember this", intent: choice.toLowerCase() },
+        ],
+      ]),
+    );
+  },
+);
+
+it("does not let repeated older history clicks race the chat cursor", async () => {
+  fixture.path = "/home/planning/thread-1";
+  let finish!: (result: unknown) => void;
+  const pending = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const message = (sequence: number) => ({
+    id: String(sequence),
+    sequence,
+    role: "user",
+    text: `Entry ${sequence}`,
+    intent: "general",
+  });
+  let reads = 0;
+  fixture.planningFetch.mockImplementation(async (path, init) => {
+    if (path.endsWith("/messages"))
+      return { items: [message(3)], nextBeforeSequence: 3 };
+    if (path.endsWith("/messages?beforeSequence=3")) {
+      reads++;
+      return pending;
+    }
+    return originalPlanningFetch?.(path, init);
+  });
+  render(<Pitstop />);
+  const older = await screen.findByRole("button", {
+    name: "Load older messages",
+  });
+  fireEvent.click(older);
+  fireEvent.click(older);
+  expect(reads).toBe(1);
+  finish({ items: [message(1), message(2)], nextBeforeSequence: null });
+  await screen.findByText("Entry 1");
+  expect(
+    screen.getAllByText(/^Entry /).map((item) => item.textContent),
+  ).toEqual(["Entry 1", "Entry 2", "Entry 3"]);
+  expect(
+    screen.queryByRole("button", { name: "Load older messages" }),
+  ).toBeNull();
 });
 
 it("allows retry after a failed chat read and withholds chat controls until recovery", async () => {

@@ -1055,6 +1055,16 @@ function Thread({ threadId }: { threadId: string | null }) {
   const visibleMessages = loadedScope === threadScope ? messages : [];
   const [error, setError] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
+  const [renameError, setRenameError] = useState("");
+  const [renameConflict, setRenameConflict] = useState(false);
+  const renameCommand = useRef<{
+    scope: string;
+    body: string;
+    key: string;
+  } | null>(null);
+  const [manualLink, setManualLink] = useState("");
+  const [copying, setCopying] = useState(false);
+  const [olderRead, setOlderRead] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [nextBeforeSequence, setNextBeforeSequence] = useState<number | null>(
     null,
@@ -1186,6 +1196,8 @@ function Thread({ threadId }: { threadId: string | null }) {
   const load = useCallback(async () => {
     if (!currentThread()) return;
     const epoch = ++threadReadEpoch.current;
+    setManualLink("");
+    setOlderRead(null);
     setHistoryError(null);
     setNewMessageError("");
     setMoreNewMessages(false);
@@ -1262,6 +1274,8 @@ function Thread({ threadId }: { threadId: string | null }) {
   useEffect(() => {
     setLoadedScope("");
     setBlockedRequests(requestStatuses.current.blocked);
+    setCopying(false);
+    renameCommand.current = null;
     setError("");
     setRenameOpen(false);
     setBusy(false);
@@ -1318,32 +1332,148 @@ function Thread({ threadId }: { threadId: string | null }) {
   };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const next = String(form.get("title") ?? "").trim();
-    if (!threadId || !next || !currentThread()) return;
+    if (!threadId || busy || renameConflict || !currentThread()) return;
+    const next = String(
+      new FormData(event.currentTarget).get("title") ?? "",
+    ).trim();
+    if (!next || [...next].length > 120) {
+      setRenameError("Enter a chat name of 1 to 120 characters.");
+      return;
+    }
     const epoch = threadReadEpoch.current;
+    const body = JSON.stringify({ title: next, expectedVersion: version });
+    const prior = renameCommand.current;
+    const retry = prior?.scope === threadScope && prior.body === body;
+    const key = retry ? prior.key : idempotencyKey();
+    renameCommand.current = { scope: threadScope, body, key };
     setBusy(true);
+    setRenameError("");
     try {
-      const updated = await planningFetch<{ title: string; version: number }>(
-        `/api/planning/threads/${threadId}`,
-        {
-          method: "PATCH",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ title: next, expectedVersion: version }),
-        },
-      );
+      const path = `/api/planning/threads/${threadId}`;
+      type Metadata = { id: string; title: string; version: number };
+      const updated = await planningFetch<Metadata>(path, {
+        method: "PATCH",
+        headers: { "Idempotency-Key": key },
+        body,
+      });
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      setTitle(updated.title);
-      setVersion(updated.version);
+      if (
+        updated.id !== threadId ||
+        updated.version !== version + 1 ||
+        updated.title !== next
+      )
+        throw Error("Unexpected rename receipt");
+      // A recovered receipt can predate a later edit by another member.
+      const latest = retry ? await planningFetch<Metadata>(path) : updated;
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (
+        latest.id !== threadId ||
+        !Number.isSafeInteger(latest.version) ||
+        latest.version < updated.version ||
+        !latest.title
+      )
+        throw Error("Chat metadata missing");
+      setTitle(latest.title);
+      setVersion(latest.version);
       setRenameOpen(false);
+      renameCommand.current = null;
     } catch (cause) {
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (withdrawOnDenial(cause)) return;
-      setError(
-        cause instanceof Error ? cause.message : "Chat could not be renamed.",
+      if (
+        !currentThread() ||
+        threadReadEpoch.current !== epoch ||
+        withdrawOnDenial(cause)
+      )
+        return;
+      const conflict = Boolean(
+        cause &&
+          typeof cause === "object" &&
+          "status" in cause &&
+          cause.status === 409,
+      );
+      setRenameConflict(conflict);
+      setRenameError(
+        conflict
+          ? "This chat changed. Reload it before renaming."
+          : "The rename could not be confirmed. Retry to check the saved name.",
       );
     } finally {
       if (currentThread()) setBusy(false);
+    }
+  };
+  const copyLink = async () => {
+    if (!threadId || copying || !currentThread()) return;
+    const epoch = threadReadEpoch.current;
+    const current = () => currentThread() && threadReadEpoch.current === epoch;
+    setCopying(true);
+    setManualLink("");
+    setError("");
+    try {
+      const thread = await planningFetch<{ id: string }>(
+        `/api/planning/threads/${threadId}`,
+      );
+      if (!current()) return;
+      if (thread.id !== threadId) throw Error("Chat identity mismatch");
+      const link = `${window.location.origin}/home/planning/${threadId}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        if (current()) setError("Chat link copied.");
+      } catch {
+        if (current()) setManualLink(link);
+      }
+    } catch (cause) {
+      if (current() && !withdrawOnDenial(cause))
+        setError("Unable to verify this chat link. Try again.");
+    } finally {
+      if (currentThread()) setCopying(false);
+    }
+  };
+  const loadOlder = async () => {
+    const epoch = threadReadEpoch.current;
+    if (
+      !threadId ||
+      !nextBeforeSequence ||
+      olderRead === epoch ||
+      !currentThread()
+    )
+      return;
+    setOlderRead(epoch);
+    setError("");
+    try {
+      const page = await planningFetch<{
+        items: typeof messages;
+        nextBeforeSequence: number | null;
+      }>(
+        `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
+      );
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      const before = page.nextBeforeSequence;
+      if (
+        !Array.isArray(page.items) ||
+        (before != null &&
+          (!Number.isSafeInteger(before) ||
+            before < 1 ||
+            before >= nextBeforeSequence))
+      )
+        throw Error("Older messages could not be verified.");
+      setMessages((current) => {
+        const byId = new Map(
+          [...page.items, ...current].map((item) => [item.id, item]),
+        );
+        return mergeRequestStates(
+          [...byId.values()].sort((a, b) => a.sequence - b.sequence),
+        );
+      });
+      setNextBeforeSequence(before);
+    } catch (cause) {
+      if (
+        currentThread() &&
+        threadReadEpoch.current === epoch &&
+        !withdrawOnDenial(cause)
+      )
+        setError(errorMessage(cause, "Older messages could not load."));
+    } finally {
+      if (currentThread())
+        setOlderRead((active) => (active === epoch ? null : active));
     }
   };
   const historyNotice = historyError?.scope === threadScope && (
@@ -1366,21 +1496,16 @@ function Thread({ threadId }: { threadId: string | null }) {
       <PageHeader title={threadId ? title : "New chat"}>
         {threadId && (
           <div className="inline">
-            <Button onClick={() => setRenameOpen(true)}>Rename</Button>
             <Button
               onClick={() => {
-                void navigator.clipboard
-                  ?.writeText(
-                    `${window.location.origin}/home/planning/${threadId}`,
-                  )
-                  .then(
-                    () => currentThread() && setError("Chat link copied."),
-                    () =>
-                      currentThread() &&
-                      setError("Unable to copy the protected chat link."),
-                  );
+                setRenameOpen(true);
+                setRenameError("");
+                setRenameConflict(false);
               }}
             >
+              Rename
+            </Button>
+            <Button disabled={copying} onClick={() => void copyLink()}>
               Copy link
             </Button>
           </div>
@@ -1392,46 +1517,21 @@ function Thread({ threadId }: { threadId: string | null }) {
           {error}
         </div>
       )}
+      {loadedScope === threadScope && threadId && manualLink && (
+        <label>
+          Copy this protected chat link
+          <input
+            readOnly
+            value={manualLink}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+      )}
       <div className="thread-body">
         {loadedScope === threadScope && nextBeforeSequence && threadId && (
           <Button
-            onClick={() => {
-              const epoch = threadReadEpoch.current;
-              void planningFetch<{
-                items: typeof messages;
-                nextBeforeSequence: number | null;
-              }>(
-                `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
-              ).then(
-                (page) => {
-                  if (!currentThread() || threadReadEpoch.current !== epoch)
-                    return;
-                  setMessages((current) => {
-                    const byId = new Map(
-                      [...page.items, ...current].map((item) => [
-                        item.id,
-                        item,
-                      ]),
-                    );
-                    return mergeRequestStates(
-                      [...byId.values()].sort(
-                        (a, b) => a.sequence - b.sequence,
-                      ),
-                    );
-                  });
-                  setNextBeforeSequence(page.nextBeforeSequence);
-                },
-                (cause: unknown) =>
-                  currentThread() &&
-                  threadReadEpoch.current === epoch &&
-                  !withdrawOnDenial(cause) &&
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Older messages could not load.",
-                  ),
-              );
-            }}
+            disabled={olderRead === threadReadEpoch.current}
+            onClick={() => void loadOlder()}
           >
             Load older messages
           </Button>
@@ -1542,11 +1642,26 @@ function Thread({ threadId }: { threadId: string | null }) {
               <input
                 name="title"
                 defaultValue={title}
-                maxLength={120}
+                disabled={busy || renameConflict}
                 required
               />
             </label>
-            <Button type="submit" className="dark" disabled={busy}>
+            {renameError && <p role="alert">{renameError}</p>}
+            {renameConflict && (
+              <Button
+                onClick={() => {
+                  setRenameOpen(false);
+                  void load();
+                }}
+              >
+                Reload chat
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="dark"
+              disabled={busy || renameConflict}
+            >
               Save
             </Button>
           </form>

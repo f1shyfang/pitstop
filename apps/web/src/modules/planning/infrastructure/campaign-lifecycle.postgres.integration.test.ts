@@ -1809,6 +1809,162 @@ describe.skipIf(!databaseUrl)(
       expect((await mounted("GET", "audiences")).status).toBe(404);
     });
 
+    it("retains complete workspace chat titles through create, exact rename replay, conflict and a second session", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const title = "🚲".repeat(120);
+      const key = randomUUID();
+      const thread = await data(mounted("POST", "threads", { title }, key));
+      expect(thread.title).toBe(title);
+      expect(
+        await data(mounted("POST", "threads", { title }, key)),
+      ).toMatchObject({ id: thread.id, title });
+      const path = `threads/${thread.id}`;
+      const input = {
+        title: `x${"🎤".repeat(119)}`,
+        expectedVersion: thread.version,
+      };
+      const renameKey = randomUUID();
+      const renamed = await data(mounted("PATCH", path, input, renameKey));
+      expect(renamed).toEqual({
+        id: thread.id,
+        title: input.title,
+        version: 2,
+      });
+      expect(await data(mounted("PATCH", path, input, renameKey))).toEqual(
+        renamed,
+      );
+      expect(
+        (await mounted("PATCH", path, { ...input, title: "Other" }, renameKey))
+          .status,
+      ).toBe(409);
+      expect(
+        (await mounted("PATCH", path, { ...input, title: "Newer" })).status,
+      ).toBe(409);
+      expect(
+        (
+          await mounted("PATCH", path, {
+            title: `${title}x`,
+            expectedVersion: 2,
+          })
+        ).status,
+      ).toBe(422);
+      bound.sessionId = "workspace-chat-reload";
+      expect(await data(mounted("GET", path))).toMatchObject(renamed);
+      expect((await data(mounted("GET", "threads"))).items).toMatchObject([
+        renamed,
+      ]);
+      expect(
+        await fixture.client`SELECT action FROM identity_audit_events WHERE workspace_id=${workspaceId} AND target_id=${thread.id} ORDER BY action`,
+      ).toEqual([
+        { action: "planning.thread.created" },
+        { action: "planning.thread.renamed" },
+      ]);
+    });
+
+    it("pages all five workspace chat intents in both directions and protects history after revocation", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      vi.stubEnv("PLANNING_RELAY_PILOT_ADMISSION_ENABLED", "false");
+      const thread = await data(
+        mounted("POST", "threads", { title: "Workspace chat" }),
+      );
+      const path = `threads/${thread.id}`,
+        messages = `${path}/messages`;
+      const intents = ["general", "image", "video", "script", "campaign"];
+      for (const intent of intents) {
+        const command = { intent, text: `Saved ${intent}` };
+        const key = randomUUID();
+        const sent = await mounted("POST", messages, command, key);
+        expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+        expect(sent.body.data.request).toMatchObject({
+          state: "unavailable",
+          error_code: ["general", "campaign"].includes(intent)
+            ? "RUNNER_UNAVAILABLE"
+            : "CREATIVE_HANDOFF_UNAVAILABLE",
+        });
+        const replay = await mounted("POST", messages, command, key);
+        expect(replay.body.data.message.id).toBe(sent.body.data.message.id);
+      }
+      bound.sessionId = "workspace-chat-paging";
+      const page = (query: Record<string, string>) =>
+        data(
+          mounted("GET", messages, undefined, randomUUID(), {
+            pageSize: "2",
+            ...query,
+          }),
+        );
+      const latest = await page({});
+      expect(latest.nextBeforeSequence).toBe(4);
+      const previous = await page({
+        beforeSequence: String(latest.nextBeforeSequence),
+      });
+      expect(previous.nextBeforeSequence).toBe(2);
+      const first = await page({
+        beforeSequence: String(previous.nextBeforeSequence),
+      });
+      expect(first.nextBeforeSequence).toBeNull();
+      const all = [...first.items, ...previous.items, ...latest.items];
+      expect(
+        all.map((row) => [
+          Number(row.sequence),
+          row.intent,
+          row.text,
+          row.role,
+        ]),
+      ).toEqual(
+        intents.map((intent, i) => [i + 1, intent, `Saved ${intent}`, "user"]),
+      );
+      const forward = await page({ afterSequence: "0" });
+      expect(forward.items).toEqual(all.slice(0, 2));
+      expect(forward.nextAfterSequence).toBe(2);
+      expect((await page({ afterSequence: "2" })).items).toEqual(
+        all.slice(2, 4),
+      );
+      const invalidPages: Record<string, string>[] = [
+        { pageSize: "101" },
+        { beforeSequence: "NaN" },
+        { beforeSequence: "-1" },
+        { afterSequence: "1", beforeSequence: "4" },
+      ];
+      for (const query of invalidPages) {
+        expect(
+          (await mounted("GET", messages, undefined, randomUUID(), query))
+            .status,
+        ).toBe(422);
+      }
+      const foreignWorkspace = randomUUID();
+      const other = randomUUID();
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${foreignWorkspace},'Other chat workspace',${actorId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreignWorkspace},${actorId})`;
+        await tx`INSERT INTO users(id,clerk_user_id) VALUES(${other},${`p16-other-${randomUUID()}`})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${other})`;
+      });
+      const rename = { title: "Foreign edit", expectedVersion: 6 };
+      for (const query of [
+        { workspaceId: foreignWorkspace },
+        { workspaceId },
+      ]) {
+        if (query.workspaceId === workspaceId) {
+          await fixture.client`UPDATE identity_workspaces SET owner_user_id=${other} WHERE id=${workspaceId}`;
+          await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${actorId}`;
+        }
+        expect(
+          (await mounted("GET", path, undefined, randomUUID(), query)).status,
+        ).toBe(404);
+        expect(
+          (
+            await mounted("GET", messages, undefined, randomUUID(), {
+              ...query,
+              beforeSequence: "4",
+            })
+          ).status,
+        ).toBe(404);
+        expect(
+          (await mounted("PATCH", path, rename, randomUUID(), query)).status,
+        ).toBe(404);
+      }
+    });
+
     it("records one creation per selected-audience or Performance draft by a current member", async () => {
       if (!fixture) throw new Error("Missing Planning fixture");
       const audience = await post("audiences", {
