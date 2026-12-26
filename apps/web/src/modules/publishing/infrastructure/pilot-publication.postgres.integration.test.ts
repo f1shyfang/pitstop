@@ -67,7 +67,7 @@ async function data(response: Response) {
   return body.data;
 }
 native(
-  "real pilot publication protocol actual canonical22 (controlled prerequisites)",
+  "YouTube pilot publication on the full migration journal (controlled prerequisites)",
   () => {
     let h: ResearchFixture,
       subject: string,
@@ -97,7 +97,7 @@ native(
       expect(canonical.split("\n").slice(1).join("\n")).toBe(
         staged.split("\n").slice(1).join("\n"),
       );
-      h = await openResearchFixture(url, 22);
+      h = await openResearchFixture(url);
       state.db = h.db;
       vi.stubEnv("APP_ORIGIN", origin);
       vi.stubEnv("GOOGLE_CLIENT_ID", "controlled-client");
@@ -411,7 +411,7 @@ native(
         ),
       );
     }
-    it("applies the actual candidate protocol DDL", async () => {
+    it("applies the registered publication protocol DDL", async () => {
       const rows =
         await h.client`SELECT count(*)::int AS n FROM pg_tables WHERE schemaname=current_schema() AND tablename LIKE 'publishing_pilot_post_%'`;
       expect(rows[0]?.n).toBe(3);
