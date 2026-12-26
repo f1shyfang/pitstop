@@ -30,7 +30,7 @@ const owners: RevisionOwners = {
       policy,
       revisionId,
     );
-    return { live, requiredCheckerPolicy: policy.manifest.version };
+    return { live, currentManifestVersion: policy.manifest.version };
   },
   async quote(tx, access, revision, input) {
     const { socialRuntime, quoteSocialWork } = await import(
@@ -40,6 +40,7 @@ const owners: RevisionOwners = {
     if (input.action === "validationQuote") {
       return quoteSocialWork(tx, access, operationId, revision.context, {
         purpose: "validate",
+        expectedSelectionVersion,
         revisionId: revision.id,
         text: revision.body,
         processing: input.processing,

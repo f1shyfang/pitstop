@@ -4,7 +4,6 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
 import { expect, it, vi } from "vitest";
 import { GET } from "@/app/api/creative/social-posts/capabilities/route";
-import { register } from "@/instrumentation";
 import { requireActor } from "@/lib/auth/actor";
 import { closeDb, getDb } from "@/lib/db";
 import { decideSocialAttestations } from "@/modules/brand/application/social-attestations";
@@ -180,7 +179,6 @@ function configure(url: string, rag: boolean) {
     DATASET_MAX_AI_CALLS: "10",
   }))
     vi.stubEnv(key, value);
-  vi.stubEnv("NEXT_RUNTIME", "nodejs");
 }
 export const signIn = (id: string | null) => {
   session.userId = id;
@@ -298,8 +296,6 @@ export async function isolated(
           new URL("../../../drizzle/", import.meta.url),
         ),
       });
-      await register();
-      await register();
       const pricedActions = Object.fromEntries(
         ["prepare", "generate", "refine", "validate"].map((action) => [
           `creative.social.${action}`,
