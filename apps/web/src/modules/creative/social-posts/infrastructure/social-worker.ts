@@ -25,6 +25,9 @@ type Settlement = SocialSettlementLocator & { platform: Platform };
 // Discover only immutable locators. Identity, source, lease and Billing
 // authorization belong to the owner's transaction and cannot survive it.
 async function discover(tx: AppTx, limit: number) {
+  // Filter stopped modes before ranking so they cannot occupy a live
+  // dispatch slot. Watchdog and reconciliation work remains eligible.
+  const { deploymentId } = deployment();
   const rows = await tx.execute<Job>(sql`
  WITH due AS (
  SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
@@ -35,6 +38,17 @@ async function discover(tx: AppTx, limit: number) {
  JOIN creative_social_operation_bindings b USING (workspace_id,actor_id,operation_id,reservation_id)
  WHERE o.state->>'phase' IN ('queued','generating','validating','reconciliation_pending')
  AND (o.lease_until IS NULL OR o.lease_until<=extract(epoch from now())*1000)
+ AND (
+   (o.state->>'deadline')::bigint<=extract(epoch from now())*1000
+   OR o.lease_until IS NOT NULL
+   OR o.state->>'phase'='reconciliation_pending'
+   OR EXISTS (
+     SELECT 1 FROM creative_social_rollouts r
+     WHERE r.workspace_id=o.workspace_id AND r.deployment_id=${deploymentId}
+     AND r.approved_at<=now()
+     AND ((b.mode='brand_only' AND r.brand_only) OR (b.mode='rag' AND r.rag))
+   )
+ )
  ), ranked AS (
  SELECT *,row_number() OVER (PARTITION BY "workspaceId"
  ORDER BY expired DESC,(phase='reconciliation_pending'),deadline,"operationId") AS position FROM due
