@@ -85,7 +85,7 @@ export type RevisionOwners = {
     access: SocialAccess,
     context: Context,
     revisionId?: string,
-  ): Promise<Guard>;
+  ): Promise<{ live: LiveContext; currentManifestVersion: string }>;
   quote(
     tx: AppTx,
     access: SocialAccess,
@@ -273,6 +273,11 @@ export async function executeRevision(
           work.selection.version !== input.expectedSelectionVersion)
     )
       missing();
+    if (
+      work.purpose === "validate" &&
+      work.expectedSelectionVersion !== input.expectedSelectionVersion
+    )
+      conflict();
     const { selection } = await loadRevision(tx, workspaceId, revisionId);
     if (selection.version !== input.expectedSelectionVersion) conflict();
     return owners.enqueue(tx, access, operationId, input.quoteId);
@@ -289,7 +294,7 @@ export async function executeRevision(
       missing();
     context = stored.context;
   }
-  const guard = await owners.authorize(
+  const authorized = await owners.authorize(
     tx,
     access,
     context,
@@ -303,7 +308,18 @@ export async function executeRevision(
   );
   if (source.context.signature !== revision.context.signature) missing();
   const now = Date.now();
-  assertLive(context, guard.live, now);
+  assertLive(context, authorized.live, now);
+  // On a guarded historical revision, the policy must still be current,
+  // but an unrelated manifest rotation need not invalidate its signed check.
+  // Admission and all model work still use the current manifest.
+  const guard: Guard = {
+    live: authorized.live,
+    requiredCheckerPolicy:
+      context === source.context &&
+      (access.permission === "read" || access.permission === "write")
+        ? context.modelManifestVersion
+        : authorized.currentManifestVersion,
+  };
   if (action === "read") {
     const { validation, acceptance } = await inspect(
       tx,
