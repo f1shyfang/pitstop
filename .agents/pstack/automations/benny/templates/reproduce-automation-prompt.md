@@ -1,6 +1,6 @@
 # Benny reproduce polling prompt
 
-This is a template, not an enabled schedule. Fill repository, configuration, source channel, ledger path, cadence, and permitted actions before use. Never send placeholder values to automation_update.
+This is a template, not an enabled schedule. Fill repository, configuration, source channel, ledger path, cadence, and permitted actions before use. Never send placeholder values to a scheduling tool.
 
 Read `.codex/automations/benny/skills/reproduce-and-fix-issues/SKILL.md` and `.codex/benny/configuration.yaml` from the configured repository. Read the pstack-automations runtime reference. Fail closed if required files or integrations are absent.
 

@@ -15,14 +15,18 @@ The helper copies current tracked file contents into a disposable checkout, link
 
 By default only Clerk configuration is loaded from the calling environment and ignored `apps/web/.env.local`. No source DB URLs, AI keys, storage keys or worker credentials are copied. Never print those files. Clerk must be configured for local development. It is a real external auth boundary: even opening a sign-in form can contact Clerk. No users, messages or invitations are created by the anonymous proof.
 
+Select Node 24.22.1 with your version manager before launching. Set `VERIFY_PGBIN` to the directory containing the PostgreSQL 17 server tools. The example below uses Debian or Ubuntu, including WSL. On Apple Silicon with Homebrew, use `$(brew --prefix postgresql@17)/bin` instead. On other installations, use the actual binary directory and check `pg_ctl --version` there. Doctor needs `ps` and `ss` on Linux, or `ps` and `lsof` on macOS.
+
 ```sh
-export VERIFY_NODE=node
-export VERIFY_PGBIN=/opt/homebrew/opt/postgresql@17/bin
+export VERIFY_NODE="$(command -v node)"
+export VERIFY_PGBIN=/usr/lib/postgresql/17/bin
+"$VERIFY_NODE" --version
+"$VERIFY_PGBIN/pg_ctl" --version
 export RUN_DIR="$(mktemp -d /tmp/slowlane-evidence-XXXXXX)"
 python3 .cursor/skills/verify-slowlane/scripts/control.py launch "$RUN_DIR/run.json"
 ```
 
-`RUN_DIR` holds retained evidence, separate from disposable state. A permanent evidence directory outside the checkout is also supported; each launch requires a new `run.json`. Override `VERIFY_NODE` with a Node executable when the shell's default differs. This Mac's bundled Node 24.22.1 is `/Users/mf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node`.
+`RUN_DIR` holds retained evidence, separate from disposable state. A permanent evidence directory outside the checkout is also supported; each launch requires a new `run.json`. Set `VERIFY_NODE` to the absolute path of a Node 24.22.1 executable if the shell's default differs.
 
 Ready means the owned port serves the real landing heading and the isolated DB has every journaled migration. The helper prints `ready-public`. An empty DB needs no seed for anonymous navigation. This is **not authenticated workspace readiness**: sign in with a designated test account and create a workspace through Settings → Workspaces → New workspace for private journeys. The old README's `harbourhack`, 610 credits and 24-post fixture are not current seed data. Never substitute mocked identity or seeded internal setters to make a journey pass.
 
@@ -43,24 +47,21 @@ It checks the recorded process start time, listener process group, actual Slowla
 Run the landing journey against the live isolated instance:
 
 ```sh
-export PLAYWRIGHT_MODULE=/Users/mf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs
-node .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"
+"$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"
 ```
 
-`PLAYWRIGHT_MODULE` is optional when `playwright` resolves normally. Install a matching browser with that package's CLI (`node /path/to/playwright/cli.js install chromium`) if needed, or set `CHROMIUM_EXECUTABLE_PATH` to an existing Chromium binary. This Mac also has `/Users/mf/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`.
+`PLAYWRIGHT_MODULE` is optional when `playwright` resolves normally. Otherwise set it to the absolute path to the installed Playwright module entry point. Install matching Chromium with that package's CLI (`"$VERIFY_NODE" /path/to/playwright/cli.js install chromium`) if needed, or set `CHROMIUM_EXECUTABLE_PATH` to a Chromium executable for the host running the harness. Under WSL, use Linux Node and Chromium.
 
 The helper clicks all four CTA links, requires a rendered auth textbox after each click, and opens `/home` anonymously to require the real sign-in redirect. It uses a fresh browser context, no route interception and no auth bypass. A navigation that ends at a loading spinner fails.
 
 For the mapped authenticated journeys use the executable harness:
 
 ```sh
-export VERIFY_NODE=/Users/mf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node
-export VERIFY_LIVE_RELAY=1
-# Use a NEW RUN_DIR, then launch with control.py as above.
+# Use VERIFY_NODE and RUN_DIR from the launch step above.
 "$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/authenticated.mjs "$RUN_DIR/run.json"
 ```
 
-Set `VERIFY_LIVE_RELAY=1` only after the user authorizes reuse of the existing OpenAI key. That opt-in adds only `OPENAI_API_KEY` and `CHAT_MODEL` to the launcher's allowlist; it writes neither secret to the manifest. Without it, private non-AI journeys still run and the live Relay journey reports a missing precondition. It does not enable media providers, social connections or workers.
+For live Relay, launch a new instance with `VERIFY_LIVE_RELAY=1` only after the user authorizes reuse of the existing OpenAI key. That opt-in adds only `OPENAI_API_KEY` and `CHAT_MODEL` to the launcher's allowlist; it writes neither secret to the manifest. Without it, private non-AI journeys still run and the live Relay journey reports a missing precondition. It does not enable media providers, social connections or workers.
 
 The authenticated harness uses `@clerk/backend`, `@clerk/testing/playwright` and `@playwright/test` from this repo's existing ignored `.slowlane/e2e-tools/node_modules`. Override `VERIFY_TOOLS_DIR` with an absolute package directory when using another installed tool environment. For a clean machine, install `@clerk/backend@2.33.8`, `@clerk/testing@2.2.50` and `@playwright/test@1.64.1` into an isolated tools directory using `npm install --prefix /tmp/slowlane-verify-tools @clerk/backend@2.33.8 @clerk/testing@2.2.50 @playwright/test@1.64.1`, then export `VERIFY_TOOLS_DIR=/tmp/slowlane-verify-tools`. Set `CHROMIUM_EXECUTABLE_PATH` as above if the installed browser revision differs. The authenticated script requires Node 24 for its environment-file loader.
 
@@ -71,7 +72,6 @@ The harness covers empty authenticated Home, workspace creation/rename and both 
 For the complete local review → approval → scheduling proof, launch a **new** instance with the explicit producer-fixture opt-in, then drive the focused journey:
 
 ```sh
-export VERIFY_NODE=/Users/mf/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node
 export RUN_DIR="$(mktemp -d /tmp/slowlane-evidence-XXXXXX)"
 VERIFY_POPULATED_PRODUCERS=1 python3 .cursor/skills/verify-slowlane/scripts/control.py launch "$RUN_DIR/run.json"
 VERIFY_FOCUS=studio,planning,publishing "$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/authenticated.mjs "$RUN_DIR/run.json"
@@ -143,7 +143,7 @@ Local cleanup refuses to delete scratch state while the Clerk fixture manifest s
 
 - `python3 .cursor/skills/verify-slowlane/scripts/control.py {launch,doctor,cleanup} "$RUN_DIR/run.json"`: lifecycle and read-only health check. Use one subcommand at a time.
 - `"$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/authenticated.mjs "$RUN_DIR/run.json" [--cleanup-auth]`: real test-user UI journeys, or exact-owned Clerk cleanup recovery.
-- `node .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"`: mapped anonymous browser journey and evidence capture.
+- `"$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"`: mapped anonymous browser journey and evidence capture.
 - `seed-producer-fixtures.mjs` is invoked automatically by the authenticated harness for `VERIFY_POPULATED_PRODUCERS=1` runs. Its exact standalone invocation, from `apps/web` with the manifest's `synthetic_producer_environment`, `APP_ORIGIN`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, resolved `VERIFY_TOOLS_DIR` and the fresh actual browser `VERIFY_PRODUCER_SESSION_TOKEN` supplied only in its environment, is `"$VERIFY_NODE" --import "$VERIFY_ROOT/.cursor/skills/verify-slowlane/scripts/server-runtime.mjs" --import tsx "$VERIFY_ROOT/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs" "$RUN_DIR/run.json" "$UI_WORKSPACE_ID"`, where `VERIFY_ROOT` is the absolute repository root and the workspace was just created through the UI. It permits pre-existing UI creative drafts but refuses duplicate connected accounts, ready-media/billing producer baselines; never rerun it to overwrite application state. It writes `producer-fixtures.json` and the local MP4 belongs to disposable scratch.
 - `server-runtime.mjs` is a loader helper, invoked by the preceding `--import`; do not run it as a separate proof.
 

@@ -74,6 +74,6 @@ Close calls:
 - Missing custom agent type: select only a type listed by the live tool, otherwise use the installed prompt fallback.
 - Parallel edits collide: assign disjoint file ownership or separate worktrees.
 - Missing proof: name the unverified behavior and required control capability rather than claiming success.
-- `make-bot-ui` requires a real external webhook endpoint. No Codex webhook is supplied by automation_update.
+- `make-bot-ui` requires a real external webhook endpoint. Do not assume the Codex scheduler provides generic webhooks.
 
 Read a recommended skill before quoting it. Keep replies brief and give at most one example prompt unless the user asks for the full map.

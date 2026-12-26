@@ -16,7 +16,7 @@ Only accept a triage marker from the configured identity in the same immutable c
 
 Collect target repository, source channel and identity, tracker and permitted write actions, control adapter/feature map, bounded cadence/budgets, and timezone. Resolve the exact connectors. If Slack or the tracker is not connected, leave a concrete setup gap and do not enable a nonfunctional job.
 
-Use heartbeat for a current-chat monitor. Use cron only for an explicitly requested standalone project workflow, with list_projects supplying its ID. An unspecified schedule is not permission to choose recurring background work. Inspect existing scheduler TOMLs and update matching IDs through automation_update. Perform an authorized harmless thread-safety test before normal traffic. Require a test that replaying a report resumes or skips existing work without a second tracker ticket or verdict. Do not merge or deploy.
+Use heartbeat for a current-chat monitor. Use cron only for an explicitly requested standalone project workflow, with list_projects supplying its ID. An unspecified schedule is not permission to choose recurring background work. Inspect existing scheduler TOMLs and update matching IDs through the live Codex schedule update tool. Perform an authorized harmless thread-safety test before normal traffic. Require a test that replaying a report resumes or skips existing work without a second tracker ticket or verdict. Do not merge or deploy.
 
 ## Delegation isolation
 
