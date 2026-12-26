@@ -1,0 +1,55 @@
+{
+  "brand_only": false,
+  "input_hash": "176082f67d2d8dbcc01b87cfbc84e8dbdabb0f4b9b32748ca35ee52d0bc2beab",
+  "live_spend": false,
+  "main": "12bfbcbf161b082e7ce486cfd87598cd13f6f3f4",
+  "rag": false,
+  "tracks": [
+    {
+      "branch": "MichaelF/pilot-profiles",
+      "head": "9de82d0eed7bc05547e49a3646954e57fd877b4e",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/269"
+    },
+    {
+      "branch": "MichaelF/pilot-brand",
+      "head": "e5bba18e7ee5e75fd3de479bf9469e61dca53abb",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/268"
+    },
+    {
+      "branch": "MichaelF/pilot-outbound",
+      "head": "9959232522d139436d0286adf5418db0e4093858",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/275"
+    },
+    {
+      "branch": "MichaelF/pilot-pg18",
+      "head": "e3752bed4fefbe3975f0944b1bdfde9dd64ba47e",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/267"
+    },
+    {
+      "branch": "MichaelF/pilot-dataset-scorecard",
+      "head": "bcdd1631c329aa33a2da5ccf6ed594317695abc5",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/270"
+    },
+    {
+      "branch": "MichaelF/pilot-mcp",
+      "head": "9682585b759eb5060fe862ee4e832e1097fc4de1",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/271"
+    },
+    {
+      "branch": "MichaelF/pilot-readiness",
+      "head": "ce4826e013c2586be6f45063bd64220e105111a3",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/266"
+    },
+    {
+      "branch": "MichaelF/pilot-launch",
+      "head": "de52ab643c2861fc2b92ce21cb8eaa3b152aca71",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/272"
+    },
+    {
+      "branch": "MichaelF/pilot-instagram",
+      "head": "1a1a954df52c7ed63963ccec5cdce2a5d3904952",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/278"
+    }
+  ],
+  "tree": "bd93cd380609cacf59cbffca986e6b1dae8dfaaf"
+}

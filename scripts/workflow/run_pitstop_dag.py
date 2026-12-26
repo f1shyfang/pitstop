@@ -190,6 +190,55 @@ def check_main(manifest, report):
     return {"main": main, "track_base": base, "heads": heads, "status": "integrated"}
 
 
+def validate_pilots(manifest, plan):
+    body = dict(plan)
+    recorded = body.pop("input_hash")
+    require(digest(body) == recorded, "pilot inputs changed")
+    require(body["main"] == manifest["baseline"] and body["tracks"], "stale or empty pilot plan")
+    require(body["brand_only"] is False and body["rag"] is False
+            and body["live_spend"] is False, "pilot release controls changed")
+    branches, heads, prs = set(), set(), set()
+    for row in body["tracks"]:
+        branch, head, url = row["branch"], row["head"], row["pr_url"]
+        require(re.fullmatch(r"MichaelF/pilot-[a-z0-9-]+", branch) and branch not in branches
+                and re.fullmatch("[0-9a-f]{40}", head) and head not in heads
+                and re.fullmatch(URL, url) and url not in prs, "invalid or duplicate pilot")
+        branches.add(branch)
+        heads.add(head)
+        prs.add(url)
+
+
+def check_pilots(manifest, plan, main):
+    """Rebuild review inputs in a private Git index. No working tree, hooks or network."""
+    validate_pilots(manifest, plan)
+    require(main == plan["main"], "main advanced, review the new base and rerun local CI")
+    touched = {}
+    with TemporaryDirectory() as temp:
+        def index(*args, patch=None):
+            p = subprocess.run(["git", *args], cwd=ROOT, input=patch, capture_output=True,
+                               env={**os.environ, "GIT_INDEX_FILE": str(Path(temp) / "index")})
+            require(p.returncode == 0, f"pilot {args[0]} failed, check pinned heads and conflicts")
+            return p.stdout
+
+        index("read-tree", main)
+        for row in plan["tracks"]:
+            head = row["head"]
+            base = git(ROOT, "merge-base", main, head)
+            require(base != head, "pilot already merged, refresh the checkpoint")
+            paths = git(ROOT, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")[:-1]
+            require(paths, "empty pilot")
+            for path in paths:
+                require(path not in LOCKS and not path.startswith("apps/web/drizzle/"),
+                        f"reserved pilot change: {path}")
+                touched.setdefault(path, []).append(row["branch"])
+            patch = index("diff", "--no-ext-diff", "--no-textconv", "--binary", base, head)
+            index("apply", "--cached", "--3way", "-", patch=patch)
+        tree = index("write-tree").decode().strip()
+        require(tree == plan["tree"], "combined pilot tree differs from local CI")
+    return {"status": "review_only", "main": main, "tree": tree, "input_hash": plan["input_hash"],
+            "touched_files": touched, "brand_only": False, "rag": False, "live_spend": False}
+
+
 def cached(path, expected):
     try:
         data = json.loads(path.read_text())
@@ -314,6 +363,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "manifest.json")
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--check-pilots", action="store_true",
+                        help="verify the separate draft tree against the pinned main and local CI tree")
     parser.add_argument("--check-main", action="store_true",
                         help="verify checkpoint heads against fetched origin/main, without rerunning workers")
     parser.add_argument("--through", type=int, choices=range(4), default=0)
@@ -328,11 +379,18 @@ def main():
     manifest = json.loads(args.manifest.read_text())
     nodes = validate(manifest)
     args.baseline = manifest["track_base"]
-    if args.check_main:
+    if args.check_main or args.check_pilots:
+        require(not (args.check_main and args.check_pilots), "choose one checkpoint")
         require(not (args.run or args.prepare or args.worker or args.only or args.pr or args.through),
-                "use --check-main separately")
+                "use checkpoint checks separately")
         report = json.loads(args.manifest.with_name("checkpoint.json").read_text())
         integration = check_main(manifest, report)
+        if args.check_pilots:
+            plan = json.loads(args.manifest.with_name("pilots.json").read_text())
+            result = check_pilots(manifest, plan, integration["main"])
+            write(args.state / "pilots.json", result)
+            print("verified draft tree", result["tree"], "for review only")
+            return 0
         write(args.state / "main.json", {**report, "integration": integration})
         print("verified integration", integration["main"])
         return 0
