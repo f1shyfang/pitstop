@@ -680,3 +680,32 @@ describe("exact revision acceptance and historical recovery", () => {
     ).toBe("op");
   });
 });
+
+it("does not repeat an embedding, including after confirmed non-submission", () => {
+  const current = operation("prepare");
+  const input = {
+    expectedVersion: current.version,
+    lease: current.lease,
+    step: "embedding:query",
+    kind: "embedding" as const,
+    recovery: false,
+    safeToRetry: false,
+    now,
+  };
+  const claimed = admitStep(current, input);
+  const failed = recordAttemptOutcome(claimed, {
+    step: input.step,
+    lease: claimed.lease,
+    expectedVersion: claimed.version,
+    attempt: 1,
+    outcome: "known_not_submitted",
+  });
+  expect(() =>
+    admitStep(failed, {
+      ...input,
+      expectedVersion: failed.version,
+      recovery: true,
+      safeToRetry: true,
+    }),
+  ).toThrow("ENVELOPE_EXHAUSTED");
+});
