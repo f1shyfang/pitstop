@@ -598,6 +598,117 @@ describe("Saved variant previews", () => {
       screen.queryByRole("img", { name: "Generated output 1" }),
     ).toBeNull();
   });
+
+  const first = { assetId: "00000000-0000-4000-8000-000000000001", version: 7 };
+  const second = {
+    assetId: "00000000-0000-4000-8000-000000000002",
+    version: 2,
+  };
+  const last = { assetId: "00000000-0000-4000-8000-000000000003", version: 11 };
+  const slideshow = {
+    formatKey: "slideshow",
+    modeKey: "slideshow",
+    media: [last],
+    sets: [
+      {
+        setId: "00000000-0000-4000-8000-000000000004",
+        version: 5,
+        members: [second, first],
+      },
+    ],
+  };
+
+  it("reopens a draft carousel with the saved caption, direct image and set members in exact order", async () => {
+    setup(
+      [
+        {
+          id: "ordered",
+          input: slideshow,
+          annotation: { caption: "From the coast", revision: 1 },
+        },
+        { id: "other", input: { ...slideshow, media: [first], sets: [] } },
+      ],
+      undefined,
+      creative,
+    );
+    const view = await openSaved();
+    const next = () => screen.getByRole("button", { name: "Next slide" });
+    const back = () => screen.getByRole("button", { name: "Previous slide" });
+    const slide = (position: number, source: typeof first) => {
+      const image = screen.getByRole("img", {
+        name: `Draft slide ${position} of 3`,
+      });
+      expect(image.getAttribute("src")).toBe(
+        `/api/workspaces/workspace-1/creative/media/${source.assetId}/preview?version=${source.version}`,
+      );
+    };
+    expect(
+      screen.getByText("From the coast", { selector: "figcaption" }),
+    ).toBeTruthy();
+    slide(1, last);
+    expect(back()).toHaveProperty("disabled", true);
+    fireEvent.click(next());
+    slide(2, second);
+    fireEvent.click(next());
+    slide(3, first);
+    expect(next()).toHaveProperty("disabled", true);
+    fireEvent.click(back());
+    slide(2, second);
+    fireEvent.change(screen.getByLabelText("Saved variant"), {
+      target: { value: "other" },
+    });
+    expect(
+      screen
+        .getByRole("img", { name: "Draft slide 1 of 1" })
+        .getAttribute("src"),
+    ).toContain(first.assetId);
+    expect(
+      screen.queryByText("From the coast", { selector: "figcaption" }),
+    ).toBeNull();
+    view.unmount();
+    await openSaved();
+    slide(1, last);
+    expect(screen.queryByRole("link", { name: "Download output" })).toBeNull();
+  });
+
+  it("retries an unavailable slide at its saved revision without substituting a different image", async () => {
+    setup([{ id: "ordered", input: slideshow }], undefined, creative);
+    await openSaved();
+    const image = screen.getByRole("img", { name: "Draft slide 1 of 3" });
+    const source = image.getAttribute("src");
+    fireEvent.error(image);
+    expect(
+      screen.queryByRole("img", { name: "Draft slide 1 of 3" }),
+    ).toBeNull();
+    expect(screen.getByText(/saved image is unavailable/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry slide" }));
+    const retried = screen.getByRole("img", { name: "Draft slide 1 of 3" });
+    expect(retried).not.toBe(image);
+    expect(retried.getAttribute("src")).toBe(source);
+    fireEvent.error(retried);
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(
+      screen
+        .getByRole("img", { name: "Draft slide 2 of 3" })
+        .getAttribute("src"),
+    ).toContain(second.assetId);
+  });
+
+  it.each([
+    { ...slideshow, media: [first] },
+    {
+      ...slideshow,
+      sets: [{ ...slideshow.sets[0], members: [{ ...first, version: 0 }] }],
+    },
+    { ...slideshow, modeKey: "video" },
+  ])("refuses inconsistent slideshow input before preview", async (input) => {
+    setup([{ id: "invalid", input }], undefined, creative);
+    await openSaved();
+    expect(
+      screen.getByText("The saved slide selection is invalid."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Draft slide/ })).toBeNull();
+  });
 });
 
 describe("reopened Custom source drafts", () => {

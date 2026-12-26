@@ -13,6 +13,7 @@ import {
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
+import { SlideshowDraftPreview } from "@/modules/creative/presentation/slideshow-draft-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SocialPostEditor } from "@/modules/creative/social-posts/client/social-post-editor";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
@@ -1757,6 +1758,15 @@ function PostDetail({
                 creativeId={creative.id}
                 variantId={selectedVariant.id}
                 expectedMode={creative.modeKey}
+              />
+            ) : creative.formatKey === "slideshow" &&
+              creative.modeKey === "slideshow" &&
+              selectedVariant?.lifecycle === "draft" &&
+              !selectedVariant.job ? (
+              <SlideshowDraftPreview
+                key={JSON.stringify([detailOwner, selectedVariant.id])}
+                input={selectedVariant.draftInput}
+                caption={selectedVariant.annotation?.caption}
               />
             ) : outputs.length ? (
               outputs.map((output, index) => (
