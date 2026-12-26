@@ -233,7 +233,8 @@ export function createSocialReconciler(
 
 // Bounded, noncontent view for the settlement operator, including cancelled
 // and expired attempts the ordinary dispatch queue no longer discovers.
-// A recorded event only indicates work to verify. It never authorizes payment.
+// Include current receipts even before Billing can verify the historical
+// policy and mark a reason. This view does not authorize a ledger decision.
 export async function listSocialSettlementReviews(
   tx: AppTx,
   service: ServiceCapability,
@@ -251,13 +252,18 @@ export async function listSocialSettlementReviews(
     await tx.execute<
       SocialSettlementLocator & {
         operationVersion: number;
-        status: "awaiting_proof" | "proof_received" | "policy_review";
+        status:
+          | "awaiting_proof"
+          | "proof_received"
+          | "policy_review"
+          | "verification_pending";
       }
     >(sql`SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",
     o.operation_id AS "operationId",o.reservation_id AS "reservationId",
     r.evidence_id AS "evidenceId",r.operation_version AS "operationVersion",
     CASE WHEN o.state#>>'{admitted,-1,outcome}'='provider_unknown'
       THEN CASE WHEN a.id IS NULL THEN 'awaiting_proof' ELSE 'proof_received' END
+      WHEN f.reconciliation_reason IS NULL AND r.outcome IN ('delivered','confirmed_failure') THEN 'verification_pending'
       ELSE 'policy_review' END AS status
     FROM creative_social_text_operations o
     JOIN creative_social_operation_bindings b USING(workspace_id,actor_id,operation_id,reservation_id)
@@ -268,7 +274,6 @@ export async function listSocialSettlementReviews(
       AND a.actor_kind='system' AND a.action=${action} AND a.target_type='social_operation' AND a.target_id=r.operation_id
     WHERE o.workspace_id=${workspaceId} AND r.operation_version=(o.state->>'version')::integer
       AND f.state='reserved' AND f.action LIKE 'creative.social.%'
-      AND (f.reconciliation_reason='social_evidence_pending' OR r.outcome='unknown')
       ${afterEvidenceId ? sql`AND r.evidence_id>${afterEvidenceId}` : sql.empty()}
     ORDER BY r.evidence_id LIMIT 50`),
   );
