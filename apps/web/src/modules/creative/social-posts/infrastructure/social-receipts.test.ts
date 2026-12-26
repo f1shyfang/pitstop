@@ -5,13 +5,16 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { AppDb, AppTx } from "@/lib/db";
 import { migratePGliteCanonical } from "@/test/pglite-canonical-migrations";
 import type { Operation } from "../domain/operations";
 import type { ResponseObservation } from "./ai";
 import { socialOperationBindings } from "./schema";
-import { createSocialReceipts } from "./social-receipts";
+import {
+  createSocialReceipts,
+  historicalSocialReceipts,
+} from "./social-receipts";
 
 const pg = new PGlite({ extensions: { pgcrypto, vector } });
 const db = drizzle(pg) as unknown as AppDb;
@@ -227,6 +230,44 @@ it("validates RAG embedding, invalid response, one safe recovery and immutable a
         settlementPolicyVersion: "changed",
       }).lockEvidence(tx, locator),
     ).rejects.toThrow();
+    const approved = { platform: "x", ...policy };
+    const historical = () =>
+      historicalSocialReceipts(
+        "x",
+        policy.manifest.version,
+        policy.stagePlanVersion,
+        policy.settlementPolicyVersion,
+      );
+    try {
+      for (const records of [
+        [],
+        [approved, approved],
+        [{ ...approved, platform: "linkedin" }],
+      ]) {
+        vi.stubEnv("SOCIAL_SETTLEMENT_HISTORY", JSON.stringify(records));
+        expect(historical).toThrow("SOCIAL_EVIDENCE_INVALID");
+      }
+      vi.stubEnv(
+        "SOCIAL_SETTLEMENT_HISTORY",
+        JSON.stringify([
+          {
+            ...approved,
+            manifest: { ...approved.manifest, checkerServedId: "unapproved" },
+          },
+        ]),
+      );
+      await expect(historical().lockEvidence(tx, locator)).rejects.toThrow(
+        "SOCIAL_EVIDENCE_INVALID",
+      );
+      vi.stubEnv("SOCIAL_SETTLEMENT_HISTORY", JSON.stringify([approved]));
+      const previous = historical();
+      await previous.lockEvidence(tx, locator);
+      expect(
+        (await previous.resolveEvidence(tx, locator.evidenceId))?.outcome,
+      ).toBe("delivered");
+    } finally {
+      vi.unstubAllEnvs();
+    }
     await store.lockEvidence(tx, locator);
     expect((await store.resolveEvidence(tx, locator.evidenceId))?.outcome).toBe(
       "delivered",

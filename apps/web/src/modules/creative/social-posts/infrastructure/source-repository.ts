@@ -100,13 +100,7 @@ export async function saveBrief(
 ): Promise<BriefVersion> {
   const { briefId, revision, expectedHeadVersion } = input;
   const headVersion = expectedHeadVersion + 1;
-  const fields = briefVersion.parse({
-    ...briefFieldsSchema.parse(input.fields),
-    id: briefId,
-    revision,
-    workspaceId,
-    headVersion,
-  });
+  let previous: BriefVersion | undefined;
   if (expectedHeadVersion === 0) {
     const [created] = await tx
       .insert(briefs)
@@ -138,9 +132,18 @@ export async function saveBrief(
           eq(versions.isHead, true),
         ),
       )
-      .returning({ id: versions.revision });
+      .returning({ fields: versions.fields });
     if (!prev) throw new SocialPostError("BRIEF_CONFLICT");
+    previous = briefVersion.parse(prev.fields);
   }
+  const fields = briefVersion.parse({
+    ...previous,
+    ...briefFieldsSchema.parse(input.fields),
+    id: briefId,
+    revision,
+    workspaceId,
+    headVersion,
+  });
   await tx
     .insert(versions)
     .values({ workspaceId, briefId, actorId, revision, headVersion, fields });

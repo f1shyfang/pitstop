@@ -10,7 +10,10 @@ import {
   type SocialScope,
 } from "../domain/contracts";
 import type { Operation } from "../domain/operations";
-import { loadRevision } from "../infrastructure/revision-repository";
+import {
+  loadRevision,
+  loadRunVariant,
+} from "../infrastructure/revision-repository";
 import {
   enqueueSocialWork,
   operationIdentity,
@@ -31,6 +34,7 @@ import {
   confirmPreview,
   preparePreview,
 } from "./preparation";
+import { currentValidation } from "./revisions";
 import { authorizeSocialContext } from "./source-authorization";
 
 const key = z.string().min(1).max(200);
@@ -113,7 +117,10 @@ export async function executeSocialCommand(
     scope,
     permissionFor(action),
   );
-  if (action === "preview") await socialIdentity.authorize(tx, scope, "read");
+  // A patch returns the merged snapshot. Paid preparation also needs
+  // the read grant required to open its preview.
+  if (["preview", "preparationQuote", "prepare", "edit"].includes(action))
+    await socialIdentity.authorize(tx, scope, "read");
   const identity = (operationId: string) =>
     operationIdentity(access, operationId);
   const data = commands[action].parse(raw);
@@ -132,7 +139,8 @@ export async function executeSocialCommand(
         !(await claimReplay(tx, mutation, hash({ action, briefId, input })))
       ) {
         // The current head may contain another member's later edits.
-        await socialIdentity.authorize(tx, scope, "read");
+        if (action === "create")
+          await socialIdentity.authorize(tx, scope, "read");
         return loadBrief(tx, workspaceId, briefId);
       }
       return saveBrief(tx, mutation, {
@@ -298,14 +306,22 @@ export async function executeSocialCommand(
       const result = await rt.runner.result(tx, key);
       if (!result || !("variants" in result) || !("setId" in work))
         return status(state);
+      const checks: Operation["checks"] = {};
       const variants = await Promise.all(
         result.variants.map(async (v) => {
-          const { revision, selection } = await loadRevision(
+          const { revision, selection } = await loadRunVariant(
             tx,
             workspaceId,
+            work.setId,
+            binding.contextId,
             v.revisionId,
           );
-          if (revision.setId !== work.setId) missing();
+          const validation = await currentValidation(
+            tx,
+            revision,
+            revision.context.modelManifestVersion,
+          );
+          checks[revision.id] = validation?.state ?? "unavailable";
           return {
             variantId: revision.variantId,
             revisionId: revision.id,
@@ -315,7 +331,7 @@ export async function executeSocialCommand(
           };
         }),
       );
-      return { ...status(state), setId: work.setId, variants };
+      return { ...status(state), checks, setId: work.setId, variants };
     }
   }
 }

@@ -64,3 +64,22 @@ it("runs media during a social outage and hides failure details", async () => {
   expect(await response.text()).not.toContain("private");
   expect(t.media).toHaveBeenCalledWith(2);
 });
+
+it("alternates a single slot and hands unused slots to the other queue", async () => {
+  const t = setup();
+  for (let i = 0; i < 4; i++) {
+    expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
+      data: { claimed: 1 },
+    });
+  }
+  expect(t.media).toHaveBeenCalledTimes(2);
+  expect(t.social).toHaveBeenCalledTimes(2);
+  t.social.mockResolvedValueOnce({ claimed: 0, completed: 0 });
+  expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
+    data: { claimed: 1, completed: 1 },
+  });
+  t.media.mockResolvedValueOnce({ claimed: 0, completed: 0 });
+  expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
+    data: { claimed: 1, completed: 0 },
+  });
+});

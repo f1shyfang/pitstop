@@ -134,6 +134,33 @@ it.runIf(nativeEnabled)(
         expect(result.phase).toBe("cancelled");
       }
       await closeDb();
+      const approved = JSON.parse(
+        process.env.SOCIAL_GENERATION_MODEL_MANIFEST ?? "{}",
+      );
+      vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", "");
+      vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "v2");
+      vi.stubEnv("SOCIAL_SETTLEMENT_HISTORY", "[]");
+      await step();
+      expect(
+        await db`select reserved::int from billing_credit_lots where account_id=${account}`,
+      ).toEqual([{ reserved: 1 }]);
+      vi.stubEnv(
+        "SOCIAL_SETTLEMENT_HISTORY",
+        JSON.stringify([
+          {
+            platform: "x",
+            stagePlanVersion: "social-text-v1",
+            settlementPolicyVersion: "v1",
+            manifest: {
+              version: approved.version,
+              generationId: approved.generator.id,
+              generationServedId: approved.generator.servedId,
+              checkerId: approved.checker.id,
+              checkerServedId: approved.checker.servedId,
+            },
+          },
+        ]),
+      );
       await step();
       await step();
       expect(
@@ -194,6 +221,19 @@ it.runIf(nativeEnabled)(
         variantId: current.variantId,
       });
       expect(status.variants[0].revisionId).not.toBe(current.revisionId);
+      expect(
+        await t.command("run", "", {
+          operationId,
+          quoteId: quote.quoteId,
+          consent: true,
+        }),
+      ).toMatchObject({ operationId, phase: "completed" });
+      const original = await t.command("status", current.setId, {}, "GET");
+      expect(original.variants).toHaveLength(3);
+      expect(original.variants[0]).toEqual(status.variants[0]);
+      expect(original.checks[status.variants[0].revisionId]).toBe("valid");
+      expect(original.checks[current.revisionId]).toBeUndefined();
+      expect(transport).toHaveBeenCalledTimes(7);
       expect((await current.exportText()).ok).toBe(false);
       expect(
         await db`select revision_id from creative_social_revisions where set_id=${current.setId} and is_head`,

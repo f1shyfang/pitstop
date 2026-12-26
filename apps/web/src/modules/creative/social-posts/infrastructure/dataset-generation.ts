@@ -98,7 +98,12 @@ function configuredIndex(index: Index) {
 
 export function createSocialDatasetGeneration(index: Index) {
   return {
-    async canRetrieve(tx: AppTx, access: Access, selection: SocialSelection) {
+    async canRetrieve(
+      tx: AppTx,
+      access: Access,
+      selection: SocialSelection,
+      exclusions: string[] = [],
+    ) {
       if (access.permission !== "generate") return false;
       const config = configuredIndex(index);
       if (!config) return false;
@@ -106,6 +111,7 @@ export function createSocialDatasetGeneration(index: Index) {
       return socialRetrievalAvailable(queryInTransaction(tx), {
         workspaceId,
         platform: selection.platform,
+        exclusions,
         ...config,
       });
     },
@@ -120,6 +126,7 @@ export function createSocialDatasetGeneration(index: Index) {
         query: string;
         vector: number[];
         servedModelId: string;
+        exclusions?: string[];
       },
     ) {
       const config = configuredIndex(index);
@@ -135,15 +142,14 @@ export function createSocialDatasetGeneration(index: Index) {
         workspaceId,
         platform,
         query: input.query,
+        exclusions: input.exclusions,
         vector: input.vector,
         embeddingModel: config.embeddingModel,
         dimensions: config.dimensions,
       });
       if (rows.length < 2)
         throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
-      return rows
-        .slice(0, 10)
-        .map(({ row, score }) => ({ ...candidate(row), score }));
+      return rows.map(({ row, score }) => ({ ...candidate(row), score }));
     },
 
     // Eligibility rechecks on already-saved content never need a new model call.

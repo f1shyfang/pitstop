@@ -125,6 +125,25 @@ describe("social-post production composition gate", () => {
     for (const owner of owners) expect(ports[owner]).not.toHaveBeenCalled();
   });
 
+  it("requires preview access before advertising paid preparation", async () => {
+    const { get, ports } = ready();
+    resolveBinding
+      .mockResolvedValueOnce({
+        actor,
+        workspaceId,
+        datasetWorkspaceId,
+        permission: "generate",
+      })
+      .mockRejectedValueOnce(new IdentityError("FORBIDDEN", "No read grant."));
+    expect((await get(request)).status).toBe(403);
+    expect(resolveBinding).toHaveBeenLastCalledWith(
+      tx,
+      { actor, workspaceId },
+      "read",
+    );
+    for (const owner of owners) expect(ports[owner]).not.toHaveBeenCalled();
+  });
+
   it("rejects missing selection even with a valid Identity binding", async () => {
     await expectUnavailable(
       await capabilities.createSocialCapabilities(

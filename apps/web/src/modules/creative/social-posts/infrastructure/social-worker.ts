@@ -5,6 +5,7 @@ import {
   assertServiceCapability,
   type ServiceCapability,
 } from "@/lib/jobs/service";
+import { createSocialSettlement } from "@/modules/billing/infrastructure/social-settlement";
 import type {
   SocialOperationId,
   SocialSettlementLocator,
@@ -13,6 +14,7 @@ import { type Platform, SocialPostError } from "../domain/contracts";
 import { checkSocialStorage, deployment } from "./readiness";
 import { socialWorkerRuntime } from "./runtime";
 import { purgeSocialPartials } from "./social-cleanup";
+import { historicalSocialReceipts } from "./social-receipts";
 
 type Job = SocialOperationId & {
   platform: Platform;
@@ -20,7 +22,16 @@ type Job = SocialOperationId & {
   phase: string;
   expired: boolean;
 };
-type Settlement = SocialSettlementLocator & { platform: Platform };
+type Settlement = SocialSettlementLocator & {
+  platform: Platform;
+  modelVersion: string;
+  planVersion: string;
+  settlementVersion: string;
+};
+type SettlementCursors = Map<Platform, string>;
+
+// Scan past denied or failed candidates, independently of the claim budget.
+const extraCandidates = 8;
 
 // Discover only immutable locators. Identity, source, lease and Billing
 // authorization belong to the owner's transaction and cannot survive it.
@@ -58,18 +69,28 @@ async function discover(tx: AppTx, limit: number) {
  FROM ranked
  )
  SELECT "workspaceId","actorId","operationId",platform,version,phase,expired
- FROM candidates WHERE platform_rank<=${limit}
+ FROM candidates WHERE platform_rank<=${limit + extraCandidates}
  ORDER BY expired DESC,(phase='reconciliation_pending'),position,deadline,"operationId"`);
   return Array.from(rows);
 }
 
 // A pending hold with an unknown receipt has already been marked for
 // reconciliation. Only the next fenced receipt can make it actionable again.
-async function outstanding(tx: AppTx, limit: number) {
+async function outstanding(
+  tx: AppTx,
+  limit: number,
+  cursors: SettlementCursors,
+) {
+  // Resume after unverifiable evidence, wrapping once per platform. The
+  // cursor only changes ordering. Owner checks still run for every receipt.
+  const cursor = sql`CASE b.platform WHEN 'x' THEN ${cursors.get("x") ?? null}::uuid ELSE ${cursors.get("linkedin") ?? null}::uuid END`;
   return Array.from(
     await tx.execute<Settlement>(sql`
  WITH candidates AS (
- SELECT r.created_at,row_number() OVER (PARTITION BY b.platform ORDER BY r.created_at,r.evidence_id) AS platform_rank,
+ SELECT r.created_at,row_number() OVER (PARTITION BY b.platform
+ ORDER BY (r.evidence_id <= ${cursor}), r.evidence_id) AS platform_rank,
+ b.model_manifest_version AS "modelVersion", b.stage_plan_version AS "planVersion",
+ r.settlement_policy_version AS "settlementVersion",
  o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
  b.platform,o.reservation_id AS "reservationId",r.evidence_id AS "evidenceId"
  FROM creative_social_text_operations o
@@ -82,8 +103,8 @@ async function outstanding(tx: AppTx, limit: number) {
  AND (r.outcome<>'unknown' OR f.reconciliation_reason IS NULL)
  AND o.state->>'phase' IN ('completed','expired','cancelled','failed','reconciliation_pending')
  )
- SELECT "workspaceId","actorId","operationId",platform,"reservationId","evidenceId"
- FROM candidates WHERE platform_rank<=${limit} ORDER BY created_at,"evidenceId"`),
+ SELECT "workspaceId","actorId","operationId",platform,"reservationId","evidenceId","modelVersion","planVersion","settlementVersion"
+ FROM candidates WHERE platform_rank<=${limit + extraCandidates} ORDER BY platform_rank,created_at,"evidenceId"`),
   );
 }
 
@@ -162,6 +183,7 @@ async function heartbeat(
 export function createSocialWorker(
   db: Pick<AppDb, "transaction">,
   start: Boot,
+  cursors: SettlementCursors = new Map(),
 ) {
   return async function run(service: ServiceCapability, limit = 10) {
     assertServiceCapability(service, "creative.jobs.run");
@@ -181,7 +203,7 @@ export function createSocialWorker(
     });
     if (!configured) return { claimed: 0, completed: 0 };
     const deadline = performance.now() + 15000;
-    // Each query admits at most "limit" candidates per supported platform.
+    // Discovery can return spare candidates for each supported platform.
     // A failed configuration must not occupy the only slot across every batch.
     // The claim and settlement budgets remain shared across both platforms.
     const runtimes = new Map<Platform, Runtime>();
@@ -193,15 +215,45 @@ export function createSocialWorker(
     }
     const failed = new Set<string>();
     async function settle() {
-      const receipts = await db.transaction((tx) => outstanding(tx, limit));
+      const cfg = deployment();
+      const receipts = await db.transaction((tx) =>
+        outstanding(tx, limit, cursors),
+      );
       let settled = 0;
-      for (const { platform, ...locator } of receipts) {
+      for (const {
+        platform,
+        modelVersion,
+        planVersion,
+        settlementVersion,
+        ...locator
+      } of receipts) {
         if (settled >= limit) break;
         try {
-          const { settlement } = boot(platform);
+          // Historical settlement needs signed evidence, not a live model.
+          // Do not fall back after a verifier has rejected a receipt.
+          let runtime: Runtime | undefined;
+          try {
+            runtime = boot(platform);
+          } catch {
+            assertServiceCapability(service, "creative.jobs.run");
+          }
+          const settlement =
+            runtime?.model.manifest.version === modelVersion &&
+            cfg.stagePlanVersion === planVersion &&
+            cfg.settlementPolicyVersion === settlementVersion
+              ? runtime.settlement
+              : createSocialSettlement(
+                  historicalSocialReceipts(
+                    platform,
+                    modelVersion,
+                    planVersion,
+                    settlementVersion,
+                  ),
+                );
           await db.transaction((tx) => settlement.finish(tx, service, locator));
           settled++;
         } catch {
+          cursors.set(platform, locator.evidenceId);
           failed.add(locator.workspaceId);
         }
       }
@@ -254,7 +306,14 @@ export function createSocialWorker(
   };
 }
 
+// At most one opaque position per platform, shared across warm requests.
+const settlementCursors: SettlementCursors = new Map();
+
 export function runSocialBatch(service: ServiceCapability, limit = 10) {
   assertServiceCapability(service, "creative.jobs.run");
-  return createSocialWorker(getDb(), socialWorkerRuntime)(service, limit);
+  return createSocialWorker(
+    getDb(),
+    socialWorkerRuntime,
+    settlementCursors,
+  )(service, limit);
 }

@@ -33,7 +33,7 @@ cleanup in its own bundle. Each service validates the job capability in the
 same module graph that issued it. Configuration and workspace authorization
 are evaluated for every request.
 No mode is enabled by default. Apply schema 0061 through the reviewed release
-process. Require an active Identity binding, current social generate grant,
+process. Require an active Identity binding, current Social generate and read grants,
 owner-attested default platform and Brand subject, and approved prices.
 
 Supply SOCIAL_DEPLOYMENT_ID, SOCIAL_POLICY_VERSION,
@@ -45,6 +45,18 @@ excludes LinkedIn. X still needs an exact context check at confirmation.
 The deployed worker and settlement consumer must pass fresh checks for that
 deployment, model, stage plan and settlement policy. Missing, stale and future
 evidence blocks admission. Approve each workspace and mode separately.
+
+Before rotating a model or settlement policy, retain the previous approved
+receipt settings in server-only `SOCIAL_SETTLEMENT_HISTORY`. Use a JSON array
+of up to 32 records. Each record has `platform` (`x` or `linkedin`),
+`stagePlanVersion` (`social-text-v1`), `settlementPolicyVersion` and a `manifest`
+with `version`, `generationId`, `generationServedId`, `checkerId` and
+`checkerServedId`. Include `embeddingId` and `embeddingServedId` for retrieval.
+Copy these identities from the approved deployment configuration. Never
+populate them from worker observations. Only a unique version match can
+verify historical receipts. Keep the entry until outstanding holds settle.
+Missing or ambiguous approvals leave holds reserved for reconciliation.
+Historical policies cannot dispatch new generation.
 
 For retrieval also approve SOCIAL_GENERATION_EMBEDDING and matching served
 identity, Dataset index dimensions, source permissions and call allowance.

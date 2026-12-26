@@ -331,6 +331,35 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
                 }),
               };
             });
+          // Put a denied job first in the same platform and workspace.
+          // Discovery must supply a spare even when the claim limit is one.
+          await client`UPDATE creative_social_rollouts SET rag=true WHERE workspace_id=${workspaceId}`;
+          const [older] =
+            await client`SELECT operation_id FROM creative_social_operation_bindings WHERE workspace_id=${workspaceId} AND mode='rag'`;
+          const denied = vi.fn();
+          const runStep = vi
+            .fn()
+            .mockImplementation(
+              async ({ operationId }: { operationId: string }) => {
+                if (operationId === older.operation_id) {
+                  denied();
+                  throw new SocialPostError("DISPATCH_DENIED", 403);
+                }
+                return { version: 2, phase: "completed" as const };
+              },
+            );
+          const scan = createSocialWorker(db, (_, platform) => {
+            if (platform === "linkedin") throw new Error("offline");
+            return {
+              model,
+              settlement: { finish: vi.fn() },
+              runner: { runStep, reconcile: vi.fn() },
+            };
+          });
+          expect(await scan(service, 1)).toEqual({ claimed: 1, completed: 1 });
+          expect(denied).toHaveBeenCalledOnce();
+          expect(runStep).toHaveBeenCalledTimes(2);
+          await client`UPDATE creative_social_rollouts SET rag=false WHERE workspace_id=${workspaceId}`;
           // LinkedIn owns the oldest job but has no viable deployment. Even
           // with one slot, X must skip an older stopped RAG job in the same
           // workspace and run the approved brand-only job.
@@ -422,7 +451,15 @@ it("settles only the discovered effect with its original tenant and receipt loca
   const execute = vi
     .fn()
     .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([{ ...locator, platform: "x" }])
+    .mockResolvedValueOnce([
+      {
+        ...locator,
+        platform: "x",
+        modelVersion: manifest.version,
+        planVersion: "social-text-v1",
+        settlementVersion: "settlement",
+      },
+    ])
     .mockResolvedValue([]);
   const tx = { execute };
   const transaction = vi.fn(async (run) => run(tx));
@@ -453,8 +490,20 @@ it("continues settlement for the next platform while a broken one cannot boot", 
     .fn()
     .mockResolvedValueOnce([])
     .mockResolvedValueOnce([
-      { ...failed, platform: "linkedin" },
-      { ...healthy, platform: "x" },
+      {
+        ...failed,
+        platform: "linkedin",
+        modelVersion: manifest.version,
+        planVersion: "social-text-v1",
+        settlementVersion: "settlement",
+      },
+      {
+        ...healthy,
+        platform: "x",
+        modelVersion: manifest.version,
+        planVersion: "social-text-v1",
+        settlementVersion: "settlement",
+      },
     ])
     .mockResolvedValue([]);
   const tx = { execute };
@@ -507,3 +556,40 @@ it.each([
     expect(runStep).toHaveBeenCalledTimes(1 + claimed);
   },
 );
+
+it("skips an unapproved historical receipt and settles the next current receipt on the same platform", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  const row = (modelVersion: string) => ({
+    workspaceId: randomUUID(),
+    actorId: randomUUID(),
+    operationId: randomUUID(),
+    reservationId: randomUUID(),
+    evidenceId: randomUUID(),
+    platform: "x",
+    modelVersion,
+    planVersion: "social-text-v1",
+    settlementVersion: "settlement",
+  });
+  const old = row("retired"),
+    current = row(manifest.version);
+  const finish = vi.fn(async () => "settled" as const);
+  const execute = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([old, current])
+    .mockResolvedValue([]);
+  const tx = { execute };
+  const transaction = vi.fn(async (run) => run(tx));
+  const worker = createSocialWorker({ transaction }, () => ({
+    model: { manifest, available: () => true },
+    runner: { runStep: vi.fn(), reconcile: vi.fn() },
+    settlement: { finish },
+  }));
+  await worker(service, 1);
+  expect(finish).toHaveBeenCalledOnce();
+  expect(finish).toHaveBeenCalledWith(
+    tx,
+    service,
+    expect.objectContaining({ evidenceId: current.evidenceId }),
+  );
+});
