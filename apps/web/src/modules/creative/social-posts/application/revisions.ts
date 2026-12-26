@@ -103,12 +103,11 @@ export type RevisionOwners = {
   ): Promise<unknown>;
 };
 
-async function inspect(
+export async function currentValidation(
   tx: AppTx,
   revision: Revision,
-  selection: Selection,
-  guard: Guard,
-) {
+  requiredCheckerPolicy: string,
+): Promise<ValidationRecord | null> {
   const { workspaceId, id } = revision;
   const [current] = await tx
     .select()
@@ -116,17 +115,15 @@ async function inspect(
     .where(and(eq(checks.workspaceId, workspaceId), eq(checks.revisionId, id)))
     .orderBy(desc(checks.createdAt), desc(checks.validationId))
     .limit(1);
-  let validation: ValidationRecord | null = null;
-  let acceptance: Acceptance | null = null;
   if (
     current &&
     current.contextSignature === revision.context.signature &&
-    current.checkerPolicy === guard.requiredCheckerPolicy &&
+    current.checkerPolicy === requiredCheckerPolicy &&
     current.signature ===
       validationSignature(
         revision.context,
         revision.body,
-        guard.requiredCheckerPolicy,
+        requiredCheckerPolicy,
       )
   ) {
     const state = z
@@ -136,7 +133,7 @@ async function inspect(
     // The current worker only emits blocking findings.
     if (state === "valid" && findings.length)
       throw new SocialPostError("VALIDATION_REQUIRED");
-    validation = {
+    return {
       id: current.validationId,
       revisionId: id,
       contextSignature: current.contextSignature,
@@ -145,6 +142,24 @@ async function inspect(
       state,
       warningIds: [],
     };
+  }
+  return null;
+}
+
+async function inspect(
+  tx: AppTx,
+  revision: Revision,
+  selection: Selection,
+  guard: Guard,
+) {
+  const { workspaceId, id } = revision;
+  const validation = await currentValidation(
+    tx,
+    revision,
+    guard.requiredCheckerPolicy,
+  );
+  let acceptance: Acceptance | null = null;
+  if (validation) {
     const [accepted] = await tx
       .select()
       .from(acceptances)
@@ -154,7 +169,7 @@ async function inspect(
           eq(acceptances.setId, revision.setId),
           eq(acceptances.selectionVersion, selection.version),
           eq(acceptances.revisionId, id),
-          eq(acceptances.validationId, current.validationId),
+          eq(acceptances.validationId, validation.id),
         ),
       )
       .limit(1);
@@ -163,9 +178,9 @@ async function inspect(
         id: accepted.acceptanceId,
         selectionVersion: accepted.selectionVersion,
         revisionId: id,
-        contextSignature: current.contextSignature,
-        validationId: current.validationId,
-        validationSignature: current.signature,
+        contextSignature: validation.contextSignature,
+        validationId: validation.id,
+        validationSignature: validation.signature,
         warningAcknowledgements: accepted.warningAcknowledgements,
       };
   }

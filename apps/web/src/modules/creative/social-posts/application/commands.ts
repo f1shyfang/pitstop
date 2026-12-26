@@ -34,6 +34,7 @@ import {
   confirmPreview,
   preparePreview,
 } from "./preparation";
+import { currentValidation } from "./revisions";
 import { authorizeSocialContext } from "./source-authorization";
 
 const key = z.string().min(1).max(200);
@@ -305,6 +306,7 @@ export async function executeSocialCommand(
       const result = await rt.runner.result(tx, key);
       if (!result || !("variants" in result) || !("setId" in work))
         return status(state);
+      const checks: Operation["checks"] = {};
       const variants = await Promise.all(
         result.variants.map(async (v) => {
           const { revision, selection } = await loadRunVariant(
@@ -314,6 +316,12 @@ export async function executeSocialCommand(
             binding.contextId,
             v.revisionId,
           );
+          const validation = await currentValidation(
+            tx,
+            revision,
+            revision.context.modelManifestVersion,
+          );
+          checks[revision.id] = validation?.state ?? "unavailable";
           return {
             variantId: revision.variantId,
             revisionId: revision.id,
@@ -323,7 +331,7 @@ export async function executeSocialCommand(
           };
         }),
       );
-      return { ...status(state), setId: work.setId, variants };
+      return { ...status(state), checks, setId: work.setId, variants };
     }
   }
 }

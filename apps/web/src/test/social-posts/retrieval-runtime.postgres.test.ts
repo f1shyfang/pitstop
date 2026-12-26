@@ -111,11 +111,11 @@ export function validation(ids: string[]) {
   };
 }
 export function response(
-  stage: "prepare" | "generate" | "refine" | "validate" | "embed",
+  stage: "prepare" | "generate" | "validate" | "embed",
   ids: string[] = [],
 ) {
   const modelId =
-    stage === "generate" || stage === "refine"
+    stage === "generate"
       ? generator.servedId
       : stage === "embed"
         ? pin.servedId
@@ -132,17 +132,7 @@ export function response(
       ? review(ids)
       : stage === "generate"
         ? generation
-        : stage === "refine"
-          ? {
-              ...generation,
-              variants: [
-                {
-                  ...generation.variants[0],
-                  text: "Start with one useful step.",
-                },
-              ],
-            }
-          : validation(ids);
+        : validation(ids);
   return Response.json({
     response,
     content: [{ type: "text", text: JSON.stringify(body) }],
@@ -504,14 +494,5 @@ export async function workflow(
     await db`select captured::int,reserved::int from billing_credit_lots where account_id=${account}`;
   expect(credit).toMatchObject({ captured: 2, reserved: 0 });
 
-  return {
-    setId,
-    revisionId,
-    variantId,
-    exportText,
-    drain,
-    contextId: sealed.contextId,
-    operationId: quote.operationId,
-    expectedSelectionVersion,
-  };
+  return { setId, revisionId, variantId, exportText };
 }

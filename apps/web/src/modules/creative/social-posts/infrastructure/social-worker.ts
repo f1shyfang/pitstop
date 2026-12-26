@@ -229,9 +229,16 @@ export function createSocialWorker(
       } of receipts) {
         if (settled >= limit) break;
         try {
-          const runtime = boot(platform);
+          // Historical settlement needs signed evidence, not a live model.
+          // Do not fall back after a verifier has rejected a receipt.
+          let runtime: Runtime | undefined;
+          try {
+            runtime = boot(platform);
+          } catch {
+            assertServiceCapability(service, "creative.jobs.run");
+          }
           const settlement =
-            runtime.model.manifest.version === modelVersion &&
+            runtime?.model.manifest.version === modelVersion &&
             cfg.stagePlanVersion === planVersion &&
             cfg.settlementPolicyVersion === settlementVersion
               ? runtime.settlement
