@@ -5,6 +5,7 @@ import { POST as recoverPlanning } from "@/app/api/billing/workspaces/[workspace
 import { GET as readPilot } from "@/app/api/billing/workspaces/[workspaceId]/pilot/route";
 import { GET as readBrandProfile } from "@/app/api/brand/[workspaceId]/profile/route";
 import { GET, PATCH, POST } from "@/app/api/planning/[...segments]/route";
+import { POST as runJobs } from "@/app/api/planning/internal/run/route";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
@@ -554,8 +555,9 @@ describe.skipIf(!databaseUrl)(
       ]);
     });
 
-    async function completedAngleSuggestions(
-      label = "Controlled completed P06 audience",
+    async function completeControlledRequest(
+      requestId: string,
+      output: object,
     ) {
       if (!fixture) throw new Error("Missing Planning fixture");
       vi.stubEnv("INTERNAL_JOB_SCOPES", "planning.jobs.run");
@@ -565,21 +567,10 @@ describe.skipIf(!databaseUrl)(
       );
       vi.stubEnv("PLANNING_RELAY_GATEWAY_URL", "");
       vi.stubEnv("PLANNING_RELAY_GATEWAY_TOKEN", "");
-      const audience = await data(mounted("POST", "audiences", { label }));
-      const created = await mounted("POST", "angle-suggestions", {
-        audienceId: audience.id,
-      });
-      expect(created.status, JSON.stringify(created.body)).toBe(202);
-      expect(created.body.data.state).toBe("unavailable");
-      const requestId: string = created.body.data.id;
       // Controlled legacy producer fixture ONLY. Production never queues this
       // unavailable command. This represents an already-admitted non-Pilot
       // legacy request; actual store/worker below create all completion proof.
       await fixture.client`UPDATE planning_requests SET state='pending',error_code=NULL,next_attempt_at=clock_timestamp()-interval '1 second',version=version+1 WHERE workspace_id=${workspaceId} AND id=${requestId}`;
-      const suggestions = Array.from({ length: 5 }, (_, index) => ({
-        name: `${label} angle ${index + 1}`,
-        description: `Controlled original description ${index + 1}`,
-      }));
       const operationId = `controlled-operation-${randomUUID()}`;
       const reservationId = `controlled-reservation-${randomUUID()}`;
       const deliveryReference = `controlled-delivery-${randomUUID()}`;
@@ -596,12 +587,13 @@ describe.skipIf(!databaseUrl)(
         release: vi.fn(async () => {}),
         retainForReconciliation: vi.fn(async () => {}),
       };
+      const producer = "suggestions" in output ? "angle" : "campaign";
       const dispatch = vi.fn(async () => ({
         operationId,
-        adapterId: "controlled-native-angle-adapter",
-        modelId: "controlled-native-angle-model",
+        adapterId: `controlled-native-${producer}-adapter`,
+        modelId: `controlled-native-${producer}-model`,
         state: "completed" as const,
-        output: { suggestions },
+        output,
         billableDelivery: { reference: deliveryReference, units: 1 },
       }));
       const gateway = {
@@ -624,6 +616,342 @@ describe.skipIf(!databaseUrl)(
       });
       expect(dispatch).toHaveBeenCalledTimes(1);
       expect(billing.reserve).toHaveBeenCalledTimes(1);
+      return { operationId, reservationId, deliveryReference };
+    }
+
+    async function campaignProposal(draft: object) {
+      const thread = await data(
+        mounted("POST", "threads", { title: "Controlled campaign" }),
+      );
+      const result = await mounted("POST", `threads/${thread.id}/messages`, {
+        intent: "campaign",
+        text: "Propose a campaign",
+      });
+      expect(result.status, JSON.stringify(result.body)).toBe(202);
+      const { id: requestId, state } = result.body.data.request;
+      expect(state).toBe("unavailable");
+      await completeControlledRequest(requestId, {
+        text: "Proposed campaign",
+        proposal: draft,
+      });
+      const path = `requests/${requestId}`;
+      const { proposal } = await data(mounted("GET", path));
+      expect(proposal).toEqual({
+        id: expect.any(String),
+        state: "proposed",
+        version: 1,
+        draft,
+        acceptedCampaignId: null,
+      });
+      return {
+        path,
+        requestId,
+        proposalId: proposal.id,
+        accept: `proposals/${proposal.id}/accept`,
+        reject: `proposals/${proposal.id}/reject`,
+      };
+    }
+
+    it("accepts a campaign proposal once across concurrent keys and replay into an editable metered draft", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const audience = await data(
+        mounted("POST", "audiences", { label: "Launch audience" }),
+      );
+      const angle = await data(
+        mounted("POST", "angles", {
+          audienceId: audience.id,
+          name: "Launch angle",
+          description: "Show the new launch",
+        }),
+      );
+      const draft = {
+        objectiveText: "Launch a new product",
+        audienceId: audience.id,
+        angleIds: [angle.id],
+      };
+      const { path, accept, reject } = await campaignProposal(draft);
+      await enrollWithPlanningOpening();
+      const key = randomUUID();
+      const body = { expectedVersion: 1 };
+      expect(
+        (await mounted("POST", accept, { expectedVersion: 2 })).status,
+      ).toBe(409);
+      const [first, second] = await Promise.all([
+        data(mounted("POST", accept, body, key)),
+        data(mounted("POST", accept, body)),
+      ]);
+      expect(first).toMatchObject({
+        state: "accepted",
+        version: 2,
+        acceptedCampaignId: expect.any(String),
+      });
+      expect(second).toEqual(first);
+      expect(await data(mounted("POST", accept, body, key))).toEqual(first);
+      expect(
+        (await mounted("POST", accept, { expectedVersion: 2 }, key)).status,
+      ).toBe(409);
+      expect(
+        (await mounted("POST", reject, { expectedVersion: 2 })).status,
+      ).toBe(409);
+      bound.sessionId = "proposal-reload";
+      expect((await data(mounted("GET", path))).proposal).toEqual(first);
+      const campaignPath = `campaigns/${first.acceptedCampaignId}`;
+      expect(await data(mounted("GET", campaignPath))).toMatchObject({
+        ...draft,
+        state: "draft",
+        version: 1,
+      });
+      await data(
+        mounted("PATCH", campaignPath, {
+          expectedVersion: 1,
+          objectiveText: "Edited launch goal",
+        }),
+      );
+      expect(await data(mounted("POST", accept, body))).toEqual(first);
+      expect(
+        await fixture.client`SELECT id,state,objective_text,review_brief_id FROM planning_campaigns WHERE workspace_id=${workspaceId}`,
+      ).toEqual([
+        {
+          id: first.acceptedCampaignId,
+          state: "draft",
+          objective_text: "Edited launch goal",
+          review_brief_id: null,
+        },
+      ]);
+      expect(
+        (await auditRows()).filter(
+          (row) => row.action === "planning.campaign.created",
+        ),
+      ).toHaveLength(1);
+      expect(await planningUsage()).toEqual({ used: "1", held: "0" });
+    });
+
+    it.each(["accepted", "proposed", "captured"])(
+      "recovers campaign proposal state %s after processing pending capture once",
+      async (phase) => {
+        if (!fixture) throw Error("Missing Planning fixture");
+        const { client } = fixture;
+        const { path, accept, requestId } = await campaignProposal({
+          objectiveText: "Launch a show",
+        });
+        const key = randomUUID();
+        const decide = () =>
+          data(mounted("POST", accept, { expectedVersion: 1 }, key));
+        const committed = phase === "accepted" ? await decide() : null;
+        const settlement =
+          () => client`SELECT a.phase,a.settlement_state,o.state,o.attempts FROM planning_request_attempts a
+            JOIN planning_billing_settlement_outbox o ON o.workspace_id=a.workspace_id AND o.attempt_id=a.id
+            WHERE a.workspace_id=${workspaceId} AND a.request_id=${requestId} AND o.action='capture'`;
+        expect(await settlement()).toEqual([
+          {
+            phase: "completed",
+            settlement_state: "capture_pending",
+            state: "pending",
+            attempts: 0,
+          },
+        ]);
+        await client`UPDATE planning_billing_settlement_outbox SET updated_at=clock_timestamp()-interval '10 seconds'
+        WHERE workspace_id=${workspaceId} AND request_id=${requestId} AND action='capture'`;
+        const run = async () => {
+          const result = await runJobs(
+            new Request(`${origin}/api/planning/internal/run`, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ maxJobs: 1 }),
+            }),
+          );
+          expect(result.status).toBe(200);
+        };
+        if (phase === "captured") {
+          const runtime = createPlanningRelayRuntime(
+            serviceCapabilityForCli("planning.jobs.run"),
+          );
+          const capture = vi.fn(async () => {});
+          await runRelayBatch({
+            store: new PostgresRelayJobStore(
+              runtime.database,
+              runtime.authorize,
+            ),
+            billing: { ...runtime.billing, capture },
+            gateway: null,
+            maxJobs: 1,
+          });
+          expect(capture).toHaveBeenCalledTimes(1);
+        } else await run();
+        const after = await settlement();
+        expect(after).toEqual([
+          {
+            phase: "completed",
+            settlement_state: phase === "captured" ? "captured" : "unknown",
+            state: phase === "captured" ? "succeeded" : "unknown",
+            attempts: 1,
+          },
+        ]);
+        const reloaded = await data(mounted("GET", path));
+        expect(reloaded.proposal).toMatchObject(
+          committed ?? { state: "proposed" },
+        );
+        const accepted = await decide();
+        expect(accepted).toMatchObject({
+          state: "accepted",
+          acceptedCampaignId: expect.any(String),
+        });
+        if (committed) expect(accepted).toEqual(committed);
+        expect((await data(mounted("GET", path))).proposal).toEqual(accepted);
+        await run();
+        expect(await settlement()).toEqual(after);
+        expect(
+          await client`SELECT id FROM planning_campaigns WHERE workspace_id=${workspaceId}`,
+        ).toEqual([{ id: accepted.acceptedCampaignId }]);
+        await client`UPDATE planning_billing_settlement_outbox SET delivery_reference='wrong' WHERE workspace_id=${workspaceId} AND request_id=${requestId}`;
+        expect((await data(mounted("GET", path))).proposal).toBeUndefined();
+      },
+    );
+
+    it("rolls back the campaign proposal, campaign and audit when capacity is full", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const { path, accept, reject } = await campaignProposal({
+        objectiveText: "Launch on Friday",
+      });
+      await fixture.client`INSERT INTO planning_campaigns(workspace_id,created_by)
+        SELECT ${workspaceId}::uuid,${actorId}::uuid FROM generate_series(1,10)`;
+      await enrollDefault();
+      expect(
+        (await mounted("POST", accept, { expectedVersion: 1 })).status,
+      ).toBe(429);
+      expect((await data(mounted("GET", path))).proposal).toMatchObject({
+        state: "proposed",
+        version: 1,
+      });
+      expect(await planningUsage()).toEqual({ used: "10", held: "0" });
+      expect(await auditRows()).toHaveLength(0);
+      expect(
+        await data(mounted("POST", reject, { expectedVersion: 1 })),
+      ).toMatchObject({ state: "rejected" });
+    });
+
+    it("leaves stale campaign proposal references proposed and rejection final", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const audience = await data(
+        mounted("POST", "audiences", { label: "Launch audience" }),
+      );
+      const angle = await data(
+        mounted("POST", "angles", {
+          audienceId: audience.id,
+          name: "Old angle",
+          description: "Show the old launch",
+        }),
+      );
+      const { path, accept, reject } = await campaignProposal({
+        audienceId: audience.id,
+        angleIds: [angle.id],
+      });
+      const selection = async () =>
+        (await data(mounted("GET", path))).proposalSelection;
+      expect(await selection()).toEqual({
+        audienceName: "Launch audience",
+        angleNames: ["Old angle"],
+      });
+      const body = { expectedVersion: 1 };
+      await data(
+        mounted("POST", `angles/${angle.id}/archive`, {
+          expectedVersion: angle.version,
+        }),
+      );
+      expect(await selection()).toEqual({
+        audienceName: "Launch audience",
+        angleNames: [null],
+      });
+      expect((await mounted("POST", accept, body)).status).toBe(422);
+      await data(
+        mounted("POST", `audiences/${audience.id}/archive`, {
+          expectedVersion: audience.version,
+        }),
+      );
+      expect((await mounted("POST", accept, body)).status).toBe(422);
+      expect(await selection()).toEqual({
+        audienceName: null,
+        angleNames: [null],
+      });
+      expect((await data(mounted("GET", path))).proposal.state).toBe(
+        "proposed",
+      );
+      const rejected = await data(mounted("POST", reject, body));
+      expect(rejected).toMatchObject({
+        state: "rejected",
+        version: 2,
+        acceptedCampaignId: null,
+      });
+      expect(await data(mounted("POST", reject, body))).toEqual(rejected);
+      expect(
+        (await mounted("POST", accept, { expectedVersion: 2 })).status,
+      ).toBe(409);
+      expect(
+        await fixture.client`SELECT id FROM planning_campaigns WHERE workspace_id=${workspaceId}`,
+      ).toEqual([]);
+    });
+
+    it("refuses a campaign proposal without exact requester, workspace and completion evidence, even on replay", async () => {
+      if (!fixture) throw Error("Missing Planning fixture");
+      const { path, requestId, accept, reject } = await campaignProposal({
+        objectiveText: "Private launch",
+      });
+      const key = randomUUID();
+      const body = { expectedVersion: 1 };
+      const foreignWorkspace = randomUUID();
+      await fixture.client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${foreignWorkspace},'Other P19 workspace',${actorId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${foreignWorkspace},${actorId})`;
+      });
+      expect(
+        (
+          await mounted("POST", accept, body, key, {
+            workspaceId: foreignWorkspace,
+          })
+        ).status,
+      ).toBe(404);
+      const owner = bound.clerkUserId;
+      const memberId = randomUUID();
+      bound.clerkUserId = `p19-member-${randomUUID()}`;
+      await fixture.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${bound.clerkUserId})`;
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${memberId})`;
+      expect((await data(mounted("GET", path))).proposal).toBeUndefined();
+      expect((await mounted("POST", accept, body)).status).toBe(404);
+      bound.clerkUserId = owner;
+      await data(mounted("POST", reject, body, key));
+      await fixture.client`UPDATE identity_workspaces SET owner_user_id=${memberId} WHERE id=${workspaceId}`;
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${actorId}`;
+      expect([403, 404]).toContain(
+        (await mounted("POST", reject, body, key)).status,
+      );
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${actorId})`;
+      await fixture.client`UPDATE identity_workspaces SET owner_user_id=${actorId} WHERE id=${workspaceId}`;
+      await fixture.client`UPDATE planning_proposals SET draft_payload='{"objectiveText":"Other launch"}' WHERE workspace_id=${workspaceId} AND request_id=${requestId}`;
+      expect((await data(mounted("GET", path))).proposal).toBeUndefined();
+      expect((await mounted("POST", reject, body, key)).status).toBe(404);
+      expect(await auditRows()).toHaveLength(0);
+    });
+
+    async function completedAngleSuggestions(
+      label = "Controlled completed P06 audience",
+    ) {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const audience = await data(mounted("POST", "audiences", { label }));
+      const created = await mounted("POST", "angle-suggestions", {
+        audienceId: audience.id,
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(202);
+      expect(created.body.data.state).toBe("unavailable");
+      const requestId: string = created.body.data.id;
+      const suggestions = Array.from({ length: 5 }, (_, index) => ({
+        name: `${label} angle ${index + 1}`,
+        description: `Controlled original description ${index + 1}`,
+      }));
+      const { operationId, reservationId, deliveryReference } =
+        await completeControlledRequest(requestId, { suggestions });
       const [proof] =
         await fixture.client`SELECT r.state,r.provider_operation_id,a.ordinal,a.phase,a.remote_operation_id,a.billing_reservation_id,a.delivery_reference,a.validated_output,a.settlement_state,a.dispatch_marked_at,a.completed_at,a.ended_at FROM planning_requests r JOIN planning_request_attempts a ON a.workspace_id=r.workspace_id AND a.request_id=r.id AND a.ordinal=r.attempt WHERE r.workspace_id=${workspaceId} AND r.id=${requestId}`;
       expect(proof).toMatchObject({
