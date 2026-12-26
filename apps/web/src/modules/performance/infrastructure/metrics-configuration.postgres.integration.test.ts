@@ -495,7 +495,7 @@ describe.skipIf(!url)(
       });
     });
 
-    it("opens and reloads the one Planning draft from a genuine accepted learning", async () => {
+    it("opens and reloads one Planning draft after concurrent acceptance of a learning", async () => {
       const { learning, firstCohort } = await cohortLearning(false);
       expect(learning).toMatchObject({
         status: "ready",
@@ -512,8 +512,14 @@ describe.skipIf(!url)(
       expect(decision.state).toBe("proposed");
       const path = `decisions/${decision.id}`;
       const command = { expectedVersion: decision.version, state: "accepted" };
+      const accept = () =>
+        acceptDecision(req(path, "PATCH", command), route(decision.id));
+      const attempts = await Promise.all([accept(), accept()]);
+      expect(attempts.map((response) => response.status).sort()).toEqual([
+        200, 409,
+      ]);
       const accepted = await payload(
-        await acceptDecision(req(path, "PATCH", command), route(decision.id)),
+        attempts[0].ok ? attempts[0] : attempts[1],
       );
       const receipts = await h.client`
         SELECT r.id,r.campaign_id,o.evidence_hash
@@ -556,10 +562,7 @@ describe.skipIf(!url)(
         await payload(await readPlanning(new Request(campaignUrl))),
       ).toEqual(campaign);
 
-      const repeated = await acceptDecision(
-        req(path, "PATCH", command),
-        route(decision.id),
-      );
+      const repeated = await accept();
       expect(repeated.status).toBe(409);
       const [counts] = await h.client`
         SELECT
@@ -581,6 +584,94 @@ describe.skipIf(!url)(
       ).toBe(404);
       expect((await readPlanning(new Request(campaignUrl))).status).toBe(404);
     }, 120000);
+
+    async function expectExpiryWhileSaving(
+      expiry: "learning" | "coverage",
+      handoff: () => Promise<Response>,
+    ) {
+      // Age only one input, so each expiry check is exercised independently.
+      if (expiry === "coverage")
+        await h.client`UPDATE performance_coverage_segments
+          SET verified_at=clock_timestamp()-interval '23 hours'
+          WHERE workspace_id=${owner.workspaceId} AND metric='impressions'`;
+      else
+        await h.client`UPDATE performance_learnings
+          SET computed_at=clock_timestamp()-interval '23 hours'
+          WHERE workspace_id=${owner.workspaceId}`;
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now");
+      const original = performancePlanningHandoff.acceptRecommendation;
+      const adapter = vi
+        .spyOn(performancePlanningHandoff, "acceptRecommendation")
+        .mockImplementationOnce(async (input) => {
+          const created = await original(input);
+          clock.mockReturnValue(now + 2 * 60 * 60 * 1000);
+          return created;
+        });
+      try {
+        expect((await handoff()).status).toBe(409);
+        expect(adapter).toHaveBeenCalledOnce();
+        expect(adapter).toHaveResolvedWith({
+          acknowledgmentId: expect.any(String),
+          replayed: false,
+        });
+      } finally {
+        adapter.mockRestore();
+        clock.mockRestore();
+      }
+    }
+
+    it.each(["learning", "coverage"] as const)(
+      "rolls back initial acceptance if %s expires while Planning saves the draft",
+      async (expiry) => {
+        const { learning } = await cohortLearning(false);
+        const decision = await payload(
+          await proposeDecision(
+            req("decisions", "POST", { learningId: learning.id }),
+            route(),
+          ),
+        );
+        await expectExpiryWhileSaving(expiry, () =>
+          acceptDecision(
+            req(`decisions/${decision.id}`, "PATCH", {
+              expectedVersion: decision.version,
+              state: "accepted",
+            }),
+            route(decision.id),
+          ),
+        );
+        expect(
+          await payload(await listDecisions(req("decisions"), route())),
+        ).toEqual([
+          expect.objectContaining({
+            id: decision.id,
+            state: "proposed",
+            version: decision.version,
+            planningCampaignId: null,
+          }),
+        ]);
+        const [effects] = await h.client`
+          SELECT
+            (SELECT count(*)::int FROM performance_handoff_outbox WHERE workspace_id=${owner.workspaceId}) AS outbox,
+            (SELECT count(*)::int FROM planning_recommendation_receipts WHERE workspace_id=${owner.workspaceId}) AS receipts,
+            (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${owner.workspaceId}) AS campaigns,
+            (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${owner.workspaceId}
+              AND action IN ('planning.campaign.created', 'performance.decision.transitioned')) AS audits,
+            used::text, held::text
+          FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='planning.campaigns'
+        `;
+        expect(effects).toEqual({
+          outbox: 0,
+          receipts: 0,
+          campaigns: 0,
+          audits: 0,
+          used: "0",
+          held: "0",
+        });
+      },
+      120_000,
+    );
+
     // Only the pending persistence boundary is controlled. Current acceptance
     // itself creates the draft and acknowledgement atomically (covered above).
     async function pendingDecision() {
@@ -823,39 +914,27 @@ describe.skipIf(!url)(
         used: "0",
       });
     }, 120_000);
-    it("rolls back an in-flight pending draft if its evidence expires while Planning is saving", async () => {
-      const { read, resume, effects } = await pendingDecision();
-      const review = (await read()).handoffRecovery.review;
-      const now = Date.now();
-      const clock = vi.spyOn(Date, "now");
-      const original = performancePlanningHandoff.acceptRecommendation;
-      const adapter = vi
-        .spyOn(performancePlanningHandoff, "acceptRecommendation")
-        .mockImplementationOnce(async (input) => {
-          const created = await original(input);
-          clock.mockReturnValue(now + 25 * 60 * 60 * 1000);
-          return created;
+    it.each(["learning", "coverage"] as const)(
+      "rolls back a pending draft if %s expires while Planning is saving",
+      async (expiry) => {
+        const { read, resume, effects } = await pendingDecision();
+        const review = (await read()).handoffRecovery.review;
+        await expectExpiryWhileSaving(expiry, () => resume(review));
+        expect(await effects()).toMatchObject({
+          receipts: 0,
+          campaigns: 0,
+          used: "0",
         });
-      try {
-        expect((await resume(review)).status).toBe(409);
-        expect(adapter).toHaveBeenCalledOnce();
-      } finally {
-        adapter.mockRestore();
-        clock.mockRestore();
-      }
-      expect(await effects()).toMatchObject({
-        receipts: 0,
-        campaigns: 0,
-        used: "0",
-      });
-      expect((await read()).handoffRecovery.review).toBe(review);
-      expect((await resume(review)).status).toBe(200);
-      expect(await effects()).toMatchObject({
-        receipts: 1,
-        campaigns: 1,
-        used: "1",
-      });
-    }, 120_000);
+        expect((await read()).handoffRecovery.review).toBe(review);
+        expect((await resume(review)).status).toBe(200);
+        expect(await effects()).toMatchObject({
+          receipts: 1,
+          campaigns: 1,
+          used: "1",
+        });
+      },
+      120_000,
+    );
     it("requires fresh owner authority for a pending draft including the same workspace member", async () => {
       const { read, resume, effects } = await pendingDecision();
       const review = (await read()).handoffRecovery.review;

@@ -1408,8 +1408,10 @@ async function withMetaTransaction<T>(
   requestedDeadline = performance.now() + 60_000,
 ): Promise<T> {
   const db = getDb();
-  return db.transaction(async (tx) => {
-    const deadlineAt = Math.min(requestedDeadline, performance.now() + 60_000);
+  const deadlineAt = Math.min(requestedDeadline, performance.now() + 60_000);
+  const expired = Promise.withResolvers<never>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const transaction = db.transaction(async (tx) => {
     const boundedTx = withRemainingStatementBudget(tx, deadlineAt);
     await setRemainingStatementTimeout(tx, deadlineAt);
     await requireWorkspaceInTransaction(boundedTx, actor, workspaceId, role);
@@ -1421,8 +1423,41 @@ async function withMetaTransaction<T>(
     assertDeadline(deadlineAt);
     await setRemainingStatementTimeout(tx, deadlineAt);
     assertDeadline(deadlineAt);
+    // Only bound the acknowledgement after the last rollback-safe check.
+    // PostgreSQL may already have committed. Leave the connection with the
+    // driver until it settles, even if the caller stops waiting first.
+    timer = setTimeout(
+      () => expired.reject(unknownCommitOutcome()),
+      Math.ceil(deadlineAt - performance.now()),
+    );
     return result;
   });
+  try {
+    const result = await Promise.race([transaction, expired.promise]);
+    // A late driver callback can run before the timer on a busy event loop.
+    if (performance.now() >= deadlineAt) throw unknownCommitOutcome();
+    return result;
+  } catch (error) {
+    // Losing the driver response before the timer fires is also ambiguous.
+    if (
+      timer === undefined ||
+      error instanceof IdentityError ||
+      isUniqueViolation(error)
+    )
+      throw error;
+    throw unknownCommitOutcome(500);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function unknownCommitOutcome(status = 504) {
+  return new IdentityError(
+    "INTERNAL_ERROR",
+    "The Meta connection outcome is unknown. Check the saved state before trying again.",
+    status,
+    { outcome: "unknown" },
+  );
 }
 
 function setRemainingStatementTimeout(tx: AppTx, deadlineAt: number) {
