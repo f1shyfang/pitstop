@@ -1355,19 +1355,33 @@ try {
       await other
         .getByRole("textbox", { name: "Workspace name" })
         .fill(competing);
-      await action(
-        "Save a competing workspace name",
-        () => other.getByRole("button", { name: "Save name" }).click(),
-        other,
-      );
+      const submitName = async (target, label, status) => {
+        const save = target.getByRole("button", {
+          name: "Save name",
+          exact: true,
+        });
+        await expect(save).toBeEnabled();
+        const [response] = await Promise.all([
+          target.waitForResponse(
+            (r) =>
+              r.request().method() === "PATCH" &&
+              r.url() === `${state.url}/api/identity/workspaces/${workspaceId}`,
+          ),
+          action(label, () => save.click(), target),
+        ]);
+        expect(response.status()).toBe(status);
+      };
+      await submitName(other, "Save a competing workspace name", 200);
       await expect(other.locator(".workspace-select")).toContainText(competing);
       await capture("rename-second-session-competing", other);
       await expect(textbox("Workspace name")).toHaveValue(draft);
-      if (await button("Save name").isEnabled()) {
-        await action("Submit the stale workspace name", () =>
-          button("Save name").click(),
-        );
-      }
+      await submitName(page, "Submit the stale workspace name", 409);
+      await expect(
+        page.getByText(
+          "The workspace changed. Reload its current name before reviewing your draft.",
+          { exact: true },
+        ),
+      ).toBeVisible();
       await expect(button("Save name")).toBeDisabled();
       await button("Reload current workspace name").click();
       await expect(
@@ -1376,9 +1390,7 @@ try {
       await expect(textbox("Workspace name")).toHaveValue(draft);
       await capture("rename-before-review");
       await button("Use current version for this draft").click();
-      await action("Save the reviewed draft", () =>
-        button("Save name").click(),
-      );
+      await submitName(page, "Save the reviewed draft", 200);
       await expect(page.locator(".workspace-select")).toContainText(draft);
       await page.reload();
       await expect(page.locator(".workspace-select")).toContainText(draft);
