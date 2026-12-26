@@ -260,6 +260,12 @@ jobs:
           PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
           export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/repository-account-status.postgres.integration.test.ts \
             src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts \
             src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-publishing-connection.postgres.integration.test.ts \
