@@ -65,21 +65,42 @@ it("runs media during a social outage and hides failure details", async () => {
   expect(t.media).toHaveBeenCalledWith(2);
 });
 
-it("alternates a single slot and hands unused slots to the other queue", async () => {
-  const t = setup();
-  for (let i = 0; i < 4; i++) {
-    expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
-      data: { claimed: 1 },
-    });
+it("rejects a shared single slot without touching either queue, even on cold start", async () => {
+  for (let i = 0; i < 3; i++) {
+    const t = setup();
+    expect((await t.post({ limit: 1 })).status).toBe(400);
+    expect(t.media).not.toHaveBeenCalled();
+    expect(t.social).not.toHaveBeenCalled();
   }
-  expect(t.media).toHaveBeenCalledTimes(2);
-  expect(t.social).toHaveBeenCalledTimes(2);
+});
+
+it.each([2, 3, 9, 20])(
+  "gives both busy queues capacity across fresh handlers with limit %i",
+  async (limit) => {
+    for (let i = 0; i < 3; i++) {
+      const t = setup();
+      const share = Math.ceil(limit / 2);
+      t.social.mockResolvedValueOnce({ claimed: share, completed: 0 });
+      t.media.mockResolvedValueOnce({ claimed: limit - share, completed: 0 });
+      expect(await (await t.post({ limit })).json()).toMatchObject({
+        data: { claimed: limit },
+      });
+      expect(t.social).toHaveBeenCalledWith(expect.anything(), share);
+      expect(t.media).toHaveBeenCalledWith(limit - share);
+    }
+  },
+);
+
+it("lets the media queue use an empty social share", async () => {
+  const t = setup();
   t.social.mockResolvedValueOnce({ claimed: 0, completed: 0 });
-  expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
-    data: { claimed: 1, completed: 1 },
-  });
-  t.media.mockResolvedValueOnce({ claimed: 0, completed: 0 });
-  expect(await (await t.post({ limit: 1 })).json()).toMatchObject({
-    data: { claimed: 1, completed: 0 },
-  });
+  expect((await t.post({ limit: 2 })).status).toBe(200);
+  expect(t.media).toHaveBeenCalledWith(2);
+});
+
+it("reserves the whole social allocation on ambiguous failure", async () => {
+  const t = setup();
+  t.social.mockRejectedValueOnce(new Error("after commit"));
+  expect((await t.post({ limit: 3 })).status).toBe(500);
+  expect(t.media).toHaveBeenCalledWith(1);
 });

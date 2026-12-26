@@ -1,4 +1,5 @@
 import "server-only";
+import { datasetConfiguration } from "@repo/env/datasets";
 import { sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { type AppTx, getDb } from "@/lib/db";
@@ -26,20 +27,24 @@ import type {
 import { createSocialRetrieval } from "../application/rag-preparation";
 import {
   authorizeOperationSource,
+  authorizeRunStatus,
+  currentAccess,
   type SourcePolicy,
 } from "../application/source-authorization";
-import { canonical } from "../domain/context";
+import { canonical, hash } from "../domain/context";
 import {
   type Context,
   type Platform,
   SocialPostError,
   type SocialRequestKey,
 } from "../domain/contracts";
+import { socialModelIdentity } from "../domain/model-identity";
 import { createSocialTextRunner, socialTextKey } from "../domain/operations";
 import { createSocialTextModel, type ModelManifest } from "./ai";
 import { loadSocialModelConfig } from "./model-runtime";
-import { checkSocialStorage, deployment, socialHealth } from "./readiness";
+import { checkSocialStorage, deployment, socialModeHealth } from "./readiness";
 import { createSocialReceipts } from "./social-receipts";
+import { createSocialReconciler } from "./social-reconciliation";
 import {
   loadOperationSource,
   type PreparationInput,
@@ -78,6 +83,47 @@ function sameActor(access: SocialAccess, id: SocialOperationId) {
     throw new SocialPostError("NOT_FOUND", 404);
 }
 
+// Bind the settlement version before a provider can be called. There is
+// no delivery receipt yet at quote time. Retain only noncontent identifiers.
+const pinAction = "creative.social_settlement_policy.pinned";
+function pin(binding: SocialOperationBinding, settlementPolicyVersion: string) {
+  const {
+    actorId,
+    inputHash,
+    requestHash,
+    modelManifestVersion,
+    stagePlanVersion,
+    policyVersion,
+  } = binding;
+  return {
+    actorId,
+    inputHash,
+    requestHash,
+    modelManifestVersion,
+    stagePlanVersion,
+    settlementPolicyVersion,
+    policyVersion,
+  };
+}
+async function requirePinnedPolicy(
+  tx: AppTx,
+  id: SocialOperationId,
+  settlementVersion: string,
+) {
+  const [row] = await tx.execute(sql`
+    SELECT 1 FROM creative_social_operation_bindings b
+    WHERE b.workspace_id=${id.workspaceId} AND b.actor_id=${id.actorId} AND b.operation_id=${id.operationId}
+    AND (b.policy_version NOT LIKE 'v2@%' OR EXISTS (
+      SELECT 1 FROM identity_audit_events e WHERE e.id=b.quote_id AND e.workspace_id=b.workspace_id
+      AND e.actor_kind='system' AND e.action=${pinAction} AND e.target_type='social_operation' AND e.target_id=b.operation_id
+      AND e.metadata=jsonb_build_object('actorId',b.actor_id,'inputHash',b.input_hash,'requestHash',b.request_hash,
+        'modelManifestVersion',b.model_manifest_version,'stagePlanVersion',b.stage_plan_version,
+        'settlementPolicyVersion',${settlementVersion}::text,'policyVersion',b.policy_version)
+      FOR SHARE OF e))
+    FOR SHARE OF b`);
+  if (!row) throw new SocialPostError("SETTLEMENT_POLICY_UNAVAILABLE", 503);
+}
+
 export function socialServices(
   platform: Platform,
   service?: ServiceCapability,
@@ -85,11 +131,12 @@ export function socialServices(
   const cfg = deployment();
   const settings = loadSocialModelConfig(platform);
   if (!settings) return unavailable();
-  const { manifest } = settings;
+  const { manifest, pins } = settings;
   if (!manifest.generationServedId || !manifest.checkerServedId)
     return unavailable();
   const model = createSocialTextModel(settings);
-  const receipts = createSocialReceipts({
+  const approved = createSocialReceipts({
+    platform,
     settlementPolicyVersion: cfg.settlementPolicyVersion,
     stagePlanVersion: cfg.stagePlanVersion,
     manifest: {
@@ -98,6 +145,17 @@ export function socialServices(
       checkerServedId: manifest.checkerServedId,
     },
   });
+  const requirePolicy = (tx: AppTx, id: SocialOperationId) =>
+    requirePinnedPolicy(tx, id, cfg.settlementPolicyVersion);
+  // Cancellation and watchdog expiry can issue a receipt without dispatch.
+  // Never re-label an existing hold with the current deployment's version.
+  const receipts = {
+    ...approved,
+    async issue(tx: AppTx, id: SocialOperationId, version: number) {
+      await requirePolicy(tx, id);
+      return approved.issue(tx, id, version);
+    },
+  };
   const settlement = createSocialSettlement(receipts);
   const retrieval = model.available(platform, "rag")
     ? optionalRetrieval(manifest, service)
@@ -105,9 +163,29 @@ export function socialServices(
   const policy: SourcePolicy = {
     manifest,
     stagePlanVersion: cfg.stagePlanVersion,
-    policyVersion: cfg.policyVersion,
+    policyVersion: `v2@${cfg.policyVersion}`,
+    pins,
     inputBudgeter: settings.inputBudgeter,
     retrieval: retrieval?.sources,
+  };
+  if (policy.policyVersion.length > 200) unavailable();
+  // Local configuration only. Health and live authority are independent
+  // gates. Post-embedding work must not require a second unused allowance.
+  const modeReady = (mode: SocialMode) => {
+    if (!model.available(platform, mode)) return false;
+    try {
+      socialModelIdentity(manifest, mode, pins);
+      if (mode === "brand_only") return true;
+      if (!retrieval) return false;
+      const config = datasetConfiguration();
+      return (
+        config.enabled === "true" &&
+        config.embeddingModel === manifest.embeddingServedId &&
+        config.maxAiCalls > 0
+      );
+    } catch {
+      return false;
+    }
   };
   const gates = async (
     tx: AppTx,
@@ -115,24 +193,33 @@ export function socialServices(
     mode: SocialMode,
     selection: SocialSelection,
     preparing = false,
+    exclusions: string[] = [],
   ) => {
     if (
       platform !== selection.platform ||
       access.permission !== "generate" ||
-      !model.available(platform, mode) ||
-      !(
-        await socialHealth(tx, access.workspaceId, manifest.version)
-      )?.enabledModes.includes(mode)
+      !modeReady(mode) ||
+      !(await socialModeHealth(tx, access.workspaceId, platform, mode, policy))
     )
       unavailable();
     if (
       mode === "rag" &&
-      (!retrieval ||
-        (preparing && !(await retrieval.canRetrieve(tx, access, selection))))
+      preparing &&
+      !(await retrieval?.canRetrieve(tx, access, selection, exclusions))
     )
       unavailable();
   };
-  return { policy, model, receipts, settlement, retrieval, gates };
+  return {
+    policy,
+    model,
+    receipts,
+    settlement,
+    retrieval,
+    gates,
+    modeReady,
+    requirePolicy,
+    settlementPolicyVersion: cfg.settlementPolicyVersion,
+  };
 }
 export function socialRuntime(access: SocialAccess, platform: Platform) {
   const services = socialServices(platform);
@@ -151,7 +238,8 @@ export function socialRuntime(access: SocialAccess, platform: Platform) {
     mode: SocialMode,
     selection: SocialSelection,
     preparing = false,
-  ) => gates(tx, access, mode, selection, preparing);
+    exclusions: string[] = [],
+  ) => gates(tx, access, mode, selection, preparing, exclusions);
   const authorize = async (tx: AppTx, id: SocialOperationId) => {
     sameActor(access, id);
     const current = await socialIdentity.authorize(
@@ -164,6 +252,7 @@ export function socialRuntime(access: SocialAccess, platform: Platform) {
   const runner = createSocialTextRunner({
     db: getDb(),
     model,
+    pins: policy.pins,
     authorize,
     receipts,
     retrieval: retrieval?.stage,
@@ -189,7 +278,9 @@ export function socialWorkerRuntime(
   const runner = createSocialTextRunner({
     db: getDb(),
     model,
+    pins: policy.pins,
     receipts,
+    reconcile: createSocialReconciler(getDb(), service),
     retrieval: retrieval?.stage,
     authorize: async (tx, id) => {
       let access: SocialDispatchAccess;
@@ -207,6 +298,7 @@ export function socialWorkerRuntime(
         throw error;
       }
       const source = await authorizeOperationSource(tx, access, id, policy);
+      await services.requirePolicy(tx, id);
       await gates(tx, access, source.context.mode, source.context.brief);
       return source;
     },
@@ -226,13 +318,22 @@ export async function capabilityServices(tx: AppTx, access: SocialAccess) {
   const selection = await defaultSelection(tx, access);
   if (!selection) return null;
   const runtime = socialRuntime(access, selection.platform);
-  const { model, retrieval, billing, runner } = runtime;
-  const health = await socialHealth(
-    tx,
-    access.workspaceId,
-    model.manifest.version,
-  );
-  if (!health?.enabledModes.length) return unavailable();
+  const { modeReady, policy, retrieval, billing, runner } = runtime;
+  const enabled: SocialMode[] = [];
+  for (const mode of ["brand_only", "rag"] as const) {
+    if (
+      modeReady(mode) &&
+      (await socialModeHealth(
+        tx,
+        access.workspaceId,
+        selection.platform,
+        mode,
+        policy,
+      ))
+    )
+      enabled.push(mode);
+  }
+  if (!enabled.length) return unavailable();
   await checkSocialStorage(tx);
   return {
     brand_confirmed_purposes: createSocialBrand(
@@ -247,13 +348,16 @@ export async function capabilityServices(tx: AppTx, access: SocialAccess) {
     billing_social_actions: billing.billing_social_actions,
     async creative_text_runner() {
       const modes = await runner.creative_text_runner(tx, access);
-      return health.enabledModes.filter(
-        (mode) =>
-          modes.includes(mode) && model.available(selection.platform, mode),
-      );
+      return enabled.filter((mode) => modes.includes(mode));
     },
     async canRetrieve() {
-      return !!retrieval && retrieval.canRetrieve(tx, access, selection);
+      if (!retrieval || !enabled.includes("rag")) return false;
+      try {
+        return await retrieval.canRetrieve(tx, access, selection);
+      } catch (error) {
+        if (error instanceof IdentityError) throw error;
+        return false;
+      }
     },
   };
 }
@@ -266,6 +370,150 @@ export function operationIdentity(access: SocialAccess, operationId: string) {
   };
 }
 
+function conflict(): never {
+  throw new SocialPostError("IDEMPOTENCY_CONFLICT");
+}
+
+type Stored = Awaited<ReturnType<typeof loadOperationSource>>;
+async function priorSource(tx: AppTx, id: SocialOperationId) {
+  const [found] =
+    await tx.execute(sql`SELECT 1 FROM creative_social_operation_bindings
+    WHERE workspace_id=${id.workspaceId} AND actor_id=${id.actorId} AND operation_id=${id.operationId}`);
+  return found ? loadOperationSource(tx, id) : null;
+}
+
+// A binding exists as soon as a quote is issued, before a job or reservation.
+// Verify the immutable funding coordinates before returning either kind of replay.
+async function verifiedQuote(
+  tx: AppTx,
+  id: SocialOperationId,
+  { binding: b }: Stored,
+  key: SocialRequestKey,
+) {
+  const { workspaceId, actorId, operationId } = id;
+  const { purpose, contextId, inputHash, use, target } = key;
+  const requestHash = hash({
+    ...id,
+    purpose,
+    contextId,
+    inputHash,
+    use,
+    target,
+  });
+  if (
+    b.workspaceId !== workspaceId ||
+    b.actorId !== actorId ||
+    b.operationId !== operationId ||
+    b.purpose !== purpose ||
+    b.contextId !== contextId ||
+    b.inputHash !== inputHash ||
+    b.requestHash !== requestHash
+  )
+    conflict();
+  const action =
+    purpose === "full"
+      ? "generate"
+      : purpose === "recovery_prepare"
+        ? "prepare"
+        : purpose;
+  const [row] = await tx.execute<{ units: string; expiresAt: string }>(sql`
+    SELECT q.units::text AS units,q.expires_at AS "expiresAt" FROM billing_quotes q
+    WHERE q.id=${b.quoteId} AND q.actor_id=${actorId} AND q.workspace_id=${workspaceId}
+      AND q.action=${`creative.social.${action}`} AND q.input_hash=${hash({ requestHash })}
+      AND q.accepted_operation_id::text IS NOT DISTINCT FROM ${b.reservationId}
+      AND (q.accepted_operation_id IS NULL OR EXISTS (
+        SELECT 1 FROM billing_operations f JOIN creative_social_text_operations o ON o.reservation_id=f.id::text
+        WHERE f.id=q.accepted_operation_id AND f.quote_id=q.id AND f.account_id=q.account_id
+          AND f.action=q.action AND f.payload_hash=q.input_hash AND f.actor_id=q.actor_id AND f.workspace_id=q.workspace_id
+          AND o.workspace_id=${workspaceId} AND o.actor_id=${actorId} AND o.operation_id=${operationId}))
+    FOR SHARE OF q`);
+  if (!row) conflict();
+  return {
+    operationId,
+    quoteId: b.quoteId,
+    units: row.units,
+    expiresAt: new Date(row.expiresAt).toISOString(),
+  };
+}
+async function boundWork(
+  tx: AppTx,
+  access: SocialAccess,
+  id: SocialOperationId,
+  source: Stored,
+) {
+  const { context, work, binding } = source;
+  const rt = socialRuntime(access, context.brief.platform);
+  const key = socialTextKey(
+    access,
+    id.operationId,
+    context,
+    work,
+    rt.model.manifest,
+    rt.policy.pins,
+  );
+  const quote = await verifiedQuote(tx, id, source, key);
+  const existing = await rt.runner.lookup(tx, key);
+  if (
+    !!existing !== !!binding.reservationId ||
+    (existing &&
+      (existing.id !== id.operationId || existing.purpose !== work.purpose))
+  )
+    conflict();
+  if (
+    existing?.phase === "completed" &&
+    (work.purpose === "full" || work.purpose === "refine")
+  ) {
+    // Do not require a published refinement's parent to still be a head.
+    // GET resolves current heads and checks under the live source guard.
+    await authorizeRunStatus(tx, access, id, rt.policy);
+    return { rt, key, quote, existing: { ...existing, checks: {} } };
+  }
+  await rt.authorize(tx, id);
+  if (!existing) {
+    await rt.requirePolicy(tx, id);
+    await rt.ensureMode(
+      tx,
+      context.mode,
+      context.brief,
+      work.purpose === "prepare",
+      context.exclusions,
+    );
+  }
+  return { rt, key, quote, existing };
+}
+
+// Called before a generation quote resolves a *new* revision target.
+export async function replayGenerationQuote(
+  tx: AppTx,
+  access: SocialAccess,
+  operationId: string,
+  contextId: string,
+  refine?: {
+    revisionId: string;
+    expectedSelectionVersion: number;
+    instruction: string;
+    processing: "allowed";
+  },
+) {
+  await currentAccess(tx, access, true);
+  const id = operationIdentity(access, operationId);
+  const source = await priorSource(tx, id);
+  if (!source) return null;
+  const { work, context } = source;
+  if (
+    context.id !== contextId ||
+    (refine
+      ? work.purpose !== "refine" ||
+        work.revisionId !== refine.revisionId ||
+        work.expectedSelectionVersion !== refine.expectedSelectionVersion ||
+        work.refinement.instruction !== refine.instruction ||
+        work.refinement.processing !== refine.processing
+      : work.purpose !== "full" || work.setId !== operationId)
+  )
+    conflict();
+  return (await boundWork(tx, access, id, source)).quote;
+}
+
 export async function quoteSocialWork(
   tx: AppTx,
   access: SocialAccess,
@@ -273,42 +521,33 @@ export async function quoteSocialWork(
   context: Context | PreparationInput,
   work: SocialWork,
 ) {
-  const { workspaceId, actor } = access;
+  await currentAccess(tx, access, true);
   const id = operationIdentity(access, operationId);
+  const previous = await priorSource(tx, id);
+  if (previous) {
+    if (
+      canonical(previous.work) !== canonical(work) ||
+      canonical(previous.context) !== canonical(context)
+    )
+      conflict();
+    return (await boundWork(tx, access, id, previous)).quote;
+  }
   const runtime = socialRuntime(access, context.brief.platform);
   await runtime.ensureMode(
     tx,
     context.mode,
     context.brief,
     work.purpose === "prepare",
+    context.exclusions,
   );
   const key = socialTextKey(
-    { workspaceId, actor },
+    access,
     operationId,
     context,
     work,
     runtime.model.manifest,
+    runtime.policy.pins,
   );
-  const [existing] = await tx.execute<{
-    quoteId: string;
-    inputHash: string;
-    units: string;
-    expiresAt: string;
-  }>(sql`
-  SELECT o.quote_id as "quoteId",o.input_hash as "inputHash",q.units::text as units,q.expires_at as "expiresAt"
-  FROM creative_social_operation_bindings o JOIN billing_quotes q ON q.id=o.quote_id
-  WHERE o.workspace_id=${workspaceId} AND o.actor_id=${id.actorId} AND o.operation_id=${operationId}`);
-  if (existing) {
-    if (existing.inputHash !== key.inputHash)
-      throw new SocialPostError("IDEMPOTENCY_CONFLICT");
-    await runtime.authorize(tx, id);
-    return {
-      operationId,
-      quoteId: existing.quoteId,
-      units: existing.units,
-      expiresAt: new Date(existing.expiresAt).toISOString(),
-    };
-  }
   const quote = await runtime.billing.quote(tx, key);
   const { brief } = context;
   const binding = {
@@ -331,6 +570,11 @@ export async function quoteSocialWork(
     requestHash: quote.requestHash,
   } as SocialOperationBinding;
   await saveOperationSource(tx, access, binding, work);
+  if (binding.policyVersion.startsWith("v2@")) {
+    await tx.execute(sql`INSERT INTO identity_audit_events(id,workspace_id,actor_kind,action,target_type,target_id,metadata)
+      VALUES (${quote.quoteId},${id.workspaceId},'system',${pinAction},'social_operation',${operationId},
+        ${JSON.stringify(pin(binding, runtime.settlementPolicyVersion))}::jsonb)`);
+  }
   await runtime.authorize(tx, id);
   return {
     operationId,
@@ -345,28 +589,11 @@ export async function enqueueSocialWork(
   operationId: string,
   quoteId: string,
 ) {
+  await currentAccess(tx, access, true);
   const id = operationIdentity(access, operationId);
-  const { binding, context, work } = await loadOperationSource(tx, id);
-  if (binding.quoteId !== quoteId)
-    throw new SocialPostError("IDEMPOTENCY_CONFLICT");
-  const rt = socialRuntime(access, context.brief.platform);
-  const key: SocialRequestKey = socialTextKey(
-    access,
-    operationId,
-    context,
-    work,
-    rt.model.manifest,
-  );
-  if (key.inputHash !== binding.inputHash)
-    throw new SocialPostError("IDEMPOTENCY_CONFLICT");
-  await rt.authorize(tx, id);
-  const existing = await rt.runner.lookup(tx, key);
+  const source = await loadOperationSource(tx, id);
+  if (source.binding.quoteId !== quoteId) conflict();
+  const { rt, key, existing } = await boundWork(tx, access, id, source);
   if (existing) return existing;
-  await rt.ensureMode(
-    tx,
-    context.mode,
-    context.brief,
-    work.purpose === "prepare",
-  );
-  return rt.runner.enqueue(tx, key, context, quoteId);
+  return rt.runner.enqueue(tx, key, source.context, quoteId);
 }

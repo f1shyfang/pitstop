@@ -11,7 +11,7 @@ import {
   SocialPostError,
 } from "../domain/contracts";
 import type { SocialRetrievalStage } from "../domain/operations";
-import type { ModelManifest } from "../infrastructure/ai";
+import { type ModelManifest, preflightSocialFit } from "../infrastructure/ai";
 import { createSocialDatasetGeneration } from "../infrastructure/dataset-generation";
 import {
   loadOperationSource,
@@ -73,6 +73,64 @@ export function retrievalQuery(input: PreparationInput) {
   return query;
 }
 
+// Keep the first ranked pair that can actually be checked, then extend it
+// in rank order. A large leading hit must not hide a later viable pair.
+export function fitRankedExamples(
+  input: PreparationInput,
+  manifest: ModelManifest,
+  ranked: Candidate[],
+): Candidate[] {
+  const { brief, briefProcessing, facts, rules } = input;
+  function fits(examples: Candidate[]) {
+    try {
+      preflightSocialFit(
+        { brief, briefProcessing, facts, rules, examples },
+        manifest,
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof SocialPostError &&
+        error.code === "CONTEXT_TOO_LARGE"
+      )
+        return false;
+      throw error;
+    }
+  }
+  const seen = new Set<string>();
+  const rows = ranked.filter((item) => {
+    if (input.exclusions.includes(item.ref.id) || seen.has(item.canonicalId))
+      return false;
+    seen.add(item.canonicalId);
+    return true;
+  });
+  if (rows.length < 2) throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
+
+  // The UTF-8 bound is additive over doubly serialized JSON. After a
+  // failed search, skip seeds no smaller in either the full prompt or
+  // the compact LinkedIn checker. Always measure an actual pair to admit.
+  const bytes = (value: unknown) =>
+    Buffer.byteLength(canonical(canonical(value)));
+  const failed: { full: number; compact: number }[] = [];
+  for (const [i, seed] of rows.entries()) {
+    const full = bytes(seed);
+    const compact =
+      brief.platform === "linkedin" &&
+      manifest.promptVersion === "social-prompts-v2"
+        ? bytes({ id: seed.ref.id, authorId: seed.authorId, body: seed.body })
+        : full;
+    if (failed.some((f) => f.full <= full && f.compact <= compact)) continue;
+    const selected = [seed];
+    for (const candidate of rows.slice(i + 1)) {
+      if (fits([...selected, candidate])) selected.push(candidate);
+      if (selected.length === 10) break;
+    }
+    if (selected.length >= 2) return selected;
+    failed.push({ full, compact });
+  }
+  throw new SocialPostError("CONTEXT_TOO_LARGE", 422);
+}
+
 export function createSocialRetrieval(
   manifest: ModelManifest,
   service?: ServiceCapability,
@@ -126,6 +184,30 @@ export function createSocialRetrieval(
         !(await dataset.canRetrieve(tx, access, input.brief, input.exclusions))
       )
         unavailable();
+      // Reject a known-impossible brief before consuming the last embedding.
+      const { brief, briefProcessing, facts, rules } = input;
+      // Size only. Even the shortest possible pair carries two UUIDs and
+      // three SHA-256 hex digests per post. No synthetic row may leave this
+      // bound or substitute for the exact permissioned hits after ranking.
+      const examples: Candidate[] = ["a", "b"].map((body) => ({
+        platform: brief.platform,
+        body,
+        authorId: null,
+        patternIds: [],
+        processing: "allowed",
+        publicOutput: "allowed",
+        canonicalId: body.repeat(64),
+        ref: {
+          id: body.repeat(36),
+          revision: body.repeat(36),
+          contentHash: body.repeat(64),
+          permissionVersion: body.repeat(64),
+        },
+      }));
+      preflightSocialFit(
+        { brief, briefProcessing, facts, rules, examples },
+        manifest,
+      );
       const limit = datasetConfiguration().maxAiCalls;
       // The runner holds the operation lock, and records submission intent in
       // this transaction. A retry after commit cannot reserve another call.
@@ -174,19 +256,7 @@ export function createSocialRetrieval(
             unavailable();
           throw error;
         });
-      const candidates: Candidate[] = [];
-      const seen = new Set<string>();
-      for (const hit of hits) {
-        if (input.exclusions.includes(hit.ref.id)) continue;
-        const item = project(hit);
-        if (seen.has(item.canonicalId)) continue;
-        seen.add(item.canonicalId);
-        candidates.push(item);
-        if (candidates.length === 10) break;
-      }
-      if (candidates.length < 2)
-        throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
-      return candidates;
+      return fitRankedExamples(input, manifest, hits.map(project));
     },
     async recheck(tx, id, input, candidates) {
       const { access } = await dispatch(tx, id, input);

@@ -213,8 +213,8 @@ function checkValidationBudget(
   context: PromptContext,
   manifest: ModelManifest,
   budgeter?: InputBudgeter,
-): void {
-  admission(
+): number {
+  return admission(
     manifest,
     renderValidation(context, "", manifest),
     validationSchema,
@@ -232,6 +232,112 @@ export function validationHeadroom(
 ): void {
   assertContextIntegrity(context);
   checkValidationBudget(context, manifest, budgeter);
+}
+
+const preparationInputSchema = z.strictObject({
+  brief: briefSchema,
+  briefProcessing: z.literal("allowed"),
+  facts: z.array(factSchema).max(30),
+  rules: z.array(ruleSchema).max(100),
+  examples: z.array(exampleSchema.omit({ relevant: true })).max(10),
+});
+function preparationPrompt(raw: PreparationInput): PromptContext {
+  const input = preparationInputSchema.parse(raw);
+  if (input.examples.some((e) => codePoints(e.body) > 5000))
+    throw new SocialPostError("CONTEXT_TOO_LARGE", 422);
+  return {
+    ...input,
+    examples: input.examples.map((e) => ({ ...e, relevant: true as const })),
+  };
+}
+
+// Preparation checks every candidate. The most expensive five for generation
+// may differ from the most expensive five for the compact LinkedIn checker.
+// UTF-8 is additive over an escaped JSON array, independent of rank. For an
+// injected tokenizer, measure each possible ordered subset instead.
+function confirmedBound(
+  examples: Example[],
+  budgeter: InputBudgeter | undefined,
+  project: (e: Example) => unknown,
+  measure: (rows: Example[]) => number,
+) {
+  if (!budgeter) {
+    if (examples.length <= 5) return measure(examples);
+    const weighted = examples.map((example) => ({
+      example,
+      bytes: Buffer.byteLength(canonical(canonical(project(example))), "utf8"),
+    }));
+    return measure(
+      weighted
+        .sort((a, b) => b.bytes - a.bytes)
+        .slice(0, 5)
+        .map((row) => row.example),
+    );
+  }
+  if (examples.length <= 2) return measure(examples);
+  let maximum = 0;
+  function visit(start: number, selected: Example[]) {
+    if (selected.length >= 2) maximum = Math.max(maximum, measure(selected));
+    if (selected.length === 5) return;
+    for (let i = start; i < examples.length; i++)
+      visit(i + 1, [...selected, examples[i]]);
+  }
+  visit(0, []);
+  return maximum;
+}
+function downstreamBounds(
+  context: PromptContext,
+  manifest: ModelManifest,
+  budgeter?: InputBudgeter,
+) {
+  const mode = context.examples.length ? "rag" : "brand_only";
+  const generate = confirmedBound(
+    context.examples,
+    budgeter,
+    (e) => e,
+    (examples) =>
+      admission(
+        manifest,
+        renderGeneration({ ...context, mode, examples }, null),
+        generationSchema,
+        socialLimits.outputTokens.generate,
+        0,
+        budgeter,
+      ),
+  );
+  const compact =
+    context.brief.platform === "linkedin" &&
+    manifest.promptVersion === "social-prompts-v2";
+  const validate = confirmedBound(
+    context.examples,
+    budgeter,
+    compact
+      ? (e) =>
+          linkedInEvidence({ ...context, examples: [e] }).untrustedExamples[0]
+      : (e) => e,
+    (examples) =>
+      checkValidationBudget({ ...context, examples }, manifest, budgeter),
+  );
+  return { generate, validate };
+}
+
+// Pure size check for the retrieval owner. A successful bound is not a
+// relevance decision, approval to use a source or permission to dispatch.
+export function preflightSocialFit(
+  input: PreparationInput,
+  manifest: ModelManifest,
+  budgeter?: InputBudgeter,
+) {
+  const context = preparationPrompt(input);
+  const prepare = admission(
+    manifest,
+    renderPreparation(context),
+    preparationSchema,
+    socialLimits.outputTokens.prepare,
+    0,
+    budgeter,
+  );
+  return { prepare, ...downstreamBounds(context, manifest, budgeter) };
 }
 
 // Local sizing only. Reserve UUID-width identifiers and SHA-256 digests even
@@ -319,6 +425,7 @@ function observation(
 export function createSocialTextModel(config: {
   enabled: boolean;
   platform?: Platform;
+  platforms?: readonly Platform[];
   manifest: ModelManifest;
   generator: LanguageModel;
   checker: LanguageModel;
@@ -332,6 +439,7 @@ export function createSocialTextModel(config: {
     const { manifest, generator, checker } = config;
     if (
       !config.enabled ||
+      (config.platforms && !config.platforms.includes(platform)) ||
       !manifest.version.trim() ||
       !manifest.generationId.trim() ||
       !manifest.checkerId.trim() ||
@@ -450,26 +558,11 @@ export function createSocialTextModel(config: {
   }
   const preflight = {
     prepare(raw: PreparationInput) {
-      const input = z
-        .strictObject({
-          brief: briefSchema,
-          briefProcessing: z.literal("allowed"),
-          facts: z.array(factSchema).max(30),
-          rules: z.array(ruleSchema).max(100),
-          examples: z.array(exampleSchema.omit({ relevant: true })).max(10),
-        })
-        .parse(raw);
+      const input = preparationPrompt(raw);
       // Recovery can check historical examples without fresh retrieval.
       ready(input.brief.platform);
-      if (input.examples.some((e) => codePoints(e.body) > 5000))
-        throw new SocialPostError("CONTEXT_TOO_LARGE", 422);
-      const rendered = renderPreparation({
-        ...input,
-        examples: input.examples.map((e) => ({
-          ...e,
-          relevant: true as const,
-        })),
-      });
+      downstreamBounds(input, config.manifest, config.inputBudgeter);
+      const rendered = renderPreparation(input);
       return plan(
         config.checker,
         config.manifest.checkerId,

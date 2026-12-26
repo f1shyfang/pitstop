@@ -35,6 +35,7 @@ import {
   authorizeOperationSource,
   currentAccess,
   guardedLive,
+  matchesSourcePolicy,
   principal,
   recoveryTarget,
   type SourcePolicy,
@@ -63,7 +64,9 @@ async function store(tx: AppTx, access: SocialAccess, input: PreparationInput) {
     if (
       saved.stage !== "preparation" ||
       saved.actorId !== scope.actorId ||
-      saved.signature !== hash(input)
+      !matchesSourcePolicy(saved.context.policyVersion, input.policyVersion) ||
+      saved.signature !==
+        hash({ ...input, policyVersion: saved.context.policyVersion })
     )
       conflict();
     return saved.context;
@@ -215,7 +218,6 @@ export async function preparePreview(
   policy: SourcePolicy,
 ) {
   const current = await currentAccess(tx, access, true);
-  await socialIdentity.authorize(tx, current, "read");
   const scope = principal(current);
   const id = { ...scope, operationId };
   const result = async (lock = false) => {

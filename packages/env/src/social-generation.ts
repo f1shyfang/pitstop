@@ -24,6 +24,12 @@ const textPolicy = z.strictObject({
   budgetVersion: z.literal("social-limits-v1"),
   generator: model,
   checker: model,
+  platforms: z
+    .array(z.enum(["x", "linkedin"]))
+    .min(1)
+    .max(2)
+    .refine((values) => new Set(values).size === values.length)
+    .optional(),
   contextWindow: z.int().positive(),
   framingTokenReserve: z.int().positive(),
 });

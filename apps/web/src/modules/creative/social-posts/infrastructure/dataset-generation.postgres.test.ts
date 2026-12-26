@@ -53,6 +53,31 @@ async function rollback(check: (tx: AppTx) => Promise<void>) {
   ).rejects.toBe(sentinel);
 }
 
+// Give the new posts both the highest keyword and cosine ranks.
+async function leaders(tx: AppTx, count: number, duplicate: boolean) {
+  const rows = await tx.execute<{ id: string }>(sql`
+    WITH posts AS (
+      INSERT INTO dataset_posts(workspace_id)
+      SELECT ${datasetWorkspaceId} FROM generate_series(1,${count}::int)
+      RETURNING id,workspace_id
+    ), revisions AS (
+      INSERT INTO dataset_revisions(workspace_id,post_id,observed,patterns,state,created_by)
+      SELECT workspace_id,id,jsonb_build_object('platform','x','completeness','complete',
+        'body','writing writing ' || CASE WHEN ${duplicate} THEN 'same' ELSE id::text END),
+        '{}','approved','reviewer' FROM posts
+      RETURNING id,post_id,workspace_id
+    ), vectors AS (
+      INSERT INTO dataset_embeddings(workspace_id,revision_id,model,content_hash,vector)
+      SELECT workspace_id,id,${query.servedModelId},'hash','[1,0,0]' FROM revisions
+    )
+    INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics)
+    SELECT workspace_id,post_id,${secondary},1,post_id::text,'[]','[]' FROM revisions
+    RETURNING post_id AS id`);
+  await tx.execute(sql`UPDATE dataset_posts p SET current_revision_id=r.id FROM dataset_revisions r
+    WHERE p.workspace_id=${datasetWorkspaceId} AND p.id=r.post_id AND p.current_revision_id IS NULL`);
+  return rows.map(({ id }) => id);
+}
+
 describe.runIf(url)("social retrieval with native pgvector", () => {
   beforeAll(async () => {
     if (
@@ -142,6 +167,69 @@ describe.runIf(url)("social retrieval with native pgvector", () => {
       expect(
         await adapter.reload(tx, access, "x", [hits[0].ref]),
       ).toMatchObject([{ ref: hits[0].ref }]);
+    });
+  });
+  it("counts canonical bodies, not duplicate IDs or whitespace, before allowing retrieval", async () => {
+    await rollback(async (tx) => {
+      const original = "Writing İ ΓΕΣ";
+      const duplicate = "\ufeffＷＲＩＴＩＮＧ\t  i\u0307\u00a0γες\n";
+      await tx.execute(sql`UPDATE dataset_revisions SET observed=jsonb_set(observed,'{body}',
+        to_jsonb(CASE WHEN post_id=${first} THEN ${original}::text ELSE ${duplicate}::text END))
+        WHERE workspace_id=${datasetWorkspaceId}`);
+      expect(await adapter.canRetrieve(tx, access, selection)).toBe(false);
+      await expect(adapter.rank(tx, access, "x", query)).rejects.toThrow(
+        "INSUFFICIENT_EXAMPLES",
+      );
+      await tx.execute(sql`UPDATE dataset_revisions SET observed=jsonb_set(observed,'{body}',to_jsonb(${"\n\t\ufeff"}::text))
+        WHERE post_id=${second}`);
+      expect(await adapter.canRetrieve(tx, access, selection)).toBe(false);
+    });
+  });
+  it("excludes ten leading posts before both reciprocal ranks", async () => {
+    await rollback(async (tx) => {
+      await tx.execute(sql`UPDATE dataset_embeddings SET vector='[0.8,0.6,0]'
+        WHERE revision_id=(SELECT current_revision_id FROM dataset_posts WHERE id=${second})`);
+      const exclusions = await leaders(tx, 10, false);
+      expect(exclusions).toHaveLength(10);
+      expect(await adapter.canRetrieve(tx, access, selection, exclusions)).toBe(
+        true,
+      );
+      const hits = await adapter.rank(tx, access, "x", {
+        ...query,
+        exclusions,
+      });
+      expect(hits.map((h) => h.ref.id)).toEqual([first, second]);
+      expect(hits[0].score).toBeCloseTo(1 / 61 + 1 / 62, 7);
+    });
+  });
+  it("does not let duplicate bodies fill either 100-row ranking window", async () => {
+    await rollback(async (tx) => {
+      await tx.execute(
+        sql`UPDATE dataset_embeddings SET vector='[0,1,0]' WHERE workspace_id=${datasetWorkspaceId}`,
+      );
+      const copies = await leaders(tx, 101, true);
+      const hits = await adapter.rank(tx, access, "x", query);
+      expect(hits.map((h) => h.ref.id)).toEqual([
+        copies.sort()[0],
+        first,
+        second,
+      ]);
+      expect(hits[0].score).toBeCloseTo(2 / 61, 7);
+      expect(hits[0].evidence).toHaveLength(1);
+      expect(hits[1].evidence).toHaveLength(2);
+    });
+  });
+  it("allows a keyword-only candidate alongside a distinct usable semantic hit", async () => {
+    await rollback(async (tx) => {
+      await tx.execute(sql`UPDATE dataset_embeddings SET model='other'
+        WHERE revision_id=(SELECT current_revision_id FROM dataset_posts WHERE id=${first})`);
+      expect(await adapter.canRetrieve(tx, access, selection)).toBe(true);
+      const hits = await adapter.rank(tx, access, "x", query);
+      expect(hits.map((h) => h.ref.id).sort()).toEqual([first, second].sort());
+      expect(hits.map((h) => h.score)).toEqual([1 / 61, 1 / 61]);
+      expect(await adapter.canRetrieve(tx, access, selection, [second])).toBe(
+        false,
+      );
     });
   });
   it.each(["internalReview", "downstreamUse", "externalModel"])(

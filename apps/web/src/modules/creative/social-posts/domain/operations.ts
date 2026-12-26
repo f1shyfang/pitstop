@@ -2,12 +2,17 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { bigint, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
+import type { ServiceCapability } from "@/lib/jobs/service";
+import { requireSocialReconciliationInTransaction } from "@/lib/jobs/social-reconciliation";
 import {
+  type SocialDeliveryReceipt,
+  type SocialLateEvidenceLocator,
   type SocialOperationId,
+  type SocialSettlementLocator,
   socialStageBudget,
 } from "../application/ports";
 import type {
@@ -21,7 +26,10 @@ import {
   loadRevision,
   saveGeneratedSet,
 } from "../infrastructure/revision-repository";
-import { socialValidations } from "../infrastructure/schema";
+import {
+  socialAttemptReceipts as attempts,
+  socialValidations,
+} from "../infrastructure/schema";
 import type { createSocialReceipts } from "../infrastructure/social-receipts";
 import {
   attachReservation,
@@ -34,7 +42,7 @@ import {
   assertLive,
   canonical,
   hash,
-  relevantExamples,
+  reviewedExamples,
   validateCandidates,
 } from "./context";
 import {
@@ -48,6 +56,7 @@ import {
   SocialPostError,
   validationSchema,
 } from "./contracts";
+import { type SocialModelPins, socialModelIdentity } from "./model-identity";
 import { assertRecoveryTarget, type Revision } from "./revisions";
 import {
   type Finding,
@@ -76,6 +85,15 @@ export type AttemptOutcome =
   | "known_invalid_response"
   | "known_not_submitted"
   | "provider_unknown";
+type StageEvidence =
+  | "local_block"
+  | "local_preflight_failure"
+  | "recovery_exhausted"
+  | "negative_preparation"
+  | "context_too_large"
+  | "retrieval_unavailable"
+  | "insufficient_examples"
+  | "late_evidence";
 export type Operation = {
   id: string;
   version: number;
@@ -92,6 +110,8 @@ export type Operation = {
   deadline: number;
   lease: string;
   checks: Record<string, CheckState>;
+  // Reasons outside the provider attempt ledger. Never store text or explanations here.
+  stageEvidence?: Record<string, StageEvidence>;
   admitted: Array<{
     step: string;
     attempt: number;
@@ -99,6 +119,16 @@ export type Operation = {
     outcome: AttemptOutcome;
   }>;
 };
+function evidence(
+  state: Operation,
+  step: string,
+  reason: StageEvidence,
+): Operation {
+  return {
+    ...state,
+    stageEvidence: { ...state.stageEvidence, [step]: reason },
+  };
+}
 export const active = (o: Operation) =>
   !["completed", "failed", "cancelled", "expired"].includes(o.phase);
 const limits = {
@@ -375,6 +405,7 @@ type Outcome = ModelOutcome<unknown> | { status: "known_not_submitted" };
 type Shared = {
   db: Pick<AppDb, "transaction">;
   model: Model;
+  pins?: SocialModelPins;
   authorize(tx: AppTx, id: SocialOperationId): Promise<Source>;
   now?: () => number;
 };
@@ -395,11 +426,9 @@ type Services = Shared &
         >;
         billing: Reserve & Lookup<SocialOperationId>;
         retrieval?: SocialRetrievalStage;
-        reconcile?(
-          id: SocialOperationId,
-          attempt: Attempt,
-          lease: string,
-        ): Promise<Outcome>;
+        // A durable reconciler must commit via resolveLateSocialAttempt.
+        // No raw provider result is accepted from this hook.
+        reconcile?(id: SocialOperationId, version: number): Promise<void>;
       }
     | {
         receipts?: never;
@@ -457,6 +486,7 @@ function requestFor(
   context: Input,
   work: Work,
   manifest: ModelManifest,
+  pins?: SocialModelPins,
 ): Request {
   const { operationId, workspaceId, actorId } = id;
   const { id: contextId, use, target } = context;
@@ -475,7 +505,11 @@ function requestFor(
       actorId,
       signature: signatureOf(context),
       work,
-      manifest,
+      // The signed policy names the hash format. Never attempt a second
+      // comparison with the legacy manifest on verification failure.
+      manifest: context.policyVersion.startsWith("v2@")
+        ? socialModelIdentity(manifest, context.mode, pins)
+        : manifest,
       plan: socialStageBudget(work.purpose, context.mode),
     }),
   };
@@ -486,6 +520,7 @@ export function socialTextKey(
   context: Input,
   work: Work,
   manifest: ModelManifest,
+  pins?: SocialModelPins,
 ): RequestKey {
   return {
     workspaceId: scope.workspaceId,
@@ -499,6 +534,7 @@ export function socialTextKey(
       context,
       work,
       manifest,
+      pins,
     ),
   };
 }
@@ -638,6 +674,7 @@ function applyOutcome(
   const attempt = current.admitted.at(-1);
   if (!attempt || attempt.step !== step.step)
     throw new SocialPostError("STALE_ATTEMPT_RESULT");
+  let negativePreparation = false;
   let status: AttemptOutcome =
     outcome.status === "invalid_response"
       ? "known_invalid_response"
@@ -669,17 +706,24 @@ function applyOutcome(
         attachValidation(job, asConfirmed(context), step, findings);
       } else {
         const preparation = preparationSchema.parse(outcome.value);
-        relevantExamples(
-          { ...preparation, conflicts: [] },
-          examples(context).map((e) => e.ref.id),
-          context.facts.map((f) => f.ref.id),
-        );
-        if (
-          preparation.conflicts.some((c) =>
-            c.factIds.some((id) => !context.facts.some((f) => f.ref.id === id)),
+        // Use the same relevance and diversity rules as preview. A valid
+        // negative decision is distinct from an invalid checker response.
+        try {
+          reviewedExamples(preparation, examples(context), context);
+        } catch (error) {
+          if (
+            !(
+              error instanceof SocialPostError &&
+              [
+                "CONTEXT_CONFLICT",
+                "RECOVERY_SCOPE_MISMATCH",
+                "INSUFFICIENT_EXAMPLES",
+              ].includes(error.code)
+            )
           )
-        )
-          throw new SocialPostError("INVALID_FACT_REFERENCE", 422);
+            throw error;
+          negativePreparation = true;
+        }
         job.result =
           "candidates" in context
             ? { preparation, candidates: examples(context) }
@@ -717,10 +761,11 @@ function applyOutcome(
             checks: { ...state.checks, [step.revisionId]: "pending" },
           }
         : state;
+    const exhaustedState = evidence(state, step.step, "recovery_exhausted");
     if (step.revisionId && work.purpose !== "validate")
-      return checked(state, step.revisionId, "unavailable", now);
+      return checked(exhaustedState, step.revisionId, "unavailable", now);
     return {
-      ...state,
+      ...exhaustedState,
       phase: "failed",
       checks: step.revisionId ? { [step.revisionId]: "unavailable" } : {},
     };
@@ -728,7 +773,14 @@ function applyOutcome(
   const result = job.result;
   if (!result) throw new SocialPostError("INVALID_OUTPUT_PUBLICATION");
   if ("preparation" in result)
-    return terminate(state, "complete", state.version, now);
+    return terminate(
+      negativePreparation
+        ? evidence(state, step.step, "negative_preparation")
+        : state,
+      "complete",
+      state.version,
+      now,
+    );
   if ("variants" in result && step.kind === "generator")
     return publishGenerated(
       state,
@@ -912,11 +964,190 @@ function sameOperation(
     binding.workspaceId !== id.workspaceId ||
     binding.actorId !== id.actorId ||
     binding.operationId !== id.operationId ||
+    binding.policyVersion !== source.context.policyVersion ||
     canonical(requestOf(binding)) !== canonical(request) ||
     (hold !== undefined && binding.reservationId !== hold)
   )
     throw new SocialPostError("IDEMPOTENCY_CONFLICT");
   return binding;
+}
+
+export type SocialLateChallenge = Readonly<
+  SocialLateEvidenceLocator & {
+    settlementPolicyVersion: string;
+    step: string;
+    attempt: number;
+    requestedModelId: string;
+  }
+>;
+type LateOutcome =
+  | { status: "known_not_submitted" }
+  | {
+      status: "response" | "invalid_response";
+      observation: ResponseObservation;
+    };
+
+function lateState(
+  state: Operation,
+  last: Attempt,
+  status: LateOutcome["status"],
+  now: number,
+): Operation {
+  const checks = { ...state.checks };
+  for (const [id, value] of Object.entries(checks))
+    if (value === "pending" || value === "running") checks[id] = "unavailable";
+  return {
+    ...evidence(state, last.step, "late_evidence"),
+    checks,
+    version: state.version + 1,
+    phase: active(state)
+      ? now >= state.deadline
+        ? "expired"
+        : "failed"
+      : state.phase,
+    admitted: state.admitted.map((a) =>
+      a === last
+        ? {
+            ...a,
+            outcome:
+              status === "invalid_response" ? "known_invalid_response" : status,
+          }
+        : a,
+    ),
+  };
+}
+
+const providerId = z.string().regex(/^[\w.:/-]{1,200}$/);
+const lateOutcome = z.union([
+  z.strictObject({ status: z.literal("known_not_submitted") }),
+  z.strictObject({
+    status: z.enum(["response", "invalid_response"]),
+    observation: z.strictObject({
+      modelId: providerId,
+      servedModelId: providerId,
+      responseId: providerId,
+      inputTokens: z.int32().nonnegative().nullable(),
+      outputTokens: z.int32().nonnegative().nullable(),
+    }),
+  }),
+]);
+
+// Internal service port for historical settlement. The trusted verifier must
+// independently authenticate a durable provider record, including its binding.
+// Never pass request bodies, generated content or live model calls here. A null
+// proof leaves the hold pending. Settle the returned receipt in this same
+// transaction and abort on any error so the proof and ledger cannot diverge.
+export async function resolveLateSocialAttempt(
+  tx: AppTx,
+  service: ServiceCapability,
+  input: SocialSettlementLocator,
+  receipts: Pick<
+    ReturnType<typeof createSocialReceipts>,
+    "lockEvidence" | "recordAttempt" | "issue"
+  >,
+  verify: (
+    tx: AppTx,
+    challenge: SocialLateChallenge,
+  ) => Promise<{ binding: SocialLateChallenge; outcome: LateOutcome } | null>,
+): Promise<SocialDeliveryReceipt | null> {
+  const scope = await requireSocialReconciliationInTransaction(
+    tx,
+    service,
+    input,
+  );
+  const receipt = await receipts.lockEvidence(tx, scope);
+  const attemptId = receipt.attemptIds.at(-1);
+  if (receipt.outcome !== "unknown" || !attemptId)
+    throw new SocialPostError("SOCIAL_EVIDENCE_INVALID");
+  const [job] = await tx
+    .select({
+      state: jobs.state,
+      observations: jobs.observations,
+      requestedModelId: attempts.requestedModelId,
+    })
+    .from(jobs)
+    .innerJoin(
+      attempts,
+      and(
+        eq(attempts.workspaceId, jobs.workspaceId),
+        eq(attempts.actorId, jobs.actorId),
+        eq(attempts.operationId, jobs.operationId),
+        eq(attempts.reservationId, jobs.reservationId),
+        eq(attempts.attemptId, attemptId),
+        eq(attempts.outcome, "provider_unknown"),
+      ),
+    )
+    .where(and(identity(scope), eq(jobs.reservationId, scope.reservationId)))
+    .for("update", { of: jobs });
+  const last = job?.state.admitted.at(-1);
+  if (
+    !job ||
+    !last ||
+    last.outcome !== "provider_unknown" ||
+    job.state.version !== receipt.operationVersion ||
+    !["reconciliation_pending", "cancelled", "expired"].includes(
+      job.state.phase,
+    )
+  )
+    throw new SocialPostError("SOCIAL_EVIDENCE_INVALID");
+  const { state, observations, requestedModelId } = job;
+  const { step, attempt } = last;
+  const challenge: SocialLateChallenge = Object.freeze({
+    ...locator(scope),
+    reservationId: scope.reservationId,
+    evidenceId: scope.evidenceId,
+    requestHash: receipt.requestHash,
+    inputHash: receipt.inputHash,
+    settlementPolicyVersion: receipt.settlementPolicyVersion,
+    operationVersion: state.version,
+    lease: state.lease,
+    attemptId,
+    step,
+    attempt,
+    requestedModelId,
+  });
+  const proof = await verify(tx, challenge);
+  if (proof === null) return null;
+  const parsed = lateOutcome.safeParse(proof.outcome);
+  if (
+    !parsed.success ||
+    !proof.binding ||
+    canonical(proof.binding) !== canonical(challenge)
+  )
+    throw new SocialPostError("SOCIAL_EVIDENCE_INVALID");
+  const outcome = parsed.data;
+  const entry =
+    "observation" in outcome
+      ? { step, attempt, observation: outcome.observation }
+      : { step, attempt };
+  if (entry.observation) {
+    if (
+      entry.observation.modelId !== requestedModelId ||
+      observations.some(
+        (o) => o.observation.responseId === entry.observation?.responseId,
+      )
+    )
+      throw new SocialPostError("SOCIAL_EVIDENCE_INVALID");
+    observations.push({ step, attempt, observation: entry.observation });
+  }
+  const next = lateState(state, last, outcome.status, Date.now());
+  const [updated] = await tx
+    .update(jobs)
+    .set({ state: next, observations, leaseUntil: null })
+    .where(
+      and(
+        identity(scope),
+        eq(jobs.reservationId, scope.reservationId),
+        sql`${jobs.state}->>'version' = ${String(state.version)}`,
+        sql`${jobs.state}->>'lease' = ${state.lease}`,
+      ),
+    )
+    .returning({ version: sql`${jobs.state}->>'version'` });
+  if (!updated) throw new SocialPostError("STALE_OPERATION");
+  // Revalidate the observation (including the served model) against the
+  // original receipt policy before writing a new version of that same attempt.
+  await receipts.recordAttempt(tx, scope, next.version, entry);
+  return receipts.issue(tx, scope, next.version);
 }
 
 // Advance a single stage per invocation. The caller supplies a top-level
@@ -984,8 +1215,9 @@ export function createSocialTextRunner(services: Services) {
       assertLive(context, live, clock(), first && generating(work.purpose));
     }
     if (
-      canonical(requestFor(id, context, work, model.manifest)) !==
-      canonical(request)
+      canonical(
+        requestFor(id, context, work, model.manifest, services.pins),
+      ) !== canonical(request)
     )
       throw new SocialPostError("IDEMPOTENCY_CONFLICT");
     if (
@@ -1222,7 +1454,12 @@ export function createSocialTextRunner(services: Services) {
           state: await save(
             tx,
             job,
-            checked(state, step.revisionId, "blocked", now),
+            checked(
+              evidence(state, step.step, "local_block"),
+              step.revisionId,
+              "blocked",
+              now,
+            ),
             null,
             source,
           ),
@@ -1241,12 +1478,13 @@ export function createSocialTextRunner(services: Services) {
       if (!(error instanceof SocialPostError && error.status === 422))
         throw error;
       await held(tx, key, job.reservationId);
+      const skipped = evidence(state, step.step, "local_preflight_failure");
       if (step.revisionId && generating(state.purpose)) {
         return {
           state: await save(
             tx,
             job,
-            checked(state, step.revisionId, "unavailable", now),
+            checked(skipped, step.revisionId, "unavailable", now),
             null,
             source,
           ),
@@ -1254,7 +1492,7 @@ export function createSocialTextRunner(services: Services) {
       }
       return {
         state: await save(tx, job, {
-          ...state,
+          ...skipped,
           version: state.version + 1,
           phase: "failed",
           checks: step.revisionId ? { [step.revisionId]: "unavailable" } : {},
@@ -1355,27 +1593,7 @@ export function createSocialTextRunner(services: Services) {
         attempt: last.attempt,
         observation: outcome.observation,
       });
-    const status =
-      outcome.status === "invalid_response"
-        ? "known_invalid_response"
-        : outcome.status;
-    const checks = { ...state.checks };
-    for (const [id, value] of Object.entries(checks))
-      if (value === "pending" || value === "running")
-        checks[id] = "unavailable";
-    return save(tx, job, {
-      ...state,
-      checks,
-      version: state.version + 1,
-      phase: active(state)
-        ? clock() >= state.deadline
-          ? "expired"
-          : "failed"
-        : state.phase,
-      admitted: state.admitted.map((a) =>
-        a === last ? { ...a, outcome: status } : a,
-      ),
-    });
+    return save(tx, job, lateState(state, last, outcome.status, clock()));
   }
   async function finish(
     key: Locator,
@@ -1437,6 +1655,7 @@ export function createSocialTextRunner(services: Services) {
       const embedding =
         step.kind === "embedding" && outcome.status === "response";
       let candidates: Examples | undefined;
+      let failure: StageEvidence = "retrieval_unavailable";
       if (embedding) {
         if (
           !services.retrieval ||
@@ -1461,10 +1680,15 @@ export function createSocialTextRunner(services: Services) {
               vector,
               outcome.observation.servedModelId,
             );
+            if (candidates.length < 2) failure = "insufficient_examples";
           } catch (error) {
             if (!(error instanceof SocialPostError)) throw error;
+            if (error.code === "INSUFFICIENT_EXAMPLES")
+              failure = "insufficient_examples";
+            if (error.code === "CONTEXT_TOO_LARGE")
+              failure = "context_too_large";
           }
-        }
+        } else failure = "recovery_exhausted";
       }
       if (receipts) await held(tx, key, job.reservationId);
       const now = clock();
@@ -1489,12 +1713,18 @@ export function createSocialTextRunner(services: Services) {
         });
         const next = recordAttemptOutcome(state, {
           ...last,
-          outcome: "response",
+          outcome:
+            failure === "recovery_exhausted"
+              ? "known_invalid_response"
+              : "response",
           expectedVersion: state.version,
           lease: state.lease,
         });
         if (!candidates || candidates.length < 2 || candidates.length > 10)
-          return save(tx, job, { ...next, phase: "failed" });
+          return save(tx, job, {
+            ...evidence(next, step.step, failure),
+            phase: "failed",
+          });
         job.result = { preparation: null, candidates };
         return save(tx, job, next);
       }
@@ -1597,11 +1827,18 @@ export function createSocialTextRunner(services: Services) {
           !services.reconcile
         )
           return state;
+        if (services.receipts) {
+          await services.reconcile(locator(key), state.version);
+          const updated = await db.transaction((tx) => read(tx, key));
+          return updated?.state ?? state;
+        }
         let evidence: Outcome;
         try {
-          evidence = services.receipts
-            ? await services.reconcile(locator(key), attempt, state.lease)
-            : await services.reconcile(interactive(key), attempt, state.lease);
+          evidence = await services.reconcile(
+            interactive(key),
+            attempt,
+            state.lease,
+          );
         } catch {
           return state;
         }

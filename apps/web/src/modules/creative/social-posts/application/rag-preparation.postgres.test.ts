@@ -15,6 +15,7 @@ import {
 } from "@/modules/identity/application/social-access";
 import { userId } from "@/modules/identity/domain/ids";
 import { hash } from "../domain/context";
+import { preflightSocialFit } from "../infrastructure/ai";
 import {
   attachReservation,
   saveBrief,
@@ -332,6 +333,29 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
           }),
         ).rejects.toThrow("rolled back intent");
         expect(await canRetrieve()).toBe(true);
+        // A text-only request just fits, but even the smallest RAG pair
+        // cannot. Reject before consuming the sole remaining allowance.
+        const { brief, briefProcessing, facts, rules } = context;
+        const empty = { brief, briefProcessing, facts, rules, examples: [] };
+        const bounds = preflightSocialFit(empty, manifest);
+        const tight = {
+          ...manifest,
+          framingTokenReserve:
+            manifest.framingTokenReserve +
+            16000 -
+            Math.max(...Object.values(bounds)),
+        };
+        expect(() => preflightSocialFit(empty, tight)).not.toThrow();
+        const oversized = createSocialRetrieval(
+          tight,
+          serviceCapabilityForCli("creative.jobs.run"),
+        );
+        await expect(
+          db.transaction((tx) => oversized.stage.reserve(tx, id, context)),
+        ).rejects.toThrow("CONTEXT_TOO_LARGE");
+        expect(
+          await client`select calls from dataset_budget where calls>0`,
+        ).toHaveLength(0);
         const query = await reserve();
         expect(query).toBe("Writing\nFounders\nTeach\nBe clear.");
         expect(await canRetrieve()).toBe(false);
@@ -381,6 +405,14 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             ),
           ),
         ).rejects.toThrow("SOURCE_QUARANTINED");
+        // Check revocation while the embedding attempt is still current.
+        await client`update dataset_recordings set permissions=permissions-'downstreamUse' where id=${secondary}`;
+        await expect(
+          db.transaction((tx) =>
+            worker.stage.recheck(tx, id, context, candidates),
+          ),
+        ).rejects.toThrow("SOURCE_QUARANTINED");
+        await client`update dataset_recordings set permissions=permissions || '{"downstreamUse":"allowed"}'::jsonb where id=${secondary}`;
         const result = {
           preparation: {
             conflictsCompleted: true,

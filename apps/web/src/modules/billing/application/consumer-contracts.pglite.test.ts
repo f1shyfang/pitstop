@@ -722,13 +722,76 @@ describe("transactional consumer billing contracts", () => {
       },
     );
 
+    it.each([
+      ["blank approver", "   ", false, "test-hash"],
+      ["future approval", "reviewer", true, "test-hash"],
+      ["blank source", "reviewer", false, "   "],
+    ] as const)(
+      "denies a catalog with %s before commercial admission",
+      async (_name, reviewer, future, source) => {
+        const { accountId, key, port, balance } = await fixture();
+        const version = randomUUID();
+        await rawDb.execute(sql`
+        insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+        select ${version},snapshot,${source},${reviewer},now()+${future ? "1 day" : "0 days"}::interval,now()
+        from billing_catalog_versions where version='social-test'`);
+        await rawDb.execute(
+          sql`update billing_subscriptions set catalog_version=${version} where account_id=${accountId}`,
+        );
+        expect(await run((tx) => port.billing_social_actions(tx, key))).toEqual(
+          [],
+        );
+        await expect(run((tx) => port.quote(tx, key))).rejects.toMatchObject({
+          code: "CONFIGURATION_UNAVAILABLE",
+        });
+        expect(await balance()).toMatchObject({
+          available: 5,
+          reserved: 0,
+          captured: 0,
+        });
+      },
+    );
+
+    it.each([
+      ["prepare", "prepare"],
+      ["generate", "full"],
+      ["refine", "refine"],
+      ["validate", "validate"],
+    ] as const)(
+      "rejects missing or disabled %s pricing",
+      async (action, purpose) => {
+        const { accountId, key, port } = await fixture();
+        const request: SocialRequestKey = { ...key, purpose };
+        for (const disabled of [false, true]) {
+          const version = randomUUID();
+          const path = `pricedActions/creative.social.${action}`;
+          await rawDb.execute(sql`
+          insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+          select ${version},case when ${disabled} then jsonb_set(snapshot,'{features,social}','false'::jsonb)
+          else snapshot #- string_to_array(${path},'/') end,
+          'test-hash','reviewer',now(),now()
+          from billing_catalog_versions where version='social-test'`);
+          await rawDb.execute(
+            sql`update billing_subscriptions set catalog_version=${version} where account_id=${accountId}`,
+          );
+          expect(
+            await run((tx) => port.billing_social_actions(tx, request)),
+          ).toEqual([]);
+          await expect(
+            run((tx) => port.quote(tx, request)),
+          ).rejects.toMatchObject({
+            code: disabled ? "ENTITLEMENT_DENIED" : "CONFIGURATION_UNAVAILABLE",
+          });
+        }
+      },
+    );
+
     it("rejects expired quotes but preserves existing holds after quote expiry", async () => {
       const { key, port } = await fixture();
       const first = await run((tx) => port.quote(tx, key));
-      const second = await run((tx) => port.quote(tx, key));
-      const hold = await run((tx) => port.reserve(tx, key, first.quoteId));
       const other = { ...key, operationId: randomUUID() };
       const unused = await run((tx) => port.quote(tx, other));
+      const hold = await run((tx) => port.reserve(tx, key, first.quoteId));
       await rawDb.execute(sql`
         update billing_quotes set expires_at=now()-interval '1 minute'
         where id in (${first.quoteId},${unused.quoteId})
@@ -737,11 +800,46 @@ describe("transactional consumer billing contracts", () => {
         hold,
       );
       await expect(
-        run((tx) => port.reserve(tx, key, second.quoteId)),
+        run((tx) => port.reserve(tx, key, unused.quoteId)),
       ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
       await expect(
         run((tx) => port.reserve(tx, other, unused.quoteId)),
       ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    });
+
+    it("never treats unclassified negative provider results as a financial decision", async () => {
+      const { key, port, balance } = await fixture();
+      const price = await run((tx) => port.quote(tx, key));
+      const hold = await run((tx) => port.reserve(tx, key, price.quoteId));
+      // Negative labels arriving at the resolver boundary carry no approved
+      // decision. Only a vetted delivery or confirmed failure may move funds.
+      for (const label of [
+        "negative_preparation",
+        "local_block",
+        "exhausted_checker",
+        "invalid_reply",
+        "partial_set",
+      ]) {
+        const id = randomUUID();
+        await rawDb.execute(
+          sql`insert into social_receipts values(${id},${hold.reservationId},${price.requestHash},${label})`,
+        );
+        expect(await run((tx) => port.finish(tx, key, hold, id))).toBe(
+          "reconciliation_pending",
+        );
+      }
+      expect(await balance()).toEqual({
+        available: 0,
+        reserved: 5,
+        captured: 0,
+      });
+      expect(
+        rows(
+          await rawDb.execute(
+            sql`select event_kind from billing_ledger where operation_id=${hold.reservationId}`,
+          ),
+        ),
+      ).toEqual([{ event_kind: "reserve" }]);
     });
 
     it("keeps missing, mismatched and uncertain receipts pending until verified delivery", async () => {
