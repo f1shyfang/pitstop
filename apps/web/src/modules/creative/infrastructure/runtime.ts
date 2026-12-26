@@ -126,7 +126,10 @@ export function createCreativeRuntime(input: {
   };
   logError?: (error: unknown) => void;
 }): CreativeRuntime {
-  const creativeService = createCreativeService(input.creativeRepository);
+  const creativeService = createCreativeService(
+    input.creativeRepository,
+    input.capabilities,
+  );
   const generationService = createGenerationService({
     repository: input.generationRepository,
     access: input.access,

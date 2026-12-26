@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { useWorkspace } from "../client/workspace-client";
-import { createVariantSchema } from "../domain/contracts";
+import { savedDraftInputSchema } from "../domain/contracts";
 
 export function SlideshowDraftPreview({
   input,
@@ -15,7 +15,7 @@ export function SlideshowDraftPreview({
   const workspace = useWorkspace();
   const [index, setIndex] = useState(0);
   if (workspace.status !== "ready" || !workspace.id) return null;
-  const parsed = createVariantSchema.safeParse({ input });
+  const parsed = savedDraftInputSchema.safeParse(input);
   if (
     !parsed.success ||
     input.formatKey !== "slideshow" ||
@@ -25,7 +25,7 @@ export function SlideshowDraftPreview({
 
   // Preserve the saved order. Resolving a set again would substitute the
   // current membership or asset versions for those the author selected.
-  const { media = [], sets = [] } = parsed.data.input;
+  const { media = [], sets = [] } = parsed.data;
   const slides = [...media, ...sets.flatMap((set) => set.members)];
   const current = slides[index];
   if (!current) return <p>This draft has no saved slides.</p>;

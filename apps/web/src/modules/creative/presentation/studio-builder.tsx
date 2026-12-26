@@ -16,6 +16,12 @@ import {
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
 import { studioMode } from "../domain/studio-catalog";
+import {
+  isStudioLanguage,
+  studioLanguages,
+  supportsVideoLanguage,
+  type WritingLanguage,
+} from "../domain/writing-language";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -49,6 +55,7 @@ type VariantDraft = {
   creativeId: string;
   inputHash: string;
   supportedOptionKey?: string;
+  input?: { writingLanguage?: WritingLanguage };
 };
 type MediaSet = {
   id: string;
@@ -172,7 +179,7 @@ function StudioBuilderForm({
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(`${format.name} draft`);
   const [prompt, setPrompt] = useState("");
-  const [language, setLanguage] = useState("en");
+  const [language, setLanguage] = useState("workspace");
   const [duration, setDuration] = useState("15");
   const [captionStyle, setCaptionStyle] = useState("Classic");
   const [ratio, setRatio] = useState("9:16");
@@ -486,6 +493,11 @@ function StudioBuilderForm({
     selectedModel?.key ?? selectedModel?.id ?? selectedModel?.model ?? "";
   const supportsOption = (key: string) =>
     Boolean(capability?.options?.includes(key));
+  const videoLanguage = Boolean(
+    capability && supportsVideoLanguage(capability),
+  );
+  const hasLanguage = !modeKey.startsWith("ai:") || videoLanguage;
+  const savedLanguage = savedVariant?.input?.writingLanguage;
   const supportedOptionKey = [...(capability?.options ?? [])].sort().join(",");
   const savedVariantMatchesCapability =
     Boolean(savedVariant) &&
@@ -685,7 +697,7 @@ function StudioBuilderForm({
     ...(supportsOption("durationSeconds") && modeKey !== "slideshow"
       ? { durationSeconds: Number(duration) }
       : {}),
-    ...(supportsOption("language") ? { language } : {}),
+    ...(videoLanguage ? { language } : {}),
     ...(supportsOption("captionStyle") ? { captionStyle } : {}),
     ...(supportsOption("mentionBrand")
       ? { mentionBrand: mentionBrand === "Yes" }
@@ -906,30 +918,18 @@ function StudioBuilderForm({
       return;
     }
     let savingLinkedVariant = false;
-    const requestRevision = inputRevision.current;
+    // Saving can resolve a different workspace language, even when no local
+    // field changed. A late quote for the previous draft must stay invalid.
+    const requestRevision = ++inputRevision.current;
     setSavingDraft(true);
     setDraftError("");
+    setSavedVariant(null);
     setQuote(null);
     setQuoteError("");
     setJobIdempotencyKey("");
     try {
       let creative = savedCreative;
-      if (!creative) {
-        const result = await api.request<{ creative: CreativeDraft }>(
-          "/api/workspaces/:workspaceId/creative/creatives",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              title: title.trim(),
-              formatKey: slug,
-              modeKey,
-              origin: { source: "studio" },
-            }),
-          },
-        );
-        creative = result.creative;
-        setSavedCreative(creative);
-      } else if (creative.title !== title.trim()) {
+      if (creative && creative.title !== title.trim()) {
         const result = await api.request<{ creative: CreativeDraft }>(
           `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
           {
@@ -947,11 +947,24 @@ function StudioBuilderForm({
         return;
       savingLinkedVariant =
         directMedia.length > 0 || selectedSetSnapshots.length > 0;
-      const variantResult = await api.request<{ variant: VariantDraft }>(
-        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
+      const variantResult = await api.request<{
+        creative?: CreativeDraft;
+        variant: VariantDraft;
+      }>(
+        creative
+          ? `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`
+          : "/api/workspaces/:workspaceId/creative/variants",
         {
           method: "POST",
           body: JSON.stringify({
+            creative: creative
+              ? undefined
+              : {
+                  title: title.trim(),
+                  formatKey: slug,
+                  modeKey,
+                  origin: { source: "studio" },
+                },
             input: {
               formatKey: slug,
               modeKey,
@@ -961,10 +974,19 @@ function StudioBuilderForm({
               sets: selectedSetSnapshots,
             },
             ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
-            language,
+            ...(hasLanguage && (videoLanguage || prompt.trim())
+              ? { language }
+              : {}),
           }),
         },
       );
+      if (!creative) {
+        if (!variantResult.creative?.id)
+          throw new Error(
+            "The saved draft could not be confirmed. Check the Library before retrying.",
+          );
+        setSavedCreative(variantResult.creative);
+      }
       if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
         return;
       setSavedVariant({
@@ -1000,6 +1022,10 @@ function StudioBuilderForm({
       setQuoteError(
         "Format settings changed. Save the draft again before requesting a quote.",
       );
+      return;
+    }
+    if (videoLanguage && !isStudioLanguage(savedLanguage?.code)) {
+      setQuoteError("Save the draft again to confirm its writing language.");
       return;
     }
     if (!modeAvailable) {
@@ -1040,7 +1066,9 @@ function StudioBuilderForm({
             modeKey,
             model: modelKey,
             prompt: prompt.trim(),
-            options,
+            options: videoLanguage
+              ? { ...options, language: savedLanguage?.code }
+              : options,
             inspiration: [],
             media: directMedia,
             sets: selectedSetSnapshots,
@@ -1265,9 +1293,9 @@ function StudioBuilderForm({
                     />
                   </>
                 )}
-                {supportsOption("language") && (
+                {hasLanguage && (
                   <label>
-                    Language
+                    {videoLanguage ? "Language" : "Script language"}
                     <select
                       value={language}
                       onChange={(event) => {
@@ -1275,10 +1303,14 @@ function StudioBuilderForm({
                         invalidateQuote();
                       }}
                     >
-                      <option value="en">English</option>
-                      <option value="es">Spanish</option>
-                      <option value="fr">French</option>
-                      <option value="de">German</option>
+                      <option value="workspace">
+                        Workspace default at save
+                      </option>
+                      {Object.entries(studioLanguages).map(([code, name]) => (
+                        <option key={code} value={code}>
+                          {name}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}
@@ -1625,6 +1657,14 @@ function StudioBuilderForm({
                   <p className="muted">
                     Saved draft {savedCreative.id} · version{" "}
                     {savedCreative.version}
+                  </p>
+                )}
+                {isStudioLanguage(savedLanguage?.code) && (
+                  <p>
+                    Saved language · {studioLanguages[savedLanguage.code]}{" "}
+                    {savedLanguage.source === "workspace"
+                      ? "(workspace default)"
+                      : "(this draft)"}
                   </p>
                 )}
                 {draftError && (

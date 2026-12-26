@@ -307,6 +307,7 @@ const revisedScriptText = "Edited opening: First line\nSecond line";
 const reloadedScriptText = "Updated revision after reload";
 
 describe("Studio script revision editor", () => {
+  let hasScript: boolean;
   afterEach(cleanup);
 
   beforeEach(() => {
@@ -323,6 +324,7 @@ describe("Studio script revision editor", () => {
       selectedWorkspace: { id: "workspace-1", name: "Workspace" },
       generation: 1,
     };
+    hasScript = true;
     let variantRead = 0;
     let detailVersion = 2;
     request.mockImplementation((path: string, init?: RequestInit) => {
@@ -355,12 +357,14 @@ describe("Studio script revision editor", () => {
               inputHash: null,
               version: 1,
               createdAt: creative.createdAt,
-              script: {
-                id: "script-1",
-                revision: variantRead,
-                language: "en",
-                body: { text },
-              },
+              script: hasScript
+                ? {
+                    id: "script-1",
+                    revision: variantRead,
+                    language: "en",
+                    body: { text },
+                  }
+                : null,
               annotation: null,
               job: null,
             },
@@ -424,6 +428,64 @@ describe("Studio script revision editor", () => {
     });
   });
 
+  it("defaults to workspace language when the selected variant has no script", async () => {
+    hasScript = false;
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByRole("option", { name: /Variant 1/ });
+    fireEvent.click(
+      screen.getByRole("button", { name: "New script revision" }),
+    );
+    expect(screen.getByLabelText("Script language")).toHaveProperty(
+      "value",
+      "workspace",
+    );
+    fireEvent.change(screen.getByLabelText("New script revision"), {
+      target: { value: "Bonjour" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/creative/creatives/creative-1/scripts"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            expectedCreativeVersion: 2,
+            body: "Bonjour",
+            language: "workspace",
+          }),
+        }),
+      ),
+    );
+  });
+  it("lets the editor use the workspace language for a new revision and discard a cancelled choice", async () => {
+    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByRole("option", { name: /Variant 1/ });
+    const toggle = screen.getByRole("button", { name: "New script revision" });
+    fireEvent.click(toggle);
+    const language = () => screen.getByLabelText("Script language");
+    expect(language()).toHaveProperty("value", "en");
+    fireEvent.change(language(), { target: { value: "fr" } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(language()).toHaveProperty("value", "en");
+    fireEvent.change(language(), { target: { value: "workspace" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("/creative/creatives/creative-1/scripts"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            expectedCreativeVersion: 2,
+            body: initialScriptText,
+            language: "workspace",
+          }),
+        }),
+      ),
+    );
+  });
   it("opens the stored text body, posts plain text, and reads the new revision", async () => {
     const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
 
@@ -650,7 +712,10 @@ describe("Saved variant previews", () => {
       [
         {
           id: "ordered",
-          input: slideshow,
+          input: {
+            ...slideshow,
+            writingLanguage: { code: "fr", version: 2, source: "workspace" },
+          },
           annotation: { caption: "From the coast", revision: 1 },
         },
         { id: "other", input: { ...slideshow, media: [first], sets: [] } },

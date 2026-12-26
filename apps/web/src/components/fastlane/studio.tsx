@@ -11,6 +11,10 @@ import {
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
 import { studioMode } from "@/modules/creative/domain/studio-catalog";
+import {
+  isStudioLanguage,
+  studioLanguages,
+} from "@/modules/creative/domain/writing-language";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
@@ -1317,6 +1321,7 @@ function PostDetail({
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [loading, setLoading] = useState(true);
   const [script, setScript] = useState("");
+  const [scriptLanguage, setScriptLanguage] = useState("workspace");
   const [caption, setCaption] = useState("");
   const [feedback, setFeedback] = useState<"good" | "not_for_us" | "">("");
   const [editingScript, setEditingScript] = useState(false);
@@ -1573,7 +1578,7 @@ function PostDetail({
             expectedCreativeVersion:
               scriptDraft.current.expectedCreativeVersion ?? creative.version,
             body: script.trim(),
-            language: selectedVariant?.script?.language ?? "en",
+            language: scriptLanguage,
           }),
         },
       );
@@ -1929,6 +1934,10 @@ function PostDetail({
                     setScript(
                       scriptTextFromBody(selectedVariant?.script?.body),
                     );
+                    const prior = selectedVariant?.script?.language;
+                    setScriptLanguage(
+                      isStudioLanguage(prior) ? prior : "workspace",
+                    );
                     setEditingScript(true);
                   }}
                   disabled={loading}
@@ -1944,6 +1953,26 @@ function PostDetail({
               </div>
               {editingScript && (
                 <div className="form-panel">
+                  <label>
+                    Script language
+                    <select
+                      value={scriptLanguage}
+                      disabled={savingScript}
+                      onChange={(event) => {
+                        scriptDraft.current.dirty = true;
+                        setScriptLanguage(event.target.value);
+                      }}
+                    >
+                      <option value="workspace">
+                        Workspace default at save
+                      </option>
+                      {Object.entries(studioLanguages).map(([code, name]) => (
+                        <option key={code} value={code}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label>
                     New script revision
                     <textarea
