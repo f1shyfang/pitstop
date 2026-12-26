@@ -69,7 +69,7 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
     try {
       const metrics = await Promise.race([
         this.readQueueMetrics(),
-        new Promise<undefined>((resolve) => {
+        new Promise<void>((resolve) => {
           timer = setTimeout(resolve, QUEUE_SAMPLE_BUDGET_MS);
         }),
       ]);
