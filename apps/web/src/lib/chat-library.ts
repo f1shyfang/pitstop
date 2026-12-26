@@ -34,7 +34,7 @@ function routingIntent(question: string) {
             /(?:\b(?:into|as)|^(?:draft|write|compose|create))\s+(?:[\w-]+\s+){0,4}?(?:linkedin|x|twitter)\s+posts?\b/gi,
             // "Draft a summary of LinkedIn posts" names an input library.
             (phrase) =>
-              /\b(?:of|from|about|using|based|on|with)\b/i.test(phrase)
+              /\b(?:of|from|about|using|based|on|with|to|for)\b/i.test(phrase)
                 ? phrase
                 : " ",
           )
@@ -51,11 +51,27 @@ function routingIntent(question: string) {
         )
       ? "x"
       : undefined;
-  const followUp =
-    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:it|that|this|those|these)|(?:expand|elaborate)\s+on\s+(?:the|your|that|this|those|these)|tell me more about (?:that|this|those|the|your))\b/i.test(
-      instruction,
+  // A platform can be the subject of a general question, not its source.
+  const explicitSource =
+    !!source ||
+    /\b(?:posts?|tweets?|library|corpus|search|using|on)\b/i.test(
+      sourceQuestion,
     );
-  return { sourceQuestion, requested, followUp };
+  // A demonstrative alone can refer back. With a noun, require an
+  // answer reference so "this week's layoffs" still gets topic ranking.
+  const reference = instruction.match(
+    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )(.+)$/i,
+  )?.[1];
+  const followUp =
+    !!reference &&
+    (/^it\b/i.test(reference) ||
+      /^(?:that|this|those|these)(?:[.!?]*$|\s+(?:into|as|in|using|again|further|more|shorter|longer)\b)/i.test(
+        reference,
+      ) ||
+      /^(?:that|this|those|these|the|your)\s+(?:[\w-]+\s+){0,2}(?:answers?|points?|examples?|responses?|citations?|sources?|drafts?|posts?)\b/i.test(
+        reference,
+      ));
+  return { sourceQuestion, requested, explicitSource, followUp };
 }
 
 // PostgreSQL's simple text search requires every word in a query. On a
@@ -199,6 +215,10 @@ export const chatLibrary: ChatLibrary = {
       .slice(0, priorIndex)
       .findLast((m) => m.role === "user");
     // Resolve the charge scope before the planner makes the first paid call.
+    const forcedLibrary =
+      last?.parts.some(
+        (p) => p.type === "text" && /^\/posts(?:\s|$)/i.test(p.text),
+      ) ?? false;
     const intent = routingIntent(question);
     const selected = await selectLibrary(
       service,
@@ -208,19 +228,23 @@ export const chatLibrary: ChatLibrary = {
       previous,
     );
     // A missing explicit source or a revoked follow-up must fail before the
-    // first debit. The primary library is only a tiebreaker among candidates.
-    if (!selected) throw unavailable();
-    const plannerWorkspace = selected.workspace;
+    // first debit.
+    if (
+      !selected &&
+      (!intent.requested || forcedLibrary || intent.explicitSource)
+    )
+      throw unavailable();
+    // A bare mention may still get a general answer. Never synthesize from
+    // a different platform if the planner asks for retrieval.
+    const plannerWorkspace = selected?.workspace ?? primaryLibrary(libraries);
+    if (!plannerWorkspace) throw unavailable();
     abort.throwIfAborted();
     await rememberRelayLibrary(user, String(plannerWorkspace.id));
     const plan = await service.planChat(
       user,
       String(plannerWorkspace.id),
       JSON.stringify({
-        forcedLibrary:
-          last?.parts.some(
-            (p) => p.type === "text" && /^\/posts(?:\s|$)/i.test(p.text),
-          ) ?? false,
+        forcedLibrary,
         previousLibrary: previous
           ? {
               question: priorQuestion ? text(priorQuestion).slice(0, 1000) : "",
@@ -240,6 +264,7 @@ export const chatLibrary: ChatLibrary = {
     );
     if (plan.intent === "general")
       return { kind: "general", text: plan.response };
+    if (!selected) throw unavailable();
     if (question.length > 2000)
       throw new DatasetError(
         "INVALID_QUESTION",

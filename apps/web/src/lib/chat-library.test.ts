@@ -553,6 +553,8 @@ describe("automatic contextual library", () => {
     ["Could you expand on that using posts from LinkedIn?", false],
     ["How do founders write LinkedIn posts?", false],
     ["Draft a summary of LinkedIn posts", false],
+    ["Write replies to LinkedIn posts", false],
+    ["Write captions for LinkedIn posts", false],
     ["Write an X post about LinkedIn posts", false],
   ] as const)(
     "distinguishes follow-ups from source switches: %s",
@@ -590,18 +592,66 @@ describe("automatic contextual library", () => {
     },
   );
 
-  it("does not charge the primary library for a missing explicit source", async () => {
+  it("routes a fresh topic after a demonstrative to its matching library", async () => {
+    const linkedin = randomUUID();
+    service.workspaces.mockResolvedValue([
+      { id: workspace, name: "X", has_corpus: true },
+      { id: linkedin, name: "LinkedIn", has_corpus: true, topics: ["amazon"] },
+    ]);
+    await chatLibrary.respond?.(
+      "owner",
+      [previous, user("Explain this week’s Amazon layoffs")],
+      new AbortController().signal,
+    );
+    expect(service.planChat.mock.calls[0][1]).toBe(linkedin);
+    expect(service.answer.mock.calls[0][1].workspaceId).toBe(linkedin);
+    expect(service.readAnswer).not.toHaveBeenCalled();
+  });
+
+  it("allows general questions about a platform with no authorized corpus", async () => {
+    service.planChat.mockResolvedValue({
+      intent: "general",
+      response: "A professional network.",
+      reusePrevious: false,
+    });
     await expect(
       chatLibrary.respond?.(
         "owner",
-        [user("/posts from LinkedIn")],
+        [user("What is LinkedIn?")],
+        new AbortController().signal,
+      ),
+    ).resolves.toEqual({ kind: "general", text: "A professional network." });
+    expect(service.planChat.mock.calls[0][1]).toBe(workspace);
+    expect(service.answer).not.toHaveBeenCalled();
+  });
+
+  it("never retrieves from X for a bare LinkedIn mention", async () => {
+    await expect(
+      chatLibrary.respond?.(
+        "owner",
+        [user("What is LinkedIn?")],
         new AbortController().signal,
       ),
     ).rejects.toMatchObject({ code: "LIBRARY_UNAVAILABLE" });
-    expect(service.planChat).not.toHaveBeenCalled();
+    expect(service.planChat).toHaveBeenCalledOnce();
     expect(service.answer).not.toHaveBeenCalled();
-    expect(cookies.size).toBe(0);
   });
+
+  it.each(["/posts from LinkedIn", "Search LinkedIn posts", "/posts LinkedIn"])(
+    "does not charge the primary library for a missing explicit source: %s",
+    async (prompt) => {
+      await expect(
+        chatLibrary.respond?.(
+          "owner",
+          [user(prompt)],
+          new AbortController().signal,
+        ),
+      ).rejects.toMatchObject({ code: "LIBRARY_UNAVAILABLE" });
+      expect(service.planChat).not.toHaveBeenCalled();
+      expect(service.answer).not.toHaveBeenCalled();
+      expect(cookies.size).toBe(0);
+    },
+  );
 
   it("does not silently replace planner-requested citations with a different library", async () => {
     const linkedin = randomUUID();
