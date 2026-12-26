@@ -1,4 +1,3 @@
-// Exercise the saved records only after proving the original approval and job.
 export async function challengeApprovedBrief({
   page,
   reviewTab,
@@ -7,11 +6,9 @@ export async function challengeApprovedBrief({
   action,
   capture,
   saveRead,
-  campaignURL,
   campaignDetail,
 }) {
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.goto(campaignURL);
   const approved = await campaignDetail();
   expect(approved.state).toBe("approved");
   const path = `/api/planning/campaigns/${approved.id}`;
@@ -28,6 +25,8 @@ export async function challengeApprovedBrief({
     accountRefs: approved.accountRefs,
   });
   await capture("campaign-revised");
+  const oldApproval = reviewTab.getByRole("button", { name: "Approve brief" });
+  await expect(oldApproval).toBeEnabled();
   const [stale] = await Promise.all([
     reviewTab.waitForResponse(
       (r) =>
@@ -35,7 +34,7 @@ export async function challengeApprovedBrief({
         new URL(r.url()).pathname === `${path}/approve`,
     ),
     action("Attempt approval from the original review tab", () =>
-      reviewTab.getByRole("button", { name: "Approve brief" }).click(),
+      oldApproval.click(),
     ),
   ]);
   expect(stale.request().postDataJSON().briefId).toBe(original.id);
@@ -45,7 +44,7 @@ export async function challengeApprovedBrief({
     error: (await stale.json()).error,
   });
   expect([403, 409]).toContain(stale.status());
-  await expect(reviewTab.getByRole("alert").first()).toBeVisible();
+  await expect(reviewTab.locator(".inline-notice[role=alert]")).toBeVisible();
   expect(await campaignDetail()).toEqual(revised);
   await action("Submit next brief revision", () =>
     button("Submit brief for review").click(),
@@ -56,7 +55,36 @@ export async function challengeApprovedBrief({
   expect(next.reviewBriefId).toBeTruthy();
   expect(next.reviewBriefId).not.toBe(original.id);
   expect(await api(`/api/planning/briefs/${original.id}`)).toEqual(original);
-  await action("Archive new brief revision", () => button("Archive").click());
+  await action("Approve the replacement brief for scheduling", () =>
+    button("Approve brief").click(),
+  );
+  await expect(
+    page.getByRole("heading", { name: "Brief approved" }),
+  ).toBeVisible();
+  const replacement = await campaignDetail();
+  expect(replacement).toMatchObject({
+    state: "approved",
+    reviewBriefId: next.reviewBriefId,
+  });
+  await saveRead("replacement-approved", replacement);
+}
+
+export async function archiveApprovedBrief({
+  page,
+  expect,
+  action,
+  saveRead,
+  campaignURL,
+  campaignDetail,
+}) {
+  await page.goto(campaignURL);
+  await expect(
+    page.getByRole("heading", { name: "Brief approved" }),
+  ).toBeVisible();
+  const approved = await campaignDetail();
+  await action("Archive approved campaign", () =>
+    page.getByRole("button", { name: "Archive", exact: true }).click(),
+  );
   await page.waitForURL("**/strategy");
   await page.goto(campaignURL);
   await page.reload();
@@ -69,7 +97,7 @@ export async function challengeApprovedBrief({
   await saveRead("archived-campaign", archived);
   expect(archived).toMatchObject({
     state: "archived",
-    reviewBriefId: next.reviewBriefId,
+    reviewBriefId: approved.reviewBriefId,
   });
 }
 
@@ -112,14 +140,28 @@ export async function changeCalendarSchedule({
     if (date.slice(0, 7) !== today().slice(0, 7))
       await page.getByTitle("Next month").click();
     await expect(day(date)).toContainText(/placement/);
-    await day(date).click();
-    // A caption edit left an unconfirmed draft on the same day.
-    await page
+    // A caption edit left an unconfirmed draft on the same day. Next dev can
+    // also remount Calendar while compiling a route. Only retry navigation.
+    const manage = page
       .getByText(/· scheduled/)
       .locator("..")
-      .getByRole("button", { name: "Manage schedule" })
-      .click();
-    await expect(button("Cancel saved placement")).toBeEnabled();
+      .getByRole("button", { name: "Manage schedule" });
+    const editor = page.getByRole("region", { name: "Manage saved placement" });
+    await expect(async () => {
+      if (!(await editor.isVisible())) {
+        if ((await zone.inputValue()) !== "UTC") {
+          await zone.selectOption("UTC");
+          await button("Today").click();
+          if (date.slice(0, 7) !== today().slice(0, 7))
+            await page.getByTitle("Next month").click();
+        }
+        await day(date).click({ timeout: 5000 });
+        await manage.click({ timeout: 5000 });
+      }
+      await expect(button("Cancel saved placement")).toBeEnabled({
+        timeout: 5000,
+      });
+    }).toPass({ timeout: 45_000 });
   };
   await button("Today").click();
   await expect(day(today())).toHaveAccessibleName(`${today()}, Today`);
@@ -134,7 +176,20 @@ export async function changeCalendarSchedule({
   await expect(title).not.toHaveText(month);
   await action("Return to Today", () => button("Today").click());
   await expect(title).toHaveText(month);
-  await zone.selectOption("Asia/Tokyo");
+  const [tokyo] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === `/api/publishing/workspaces/${workspaceId}/calendar` &&
+        url.searchParams.get("timezone") === "Asia/Tokyo"
+      );
+    }),
+    zone.selectOption("Asia/Tokyo"),
+  ]);
+  expect(tokyo.status()).toBe(200);
+  const tokyoCalendar = (await tokyo.json()).data;
+  expect(tokyoCalendar.displayTimeZone).toBe("Asia/Tokyo");
+  await saveRead("calendar-tokyo", tokyoCalendar);
   await expect(
     page.getByText(/Calendar days and times follow Asia\/Tokyo/),
   ).toBeVisible();

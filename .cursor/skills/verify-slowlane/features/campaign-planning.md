@@ -31,7 +31,7 @@ Preconditions: real test session, selected UI-created workspace, an active audie
 - **Approve.** Click `Approve brief`, reload and record campaign detail. Require state `approved`, the same `reviewBriefId`, and `Brief approved`. Reopen it from Strategy's saved campaign link to confirm that entry preserves approved state.
 - **Calendar entry.** Return to `/strategy`, click `page.getByRole('link', {name:'Calendar', exact:true})` and require `/strategy/calendar`. Compare actual scheduled items with the campaign state; an unapproved draft must not become scheduled merely by saving. A successful scheduled-campaign journey requires its own approved-brief/account setup and resulting calendar item.
 
-- **Revision and archive.** The [optional schedule editing profile](publishing-scheduling.md) keeps the original review open in a second tab. After the scheduling journey, revise the approved campaign. Try to approve from that stale tab and require a rejection with the revised draft unchanged. Resubmit through the current tab, verify a new brief ID and the unchanged original snapshot, then archive. Reopen and reload to confirm a read-only archived revision.
+- **Revision and archive.** The [optional schedule editing profile](publishing-scheduling.md) keeps the original review open in a second tab. Revise the approved campaign before moving to Studio. Try to approve from that stale tab and require a rejection with the revised draft unchanged. Resubmit through the current tab, verify a new brief ID and the unchanged original snapshot, then approve the replacement. After the scheduling journey, archive the campaign. Reopen and reload to confirm a read-only archived revision.
 
 ## Gotchas
 

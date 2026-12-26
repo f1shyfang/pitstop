@@ -16,6 +16,7 @@ import { verifyInstagramCompatibleScheduling } from "./instagram/scheduling.mjs"
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
 import { verifyPilotUsage } from "./pilot-usage.mjs";
 import {
+  archiveApprovedBrief,
   challengeApprovedBrief,
   changeCalendarSchedule,
 } from "./planning-publishing-followup.mjs";
@@ -1042,6 +1043,7 @@ try {
     }
     if (state.publishing_reschedule) {
       reviewTab = await context.newPage();
+      reviewTab.setDefaultTimeout(browserTimeout);
       await reviewTab.goto(campaignURL);
       await expect(
         reviewTab.getByRole("button", { name: "Approve brief" }),
@@ -1073,6 +1075,27 @@ try {
     expect(approved.state).toBe("approved");
     expect(approved.reviewBriefId).toBe(saved.reviewBriefId);
   });
+  // Compiling another route in next dev may reload the original review tab.
+  // Challenge the stale approval before navigating away from Planning.
+  if (state.publishing_reschedule) {
+    await test("planning-revise-reject-stale", async () => {
+      if (!reviewTab) throw Error("Missing original brief review tab");
+      try {
+        await challengeApprovedBrief({
+          page,
+          reviewTab,
+          expect,
+          api,
+          action,
+          capture,
+          saveRead,
+          campaignDetail,
+        });
+      } finally {
+        await reviewTab.close();
+      }
+    });
+  }
   await test("planning-audience-entry-incomplete-calendar", async () => {
     if (!audienceId) throw Error("audience missing");
     await page.goto(`${state.url}/strategy/${audienceId}/plan`);
@@ -1363,23 +1386,15 @@ try {
         workspaceId,
       });
     });
-    await test("planning-revise-reject-stale-archive", async () => {
-      if (!reviewTab) throw Error("Missing original brief review tab");
-      try {
-        await challengeApprovedBrief({
-          page,
-          reviewTab,
-          expect,
-          api,
-          action,
-          capture,
-          saveRead,
-          campaignURL,
-          campaignDetail,
-        });
-      } finally {
-        await reviewTab.close();
-      }
+    await test("planning-archive-read-only", async () => {
+      await archiveApprovedBrief({
+        page,
+        expect,
+        action,
+        saveRead,
+        campaignURL,
+        campaignDetail,
+      });
     });
   }
   await test("relay-home-send-reopen", async () => {
