@@ -38,6 +38,7 @@ import { createCredentialVault } from "@/modules/publishing/infrastructure/crede
 import {
   defaultPerformanceConnections,
   performanceJobAuthority,
+  runPerformanceJobsCli,
 } from "../presentation/jobs";
 import { performancePlanningHandoff } from "./planning-adapter";
 import {
@@ -719,6 +720,118 @@ describe.skipIf(!url)(
         used: "1",
       });
     }, 120_000);
+    it("reconciles only an existing exact Planning receipt after worker interruption", async () => {
+      const { decision, read, resume, effects } = await pendingDecision();
+      const { workspaceId } = owner;
+      const run = () => runPerformanceJobsCli();
+      const runId = `handoff:${decision.id}`;
+      const journal = () =>
+        h.client`SELECT status, acknowledgment_id,attempts FROM performance_handoff_outbox WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+      const original = (await read()).handoffRecovery.review;
+      await run();
+      expect(await effects()).toEqual({ receipts: 0, campaigns: 0, used: "0" });
+      expect((await read()).handoffRecovery.review).toBe(original);
+      const delivered = await payload(await resume(original));
+      const [receipt] = await journal();
+      expect(receipt.acknowledgment_id).toEqual(expect.any(String));
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await tx`UPDATE performance_handoff_outbox SET status='running',attempts=1,lease_until=clock_timestamp()+interval '1 hour',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+      });
+      const pending = [
+        { status: "running", attempts: 1, acknowledgment_id: null },
+      ];
+      await run();
+      expect(await journal()).toEqual(pending);
+      await h.client`UPDATE performance_handoff_outbox SET lease_until=clock_timestamp()-interval '1 second',payload=payload||'{"extra":true}'::jsonb WHERE workspace_id=${workspaceId}`;
+      await run();
+      expect(await journal()).toEqual(pending);
+      await h.client`UPDATE performance_handoff_outbox SET payload=payload-'extra' WHERE workspace_id=${workspaceId}`;
+      const staleReview = (await read()).handoffRecovery.review;
+      // Suppress the second update to prove the first write rolls back.
+      await h.client`CREATE FUNCTION skip_handoff_write() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RETURN NULL; END $$`;
+      await h.client`CREATE TRIGGER skip_handoff_write BEFORE UPDATE ON performance_decisions
+        FOR EACH ROW EXECUTE FUNCTION skip_handoff_write()`;
+      try {
+        expect((await run()).outcomes).toContainEqual({
+          runId,
+          status: "failed",
+          error: "handoff_repair_incomplete",
+        });
+        expect(await journal()).toEqual(pending);
+      } finally {
+        await h.client`DROP TRIGGER skip_handoff_write ON performance_decisions`;
+        await h.client`DROP FUNCTION skip_handoff_write()`;
+      }
+      const workers = await Promise.all([run(), run()]);
+      expect(
+        workers
+          .flatMap((x) => x.outcomes)
+          .filter((x) => x.runId === runId && x.status === "acknowledged"),
+      ).toHaveLength(1);
+      expect(await journal()).toEqual([{ ...receipt, attempts: 1 }]);
+      expect((await resume(staleReview, 4)).status).toBe(409);
+      expect(await read()).toMatchObject({
+        state: "handed_off",
+        version: 5,
+        planningCampaignId: delivered.planningCampaignId,
+      });
+      await run();
+      expect(await effects()).toEqual({ receipts: 1, campaigns: 1, used: "1" });
+      expect(
+        await h.client`SELECT actor_kind,actor_user_id FROM identity_audit_events WHERE workspace_id=${workspaceId} AND target_id=${decision.id} AND action='performance.decision.reconciled'`,
+      ).toEqual([{ actor_kind: "system", actor_user_id: null }]);
+    }, 120000);
+
+    it.each([
+      "revoked",
+      "owner",
+      "hash",
+      "authorization",
+      "competitor",
+    ] as const)(
+      "leaves the acknowledgment pending when the %s check fails",
+      async (reason) => {
+        const { decision, read, resume, effects } = await pendingDecision();
+        const { workspaceId } = owner;
+        await payload(await resume((await read()).handoffRecovery.review));
+        const q = h.client;
+        await q`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await q`UPDATE performance_handoff_outbox SET status='queued',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+        if (reason === "revoked")
+          await q`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${workspaceId}`;
+        if (reason === "owner") {
+          const next = await h.ownerFixture();
+          await q`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${next.actor.userId})`;
+          await q`UPDATE identity_workspaces SET owner_user_id=${next.actor.userId} WHERE id=${workspaceId}`;
+        }
+        if (reason === "authorization")
+          await q`UPDATE identity_workspaces SET version=version+1 WHERE id=${workspaceId}`;
+        if (reason === "hash")
+          await q`UPDATE planning_recommendation_receipts SET input_hash=repeat('e',64) WHERE workspace_id=${workspaceId}`;
+        if (reason === "competitor")
+          await q`INSERT INTO planning_recommendation_receipts(workspace_id,request_key,input_hash,recommendation_id,source_version,campaign_id)
+            SELECT workspace_id,gen_random_uuid(),input_hash,recommendation_id,source_version,campaign_id FROM planning_recommendation_receipts WHERE workspace_id=${workspaceId}`;
+        const before = await effects();
+        await runPerformanceJobsCli();
+        expect(
+          await q`SELECT d.state,d.version,o.status,o.acknowledgment_id FROM performance_decisions d
+          JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+          WHERE d.workspace_id=${workspaceId} AND d.id=${decision.id}`,
+        ).toEqual([
+          {
+            state: "accepted",
+            version: 4,
+            status: "queued",
+            acknowledgment_id: null,
+          },
+        ]);
+        expect(await effects()).toEqual(before);
+      },
+      120000,
+    );
+
     it("guards the pending handoff against lease, command, version and evidence changes", async () => {
       const { read, resume, decision, learning, effects, draft } =
         await pendingDecision();
