@@ -161,6 +161,27 @@ jobs:
         run: >-
           docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci
           -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
+      - name: Performance retention lease expiry, cancellation and rollback
+        if: matrix.suite == 'core'
+        timeout-minutes: 6
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PERFORMANCE_RETENTION_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          test -n "$PERFORMANCE_RETENTION_CANONICAL_URL"
+          CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS
+          CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY
+          CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
+          PERFORMANCE_RETENTION_POSTMASTER_START="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT pg_postmaster_start_time()::text")"
+          export PERFORMANCE_RETENTION_POSTMASTER_START
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/performance/infrastructure/retention-lease-clock.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Captured Creative deletion through actual routes and default worker
         if: matrix.suite == 'creative-deletion'
         timeout-minutes: 15
@@ -304,6 +325,22 @@ jobs:
             src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts \
             src/modules/performance/infrastructure/retention-worker.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Scheduling races, draft edits and draft pagination
+        if: matrix.suite == 'core'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PUBLISHING_SCHEDULING_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        shell: bash
+        run: |
+          test -n "$PUBLISHING_SCHEDULING_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/application/scheduling.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/draft-list.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         if: matrix.suite == 'core'
         run: >-
@@ -430,4 +467,21 @@ jobs:
           pnpm --filter @repo/web exec vitest run \
             src/modules/publishing/infrastructure/linked-draft-workflow.postgres.integration.test.ts \
             src/modules/publishing/infrastructure/generated-content-revision.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Controlled YouTube and TikTok publication, recovery and settlement
+        timeout-minutes: 6
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_CONNECTION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_PUBLISHING_V2_DRAFT_SQL: src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql
+        shell: bash
+        run: |
+          test -n "$PILOT_CONNECTION_TEST_DATABASE_URL"
+          test -f "apps/web/$PILOT_PUBLISHING_V2_DRAFT_SQL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/tiktok-publication-schema.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
