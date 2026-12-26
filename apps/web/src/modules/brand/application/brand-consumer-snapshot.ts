@@ -617,67 +617,12 @@ export function createSocialBrand(
     )
       throw new SocialPostError("BRAND_CONTEXT_REQUIRED", 422);
 
-    const result = evidenceSchema.safeParse(
+    return validateSocialBrandEvidence(
       await readCurrent(tx, { actor, workspaceId }, request),
+      { workspaceId, actorId: actor.userId, brandId: profile.brandId },
+      expected,
+      now(),
     );
-    if (!result.success) throw new SocialPostError("SOURCE_QUARANTINED");
-    const data = result.data;
-    if (
-      data.workspaceId !== workspaceId ||
-      data.actorId !== actor.userId ||
-      data.subject.brandId !== profile.brandId
-    )
-      throw notFound();
-    if (canonical(data.binding) !== canonical(expected))
-      throw new SocialPostError("CONTEXT_USE_MISMATCH");
-
-    const instant = now();
-    const facts = data.facts.map((record) => {
-      checkGrant(record, record.fact.ref, workspaceId);
-      if (!record.fact.confirmedBy.trim() || !record.fact.statement.trim())
-        throw new SocialPostError("SOURCE_QUARANTINED");
-      return record.fact;
-    });
-    const rules = data.rules
-      .map((record) => {
-        checkGrant(record, record.rule.ref, workspaceId);
-        if (
-          !record.rule.mandatory ||
-          (record.validFrom !== null &&
-            Date.parse(record.validFrom) > instant) ||
-          (record.validUntil !== null &&
-            Date.parse(record.validUntil) <= instant)
-        )
-          throw new SocialPostError("MANDATORY_RULE_UNAVAILABLE", 503);
-        return record.rule;
-      })
-      .sort((a, b) => (a.ref.id < b.ref.id ? -1 : a.ref.id > b.ref.id ? 1 : 0));
-    assertBrandContext(data.subject, facts, rules);
-    assertFactValidity(facts, instant);
-    const state = ({ current }: z.infer<typeof grant>) => ({
-      ref: current,
-      permitted: true,
-      eligible: true,
-    });
-    return {
-      modes: [...new Set(data.modes)],
-      export: {
-        facts,
-        rules,
-        live: {
-          workspaceId,
-          facts: data.facts.map(state),
-          rules: data.rules.map(state),
-          mandatoryRuleFingerprint: hash({
-            workspaceId,
-            subject: data.subject,
-            platform: data.platform,
-            policy: data.rulePolicyVersion,
-            rules,
-          }),
-        },
-      },
-    };
   }
 
   return {
@@ -691,6 +636,75 @@ export function createSocialBrand(
     },
     async authorize(tx, request) {
       return (await resolve(tx, request, request)).export;
+    },
+  };
+}
+
+// Also used by service-authorized workers without manufacturing a user session.
+export function validateSocialBrandEvidence(
+  raw: SocialBrandEvidence | null,
+  {
+    workspaceId,
+    actorId,
+    brandId,
+  }: { workspaceId: string; actorId: string; brandId: unknown },
+  expected: SocialBrandEvidence["binding"],
+  instant: number,
+) {
+  const result = evidenceSchema.safeParse(raw);
+  if (!result.success) throw new SocialPostError("SOURCE_QUARANTINED");
+  const data = result.data;
+  if (
+    data.workspaceId !== workspaceId ||
+    data.actorId !== actorId ||
+    data.subject.brandId !== brandId
+  )
+    throw notFound();
+  if (canonical(data.binding) !== canonical(expected))
+    throw new SocialPostError("CONTEXT_USE_MISMATCH");
+
+  const facts = data.facts.map((record) => {
+    checkGrant(record, record.fact.ref, workspaceId);
+    if (!record.fact.confirmedBy.trim() || !record.fact.statement.trim())
+      throw new SocialPostError("SOURCE_QUARANTINED");
+    return record.fact;
+  });
+  const rules = data.rules
+    .map((record) => {
+      checkGrant(record, record.rule.ref, workspaceId);
+      if (
+        !record.rule.mandatory ||
+        (record.validFrom !== null && Date.parse(record.validFrom) > instant) ||
+        (record.validUntil !== null && Date.parse(record.validUntil) <= instant)
+      )
+        throw new SocialPostError("MANDATORY_RULE_UNAVAILABLE", 503);
+      return record.rule;
+    })
+    .sort((a, b) => (a.ref.id < b.ref.id ? -1 : a.ref.id > b.ref.id ? 1 : 0));
+  assertBrandContext(data.subject, facts, rules);
+  assertFactValidity(facts, instant);
+  const state = ({ current }: z.infer<typeof grant>) => ({
+    ref: current,
+    permitted: true,
+    eligible: true,
+  });
+  return {
+    modes: [...new Set(data.modes)],
+    export: {
+      facts,
+      rules,
+      live: {
+        workspaceId,
+        facts: data.facts.map(state),
+        rules: data.rules.map(state),
+        mandatoryRuleFingerprint: hash({
+          workspaceId,
+          subject: data.subject,
+          platform: data.platform,
+          policy: data.rulePolicyVersion,
+          rules,
+        }),
+      },
     },
   };
 }

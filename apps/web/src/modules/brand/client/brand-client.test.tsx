@@ -12,7 +12,12 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { createEmptyProfile } from "../domain/model";
-import { BrandProductsClient, BrandProfileClient } from "./brand-client";
+import {
+  BrandProductsClient,
+  BrandProfileClient,
+  type BrandRequest,
+  SocialReview,
+} from "./brand-client";
 import type { BrandMediaUploadPort } from "./media-upload-port";
 
 const workspaceContext = vi.hoisted(() => ({ current: vi.fn() }));
@@ -3434,3 +3439,44 @@ it.each(["upload", "detach"])(
     expect(uploadFiles).toHaveBeenCalledTimes(kind === "upload" ? 1 : 0);
   },
 );
+
+it("reviews and replaces owner decisions with independent permissions and revokes by version", async () => {
+  const profile = createEmptyProfile("workspace-a");
+  const request = vi
+    .fn<BrandRequest>()
+    .mockResolvedValueOnce({
+      version: 0,
+      revision: profile.revision,
+      platform: null,
+    })
+    .mockResolvedValueOnce({ version: 1 })
+    .mockResolvedValueOnce({
+      version: 1,
+      revision: profile.revision,
+      platform: "x",
+    })
+    .mockResolvedValueOnce({ version: 2 });
+  render(<SocialReview profile={profile} request={request as BrandRequest} />);
+  fireEvent.click(getButtonByName("Review social permissions"));
+  fireEvent.click(await screen.findByLabelText("Brand facts only"));
+  fireEvent.click(screen.getAllByLabelText("Allow external processing")[0]);
+  fireEvent.click(screen.getAllByLabelText("Allow public output")[1]);
+  fireEvent.click(getButtonByName("Confirm social decisions"));
+  await screen.findByText("Social decisions saved.");
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toMatchObject({
+    expectedVersion: 0,
+    modes: ["brand_only"],
+    identity: { processing: "allowed", publicOutput: "denied" },
+    business_summary: { processing: "denied", publicOutput: "allowed" },
+    rules: [],
+  });
+  fireEvent.click(getButtonByName("Review social permissions"));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Revoke social permissions" }),
+  );
+  await screen.findByText("Social permissions revoked.");
+  expect(JSON.parse(String(request.mock.calls[3][1]?.body))).toEqual({
+    action: "revoke",
+    expectedVersion: 1,
+  });
+});
