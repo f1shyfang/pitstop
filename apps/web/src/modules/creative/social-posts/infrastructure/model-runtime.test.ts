@@ -114,6 +114,21 @@ describe("social Gateway composition", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it("rejects a window that fits the empty checker prompt but cannot fit the brief and two facts", () => {
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({ ...policy, contextWindow: 10_000 }),
+    );
+    expect(loadSocialModelConfig("x")).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("applies the input ceiling even when the selected model has a large window", () => {
+    expect(loadSocialModelConfig("x")).not.toBeNull();
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("requires room for a complete candidate on the selected platform", () => {
     vi.stubEnv(
       "SOCIAL_GENERATION_MODEL_MANIFEST",
@@ -130,6 +145,7 @@ describe("social Gateway composition", () => {
     expect(JSON.stringify(settings)).not.toContain("private-test-key");
     const model = createSocialTextModel(settings);
     expect(model.available()).toBe(true);
+    expect(model.available("x", "rag")).toBe(false);
     await expect(model.embedQuery("permitted", "allowed")).rejects.toThrow(
       "MODEL_POLICY_UNAVAILABLE",
     );
@@ -173,6 +189,57 @@ describe("social Gateway composition", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
+  it.each([11_700, 12_300])(
+    "keeps text only when the two mandatory examples with Dataset references cannot fit (%i)",
+    async (contextWindow) => {
+      vi.stubEnv("DATASET_EMBEDDING_MODEL", "vector");
+      vi.stubEnv(
+        "SOCIAL_GENERATION_EMBEDDING",
+        JSON.stringify({
+          version: policy.version,
+          id: "openai/vector",
+          provider: "openai",
+          servedId: "vector",
+          dimensions: 3,
+        }),
+      );
+      vi.stubEnv(
+        "SOCIAL_GENERATION_MODEL_EVIDENCE",
+        JSON.stringify({
+          ...evidence,
+          embedding: {
+            modelId: "openai/vector",
+            servedModelId: "vector",
+            responseId: "embed",
+            output: { dimensions: 3 },
+          },
+        }),
+      );
+      expect(config().embedding).toBeDefined();
+      vi.stubEnv(
+        "SOCIAL_GENERATION_MODEL_MANIFEST",
+        JSON.stringify({ ...policy, contextWindow }),
+      );
+      const settings = config();
+      expect(settings.embedding).toBeUndefined();
+      expect(settings.manifest).toMatchObject({
+        embeddingId: "",
+        embeddingServedId: "",
+        dimensions: 0,
+      });
+      const model = createSocialTextModel(settings);
+      expect(model.available("x", "brand_only")).toBe(true);
+      expect(model.available("x", "rag")).toBe(false);
+      await expect(model.embedQuery("query", "allowed")).rejects.toThrow(
+        "MODEL_POLICY_UNAVAILABLE",
+      );
+      await expect(model.generate(context())).rejects.toThrow(
+        "MODEL_POLICY_UNAVAILABLE",
+      );
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
   it("requires the approved embedding identity and exact dimensions", async () => {
     vi.stubEnv("DATASET_EMBEDDING_MODEL", "vector");
     vi.stubEnv(
@@ -205,6 +272,8 @@ describe("social Gateway composition", () => {
       JSON.stringify({ ...evidence, embedding: proof }),
     );
     const model = createSocialTextModel(config());
+    expect(model.available("x", "rag")).toBe(true);
+    expect(model.available("linkedin", "rag")).toBe(false);
     expect(transport).not.toHaveBeenCalled();
     for (const [modelId, vector, status] of [
       ["other", [1, 0, 0], "provider_unknown"],

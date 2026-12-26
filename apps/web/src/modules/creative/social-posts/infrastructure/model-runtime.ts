@@ -146,12 +146,25 @@ export function loadSocialModelConfig(
   });
   const config = {
     enabled: true,
+    platform,
     manifest,
     generator: textModel(gateway, text.generator),
     checker: textModel(gateway, text.checker),
     embedding: embedding ? embeddingModel(gateway, embedding) : undefined,
   };
-  return createSocialTextModel(config).available(platform)
-    ? Object.freeze(config)
-    : null;
+  const model = createSocialTextModel(config);
+  if (!model.available(platform, "brand_only")) return null;
+  if (embedding && !model.available(platform, "rag")) {
+    return Object.freeze({
+      ...config,
+      embedding: undefined,
+      manifest: Object.freeze({
+        ...manifest,
+        embeddingId: "",
+        embeddingServedId: "",
+        dimensions: 0,
+      }),
+    });
+  }
+  return Object.freeze(config);
 }

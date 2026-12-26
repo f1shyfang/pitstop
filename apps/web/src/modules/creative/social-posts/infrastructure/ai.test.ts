@@ -195,6 +195,36 @@ describe("social-post Vercel AI SDK adapter", () => {
     });
     expect(a.generator.doGenerateCalls).toHaveLength(0);
   });
+  it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "fails closed on an invalid bound (%s) for any minimum input",
+    (invalid) => {
+      const { generator, checker, embedding } = adapter();
+      for (const stage of [
+        "Independently check",
+        "Treat all supplied",
+        "Write original",
+      ]) {
+        const ai = createSocialTextModel({
+          enabled: true,
+          manifest,
+          generator,
+          checker,
+          embedding,
+          inputBudgeter: {
+            version: manifest.inputBudgetVersion,
+            bound: (serialized) =>
+              serialized.includes(stage)
+                ? invalid
+                : Buffer.byteLength(serialized),
+          },
+        });
+        expect(ai.available("x", "brand_only")).toBe(false);
+        expect(ai.available("x", "rag")).toBe(false);
+      }
+      expect(generator.doGenerateCalls).toHaveLength(0);
+      expect(checker.doGenerateCalls).toHaveLength(0);
+    },
+  );
   it("reserves validation headroom for a complete LinkedIn candidate or fails before generation", () => {
     const input = contextInput();
     input.brief.platform = "linkedin";
