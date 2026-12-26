@@ -344,7 +344,9 @@ export function createSocialTextModel(config: {
     if (!available(platform, mode))
       throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
   };
-  async function call<T>(
+  // Build and validate the exact request before reserving or recording intent.
+  // Only invoking the returned function may submit it to the provider.
+  function plan<T>(
     model: LanguageModel,
     modelId: string,
     servedId: string | undefined,
@@ -353,8 +355,7 @@ export function createSocialTextModel(config: {
     maxOutputTokens: number,
     timeout: number,
     validate: (result: T) => void,
-    signal?: AbortSignal,
-  ): Promise<ModelOutcome<T>> {
+  ) {
     admission(
       config.manifest,
       rendered,
@@ -363,57 +364,54 @@ export function createSocialTextModel(config: {
       0,
       config.inputBudgeter,
     );
-    if (signal?.aborted) throw new SocialPostError("CANCELLED");
-    try {
-      const result = await generateText({
-        model,
-        ...rendered,
-        output: Output.object({ schema }),
-        maxRetries: 0,
-        maxOutputTokens,
-        abortSignal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
-          : AbortSignal.timeout(timeout),
-      });
-      if (result.response.modelId !== (servedId ?? modelId))
-        return { status: "provider_unknown" };
-      const seen = observation(
-        modelId,
-        result.response.id,
-        result.usage,
-        result.response.modelId,
-      );
+    return async (signal?: AbortSignal): Promise<ModelOutcome<T>> => {
+      if (signal?.aborted) throw new SocialPostError("CANCELLED");
       try {
-        const output = schema.parse(result.output);
-        validate(output);
-        return { status: "response", value: output, observation: seen };
-      } catch {
-        return { status: "invalid_response", observation: seen };
+        const result = await generateText({
+          model,
+          ...rendered,
+          output: Output.object({ schema }),
+          maxRetries: 0,
+          maxOutputTokens,
+          abortSignal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+            : AbortSignal.timeout(timeout),
+        });
+        if (result.response.modelId !== (servedId ?? modelId))
+          return { status: "provider_unknown" };
+        const seen = observation(
+          modelId,
+          result.response.id,
+          result.usage,
+          result.response.modelId,
+        );
+        try {
+          const output = schema.parse(result.output);
+          validate(output);
+          return { status: "response", value: output, observation: seen };
+        } catch {
+          return { status: "invalid_response", observation: seen };
+        }
+      } catch (error) {
+        if (
+          NoObjectGeneratedError.isInstance(error) &&
+          error.response?.modelId === (servedId ?? modelId)
+        )
+          return {
+            status: "invalid_response",
+            observation: observation(
+              modelId,
+              error.response.id,
+              error.usage,
+              error.response.modelId,
+            ),
+          };
+        return { status: "provider_unknown" };
       }
-    } catch (error) {
-      if (
-        NoObjectGeneratedError.isInstance(error) &&
-        error.response?.modelId === (servedId ?? modelId)
-      )
-        return {
-          status: "invalid_response",
-          observation: observation(
-            modelId,
-            error.response.id,
-            error.usage,
-            error.response.modelId,
-          ),
-        };
-      return { status: "provider_unknown" };
-    }
+    };
   }
-  return {
-    manifest: config.manifest,
-    available,
-    async prepare(
-      raw: PreparationInput,
-      signal?: AbortSignal,
-    ): Promise<ModelOutcome<Preparation>> {
+  const preflight = {
+    prepare(raw: PreparationInput) {
       const input = z
         .strictObject({
           brief: briefSchema,
@@ -434,7 +432,7 @@ export function createSocialTextModel(config: {
           relevant: true as const,
         })),
       });
-      return call(
+      return plan(
         config.checker,
         config.manifest.checkerId,
         config.manifest.checkerServedId,
@@ -455,14 +453,9 @@ export function createSocialTextModel(config: {
           )
             throw new SocialPostError("INVALID_FACT_REFERENCE");
         },
-        signal,
       );
     },
-    async generate(
-      context: Context,
-      refinement?: Refinement,
-      signal?: AbortSignal,
-    ): Promise<ModelOutcome<{ schemaVersion: 1; variants: Candidate[] }>> {
+    generate(context: Context, refinement?: Refinement) {
       ready(context.brief.platform, context.mode);
       assertContextIntegrity(context);
       if (context.use !== "generation")
@@ -487,7 +480,7 @@ export function createSocialTextModel(config: {
       )
         throw new SocialPostError("CONTEXT_TOO_LARGE", 422);
       const rendered = renderGeneration(context, change);
-      return call(
+      return plan(
         config.generator,
         config.manifest.generationId,
         config.manifest.generationServedId,
@@ -498,15 +491,9 @@ export function createSocialTextModel(config: {
         (r) => {
           validateCandidates(r, context, change?.slot);
         },
-        signal,
       );
     },
-    async validate(
-      context: Context,
-      text: string,
-      processing: "allowed",
-      signal?: AbortSignal,
-    ): Promise<ModelOutcome<ModelValidation>> {
+    validate(context: Context, text: string, processing: "allowed") {
       ready(context.brief.platform);
       assertContextIntegrity(context);
       if (context.modelManifestVersion !== config.manifest.version)
@@ -515,7 +502,7 @@ export function createSocialTextModel(config: {
         throw new SocialPostError("PROCESSING_NOT_PERMITTED", 422);
       if (localChecks(context, text).length)
         throw new SocialPostError("LOCAL_VALIDATION_BLOCKED", 422);
-      return call(
+      return plan(
         config.checker,
         config.manifest.checkerId,
         config.manifest.checkerServedId,
@@ -526,8 +513,33 @@ export function createSocialTextModel(config: {
         (r) => {
           modelFindings(context, text, r);
         },
-        signal,
       );
+    },
+  };
+  return {
+    manifest: config.manifest,
+    available,
+    preflight,
+    async prepare(
+      raw: PreparationInput,
+      signal?: AbortSignal,
+    ): Promise<ModelOutcome<Preparation>> {
+      return preflight.prepare(raw)(signal);
+    },
+    async generate(
+      context: Context,
+      refinement?: Parameters<typeof preflight.generate>[1],
+      signal?: AbortSignal,
+    ): Promise<ModelOutcome<{ schemaVersion: 1; variants: Candidate[] }>> {
+      return preflight.generate(context, refinement)(signal);
+    },
+    async validate(
+      context: Context,
+      text: string,
+      processing: "allowed",
+      signal?: AbortSignal,
+    ): Promise<ModelOutcome<ModelValidation>> {
+      return preflight.validate(context, text, processing)(signal);
     },
     async embedQuery(
       query: string,

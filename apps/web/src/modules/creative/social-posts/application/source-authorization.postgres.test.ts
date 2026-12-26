@@ -14,7 +14,11 @@ import {
 } from "@/modules/identity/application/social-access";
 import { userId } from "@/modules/identity/domain/ids";
 import { hash } from "../domain/context";
-import { saveGeneratedSet } from "../infrastructure/revision-repository";
+import {
+  appendRevision,
+  saveGeneratedSet,
+  saveSelection,
+} from "../infrastructure/revision-repository";
 import {
   attachReservation,
   saveBrief,
@@ -325,17 +329,6 @@ describe.skipIf(!target?.includes("/test_social_a"))(
             ),
           );
         expect((await live(true)).facts).toHaveLength(2);
-        await db.transaction((tx) =>
-          saveBrief(tx, id, {
-            fields,
-            briefId,
-            revision: randomUUID(),
-            expectedHeadVersion: 1,
-          }),
-        );
-        await expect(live(true)).rejects.toThrow("CONTEXT_STALE");
-        expect((await live(false)).facts).toHaveLength(2);
-        await expect(preview()).rejects.toThrow("CONTEXT_STALE");
         const setId = randomUUID();
         const rows = [1, 2, 3].map((slot) => ({
           id: randomUUID(),
@@ -348,6 +341,193 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           origin: "generated" as const,
         }));
         await db.transaction((tx) => saveGeneratedSet(tx, actorId, rows));
+
+        const parent = rows[1];
+        const historical = (
+          permission: "read" | "write" | "generate",
+          policyVersion = policy.policyVersion,
+        ) =>
+          db.transaction((tx) =>
+            authorizeSocialContext(
+              tx,
+              { ...access, permission },
+              confirmed,
+              Date.now(),
+              false,
+              {
+                ...policy,
+                policyVersion,
+                manifest: { ...manifest, version: "models-2" },
+              },
+              parent.id,
+            ),
+          );
+        expect((await historical("read")).facts).toHaveLength(2);
+        expect((await historical("write")).facts).toHaveLength(2);
+        await expect(historical("generate")).rejects.toThrow("CONTEXT_STALE");
+        await expect(historical("read", "policy-2")).rejects.toThrow(
+          "CONTEXT_STALE",
+        );
+
+        const refine = {
+          purpose: "refine",
+          variantId: parent.variantId,
+          setId,
+          revisionId: parent.id,
+          expectedSelectionVersion: 0,
+          refinement: {
+            parentText: parent.body,
+            slot: 2,
+            instruction: "Shorter",
+            processing: "allowed",
+          },
+        } as const;
+        const validation = {
+          purpose: "validate",
+          revisionId: parent.id,
+          expectedSelectionVersion: 0,
+          processing: "allowed",
+          text: parent.body,
+        } as const;
+        const register = async (entry: typeof validation | typeof refine) => {
+          const locator = { ...id, operationId: randomUUID() };
+          const requestKey = {
+            operationId: locator.operationId,
+            contextId: confirmed.id,
+            purpose: entry.purpose,
+            use: "generation",
+            target: null,
+          } as const;
+          const refinedRequest = {
+            ...requestKey,
+            inputHash: hash({
+              ...locator,
+              ...requestKey,
+              work: entry,
+              signature: confirmed.signature,
+              manifest,
+              plan: socialStageBudget(entry.purpose, "brand_only"),
+            }),
+          };
+          const hold = randomUUID();
+          await db.transaction(async (tx) => {
+            await saveOperationSource(
+              tx,
+              access,
+              {
+                ...locator,
+                ...refinedRequest,
+                briefHeadVersion: 1,
+                briefRevision,
+                mode: confirmed.mode,
+                subject,
+                platform: "x",
+                modelManifestVersion: manifest.version,
+                policyVersion: policy.policyVersion,
+                stagePlanVersion: policy.stagePlanVersion,
+                bindingVersion: access.bindingVersion,
+                quoteId: randomUUID(),
+                requestHash: "c".repeat(64),
+              },
+              entry,
+            );
+            await attachReservation(tx, locator, hold);
+          });
+          return { locator, hold, refinedRequest };
+        };
+        const { locator, hold, refinedRequest } = await register(refine);
+        const check = await register(validation);
+        expect(
+          (
+            await db.transaction((tx) =>
+              authorizeOperationSource(tx, access, check.locator, policy),
+            )
+          ).work,
+        ).toEqual(validation);
+        const authorize = (permission: "read" | "generate" = "generate") =>
+          db.transaction((tx) =>
+            authorizeOperationSource(
+              tx,
+              { ...access, permission },
+              locator,
+              policy,
+            ),
+          );
+        expect((await authorize()).work).toEqual(refine);
+        for (const target of [locator, check.locator])
+          await expect(
+            db.transaction(async (tx) => {
+              await saveSelection(
+                tx,
+                workspaceId,
+                actorId,
+                {
+                  setId,
+                  revisionId: parent.id,
+                  variantId: parent.variantId,
+                  version: 1,
+                },
+                0,
+              );
+              await authorizeOperationSource(tx, access, target, policy);
+            }),
+          ).rejects.toThrow("CONTEXT_STALE");
+
+        await db.transaction((tx) =>
+          saveBrief(tx, id, {
+            fields,
+            briefId,
+            revision: randomUUID(),
+            expectedHeadVersion: 1,
+          }),
+        );
+        await expect(live(true)).rejects.toThrow("CONTEXT_STALE");
+        expect((await live(false)).facts).toHaveLength(2);
+        await expect(preview()).rejects.toThrow("CONTEXT_STALE");
+        await expect(authorize()).rejects.toThrow("CONTEXT_STALE");
+        const running = {
+          id: locator.operationId,
+          purpose: "refine",
+          phase: "generating",
+          version: 2,
+          admitted: [
+            {
+              step: "generator:refine",
+              attempt: 1,
+              recovery: false,
+              outcome: "submission_intent",
+            },
+          ],
+        };
+        await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,request,state,reservation_id,set_id)
+ VALUES(${workspaceId},${actorId},${locator.operationId},${JSON.stringify(refinedRequest)}::jsonb,${JSON.stringify(running)}::jsonb,${hold},${setId})`;
+        // A brief edit after dispatch admission does not change an in-flight run.
+        expect((await authorize()).work).toEqual(refine);
+        await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
+        const child = {
+          ...parent,
+          parentId: parent.id,
+          id: randomUUID(),
+          body: "Shorter text",
+        };
+        await db.transaction((tx) =>
+          appendRevision(
+            tx,
+            actorId,
+            child,
+            { setId, variantId: null, revisionId: null, version: 0 },
+            0,
+          ),
+        );
+        const publish = async (revisionId: string) => {
+          const variants = [{ revisionId, slot: 2, text: child.body }];
+          await client`UPDATE creative_social_text_operations SET state=${JSON.stringify({ ...running, phase: "completed", version: 5 })}::jsonb,
+ result=${JSON.stringify({ variants })}::jsonb WHERE operation_id=${locator.operationId}`;
+        };
+        await publish(randomUUID());
+        await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
+        await publish(child.id);
+        expect((await authorize("read")).work).toEqual(refine);
         const recover = (expectedSelectionVersion: number) =>
           db.transaction((tx) =>
             buildRecoveryPreparation(
@@ -367,6 +547,28 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         expect(recovery.context.use).toBe("revision_recovery");
         expect(recovery.context.brief.revision).toBe(briefRevision);
         expect(recovery.work.current.body).toBe(rows[0].body);
+        await db.transaction((tx) =>
+          decideSocialAttestations(tx, scope, {
+            ...input,
+            expectedVersion: 1,
+            business_summary: { ...decision, qualifiers: ["US and Canada"] },
+          }),
+        );
+        expect(
+          (await recover(0)).context.facts.some((f) =>
+            f.qualifiers.includes("US and Canada"),
+          ),
+        ).toBe(true);
+        await db.transaction((tx) =>
+          decideSocialAttestations(tx, scope, {
+            action: "revoke",
+            expectedVersion: 2,
+          }),
+        );
+        await db.transaction((tx) =>
+          decideSocialAttestations(tx, scope, { ...input, expectedVersion: 3 }),
+        );
+        await expect(recover(0)).rejects.toThrow("SOURCE_QUARANTINED");
         await grant(1, false);
         await expect(
           db.transaction((tx) =>
@@ -379,7 +581,7 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         await db.transaction((tx) =>
           decideSocialAttestations(tx, scope, {
             action: "revoke",
-            expectedVersion: 1,
+            expectedVersion: 4,
           }),
         );
         await expect(
