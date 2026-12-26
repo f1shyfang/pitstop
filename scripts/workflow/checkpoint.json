@@ -1,0 +1,217 @@
+{
+  "0": {
+    "artifact_hash": "9fce3d0652ba3ac5ac07144600e06ae30b56637a9cdc325c61bcbf87ccf4a84e",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/social-review-followup",
+    "head": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "id": "0",
+    "input_hash": "95aa4bd8e79c338b09cd68210401acbc9aea27b39c4311ebf8555df4410f7e31",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/231",
+    "status": "verified",
+    "tests_passed": 80,
+    "touched_files": [],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/presentation/runner-handler.test.ts src/modules/creative/social-posts/application/commands.test.ts src/modules/creative/social-posts/infrastructure/social-receipts.test.ts src/modules/creative/social-posts/presentation/capabilities.test.ts src/modules/creative/social-posts/infrastructure/dataset-generation.postgres.test.ts src/test/social-posts/ (exit 0)\n64 tests passed\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/infrastructure/social-worker.test.ts (exit 0)\n9 tests passed\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/infrastructure/repositories.postgres.test.ts (exit 0)\n4 tests passed\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/application/lifecycle.postgres.test.ts (exit 0)\n1 tests passed\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/application/source-authorization.postgres.test.ts (exit 0)\n1 tests passed\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/application/rag-preparation.postgres.test.ts (exit 0)\n1 tests passed\n"
+  },
+  "A": {
+    "artifact_hash": "9b34defb8b5320ce24077f1634376aa67274f4546d3b2af57d844ebdd07dc382",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-a",
+    "head": "02e69cb468d0723af7484e5071ebf04330d73932",
+    "id": "A",
+    "input_hash": "f5a64fee5f2b2a7c73e2ab98f59fed2ba854a79a50679a6341f5ad07b9e6b529",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/235",
+    "status": "verified",
+    "tests_passed": 30,
+    "touched_files": [
+      "apps/web/src/modules/creative/social-posts/application/commands.test.ts",
+      "apps/web/src/modules/creative/social-posts/application/commands.ts",
+      "apps/web/src/modules/creative/social-posts/client/social-post-api.test.ts",
+      "apps/web/src/modules/creative/social-posts/client/social-post-api.ts",
+      "apps/web/src/modules/creative/social-posts/client/social-post-editor.test.tsx",
+      "apps/web/src/modules/creative/social-posts/client/social-post-editor.tsx",
+      "docs/social-library-gap.md"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/application/commands.test.ts src/modules/creative/social-posts/client/ src/modules/creative/social-posts/application/rag-preparation.test.ts (exit 0)\n30 tests passed\n"
+  },
+  "B": {
+    "artifact_hash": "cebb9581d84bb14cc7c3ba15da1d7c391c019892998cc730b27d767e67294f53",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-b",
+    "head": "6ea232338aeddbbb7d3113e52debd85c3d7af558",
+    "id": "B",
+    "input_hash": "13fb7e69a4a3df85826292838454f63178095bb68a77dcfbf50e4e58823a0928",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/236",
+    "status": "verified",
+    "tests_passed": 47,
+    "touched_files": [
+      "apps/web/src/modules/creative/social-posts/infrastructure/ai.test.ts",
+      "apps/web/src/modules/creative/social-posts/infrastructure/ai.ts",
+      "apps/web/src/modules/creative/social-posts/infrastructure/model-runtime.test.ts",
+      "apps/web/src/modules/creative/social-posts/infrastructure/model-runtime.ts",
+      "apps/web/src/test/social-posts/linkedin.postgres.test.ts",
+      "apps/web/src/test/social-posts/retrieval-runtime.postgres.test.ts",
+      "docs/social-post-generation-implementation.md",
+      "packages/env/src/social-generation.ts"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/infrastructure/ai.test.ts src/modules/creative/social-posts/infrastructure/model-runtime.test.ts src/test/social-posts/linkedin.postgres.test.ts src/test/social-posts/retrieval-runtime.postgres.test.ts (exit 0)\n47 tests passed\n"
+  },
+  "C": {
+    "artifact_hash": "35fdd086b2fc73fae04f2c1d5770be8bc5f52732825dd54fd22315121114a5be",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-c",
+    "head": "615053d6adc9bdecf8f2d3c1bf2811e89752894a",
+    "id": "C",
+    "input_hash": "b7d5dcb212a4dd7d867e11e38f2377e83a760b4a7c058b970e273743e6f1cf89",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/238",
+    "status": "verified",
+    "tests_passed": 4,
+    "touched_files": [
+      "apps/web/src/modules/creative/social-posts/evaluation/README.md",
+      "apps/web/src/modules/creative/social-posts/evaluation/briefs.json",
+      "apps/web/src/modules/creative/social-posts/evaluation/score.test.ts",
+      "apps/web/src/modules/creative/social-posts/evaluation/score.ts"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/social-posts/evaluation/score.test.ts (exit 0)\n4 tests passed\n"
+  },
+  "D": {
+    "artifact_hash": "f401bdf9b2f0958e0cb7316480257d59bf1c36ef05b8c49b4de81d4c5b6a3121",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-d",
+    "head": "fff590d575a2e03ee19cf4b5eef1033686cbbd57",
+    "id": "D",
+    "input_hash": "898825fd474b448e8ec33beb9fab604e257d701b2d645c398fb54a1c6d5845bf",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/240",
+    "status": "verified",
+    "tests_passed": 25,
+    "touched_files": [
+      "apps/web/src/modules/brand/application/brand-service.test.ts",
+      "apps/web/src/modules/brand/evaluation/extraction-review.test.ts",
+      "apps/web/src/modules/brand/evaluation/extraction-review.ts",
+      "apps/web/src/modules/brand/evaluation/pdf-fixture.ts",
+      "docs/brand-extraction-validation.md"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/brand/application/brand-service.test.ts src/modules/brand/evaluation/extraction-review.test.ts src/modules/brand/infrastructure/safe-website-extractor.test.ts (exit 0)\n25 tests passed\n"
+  },
+  "E": {
+    "artifact_hash": "975d9f445110e925282b9180c28e3be2d9edf1ea43924f589719c95bff0cac2d",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-e",
+    "head": "f4f612fce50886dab54044f65ab4c841db8da701",
+    "id": "E",
+    "input_hash": "51e8811bbbe86f724f845f85709185c1396546eba31ee2b56dfe2a30adfb94d4",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/241",
+    "status": "verified",
+    "tests_passed": 63,
+    "touched_files": [
+      "apps/web/drizzle-native-baseline.json",
+      "apps/web/drizzle.config.ts",
+      "apps/web/drizzle/0062_linkedin_outbound.sql",
+      "apps/web/drizzle/meta/0048_snapshot.json",
+      "apps/web/drizzle/meta/_journal.json",
+      "apps/web/src/lib/db/migrations.test.ts",
+      "apps/web/src/lib/db/schema.ts",
+      "apps/web/src/modules/creative/outbound/domain/execution.test.ts",
+      "apps/web/src/modules/creative/outbound/domain/execution.ts",
+      "apps/web/src/modules/creative/outbound/domain/model.ts",
+      "apps/web/src/modules/creative/outbound/domain/policies.test.ts",
+      "apps/web/src/modules/creative/outbound/domain/policies.ts",
+      "apps/web/src/modules/creative/outbound/domain/schemas.ts",
+      "apps/web/src/modules/creative/outbound/evaluation/fixtures.test.ts",
+      "apps/web/src/modules/creative/outbound/evaluation/fixtures.ts",
+      "apps/web/src/modules/creative/outbound/evaluation/frozen-manifest.json",
+      "apps/web/src/modules/creative/outbound/infrastructure/schema.test.ts",
+      "apps/web/src/modules/creative/outbound/infrastructure/schema.ts",
+      "docs/linkedin-outbound-recovery.md"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/creative/outbound/ src/lib/db/migrations.test.ts src/lib/db/schema-parity-generation-guard.test.ts (exit 0)\n63 tests passed\n"
+  },
+  "F": {
+    "artifact_hash": "5b0ffee7411690b1cb5d398d97fbf94c40a19e26414b8a3ac411db598cb34868",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-f",
+    "head": "8f497002ed16d20ca85ff03ce8a997a946b7671f",
+    "id": "F",
+    "input_hash": "e3ca2ef1deef28f04703e551cbc4f03cd4747db78ba25f83772c5e85ff664d6f",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/239",
+    "status": "verified",
+    "tests_passed": 3,
+    "touched_files": [
+      "apps/web/src/modules/brand/domain/industry-profile.test.ts",
+      "apps/web/src/modules/brand/domain/industry-profile.ts"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/modules/brand/domain/industry-profile.test.ts (exit 0)\n3 tests passed\n"
+  },
+  "G": {
+    "artifact_hash": "70b36d8549004f708a84eb722f6b285357e2f5dffb454b807ce9e06b9a0631c0",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-g",
+    "head": "4388685d01ef46847a8ffae7b624a19054cbe059",
+    "id": "G",
+    "input_hash": "aa802d5f1b121835931b006a683f92aaea2ed74d40ea65f1fcefbca4e536179f",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/242",
+    "status": "verified",
+    "tests_passed": 45,
+    "touched_files": [
+      "apps/web/src/components/fastlane/app.test.tsx",
+      "apps/web/src/components/fastlane/app.tsx",
+      "apps/web/src/components/fastlane/chat-library.test.tsx",
+      "apps/web/src/components/fastlane/chat.tsx",
+      "apps/web/src/components/fastlane/guido-suggestions.tsx"
+    ],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n$ pnpm --filter web exec next typegen (exit 0)\n$ pnpm --filter web exec tsc --noEmit --incremental false (exit 0)\n$ pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2 src/components/fastlane/app.test.tsx src/components/fastlane/chat-library.test.tsx (exit 0)\n45 tests passed\n"
+  },
+  "H": {
+    "artifact_hash": "304782fa2c09c1c9ab3bd54a214b71be30cf8386363d052c45e34f28e3a5af7f",
+    "base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
+    "blockers": [],
+    "branch": "MichaelF/content-h",
+    "head": "404519490ca4424d987b41a848c8a57d1873644a",
+    "id": "H",
+    "input_hash": "70c885b87c156c7dad096bdbfb9eeebd1b579232dc0df468fbccdd0839f0224b",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/237",
+    "status": "verified",
+    "tests_passed": 0,
+    "touched_files": ["docs/dataset-acceptance.md"],
+    "verify_output": "git diff --check a65db8eee687d047122f7c67b77dfcc2c2340e05 HEAD passed\n"
+  },
+  "brand_only": {
+    "blockers": [
+      "Named staging approval, signed-in fixture, configuration, health and spend cap required."
+    ],
+    "id": "brand_only",
+    "status": "blocked",
+    "wave": 2
+  },
+  "exploration": {
+    "blockers": [
+      "Public generator #16, launch video #20, MCP #21 and Instagram #22 deferred."
+    ],
+    "id": "exploration",
+    "status": "deferred",
+    "wave": 3
+  },
+  "rag": {
+    "blockers": [
+      "Separate approval, spend cap and authorized X corpus with two eligible examples required."
+    ],
+    "id": "rag",
+    "status": "blocked",
+    "wave": 2
+  },
+  "release": {
+    "blockers": [
+      "Require per-workspace, per-mode evidence, rollback and named release approvals."
+    ],
+    "id": "release",
+    "status": "blocked",
+    "wave": 2
+  }
+}
