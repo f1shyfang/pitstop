@@ -1,9 +1,9 @@
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { it } from "vitest";
 import { z } from "zod";
+import { checkScope, checkSelection, evidencePath, target } from "./pilot";
 
 // This journey requires an isolated, operator-approved staging deployment,
 // a real UI-created workspace and a human Clerk sign-in. No session files,
@@ -18,17 +18,12 @@ const quote = z.object({
   units: z.string().regex(/^[1-9]\d{0,18}$/),
   expiresAt: z.iso.datetime({ offset: true }),
 });
-const identity = z.object({
-  data: z.object({
-    actor: z.object({ id: z.uuid() }),
-    selectedWorkspaceId: z.uuid(),
-  }),
-});
 const preview = z.object({
   mode: z.literal(mode),
   brief: z.object({
     workspaceId: z.uuid(),
-    platform: z.enum(["x", "linkedin"]),
+    platform: z.literal("x"),
+    subject: z.unknown(),
   }),
   facts: z.array(z.unknown()).min(2),
   examples: z
@@ -95,58 +90,20 @@ type Chromium = {
 function requireCheck(value: unknown): asserts value {
   if (!value) throw new Error("Staged social proof blocked.");
 }
-function config() {
-  const env = process.env;
-  const origin = env.VERIFY_SOCIAL_STAGE_ORIGIN;
-  const host = env.VERIFY_SOCIAL_STAGE_HOST;
-  const tools = env.VERIFY_TOOLS_DIR;
-  const directory = env.VERIFY_SOCIAL_EVIDENCE_DIR;
-  const name = env.VERIFY_SOCIAL_WORKSPACE_NAME ?? "";
-  const cap = env.VERIFY_SOCIAL_MAX_UNITS;
-  const actorId = env.VERIFY_SOCIAL_ACTOR_ID;
-  const workspaceId = env.VERIFY_SOCIAL_WORKSPACE_ID;
-  requireCheck(
-    env.VERIFY_SOCIAL_SPEND_APPROVED === "YES" &&
-      origin &&
-      host &&
-      origin === `https://${host}` &&
-      /(^|[.-])(stage|staging|preview|test)([.-]|$)/.test(host) &&
-      new URL(origin).hostname === host &&
-      tools &&
-      isAbsolute(tools) &&
-      directory &&
-      isAbsolute(directory) &&
-      name.trim() &&
-      cap &&
-      /^[1-9]\d{0,18}$/.test(cap) &&
-      z.uuid().safeParse(actorId).success &&
-      z.uuid().safeParse(workspaceId).success,
-  );
-  return {
-    origin,
-    tools,
-    directory,
-    name,
-    actorId,
-    workspaceId,
-    maximum: BigInt(cap),
-  };
-}
-
 it.skipIf(!selected)(
   "reviews zero examples and exports the accepted brand-only draft",
   { timeout: 1100000, retry: 0 },
   async () => {
-    const { origin, tools, directory, name, actorId, workspaceId, maximum } =
-      config();
-    const root = await realpath(
-      fileURLToPath(new URL("../../../../", import.meta.url)),
+    const pin = target(process.env);
+    const { origin, tools, name, workspaceId } = pin;
+    const cap = process.env.VERIFY_SOCIAL_MAX_UNITS;
+    requireCheck(
+      process.env.VERIFY_SOCIAL_SPEND_APPROVED === "YES" &&
+        cap &&
+        /^[1-9]\d{0,18}$/.test(cap),
     );
-    const output = resolve(
-      await realpath(dirname(directory)),
-      basename(directory),
-    );
-    requireCheck(output !== root && !output.startsWith(root + sep));
+    const maximum = BigInt(cap);
+    const output = await evidencePath(pin);
     // A fresh directory is the run guard. An interrupted proof must not be
     // retried automatically, even if no result file was written.
     await mkdir(output, { mode: 0o700 });
@@ -190,19 +147,12 @@ it.skipIf(!selected)(
             requireCheck(response.ok());
             return response.json();
           }
-          function expected(raw: unknown) {
-            const { data } = identity.parse(raw);
-            requireCheck(
-              data.actor.id === actorId &&
-                data.selectedWorkspaceId === workspaceId,
-            );
-          }
           async function scope() {
-            expected(await get("/api/identity/me"));
+            checkScope(await get("/api/identity/me"), pin);
             const workspace = page.locator(".workspace-select");
             await workspace.waitFor();
             requireCheck(
-              (await workspace.textContent())?.includes(name) && errors === 0,
+              (await workspace.textContent())?.trim() === name && errors === 0,
             );
           }
           async function action(
@@ -249,7 +199,19 @@ it.skipIf(!selected)(
             );
             return { body, json: await response.json() };
           }
+          async function verifyTarget() {
+            const query = `?workspaceId=${workspaceId}`;
+            const { selection } = z
+              .object({ selection: z.unknown() })
+              .parse(await get(`${base}briefs${query}`));
+            checkSelection(selection, pin);
+            z.object({
+              available: z.literal(true),
+              modes: z.tuple([z.literal(mode)]),
+            }).parse(await get(`${base}capabilities${query}`));
+          }
           async function purchase(preparing: boolean) {
+            await verifyTarget();
             const result = await action(
               preparing ? "Get preparation quote" : "Get generation quote",
               preparing
@@ -279,6 +241,7 @@ it.skipIf(!selected)(
                 (await button(submit).isDisabled()),
             );
             await scope();
+            await verifyTarget();
             requireCheck(Date.parse(ticket.expiresAt) > Date.now());
             approved += units;
             await consent.check();
@@ -310,7 +273,7 @@ it.skipIf(!selected)(
           ]);
           requireCheck(bootstrap.ok());
           const initial = await bootstrap.json();
-          expected(initial);
+          checkScope(initial, pin);
           requireCheck(
             z
               .object({
@@ -350,6 +313,7 @@ it.skipIf(!selected)(
             new RegExp(`^preparations/${preparation}$`),
           );
           const review = preview.parse(result.json);
+          checkSelection(review.brief, pin);
           examples = review.examples.length;
           requireCheck(
             review.brief.workspaceId === workspaceId &&
@@ -477,6 +441,7 @@ it.skipIf(!selected)(
         JSON.stringify({
           completedAt: new Date().toISOString(),
           mode,
+          platform: "x",
           steps,
           statuses,
           approvedUnits: approved.toString(),
