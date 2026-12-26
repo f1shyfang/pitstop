@@ -679,7 +679,7 @@ function applyOutcome(
             c.factIds.some((id) => !context.facts.some((f) => f.ref.id === id)),
           )
         )
-          throw new SocialPostError("INVALID_FACT_REFERENCE");
+          throw new SocialPostError("INVALID_FACT_REFERENCE", 422);
         job.result =
           "candidates" in context
             ? { preparation, candidates: examples(context) }
@@ -770,16 +770,39 @@ async function dispatch(
     );
   if (step.revisionId)
     return model.validate(asConfirmed(context), step.body, "allowed", signal);
-  return model.prepare(
-    {
-      brief: context.brief,
-      briefProcessing: context.briefProcessing,
-      facts: context.facts,
-      rules: context.rules,
-      examples: examples(context),
-    },
-    signal,
-  );
+  return model.prepare(preparationInput(context), signal);
+}
+
+function preparationInput(context: Input) {
+  return {
+    brief: context.brief,
+    briefProcessing: context.briefProcessing,
+    facts: context.facts,
+    rules: context.rules,
+    examples: examples(context),
+  };
+}
+
+// Check all known inputs before reserving. RAG candidates and generated bodies
+// are checked again once available, before recording the next submission intent.
+function preflightInput(model: Model, { context, work }: Source) {
+  switch (work.purpose) {
+    case "full":
+    case "refine":
+      model.preflight.generate(
+        asConfirmed(context),
+        work.purpose === "refine" ? work.refinement : undefined,
+      );
+      return;
+    case "validate": {
+      const confirmed = asConfirmed(context);
+      if (!localChecks(confirmed, work.text).length)
+        model.preflight.validate(confirmed, work.text, work.processing);
+      return;
+    }
+    default:
+      model.preflight.prepare(preparationInput(context));
+  }
 }
 
 function uncertain(state: Operation): Operation {
@@ -994,6 +1017,32 @@ export function createSocialTextRunner(services: Services) {
       throw new SocialPostError("RESERVATION_REQUIRED");
   }
 
+  // The new caller has already authorized the set. An expired lock may
+  // belong to a former member. Close it through the normal receipt fence,
+  // without authorizing a new dispatch or returning the old job's data.
+  async function expireDraftLock(
+    tx: AppTx,
+    workspaceId: string,
+    setId: string,
+  ) {
+    const [prior] = await tx
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.workspaceId, workspaceId),
+          eq(jobs.setId, setId),
+          sql`${jobs.state}->>'phase' in ('queued','generating','validating','reconciliation_pending')`,
+        ),
+      )
+      .for("update");
+    if (!prior) return;
+    const now = clock();
+    if (now < prior.state.deadline)
+      throw new SocialPostError("OPERATION_CONFLICT");
+    await save(tx, prior, stop(prior.state, "expire", now));
+  }
+
   async function enqueue(
     tx: AppTx,
     key: RequestKey,
@@ -1014,6 +1063,7 @@ export function createSocialTextRunner(services: Services) {
     )
       throw new SocialPostError("IDEMPOTENCY_CONFLICT");
     if (existing) return existing.state;
+    preflightInput(model, source);
     const id = locator(key);
     const setId =
       "setId" in work
@@ -1024,6 +1074,7 @@ export function createSocialTextRunner(services: Services) {
             ? (await loadRevision(tx, id.workspaceId, work.revisionId, true))
                 .revision.setId
             : null;
+    if (setId !== null) await expireDraftLock(tx, id.workspaceId, setId);
     const hold =
       typeof funding === "string"
         ? await services.billing.reserve(tx, key, funding)
@@ -1172,6 +1223,38 @@ export function createSocialTextRunner(services: Services) {
           ),
         };
       }
+    }
+    try {
+      if (step.revisionId)
+        model.preflight.validate(
+          asConfirmed(source.context),
+          step.body,
+          "allowed",
+        );
+      else if (step.kind !== "embedding") preflightInput(model, source);
+    } catch (error) {
+      if (!(error instanceof SocialPostError && error.status === 422))
+        throw error;
+      await held(tx, key, job.reservationId);
+      if (step.revisionId && generating(state.purpose)) {
+        return {
+          state: await save(
+            tx,
+            job,
+            checked(state, step.revisionId, "unavailable", now),
+            null,
+            source,
+          ),
+        };
+      }
+      return {
+        state: await save(tx, job, {
+          ...state,
+          version: state.version + 1,
+          phase: "failed",
+          checks: step.revisionId ? { [step.revisionId]: "unavailable" } : {},
+        }),
+      };
     }
     const [capacity] = await tx
       .select({ count: sql<number>`count(*)::int` })
