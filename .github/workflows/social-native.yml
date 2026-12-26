@@ -37,6 +37,8 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SOCIAL_TEST_BASE: postgres://postgres:postgres@127.0.0.1:55432
+      # Next loads the server environment during both route generation and build.
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:55432/social_ci
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
