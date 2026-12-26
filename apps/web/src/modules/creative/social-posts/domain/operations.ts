@@ -1,4 +1,45 @@
-import { SocialPostError } from "./contracts";
+import { randomUUID } from "node:crypto";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { bigint, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { ZodError } from "zod";
+import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb, AppTx } from "@/lib/db";
+import type {
+  createSocialTextModel,
+  ModelManifest,
+  ModelOutcome,
+  ResponseObservation,
+} from "../infrastructure/ai";
+import {
+  assertContextIntegrity,
+  assertLive,
+  canonical,
+  hash,
+  relevantExamples,
+  validateCandidates,
+} from "./context";
+import {
+  type Candidate,
+  type Context,
+  type ContextInput,
+  type LiveContext,
+  type Preparation,
+  preparationSchema,
+  SocialPostError,
+  validationSchema,
+} from "./contracts";
+import {
+  assertRecoveryTarget,
+  type Revision,
+  type Selection,
+} from "./revisions";
+import {
+  type Finding,
+  localChecks,
+  modelFindings,
+  validationSignature,
+} from "./validation";
 
 export type Purpose =
   | "prepare"
@@ -254,5 +295,785 @@ export function commitCheck(
     phase: "validating",
     version: o.version + 1,
     checks: { ...o.checks, [revisionId]: result },
+  };
+}
+
+// Internal owner port. The actor is supplied by Identity, never serialized in
+// the queue. Only an authenticated owner transaction can reconstruct the key.
+type Scope = { actor: Actor; workspaceId: string };
+type Request = Pick<ContextInput, "use" | "target"> & {
+  operationId: string;
+  purpose: Purpose;
+  inputHash: string;
+  contextId: string;
+};
+export type RequestKey = Scope & Request;
+type Hold = { reservationId: string };
+export interface SocialTextRunner {
+  creative_text_runner(
+    tx: AppTx,
+    scope: Scope,
+  ): Promise<readonly ContextInput["mode"][]>;
+  admit(
+    tx: AppTx,
+    key: RequestKey,
+    context: Context,
+    hold: Hold,
+  ): Promise<Operation>;
+  lookup(tx: AppTx, key: RequestKey): Promise<Operation | null>;
+}
+
+type Model = ReturnType<typeof createSocialTextModel>;
+type Work =
+  | { purpose: "full"; setId: string }
+  | {
+      purpose: "refine";
+      setId: string;
+      variantId: string;
+      revisionId: string;
+      refinement: NonNullable<Parameters<Model["generate"]>[1]>;
+    }
+  | {
+      purpose: "validate";
+      revisionId: string;
+      text: string;
+      processing: "allowed";
+    }
+  | { purpose: "prepare" }
+  | { purpose: "recovery_prepare"; current: Revision; selection: Selection };
+type Source = {
+  context: Context;
+  live: LiveContext;
+  work: Work;
+  oldLive?: LiveContext;
+};
+type Attempt = Operation["admitted"][number];
+type Outcome = ModelOutcome<unknown> | { status: "known_not_submitted" };
+type Services = {
+  db: Pick<AppDb, "transaction">;
+  model: Model;
+  // Reload the exact source and target under owner guards, including current
+  // generate permission, Brand purposes, Dataset rights and revision heads.
+  authorize(tx: AppTx, key: RequestKey): Promise<Source>;
+  billing: {
+    reserve(tx: AppTx, key: RequestKey, quoteId: string): Promise<Hold>;
+    lookup(
+      tx: AppTx,
+      key: RequestKey,
+    ): Promise<(Hold & { state: string }) | null>;
+  };
+  // Trusted lookup only. A timeout or missing receipt is never proof of non-submission.
+  reconcile?(
+    key: RequestKey,
+    attempt: Attempt,
+    lease: string,
+  ): Promise<Outcome>;
+  now?: () => number;
+};
+
+type Validation = { signature: string; findings: Finding[] };
+type Variant = Candidate & { revisionId: string; validation?: Validation };
+type Result =
+  | { variants: Variant[] }
+  | { preparation: Preparation }
+  | { validation: Validation };
+const jobs = pgTable("creative_social_text_operations", {
+  workspaceId: uuid("workspace_id").notNull(),
+  actorId: uuid("actor_id").notNull(),
+  operationId: text("operation_id").notNull(),
+  request: jsonb("request").$type<Request>().notNull(),
+  reservationId: text("reservation_id").notNull(),
+  setId: text("set_id"),
+  state: jsonb("state").$type<Operation>().notNull(),
+  leaseUntil: bigint("lease_until", { mode: "number" }),
+  result: jsonb("result").$type<Result>(),
+  observations: jsonb("observations")
+    .$type<
+      Array<{ step: string; attempt: number; observation: ResponseObservation }>
+    >()
+    .notNull()
+    .default([]),
+});
+type Job = typeof jobs.$inferSelect;
+
+function requestOf(key: RequestKey): Request {
+  const { operationId, purpose, inputHash, contextId, use, target } = key;
+  return { operationId, purpose, inputHash, contextId, use, target };
+}
+
+// Use the same server-built key for the quote, reservation and admission.
+// The context signature covers the brief, subject, purpose grants, exact
+// dependency revisions, mode, policy and model/stage-plan versions.
+export function socialTextKey(
+  scope: Scope,
+  operationId: string,
+  context: Context,
+  work: Work,
+  manifest: ModelManifest,
+): RequestKey {
+  assertContextIntegrity(context);
+  const { id: contextId, use, target, signature } = context;
+  const request = {
+    operationId,
+    purpose: work.purpose,
+    contextId,
+    use,
+    target,
+  };
+  return {
+    ...scope,
+    ...request,
+    inputHash: hash({
+      ...request,
+      workspaceId: scope.workspaceId,
+      actorId: scope.actor.userId,
+      signature,
+      work,
+      manifest,
+      plan: limits[work.purpose],
+    }),
+  };
+}
+
+function identity(key: RequestKey) {
+  return and(
+    eq(jobs.workspaceId, key.workspaceId),
+    eq(jobs.actorId, key.actor.userId),
+    eq(jobs.operationId, key.operationId),
+  );
+}
+async function read(tx: AppTx, key: RequestKey) {
+  const [job] = await tx.select().from(jobs).where(identity(key));
+  if (job && canonical(job.request) !== canonical(requestOf(key)))
+    throw new SocialPostError("IDEMPOTENCY_CONFLICT");
+  return job;
+}
+async function save(
+  tx: AppTx,
+  key: RequestKey,
+  job: Job,
+  state: Operation,
+  leaseUntil: number | null = null,
+) {
+  const [updated] = await tx
+    .update(jobs)
+    .set({
+      state,
+      leaseUntil,
+      result: job.result,
+      observations: job.observations,
+    })
+    .where(
+      and(
+        identity(key),
+        sql`${jobs.state}->>'version' = ${String(job.state.version)}`,
+        sql`${jobs.state}->>'lease' = ${job.state.lease}`,
+      ),
+    )
+    .returning({ state: jobs.state });
+  if (!updated) throw new SocialPostError("STALE_OPERATION");
+  return updated.state;
+}
+async function safe<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof SocialPostError) throw error;
+    throw new SocialPostError("TEXT_RUNNER_UNAVAILABLE", 503);
+  }
+}
+
+function generating(purpose: Purpose) {
+  return purpose === "full" || purpose === "refine";
+}
+function nextStep(state: Operation, source: Source, result: Result | null) {
+  if (state.phase === "validating") {
+    const ids = Object.keys(state.checks);
+    const revisionId =
+      ids.find((id) => state.checks[id] === "running") ??
+      ids.find((id) => state.checks[id] === "pending");
+    const body =
+      source.work.purpose === "validate"
+        ? source.work.text
+        : result && "variants" in result
+          ? result.variants.find((v) => v.revisionId === revisionId)?.text
+          : undefined;
+    if (!revisionId || body === undefined)
+      throw new SocialPostError("INVALID_STAGE");
+    return {
+      kind: "checker" as const,
+      step: `checker:${revisionId}`,
+      revisionId,
+      body,
+    };
+  }
+  return generating(state.purpose)
+    ? { kind: "generator" as const, step: `generator:${state.purpose}` }
+    : { kind: "checker" as const, step: "checker:prepare" };
+}
+type Step = ReturnType<typeof nextStep>;
+
+function checked(
+  state: Operation,
+  id: string,
+  status: "blocked" | "valid" | "unavailable",
+  now: number,
+) {
+  const next = commitCheck(state, id, status, state.version, state.lease, now);
+  return Object.values(next.checks).includes("pending")
+    ? next
+    : terminate(next, "complete", next.version, now);
+}
+
+function attachValidation(
+  job: Job,
+  context: Context,
+  step: Extract<Step, { revisionId: string }>,
+  findings: Finding[],
+) {
+  const validation = {
+    signature: validationSignature(
+      context,
+      step.body,
+      context.modelManifestVersion,
+    ),
+    findings,
+  };
+  if (job.state.purpose === "validate") job.result = { validation };
+  else if (job.result && "variants" in job.result) {
+    job.result.variants = job.result.variants.map((v) =>
+      v.revisionId === step.revisionId ? { ...v, validation } : v,
+    );
+  } else throw new SocialPostError("INVALID_STAGE");
+}
+
+function applyOutcome(
+  job: Job,
+  source: Source,
+  step: Step,
+  outcome: Outcome,
+  now: number,
+): Operation {
+  const { context, work } = source;
+  const current = job.state;
+  const attempt = current.admitted.at(-1);
+  if (!attempt || attempt.step !== step.step)
+    throw new SocialPostError("STALE_ATTEMPT_RESULT");
+  let status: AttemptOutcome =
+    outcome.status === "invalid_response"
+      ? "known_invalid_response"
+      : outcome.status;
+  if ("observation" in outcome)
+    job.observations.push({
+      step: attempt.step,
+      attempt: attempt.attempt,
+      observation: outcome.observation,
+    });
+  if (outcome.status === "response") {
+    // Reconciliation is subject to the very same structural checks as dispatch.
+    try {
+      if (step.kind === "generator") {
+        const candidates = validateCandidates(
+          outcome.value,
+          context,
+          work.purpose === "refine" ? work.refinement.slot : undefined,
+        );
+        job.result = {
+          variants: candidates.map((v) => ({ ...v, revisionId: randomUUID() })),
+        };
+      } else if (step.revisionId) {
+        const findings = modelFindings(
+          context,
+          step.body,
+          validationSchema.parse(outcome.value),
+        );
+        attachValidation(job, context, step, findings);
+      } else {
+        const preparation = preparationSchema.parse(outcome.value);
+        relevantExamples(
+          { ...preparation, conflicts: [] },
+          context.examples.map((e) => e.ref.id),
+          context.facts.map((f) => f.ref.id),
+        );
+        if (
+          preparation.conflicts.some((c) =>
+            c.factIds.some((id) => !context.facts.some((f) => f.ref.id === id)),
+          )
+        )
+          throw new SocialPostError("INVALID_FACT_REFERENCE");
+        job.result = { preparation };
+      }
+    } catch (error) {
+      // A local fault cannot establish that another submission is safe.
+      if (
+        !(error instanceof ZodError) &&
+        !(error instanceof SocialPostError && error.status === 422)
+      )
+        throw error;
+      status = "known_invalid_response";
+    }
+  }
+  const state = recordAttemptOutcome(current, {
+    step: attempt.step,
+    attempt: attempt.attempt,
+    outcome: status,
+    expectedVersion: current.version,
+    lease: current.lease,
+  });
+  if (status === "provider_unknown")
+    return { ...state, phase: "reconciliation_pending" };
+  if (status !== "response") {
+    const exhausted = state.admitted.some(
+      (a) => a.recovery && a.step.startsWith(`${step.kind}:`),
+    );
+    if (!exhausted)
+      return step.revisionId
+        ? {
+            ...state,
+            checks: { ...state.checks, [step.revisionId]: "pending" },
+          }
+        : state;
+    if (step.revisionId && work.purpose !== "validate")
+      return checked(state, step.revisionId, "unavailable", now);
+    return {
+      ...state,
+      phase: "failed",
+      checks: step.revisionId ? { [step.revisionId]: "unavailable" } : {},
+    };
+  }
+  const result = job.result;
+  if (!result) throw new SocialPostError("INVALID_OUTPUT_PUBLICATION");
+  if ("preparation" in result)
+    return terminate(state, "complete", state.version, now);
+  if ("variants" in result && step.kind === "generator")
+    return publishGenerated(
+      state,
+      result.variants.map((v) => v.revisionId),
+      state.version,
+      state.lease,
+      now,
+    );
+  const validation =
+    "validation" in result
+      ? result.validation
+      : result.variants.find((v) => v.revisionId === step.revisionId)
+          ?.validation;
+  if (!validation || !step.revisionId)
+    throw new SocialPostError("INVALID_STAGE");
+  return checked(
+    state,
+    step.revisionId,
+    validation.findings.length ? "blocked" : "valid",
+    now,
+  );
+}
+
+async function dispatch(
+  model: Model,
+  source: Source,
+  step: Step,
+  signal: AbortSignal,
+): Promise<Outcome> {
+  const { context, work } = source;
+  if (step.kind === "generator")
+    return model.generate(
+      context,
+      work.purpose === "refine" ? work.refinement : undefined,
+      signal,
+    );
+  if (step.revisionId)
+    return model.validate(context, step.body, "allowed", signal);
+  return model.prepare(
+    {
+      brief: context.brief,
+      briefProcessing: context.briefProcessing,
+      facts: context.facts,
+      rules: context.rules,
+      examples: context.examples.map(
+        ({ relevant: _relevant, ...example }) => example,
+      ),
+    },
+    signal,
+  );
+}
+
+function uncertain(state: Operation): Operation {
+  return {
+    ...state,
+    phase: "reconciliation_pending",
+    version: state.version + 1,
+    admitted: state.admitted.map((a) =>
+      a.outcome === "submission_intent"
+        ? { ...a, outcome: "provider_unknown" }
+        : a,
+    ),
+  };
+}
+function stop(state: Operation, command: "expire" | "cancel", now: number) {
+  const fenced = state.admitted.some((a) => a.outcome === "submission_intent")
+    ? uncertain(state)
+    : state;
+  return terminate(fenced, command, fenced.version, now);
+}
+
+// The caller supplies a top-level DB transaction factory, never an open AppTx.
+// One invocation advances at most one stage, so a restart can resume between
+// any two checks without repeating generation or a completed sibling.
+export function createSocialTextRunner(services: Services) {
+  const { db, model, billing } = services;
+  function clock() {
+    const now = (services.now ?? Date.now)();
+    if (!Number.isSafeInteger(now))
+      throw new SocialPostError("INVALID_CLOCK", 500);
+    return now;
+  }
+  async function load(tx: AppTx, key: RequestKey, first: boolean) {
+    const source = await services.authorize(tx, key);
+    const { context, live, work } = source;
+    if (
+      work.purpose !== key.purpose ||
+      context.id !== key.contextId ||
+      context.brief.workspaceId !== key.workspaceId ||
+      key.use !== context.use ||
+      canonical(key.target) !== canonical(context.target) ||
+      (work.purpose !== "validate" &&
+        (work.purpose === "recovery_prepare") !==
+          (context.use === "revision_recovery"))
+    )
+      throw new SocialPostError("CONTEXT_USE_MISMATCH");
+    if (work.purpose === "recovery_prepare") {
+      if (!source.oldLive) throw new SocialPostError("SOURCE_QUARANTINED");
+      assertRecoveryTarget(
+        work.current,
+        work.selection,
+        context,
+        source.oldLive,
+      );
+    }
+    if (
+      (work.purpose === "validate" && work.processing !== "allowed") ||
+      (work.purpose === "refine" && work.refinement.processing !== "allowed")
+    )
+      throw new SocialPostError("PROCESSING_NOT_PERMITTED", 422);
+    if (
+      !model.available() ||
+      context.modelManifestVersion !== model.manifest.version ||
+      context.stagePlanVersion !== "social-text-v1"
+    )
+      throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
+    if (
+      socialTextKey(key, key.operationId, context, work, model.manifest)
+        .inputHash !== key.inputHash
+    )
+      throw new SocialPostError("IDEMPOTENCY_CONFLICT");
+    assertLive(context, live, clock(), first && generating(key.purpose));
+    if (
+      first &&
+      key.purpose === "prepare" &&
+      (context.brief.revision !== live.briefRevision ||
+        context.brief.headVersion !== live.briefHeadVersion)
+    )
+      throw new SocialPostError("CONTEXT_STALE");
+    return source;
+  }
+
+  async function held(tx: AppTx, key: RequestKey, reservationId: string) {
+    const hold = await billing.lookup(tx, key);
+    if (hold?.state !== "held" || hold.reservationId !== reservationId)
+      throw new SocialPostError("RESERVATION_REQUIRED");
+  }
+
+  // Identity, owner guards, Creative, then Billing. Reserve and enqueue
+  // share the caller's transaction, including rollback on any conflict.
+  async function enqueue(
+    tx: AppTx,
+    key: RequestKey,
+    context: Context,
+    funding: Hold | string,
+  ) {
+    await requireWorkspaceInTransaction(tx, key.actor, key.workspaceId);
+    assertContextIntegrity(context);
+    const existing = await read(tx, key);
+    if (
+      existing &&
+      typeof funding !== "string" &&
+      existing.reservationId !== funding.reservationId
+    )
+      throw new SocialPostError("IDEMPOTENCY_CONFLICT");
+    const { work, context: authorized } = await load(tx, key, !existing);
+    if (context.signature !== authorized.signature)
+      throw new SocialPostError("IDEMPOTENCY_CONFLICT");
+    if (existing) return existing.state;
+    const setId = "setId" in work ? work.setId : null;
+    const hold =
+      typeof funding === "string"
+        ? await billing.reserve(tx, key, funding)
+        : funding;
+    await held(tx, key, hold.reservationId);
+    const deadline = Math.min(
+      clock() + 600_000,
+      generating(work.purpose)
+        ? Date.parse(context.generationAdmissionUntil ?? "")
+        : Infinity,
+    );
+    const state: Operation = {
+      id: key.operationId,
+      purpose: key.purpose,
+      phase: "queued",
+      version: 1,
+      deadline,
+      lease: "",
+      checks: {},
+      admitted: [],
+    };
+    const [inserted] = await tx
+      .insert(jobs)
+      .values({
+        workspaceId: key.workspaceId,
+        actorId: key.actor.userId,
+        operationId: key.operationId,
+        request: requestOf(key),
+        reservationId: hold.reservationId,
+        setId,
+        state,
+      })
+      .onConflictDoNothing()
+      .returning({ state: jobs.state });
+    if (!inserted) throw new SocialPostError("OPERATION_CONFLICT");
+    return inserted.state;
+  }
+
+  async function claim(tx: AppTx, key: RequestKey) {
+    await requireWorkspaceInTransaction(tx, key.actor, key.workspaceId);
+    const job = await read(tx, key);
+    if (!job) throw new SocialPostError("NOT_FOUND", 404);
+    const current = job.state;
+    if (!active(current)) return { state: current };
+    if (clock() >= current.deadline)
+      return {
+        state: await save(tx, key, job, stop(current, "expire", clock())),
+      };
+    if (job.leaseUntil !== null) {
+      if (clock() < job.leaseUntil) return { state: current };
+      // A dead worker may have sent the request even if no receipt arrived.
+      return { state: await save(tx, key, job, uncertain(current)) };
+    }
+    if (current.phase === "reconciliation_pending") return { state: current };
+    const first = current.phase === "queued";
+    const source = await load(tx, key, first);
+    const [locked] = await tx
+      .select({ id: jobs.operationId })
+      .from(jobs)
+      .where(identity(key))
+      .for("update", { skipLocked: true });
+    if (!locked) return { state: current };
+    await held(tx, key, job.reservationId);
+    const now = clock();
+    if (now >= current.deadline)
+      return { state: await save(tx, key, job, stop(current, "expire", now)) };
+    const state: Operation = first
+      ? {
+          ...current,
+          deadline: now + (generating(key.purpose) ? 480_000 : 180_000),
+          phase:
+            source.work.purpose === "validate" ? "validating" : "generating",
+          checks:
+            source.work.purpose === "validate"
+              ? { [source.work.revisionId]: "pending" }
+              : {},
+        }
+      : current;
+    const step = nextStep(state, source, job.result);
+    if (step.revisionId) {
+      const findings = localChecks(source.context, step.body);
+      if (findings.length) {
+        attachValidation(job, source.context, step, findings);
+        return {
+          state: await save(
+            tx,
+            key,
+            job,
+            checked(state, step.revisionId, "blocked", now),
+          ),
+        };
+      }
+    }
+    const [capacity] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(jobs)
+      .where(
+        and(eq(jobs.workspaceId, key.workspaceId), gt(jobs.leaseUntil, now)),
+      );
+    if (capacity.count >= 2) return { state: current };
+    const recovery = state.admitted.some((a) => a.step === step.step);
+    const claimed = admitStep(state, {
+      expectedVersion: state.version,
+      lease: state.lease,
+      step: step.step,
+      kind: step.kind,
+      recovery,
+      safeToRetry: recovery,
+      now,
+    });
+    if (step.revisionId)
+      claimed.checks = { ...claimed.checks, [step.revisionId]: "running" };
+    claimed.lease = randomUUID();
+    const leaseUntil = Math.min(now + 90_000, claimed.deadline);
+    await save(tx, key, job, claimed, leaseUntil);
+    return { state: claimed, dispatch: { source, step, leaseUntil } };
+  }
+
+  async function finish(
+    key: RequestKey,
+    expected: Operation,
+    outcome: Outcome,
+  ) {
+    return db.transaction(async (tx) => {
+      await requireWorkspaceInTransaction(tx, key.actor, key.workspaceId);
+      const job = await read(tx, key);
+      if (!job) throw new SocialPostError("NOT_FOUND", 404);
+      const state = job.state;
+      if (
+        !active(state) ||
+        state.version !== expected.version ||
+        state.lease !== expected.lease
+      )
+        return state;
+      const recovering = state.phase === "reconciliation_pending";
+      if (
+        !recovering &&
+        (outcome.status === "provider_unknown" ||
+          clock() >= (job.leaseUntil ?? 0))
+      )
+        return save(
+          tx,
+          key,
+          job,
+          clock() >= state.deadline
+            ? stop(state, "expire", clock())
+            : uncertain(state),
+        );
+      const source = await load(tx, key, false);
+      const now = clock();
+      if (now >= state.deadline)
+        return save(tx, key, job, stop(state, "expire", now));
+      if (!recovering && now >= (job.leaseUntil ?? 0))
+        return save(tx, key, job, uncertain(state));
+      if (recovering) {
+        // Resume only this exact unresolved attempt with verified evidence.
+        job.state = {
+          ...state,
+          phase: Object.keys(state.checks).length ? "validating" : "generating",
+          admitted: state.admitted.map((a) =>
+            a.outcome === "provider_unknown"
+              ? { ...a, outcome: "submission_intent" }
+              : a,
+          ),
+        };
+      }
+      const step = nextStep(job.state, source, job.result);
+      return save(tx, key, job, applyOutcome(job, source, step, outcome, now));
+    });
+  }
+
+  const port: SocialTextRunner = {
+    creative_text_runner: (tx, scope) =>
+      safe(async () => {
+        if (!model.available()) return [];
+        // Read-only schema probe, no reservations, claims or provider calls.
+        await tx
+          .select()
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.workspaceId, scope.workspaceId),
+              eq(jobs.actorId, scope.actor.userId),
+            ),
+          )
+          .limit(0);
+        return ["brand_only", "rag"] as const;
+      }),
+    admit: (tx, key, context, hold) =>
+      safe(() => enqueue(tx, key, context, hold)),
+    lookup: (tx, key) => safe(async () => (await read(tx, key))?.state ?? null),
+  };
+  return {
+    ...port,
+    enqueue: (tx: AppTx, key: RequestKey, context: Context, quoteId: string) =>
+      safe(() => enqueue(tx, key, context, quoteId)),
+    pending: (tx: AppTx, scope: Scope) =>
+      safe(async () => {
+        const rows = await tx
+          .select({ request: jobs.request })
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.workspaceId, scope.workspaceId),
+              eq(jobs.actorId, scope.actor.userId),
+              sql`${jobs.state}->>'phase' in ('queued','generating','validating','reconciliation_pending')`,
+            ),
+          );
+        return rows.map((row) => ({ ...scope, ...row.request }));
+      }),
+    result: (tx: AppTx, key: RequestKey) =>
+      safe(async () => {
+        const job = await read(tx, key);
+        if (!job?.result) return null;
+        await load(tx, key, false);
+        return job.result;
+      }),
+    cancel: (tx: AppTx, key: RequestKey, version: number) =>
+      safe(async () => {
+        await requireWorkspaceInTransaction(tx, key.actor, key.workspaceId);
+        const job = await read(tx, key);
+        if (!job) throw new SocialPostError("NOT_FOUND", 404);
+        if (!active(job.state)) return job.state;
+        if (version !== job.state.version)
+          throw new SocialPostError("STALE_OPERATION");
+        return save(tx, key, job, stop(job.state, "cancel", clock()));
+      }),
+    runStep: (key: RequestKey) =>
+      safe(async () => {
+        const claimed = await db.transaction((tx) => claim(tx, key));
+        if (!claimed.dispatch) return claimed.state;
+        const { source, step, leaseUntil } = claimed.dispatch;
+        const remaining = leaseUntil - clock();
+        let outcome: Outcome;
+        try {
+          outcome =
+            remaining > 0
+              ? await dispatch(
+                  model,
+                  source,
+                  step,
+                  AbortSignal.timeout(remaining),
+                )
+              : { status: "known_not_submitted" };
+        } catch {
+          outcome = { status: "provider_unknown" };
+        }
+        return finish(key, claimed.state, outcome);
+      }),
+    reconcile: (key: RequestKey) =>
+      safe(async () => {
+        const state = await db.transaction((tx) => port.lookup(tx, key));
+        if (!state) throw new SocialPostError("NOT_FOUND", 404);
+        const attempt = state.admitted.at(-1);
+        if (
+          state.phase !== "reconciliation_pending" ||
+          attempt?.outcome !== "provider_unknown" ||
+          !services.reconcile
+        )
+          return state;
+        let evidence: Outcome;
+        try {
+          evidence = await services.reconcile(key, attempt, state.lease);
+        } catch {
+          return state;
+        }
+        return evidence.status === "provider_unknown"
+          ? state
+          : finish(key, state, evidence);
+      }),
   };
 }

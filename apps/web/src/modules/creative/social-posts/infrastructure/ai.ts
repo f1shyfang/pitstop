@@ -232,6 +232,17 @@ export function createSocialTextModel(config: {
     }
   }
   return {
+    manifest: config.manifest,
+    available: () =>
+      config.enabled &&
+      !!config.generator &&
+      !!config.checker &&
+      !!config.manifest.generationId &&
+      !!config.manifest.checkerId &&
+      (config.inputBudgeter?.version ?? "utf8-bytes-v1") ===
+        config.manifest.inputBudgetVersion &&
+      config.manifest.framingTokenReserve > 0 &&
+      config.manifest.contextWindow > 0,
     async prepare(
       raw: PreparationInput,
       signal?: AbortSignal,
