@@ -2774,8 +2774,8 @@ async function learningReadProjection(
     sources,
     windows,
   );
-  const now = new Date(Date.now());
-  return (learning: LearningRow) => {
+  const readTime = new Date(Date.now());
+  return (learning: LearningRow, now = readTime) => {
     const evidenceIds =
       (learning.evidence_revision_ids as string[] | undefined) ?? [];
     const evidence = evidenceIds.flatMap((id) => {
@@ -2839,12 +2839,16 @@ async function requireCurrentLearning(
     [learning],
     lockedSources,
   );
-  if (project(learning) !== "ready")
-    throw new PerformanceError(
-      "CONFLICT",
-      "Learning evidence is stale or insufficient",
-      409,
-    );
+  const checkFreshness = () => {
+    if (project(learning, new Date(Date.now())) !== "ready")
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence is stale or insufficient",
+        409,
+      );
+  };
+  checkFreshness();
+  return checkFreshness;
 }
 
 export async function computeLearning(
@@ -3107,7 +3111,7 @@ export async function transitionDecision(
         "Learning evidence is incomplete",
         409,
       );
-    await requireCurrentLearning(
+    const recheckFreshness = await requireCurrentLearning(
       sql,
       context,
       {
@@ -3172,12 +3176,6 @@ export async function transitionDecision(
       context: context.workspaceContext,
       command,
     });
-    if (recovering && learningExpired(decision.computed_at))
-      throw new PerformanceError(
-        "CONFLICT",
-        "Learning evidence expired during recovery.",
-        409,
-      );
     const [row] =
       await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()
       WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
@@ -3235,6 +3233,9 @@ export async function transitionDecision(
         "The Planning receipt could not be verified.",
         409,
       );
+    // Even under the source locks, the learning or its older coverage can
+    // expire while Planning saves. Roll back all effects in the shared AppTx.
+    recheckFreshness();
     return {
       ...row,
       ...destination,
