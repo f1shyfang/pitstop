@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { resolveCustomSourceAttachmentEvidence } from "@/modules/creative/infrastructure/custom-source-attachment-evidence";
+import { messageMediaCandidate } from "@/modules/creative/infrastructure/media/message-source";
 import type { CurrentBrandKitReference } from "../application/brand-snapshot";
 import { PlanningError } from "../domain/contracts";
 import type { MessageMedia } from "../domain/message-media";
@@ -98,9 +99,7 @@ export async function attachMessagePreviews(
  FROM creative_media m
  JOIN billing_pilot_grants g ON g.workspace_id=m.workspace_id AND g.state='active' AND g.revoked_at IS NULL
  WHERE m.workspace_id=$1 AND m.id IN (SELECT value::uuid FROM jsonb_array_elements_text($2::jsonb))
- AND m.status='ready' AND m.upload_state='complete' AND m.quota_state='committed'
- AND m.context IN ('composer','library','custom') AND m.source_job_id IS NULL
- AND m.storage_version IS NOT NULL AND m.checksum_sha256 IS NOT NULL`,
+ AND ${messageMediaCandidate}`,
     [workspaceId, JSON.stringify(rows.map((r) => r.media_id))],
   );
   const ready = new Map(current.rows.map((r) => [r.mediaId, r]));

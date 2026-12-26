@@ -12,7 +12,7 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from "@/components/providers/workspace-provider";
-import Pitstop from "./app";
+import Pitstop, { Composer } from "./app";
 import { RelayRequestStatusPanel } from "./relay-request-status";
 
 const threadId = "10000000-0000-4000-8000-000000000002";
@@ -749,7 +749,16 @@ it.each([
   },
 );
 
-it("selects ready Studio media, keeps the same send key after interruption, and reloads the private preview", async () => {
+it.each(["interrupted", "unavailable", "revoked"] as const)(
+  "only retains a Studio draft after a failed send with current membership (%s)",
+  verifyDraftRecovery,
+);
+
+async function verifyDraftRecovery(
+  failureMode: "interrupted" | "unavailable" | "revoked",
+) {
+  let bootstraps = 0;
+  let selector: string | null = null;
   const id = crypto.randomUUID();
   const ref = { mediaId: id, version: 4, kind: "image" };
   const keys: string[] = [];
@@ -757,8 +766,16 @@ it("selects ready Studio media, keeps the same send key after interruption, and 
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
-      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (path === "/api/identity/bootstrap") {
+        bootstraps++;
+        return bootstrap(
+          bootstraps > 1 && failureMode === "revoked" ? null : owner,
+        );
+      }
       if (path.includes("/creative/media?")) {
+        selector = new URL(path, location.origin).searchParams.get(
+          "forMessage",
+        );
         const item = {
           id,
           version: 4,
@@ -782,7 +799,10 @@ it("selects ready Studio media, keeps the same send key after interruption, and 
         if (init?.method === "POST") {
           keys.push(new Headers(init.headers).get("Idempotency-Key") ?? "");
           bodies.push(JSON.parse(String(init.body)));
-          if (keys.length === 1) throw Error("Lost reply");
+          if (keys.length === 1) {
+            if (failureMode !== "interrupted") return failure(404);
+            throw Error("Lost reply");
+          }
           return success({});
         }
         return success({
@@ -841,6 +861,15 @@ it("selects ready Studio media, keeps the same send key after interruption, and 
   expect(screen.queryByAltText("Attached workspace image")).toBeNull();
   await select();
   fireEvent.keyDown(draft, { key: "Enter" });
+  if (failureMode === "revoked") {
+    await screen.findByText("Choose a workspace");
+    expect(screen.queryByDisplayValue("Review this asset")).toBeNull();
+    expect(screen.queryByAltText("Attached workspace image")).toBeNull();
+    expect(bootstraps).toBe(2);
+    return;
+  }
+  if (failureMode === "unavailable")
+    await waitFor(() => expect(bootstraps).toBe(2));
   await screen.findByRole("alert");
   expect(screen.getByDisplayValue("Review this asset")).toBeTruthy();
   fireEvent.keyDown(draft, { key: "Enter" });
@@ -848,6 +877,7 @@ it("selects ready Studio media, keeps the same send key after interruption, and 
   expect(
     screen.queryByRole("button", { name: "Remove attachment 1" }),
   ).toBeNull();
+  expect(selector).toBe("true");
   expect(keys[0]).toBeTruthy();
   expect(keys).toEqual([keys[0], keys[0]]);
   const body = {
@@ -861,4 +891,76 @@ it("selects ready Studio media, keeps the same send key after interruption, and 
   ).toBe(
     `${location.origin}/api/workspaces/${owner.id}/creative/media/${id}/preview?version=4`,
   );
+}
+
+it("preflights ten attachments with 16,000 characters before creating a thread and retains every draft byte", async () => {
+  const rows = Array.from({ length: 10 }, () => ({
+    id: crypto.randomUUID(),
+    version: 2,
+    status: "ready",
+    context: "library",
+    mediaType: "image",
+    mimeType: "image/png",
+    bytes: 100,
+    width: 10,
+    height: 10,
+  }));
+  let requests = 0,
+    chosen = 0;
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (path.includes("/creative/media?"))
+        return success({ media: [rows[chosen++]] });
+      if (path.startsWith("/api/planning/threads")) {
+        requests++;
+        if (path.includes("/messages?")) sent.push(String(init?.body));
+        return success({ id: threadId });
+      }
+      throw Error("Unexpected request");
+    }),
+  );
+  render(
+    <WorkspaceProvider>
+      <Composer />
+    </WorkspaceProvider>,
+  );
+  const attach = screen.getByRole("button", { name: "Attach workspace media" });
+  await waitFor(() => expect(attach.hasAttribute("disabled")).toBe(false));
+  const draft = screen.getByRole("textbox", { name: "Message Guido" });
+  const text = "a".repeat(16_000);
+  fireEvent.change(draft, { target: { value: text } });
+  for (let i = 0; i < 10; i++) {
+    fireEvent.click(attach);
+    fireEvent.click(screen.getByRole("button", { name: "Choose from Studio" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Attach image" }),
+    );
+  }
+  const body = JSON.stringify({
+    text,
+    intent: "general",
+    mediaIds: rows.map((r) => ({ mediaId: r.id, kind: "image", version: 2 })),
+  });
+  const over = new TextEncoder().encode(body).length - 16384;
+  expect(over).toBeGreaterThan(0);
+  fireEvent.keyDown(draft, { key: "Enter" });
+  expect(requests).toBe(0);
+  expect(screen.getByRole("alert").textContent).toContain(`${over} bytes over`);
+  expect(
+    screen.getByRole("button", { name: "Send" }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect((draft as HTMLTextAreaElement).value.length).toBe(16_000);
+  expect(screen.getAllByAltText("Attached workspace image")).toHaveLength(10);
+  const exact = text.slice(over);
+  // A single two-byte character puts an otherwise valid message over budget.
+  fireEvent.change(draft, { target: { value: `é${exact.slice(1)}` } });
+  expect(screen.getByRole("alert").textContent).toContain("1 byte over");
+  fireEvent.change(draft, { target: { value: exact } });
+  expect(screen.getByText(/0 bytes remaining/)).toBeTruthy();
+  fireEvent.keyDown(draft, { key: "Enter" });
+  await waitFor(() => expect(sent.length).toBe(1));
+  expect(new TextEncoder().encode(sent[0]).length).toBe(16384);
 });

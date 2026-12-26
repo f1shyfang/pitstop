@@ -290,4 +290,39 @@ describe.skipIf(!url)("Workspace composer and private Studio uploads", () => {
     expect((await f.history()).status).toBe(404);
     expect([403, 404]).toContain((await f.preview(item)).status);
   });
+
+  it("filters Instagram copy outputs before paginating the workspace picker, leaving Studio intact", async () => {
+    const f = await fixture();
+    const first = await f.upload("library");
+    const source = await f.upload("library");
+    const output = await f.upload("library");
+    // Model the database state after a library upload has been identified
+    // as the output of an Instagram preparation. No video is read or published.
+    await h.client`UPDATE creative_media SET mime='video/mp4',duration_ms=1000
+      WHERE workspace_id=${f.workspaceId} AND id IN (${source.mediaId},${output.mediaId})`;
+    await h.client`INSERT INTO creative_instagram_copy_preparations
+     (workspace_id,actor_id,request_key,source_media_id,source_media_version,source_object_version,
+      source_checksum_sha256,source_bytes,output_media_id,state,lease_token,fence,lease_until,source_kind)
+     SELECT workspace_id,created_by,${randomUUID()},id,version,storage_version,checksum_sha256,byte_size,
+       ${output.mediaId},'encoding',${randomUUID()},1,clock_timestamp()+interval '40 seconds','uploaded'
+     FROM creative_media WHERE workspace_id=${f.workspaceId} AND id=${source.mediaId}`;
+    const list = (extra = "") =>
+      handlers.mediaCollection
+        .GET(
+          new Request(
+            `${origin}/api/workspaces/${f.workspaceId}/creative/media?limit=1${extra}`,
+          ),
+        )
+        .then(data);
+    expect((await list()).media).toMatchObject([{ id: output.mediaId }]);
+    expect((await f.send([{ ...output, kind: "video" }])).status).toBe(404);
+    const selected = await list("&forMessage=true");
+    expect(selected.media).toMatchObject([{ id: source.mediaId }]);
+    expect(selected.nextCursor).toBeTruthy();
+    const next = await list(
+      `&forMessage=true&cursor=${encodeURIComponent(selected.nextCursor)}`,
+    );
+    expect(next.media).toMatchObject([{ id: first.mediaId }]);
+    expect(next.nextCursor).toBeNull();
+  });
 });

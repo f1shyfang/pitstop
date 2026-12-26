@@ -86,7 +86,7 @@ export function AttachmentPicker({
     setLoading(true);
     setError("");
     try {
-      const query = new URLSearchParams({ limit: "20" });
+      const query = new URLSearchParams({ limit: "20", forMessage: "true" });
       if (after) query.set("cursor", after);
       const page = await api.request<{
         media: CreativeMediaRecord[];

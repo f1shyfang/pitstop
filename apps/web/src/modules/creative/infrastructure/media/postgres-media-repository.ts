@@ -4,6 +4,7 @@ import type {
   RecoverableMediaUpload,
   UploadContext,
 } from "../../application/media-service";
+import { messageMediaCandidate } from "./message-source";
 
 export interface MediaSqlTx {
   unsafe<T extends Record<string, unknown>>(
@@ -735,12 +736,13 @@ export function createPostgresMediaUploadRepository(
       }>(
         `SELECT id, context, byte_size, mime, checksum_sha256, width, height, duration_ms, version,
                 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
-           FROM creative_media
+           FROM creative_media m
           WHERE workspace_id = $1 AND status = 'ready'
+            ${input.forMessage ? `AND ${messageMediaCandidate}` : ""}
             AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
             AND ($4::text IS NULL OR id::text ILIKE '%' || $4 || '%' OR context ILIKE '%' || $4 || '%' OR mime ILIKE '%' || $4 || '%')
             AND ($5::text IS NULL OR context = $5)
-          ORDER BY creative_media.created_at DESC, id DESC LIMIT $6`,
+          ORDER BY m.created_at DESC, id DESC LIMIT $6`,
         [
           input.workspaceId,
           input.cursor?.createdAt ?? null,

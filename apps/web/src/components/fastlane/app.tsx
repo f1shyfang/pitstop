@@ -23,6 +23,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { planningBytesRemaining } from "@/modules/planning/client/path";
 import type { MessageMedia } from "@/modules/planning/domain/message-media";
 import { Brand } from "./brand";
 import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
@@ -761,7 +762,7 @@ export function Composer({
   threadId?: string | null;
   onAccepted?: () => void | Promise<void>;
 }) {
-  const planningFetch = usePlanningFetch();
+  const planningFetch = usePlanningFetch("resource-denied");
   const { generation, isCurrent } = usePlanningWorkspace();
   const router = useRouter();
   const { selectedWorkspace } = useWorkspace();
@@ -795,14 +796,18 @@ export function Composer({
     threadKey.current = idempotencyKey();
     messageKey.current = idempotencyKey();
   }, [initialThreadId, generation]);
+  const text = message.trim();
+  const body = JSON.stringify({
+    text,
+    intent,
+    ...(media.length ? { mediaIds: media } : {}),
+  });
+  const remaining = planningBytesRemaining(body);
+  const byteCount = Math.abs(remaining);
+  const budget = `${byteCount} ${byteCount === 1 ? "byte" : "bytes"}`;
+  const cannotSend = !text || busy || picker || remaining < 0;
   const send = async () => {
-    const text = message.trim();
-    if (!text || busy || picker) return;
-    const body = JSON.stringify({
-      text,
-      intent,
-      ...(media.length ? { mediaIds: media } : {}),
-    });
+    if (cannotSend) return;
     if (lastBody.current !== body) messageKey.current = idempotencyKey();
     lastBody.current = body;
     setBusy(true);
@@ -930,7 +935,7 @@ export function Composer({
           <button
             type="button"
             className="icon-button"
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             onClick={() => void send()}
             aria-label="Send"
           >
@@ -956,6 +961,18 @@ export function Composer({
         Messages and attachments save to this workspace. Guido reads text only.
         Image, video and script generation are unavailable.
       </p>
+      {remaining < 0 ? (
+        <p role="alert" className="inline-notice">
+          {budget} over the 16 KiB limit. Shorten the message
+          {media.length ? " or remove an attachment" : ""} to send.
+        </p>
+      ) : (
+        (media.length > 0 || remaining < 1024) && (
+          <p className="muted">
+            {budget} remaining of 16 KiB, including message details.
+          </p>
+        )
+      )}
       {error && (
         <p role="alert" className="inline-notice">
           {error}
@@ -986,7 +1003,7 @@ export function Composer({
         ))}
         {large ? (
           <button
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             className="send-label"
             type="button"
             onClick={() => void send()}
