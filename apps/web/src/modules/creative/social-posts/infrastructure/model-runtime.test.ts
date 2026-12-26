@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { socialModelIdentity } from "../domain/model-identity";
 import { clean, context } from "../testing/fixtures";
 import { createSocialTextModel } from "./ai";
 import { loadSocialModelConfig } from "./model-runtime";
@@ -93,6 +94,7 @@ describe("social Gateway composition", () => {
     for (const patch of [
       { version: "other" },
       { generate: { ...evidence.generate, servedModelId: "other" } },
+      { generate: { ...evidence.generate, provider: "other" } },
       { prepare: { ...evidence.prepare, output: {} } },
       { validate: { ...evidence.validate, output: { claimsCompleted: true } } },
     ]) {
@@ -323,6 +325,126 @@ describe("social Gateway composition", () => {
       expect(result.status).toBe(status);
       if (result.status === "response")
         expect(result.observation.servedModelId).toBe("vector");
+    }
+    expect(transport).toHaveBeenCalledTimes(3);
+  });
+  it("binds explicit X-only scope to construction and dispatch while keeping the v1 manifest stable", async () => {
+    const original = config().manifest;
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({ ...policy, platforms: ["x"] }),
+    );
+    const restricted = config();
+    expect(restricted.manifest).toEqual(original);
+    expect(
+      socialModelIdentity(original, "brand_only", restricted.pins).mode,
+    ).toBe("brand_only");
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({
+        ...policy,
+        platforms: ["x"],
+        promptVersion: "social-prompts-v2",
+      }),
+    );
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({ ...evidence, promptVersion: "social-prompts-v2" }),
+    );
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    const model = createSocialTextModel(config());
+    expect(model.available("linkedin", "brand_only")).toBe(false);
+    const denied = context({
+      mode: "brand_only",
+      examples: [],
+      brief: { ...brand.brief, platform: "linkedin" },
+    });
+    await expect(model.generate(denied)).rejects.toThrow(
+      "MODEL_POLICY_UNAVAILABLE",
+    );
+    expect(model.available("x", "brand_only")).toBe(true);
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it("rejects a provider mismatch, omitted raw ID and provider warnings without retry", async () => {
+    const model = createSocialTextModel(config());
+    for (const override of [
+      {
+        providerMetadata: { gateway: { routing: { finalProvider: "other" } } },
+      },
+      {
+        response: {
+          id: "response",
+          modelId: "write-release",
+          provider: "other",
+        },
+      },
+      { response: { modelId: "write-release" } },
+      { warnings: [{ type: "other", message: "unsupported" }] },
+    ]) {
+      const payload = await generated("write-release").json();
+      transport.mockResolvedValueOnce(
+        Response.json({ ...payload, ...override }),
+      );
+      expect(await model.generate(brand)).toEqual({
+        status: "provider_unknown",
+      });
+    }
+    expect(transport).toHaveBeenCalledTimes(4);
+  });
+  it("preserves text identity when enabling a separately verified embedding model", async () => {
+    const first = config();
+    vi.stubEnv("DATASET_EMBEDDING_MODEL", "vector");
+    vi.stubEnv(
+      "SOCIAL_GENERATION_EMBEDDING",
+      JSON.stringify({
+        version: policy.version,
+        id: "openai/vector",
+        provider: "openai",
+        servedId: "vector",
+        dimensions: 3,
+      }),
+    );
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({
+        ...evidence,
+        embedding: {
+          modelId: "openai/vector",
+          servedModelId: "vector",
+          responseId: "embedding",
+          output: { dimensions: 3 },
+        },
+      }),
+    );
+    const both = config();
+    expect(
+      socialModelIdentity(first.manifest, "brand_only", first.pins),
+    ).toEqual(socialModelIdentity(both.manifest, "brand_only", both.pins));
+    expect(() =>
+      socialModelIdentity(first.manifest, "rag", first.pins),
+    ).toThrow("MODEL_POLICY_UNAVAILABLE");
+    expect(socialModelIdentity(both.manifest, "rag", both.pins).mode).toBe(
+      "rag",
+    );
+    const model = createSocialTextModel(both);
+    for (const override of [
+      {
+        providerMetadata: { gateway: { routing: { finalProvider: "other" } } },
+      },
+      { response: { modelId: "vector" } },
+      { warnings: [{ type: "other", message: "unsupported" }] },
+    ]) {
+      transport.mockResolvedValueOnce(
+        Response.json({
+          response: { id: "response", modelId: "vector" },
+          embeddings: [[1, 0, 0]],
+          usage: { tokens: 2 },
+          ...override,
+        }),
+      );
+      expect(await model.embedQuery("query", "allowed")).toEqual({
+        status: "provider_unknown",
+      });
     }
     expect(transport).toHaveBeenCalledTimes(3);
   });

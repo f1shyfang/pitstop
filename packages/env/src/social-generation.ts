@@ -18,6 +18,12 @@ const model = z.strictObject({
 const textPolicy = z.strictObject({
   version: id,
   approvedBy: id,
+  platforms: z
+    .array(z.enum(["x", "linkedin"]))
+    .min(1)
+    .max(2)
+    .refine((values) => new Set(values).size === values.length)
+    .optional(),
   promptVersion: z.enum(["social-prompts-v1", "social-prompts-v2"]),
   schemaVersion: z.literal("social-schemas-v1"),
   tokenizerVersion: z.literal("utf8-bytes-v1"),
