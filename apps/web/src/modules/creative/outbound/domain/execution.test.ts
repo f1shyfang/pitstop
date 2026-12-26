@@ -149,6 +149,31 @@ const attempt = (overrides: Partial<Attempt> = {}): Attempt => ({
   ...overrides,
 });
 describe("bounded attempts and local fences", () => {
+  it("rejects a prepared fourth attempt or a retry after an unresolved or terminal result", () => {
+    const prepared = attempt({ state: "prepared", ordinal: 2 });
+    const decide = (attempts: Attempt[]) =>
+      decideAttempt({ now, cycleStartedAt: now, attempts });
+    for (const state of [
+      "unknown",
+      "dispatched",
+      "succeeded",
+      "blocked",
+      "permanent_failed",
+    ] as const)
+      expect(() => decide([attempt({ state }), prepared])).toThrow(
+        "Invalid attempt history",
+      );
+    const prior = [1, 2, 3].map((ordinal) =>
+      attempt({ state: "transient_failed", ordinal }),
+    );
+    expect(() => decide([...prior, { ...prepared, ordinal: 4 }])).toThrow(
+      "Invalid attempt history",
+    );
+    expect(decide([prior[0], prepared])).toMatchObject({
+      action: "dispatch",
+      ordinal: 2,
+    });
+  });
   it("sets thirty-second attempts and the shared 120-second overall deadline", () => {
     expect(decideAttempt({ now, cycleStartedAt: now, attempts: [] })).toEqual({
       action: "dispatch",

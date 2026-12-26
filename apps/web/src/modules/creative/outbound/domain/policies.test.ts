@@ -30,6 +30,7 @@ import {
   briefSchema,
   contextSchema,
   factSchema,
+  generationFingerprintSchema,
   prospectSchema,
   savedTextSchema,
   semanticReviewSchema,
@@ -678,6 +679,51 @@ describe("context and revision contracts", () => {
 });
 describe("generation completion and charge matrix", () => {
   const captured = generationFingerprint(draft, context, "g1", ["follow_up_1"]);
+  it("rejects partial sequences and stored fingerprints missing their exact predecessors", () => {
+    expect(() =>
+      generationFingerprint(draft, context, "g1", [
+        "follow_up_1",
+        "follow_up_2",
+      ]),
+    ).toThrow("Invalid generation dependencies");
+    const uid = "00000000-0000-4000-8000-000000000001";
+    const persisted = {
+      ...captured,
+      draftId: uid,
+      prospectId: uid,
+      contextId: uid,
+      slots: ["follow_up_1"],
+      targetRevisionIds: [null],
+      precedingRevisionIds: [uid],
+    };
+    const full = {
+      ...persisted,
+      slots: ["initial", "follow_up_1", "follow_up_2"],
+      targetRevisionIds: [null, null, null],
+      precedingRevisionIds: [],
+    };
+    for (const valid of [
+      persisted,
+      full,
+      {
+        ...persisted,
+        mode: "connection_request",
+        slots: ["note"],
+        precedingRevisionIds: [],
+      },
+    ])
+      expect(generationFingerprintSchema.safeParse(valid).success).toBe(true);
+    for (const invalid of [
+      { ...persisted, precedingRevisionIds: [] },
+      { ...persisted, mode: "connection_request" },
+      { ...full, slots: full.slots.slice().reverse() },
+      { ...full, slots: full.slots.slice(1), targetRevisionIds: [null, null] },
+      { ...full, precedingRevisionIds: [uid] },
+    ])
+      expect(generationFingerprintSchema.safeParse(invalid).success).toBe(
+        false,
+      );
+  });
   const base = {
     captured,
     current: captured,

@@ -144,9 +144,13 @@ export function decideAttempt(
   const deadline = input.cycleStartedAt + 120_000;
   const attempts = [...input.attempts].sort((a, b) => a.ordinal - b.ordinal);
   if (
+    attempts.length > 3 ||
     attempts.some(
       (attempt, index) =>
         attempt.ordinal !== index + 1 ||
+        (index < attempts.length - 1 &&
+          attempt.state !== "transient_failed" &&
+          attempt.state !== "timed_out_fenced") ||
         !Number.isSafeInteger(attempt.fence) ||
         attempt.fence < 1 ||
         !attempt.key,

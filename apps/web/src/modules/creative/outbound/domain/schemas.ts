@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { slotsForMode } from "./model";
 
 export const normalizeText = (value: string): string =>
   value.replace(/\r\n?/g, "\n");
@@ -300,9 +301,17 @@ export const generationFingerprintSchema = z
     precedingRevisionIds: z.array(z.uuid()).max(2),
   })
   .superRefine((value, ctx) => {
+    // Selective regeneration depends on every preceding step. A complete
+    // sequence instead binds all three targets in their canonical order.
+    const order = slotsForMode(value.mode);
+    const selective = value.slots.length === 1;
     if (
       value.slots.length !== value.targetRevisionIds.length ||
-      new Set(value.slots).size !== value.slots.length
+      (selective
+        ? order.indexOf(value.slots[0]) !== value.precedingRevisionIds.length
+        : value.precedingRevisionIds.length !== 0 ||
+          value.slots.length !== order.length ||
+          value.slots.some((slot, index) => slot !== order[index]))
     )
       ctx.addIssue({
         code: "custom",

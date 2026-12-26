@@ -14,6 +14,7 @@ import type {
   ValidationIdentity,
   ValidationResult,
 } from "./model";
+import { slotsForMode } from "./model";
 import {
   briefSchema,
   codePointCount,
@@ -21,12 +22,8 @@ import {
   prospectSchema,
 } from "./schemas";
 
+export { slotsForMode } from "./model";
 export { codePointCount, normalizeText } from "./schemas";
-
-export const slotsForMode = (mode: Mode): readonly Slot[] =>
-  mode === "connection_request"
-    ? ["note"]
-    : ["initial", "follow_up_1", "follow_up_2"];
 export const capForSlot = (slot: Slot): number => (slot === "note" ? 200 : 800);
 export function structuralFindings(text: string, slot: Slot): Finding[] {
   const findings: Finding[] = [];
@@ -572,7 +569,7 @@ export function generationFingerprint(
 ): GenerationFingerprint {
   const validSlots = slotsForMode(draft.mode);
   if (
-    !requested.length ||
+    (requested.length !== 1 && requested.length !== validSlots.length) ||
     new Set(requested).size !== requested.length ||
     requested.some((slot) => !validSlots.includes(slot)) ||
     context.id !== draft.contextId ||

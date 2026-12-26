@@ -1,5 +1,9 @@
 export type Mode = "connection_request" | "existing_connection";
 export type Slot = "note" | "initial" | "follow_up_1" | "follow_up_2";
+export const slotsForMode = (mode: Mode): readonly Slot[] =>
+  mode === "connection_request"
+    ? ["note"]
+    : ["initial", "follow_up_1", "follow_up_2"];
 export type Classification = "confirmed" | "hypothesis" | "excluded";
 export type Fact = Readonly<{
   id: string;
