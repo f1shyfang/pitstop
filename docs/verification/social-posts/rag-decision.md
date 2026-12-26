@@ -9,9 +9,9 @@ approvals are `PENDING_HUMAN_APPROVAL`. A separate decision on
 
 | Revision                                                                                                  | Scope                                                                              |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [NATIVE #283](https://github.com/f1shyfang/pitstop/pull/283) · `f46e2964dec2e1787f89a5bb11611f53598bb119` | Integrated worker, ranking and pre-embedding fit corrections                       |
-| [QR #285](https://github.com/f1shyfang/pitstop/pull/285) · `149a67508174e654efa8bdcd688dfccb61765428`     | [RAG verification record](rag.md) and staging harness                              |
-| Local Wave 8 merge · `f57db81dbf99ee7e5075aa0ad87bce61d1b1c222`                                           | Offline integration of Q and QR. No deployed build or authenticated staging result |
+| [NATIVE #283](https://github.com/f1shyfang/pitstop/pull/283) · `be832e7a4b4d06ceab2dddbf7f3927f53ac7b939` | Integrated worker, ranking and pre-embedding fit corrections                       |
+| [QR #285](https://github.com/f1shyfang/pitstop/pull/285) · `d7b33e2a5a5735110976ff93b0f8e21bf58756ba`     | [RAG verification record](rag.md) and staging harness                              |
+| Reviewed integration · `4e146be4d53d2b8629908e7d2f7596d9c70de4c3`                                           | Offline integration of Q and QR. No deployed build or authenticated staging result |
 
 Eight of eight native RAG cases passed on disposable PostgreSQL with
 pgvector. Both platform approval guards passed. The live browser case
@@ -75,3 +75,13 @@ evidence for changed dependencies.
 A later GO requires a new dated RAG decision and all [production approvals](../../social-production-decisions.md).
 Activation still requires separate explicit authorization for one named
 workspace, approved build, platforms, limits, time window and rollback owner.
+
+## Post-execution review
+
+The revised dependency stack includes case-insensitive UUID exclusions,
+read-only Studio recovery when new admission fails, and operator visibility
+of current receipts awaiting historical verification. Reconcile the full
+reserved ledger separately before rotating policies. A legacy operation
+without a first receipt may lack an auditable original policy. Require a
+drained queue or independent proof and an authorized resolution. Keep all
+ambiguous holds fenced. The decision remains **NO-GO**.
