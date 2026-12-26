@@ -1508,13 +1508,35 @@ export function createSocialTextRunner(services: Services) {
     if (capacity.count >= 2) return { state: current };
     let query: string | undefined;
     if (step.kind === "embedding") {
-      if (!services.retrieval || !("candidates" in source.context))
+      const { retrieval } = services;
+      const { context } = source;
+      if (!retrieval || !("candidates" in context))
         throw new SocialPostError("RETRIEVAL_UNAVAILABLE", 503);
-      query = await services.retrieval.reserve(
-        tx,
-        locator(key),
-        source.context,
-      );
+      try {
+        // Roll back any Dataset allowance change before committing a
+        // terminal no-call receipt in the outer transaction.
+        query = await tx.transaction((sp) =>
+          retrieval.reserve(sp, locator(key), context),
+        );
+      } catch (error) {
+        if (
+          !first ||
+          state.admitted.length !== 0 ||
+          !(error instanceof SocialPostError) ||
+          error.status !== 422 ||
+          (error.code !== "CONTEXT_TOO_LARGE" &&
+            error.code !== "INSUFFICIENT_EXAMPLES")
+        )
+          throw error;
+        await held(tx, key, job.reservationId);
+        return {
+          state: await save(tx, job, {
+            ...evidence(state, step.step, "local_preflight_failure"),
+            version: state.version + 1,
+            phase: "failed",
+          }),
+        };
+      }
       if (!query.trim() || Array.from(query).length > 2000)
         throw new SocialPostError("INVALID_QUERY", 422);
     }
