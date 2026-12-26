@@ -75,7 +75,16 @@ export function workspaceAccess({
     return body.data;
   }
   async function transfer(page, targetEmail, phase) {
-    await page.goto(`${state.url}/settings/members`);
+    const [detail] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          response.url() === new URL(workspace, state.url).href,
+      ),
+      page.goto(`${state.url}/settings/members`),
+    ]);
+    expect(detail.status()).toBe(200);
+    await detail.finished();
     const row = page
       .locator(".info-row")
       .filter({ hasText: targetEmail })
@@ -175,6 +184,15 @@ export function workspaceAccess({
       });
       await memberGoal.goto(`${state.url}/strategy`);
       await expect(memberGoal.locator(".goal-summary")).toContainText(original);
+      await button(memberGoal, "0 audiences").click();
+      const drawer = memberGoal.getByRole("dialog", { name: "Your audiences" });
+      await expect(drawer).toContainText(
+        "Ask the workspace owner to add an audience.",
+      );
+      await expect(button(drawer, "Add audience")).toHaveCount(0);
+      await capture("workspace-access-member-audiences", memberGoal);
+      await memberGoal.keyboard.press("Escape");
+      await expect(drawer).toHaveCount(0);
       savedGoal = await saveGoal(memberGoal, updated, 2);
       await capture("workspace-access-member-goal", memberGoal);
       await ownerPage.goto(`${state.url}/home`);

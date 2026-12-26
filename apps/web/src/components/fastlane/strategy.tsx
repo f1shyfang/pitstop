@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { BrandProfile } from "@/modules/brand/domain/model";
 import {
@@ -157,6 +158,8 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
+  const readAudiences = usePlanningFetch("resource-denied");
+  const canManageAudiences = useWorkspace().selectedWorkspace?.role === "owner";
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const loadSequenceRef = useRef(0);
@@ -188,7 +191,7 @@ export function Strategy({
       planningFetch<unknown>("/api/planning/objective").then((value) =>
         checkedGoal(value, workspaceId),
       ),
-      planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+      readAudiences<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
     if (
@@ -210,7 +213,7 @@ export function Strategy({
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [generation, workspaceId, isCurrent, planningFetch]);
+  }, [generation, workspaceId, isCurrent, planningFetch, readAudiences]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
@@ -264,6 +267,31 @@ export function Strategy({
     }
   };
 
+  const archiveAudience = async (audience: Audience) => {
+    const requestGeneration = generation;
+    try {
+      await planningFetch(`/api/planning/audiences/${audience.id}/archive`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey() },
+        body: JSON.stringify({ expectedVersion: audience.version }),
+      });
+      if (!isCurrent(requestGeneration)) return;
+      audienceWriteEpochRef.current += 1;
+      setAudiencesList((current) =>
+        current.map((item) =>
+          item.id === audience.id ? { ...item, active: false } : item,
+        ),
+      );
+    } catch (cause) {
+      if (!isCurrent(requestGeneration)) return;
+      notify(
+        cause instanceof Error
+          ? cause.message
+          : "Audience could not be archived.",
+      );
+    }
+  };
+
   const startCampaign = async (audienceId: string) => {
     if (starting) return;
     setStarting(true);
@@ -307,6 +335,32 @@ export function Strategy({
         starting={starting}
       />
     );
+  const audienceEditor = canManageAudiences ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addAudience();
+      }}
+    >
+      <label>
+        New audience
+        <input
+          value={newAudience}
+          disabled={loading}
+          onChange={(event) => setNewAudience(event.target.value)}
+          required
+          maxLength={120}
+        />
+      </label>
+      <Button type="submit" disabled={loading}>
+        Add audience
+      </Button>
+    </form>
+  ) : !loading &&
+    !audienceLoadError &&
+    !audiencesList.some((audience) => audience.active) ? (
+    <p>Ask the workspace owner to add an audience.</p>
+  ) : null;
   if (path === "/strategy/new")
     return (
       <>
@@ -336,26 +390,7 @@ export function Strategy({
                 </div>
               ))
           )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </section>
       </>
     );
@@ -459,6 +494,7 @@ export function Strategy({
             Audiences are managed by Intelligence and linked to campaign drafts
             by stable ID.
           </p>
+          {audienceLoadError && <p role="alert">{audienceLoadError}</p>}
           {audiencesList.map((audience) => (
             <div className="info-row" key={audience.id}>
               <strong>{audience.label}</strong>
@@ -467,61 +503,16 @@ export function Strategy({
                   <Button href={`/strategy/${audience.id}/plan`}>
                     Start campaign
                   </Button>
-                  <Button
-                    onClick={async () => {
-                      try {
-                        await planningFetch(
-                          `/api/planning/audiences/${audience.id}/archive`,
-                          {
-                            method: "POST",
-                            headers: { "Idempotency-Key": idempotencyKey() },
-                            body: JSON.stringify({
-                              expectedVersion: audience.version,
-                            }),
-                          },
-                        );
-                        setAudiencesList(
-                          audiencesList.map((item) =>
-                            item.id === audience.id
-                              ? { ...item, active: false }
-                              : item,
-                          ),
-                        );
-                      } catch (cause) {
-                        notify(
-                          cause instanceof Error
-                            ? cause.message
-                            : "Audience could not be archived.",
-                        );
-                      }
-                    }}
-                  >
-                    Archive
-                  </Button>
+                  {canManageAudiences && (
+                    <Button onClick={() => void archiveAudience(audience)}>
+                      Archive
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
           ))}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </Modal>
       )}
     </>

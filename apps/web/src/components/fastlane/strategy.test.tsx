@@ -286,6 +286,80 @@ describe("Strategy audience loading and creation", () => {
     resetIdempotencyKey();
   });
 
+  it.each(["/strategy", "/strategy/new"])(
+    "members can choose audiences without add or archive controls on %s",
+    async (path) => {
+      researchHarness.role = "member";
+      planningFetch.mockImplementation(async (url: string) => {
+        if (url === "/api/planning/objective") return null;
+        return {
+          items:
+            url === "/api/planning/audiences"
+              ? [{ id: "active-id", label: "Active", active: true, version: 1 }]
+              : [],
+        };
+      });
+      render(<Strategy path={path} notify={vi.fn()} />);
+      if (path === "/strategy") {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "1 audiences" }),
+        );
+        expect(
+          screen.getByRole("link", { name: "Start campaign" }),
+        ).toBeTruthy();
+      } else
+        await screen.findByRole("button", { name: "Plan for this audience" });
+      expect(screen.queryByRole("button", { name: "Add audience" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    },
+  );
+
+  it.each(["parallel", "new session"] as const)(
+    "guards overlapping audience archives (%s)",
+    async (scenario) => {
+      const first = deferred<unknown>();
+      const second = deferred<unknown>();
+      planningFetch.mockImplementation(async (path: string) => {
+        if (path === "/api/planning/objective") return null;
+        if (path === "/api/planning/audiences")
+          return {
+            items: [
+              { id: "first", label: "First", active: true, version: 1 },
+              { id: "second", label: "Second", active: true, version: 1 },
+            ],
+          };
+        if (path === "/api/planning/audiences/first/archive")
+          return first.promise;
+        if (path === "/api/planning/audiences/second/archive")
+          return second.promise;
+        return { items: [] };
+      });
+      const notify = vi.fn();
+      const view = render(<Strategy path="/strategy" notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "2 audiences" }),
+      );
+      for (const button of screen.getAllByRole("button", { name: "Archive" }))
+        fireEvent.click(button);
+      if (scenario === "new session") {
+        setGeneration(2);
+        view.rerender(<Strategy path="/strategy" notify={notify} />);
+        await screen.findByRole("button", { name: "2 audiences" });
+        await act(async () => second.reject(new Error("Stale error")));
+      } else {
+        await act(async () => second.resolve({}));
+        expect(
+          screen.getAllByRole("link", { name: "Start campaign" }),
+        ).toHaveLength(1);
+      }
+      await act(async () => first.resolve({}));
+      expect(notify).not.toHaveBeenCalled();
+      expect(
+        screen.queryAllByRole("link", { name: "Start campaign" }),
+      ).toHaveLength(scenario === "parallel" ? 0 : 2);
+    },
+  );
+
   it("links only active audience cards to their planner without creating a draft", async () => {
     planningFetch.mockImplementation(async (path: string) => {
       if (path === "/api/planning/objective") return null;
