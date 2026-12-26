@@ -960,6 +960,112 @@ describe("real source lifecycle rechecks", () => {
     ).toHaveLength(2);
     expect(h.writes()).toHaveLength(0);
   });
+  it.each([403, 404, 503])(
+    "retries a failed account list (%i) without requiring a provider change",
+    async (status) => {
+      let attempts = 0;
+      const h = await mount({
+        options: () =>
+          ++attempts === 1
+            ? failure(status, "FORBIDDEN", "private account detail")
+            : ok(page([option])),
+      });
+      await screen.findByText(/youtube.*active.*revision 1/);
+      expect(attempts).toBe(1);
+      await click("Refresh sources");
+      expect(attempts).toBe(2);
+      await screen.findByRole("option", { name: /My channel/ });
+      expect(screen.queryByText(/private account detail/)).toBeNull();
+      expect(screen.queryByText(/Account choices are unavailable/)).toBeNull();
+      expect(h.writes()).toHaveLength(0);
+    },
+  );
+  it("clears denied account pages, then retries from the first page after explicit refresh", async () => {
+    const h = await mount({
+      options: (path) =>
+        path.includes("cursor=")
+          ? failure(403, "FORBIDDEN", "private account detail")
+          : ok(page([option], option.accountId)),
+    });
+    await screen.findByRole("option", { name: /My channel/ });
+    fireEvent.change(screen.getByLabelText("Connected account"), {
+      target: { value: option.accountId },
+    });
+    await click("More accounts");
+    const options = () =>
+      h.calls.filter((c) => c.path.includes("source-options"));
+    expect(options()).toHaveLength(2);
+    expect(screen.queryByText(/private account detail/)).toBeNull();
+    expect(screen.queryByRole("option", { name: /My channel/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Configure Analytics" }),
+    ).toHaveProperty("disabled", true);
+    expect(screen.getByText(/Account choices are unavailable/)).toBeTruthy();
+    await click("Refresh sources");
+    await screen.findByRole("option", { name: /My channel/ });
+    expect(options()).toHaveLength(3);
+    expect(options()[2].path).toBe(options()[0].path);
+    expect(screen.getByLabelText("Connected account")).toHaveProperty(
+      "value",
+      "",
+    );
+    expect(h.writes()).toHaveLength(0);
+  });
+  it("keeps the first page on a transient failure and clears the warning after a successful retry", async () => {
+    let attempts = 0;
+    const h = await mount({
+      options: (path) => {
+        if (!path.includes("cursor="))
+          return ok(page([option], option.accountId));
+        if (++attempts === 1)
+          return failure(503, "PROVIDER_UNAVAILABLE", "private diagnostic");
+        return ok(
+          page([{ ...option, accountId: metaId, label: "Other channel" }]),
+        );
+      },
+    });
+    await screen.findByRole("option", { name: /My channel/ });
+    fireEvent.change(screen.getByLabelText("Connected account"), {
+      target: { value: option.accountId },
+    });
+    await click("More accounts");
+    expect(screen.getByText(/Could not load more accounts/)).toBeTruthy();
+    expect(screen.getByLabelText("Connected account")).toHaveProperty(
+      "value",
+      option.accountId,
+    );
+    await click("More accounts");
+    await screen.findByRole("option", { name: /Other channel/ });
+    expect(screen.queryByText(/Could not load more accounts/)).toBeNull();
+    expect(screen.getByLabelText("Connected account")).toHaveProperty(
+      "value",
+      option.accountId,
+    );
+    expect(h.writes()).toHaveLength(0);
+  });
+  it("recovers when account options fail during a source retry and the owner changes provider", async () => {
+    let reads = 0;
+    const h = await mount({
+      read: () =>
+        ++reads === 1
+          ? failure(403, "FORBIDDEN", "source denied")
+          : ok(page([source])),
+      options: (path) =>
+        path.includes("provider=meta")
+          ? ok(page([{ ...option, provider: "meta", label: "Meta choice" }]))
+          : failure(403, "FORBIDDEN", "private account detail"),
+    });
+    await click("Refresh sources");
+    await screen.findByText(/youtube.*active.*revision 1/);
+    expect(screen.queryByText(/private account detail/)).toBeNull();
+    expect(screen.getByText(/Account choices are unavailable/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Provider"), {
+      target: { value: "meta" },
+    });
+    await screen.findByRole("option", { name: /Meta choice/ });
+    expect(screen.queryByText(/Account choices are unavailable/)).toBeNull();
+    expect(h.writes()).toHaveLength(0);
+  });
   it("preserves safe same-owner Analytics refusal through actual refresh and generation remount", async () => {
     const h = await mount({
       write: () => failure(403, "FORBIDDEN", "Analytics access is unavailable"),
