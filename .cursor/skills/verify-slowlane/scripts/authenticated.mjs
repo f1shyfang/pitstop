@@ -246,7 +246,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page = await context.newPage();
-  page.setDefaultTimeout(browserTimeout);
+  page.setDefaultTimeout(45000);
   page.on("pageerror", (e) => browserErrors.push(e.message));
   page.on("response", (r) => {
     const u = new URL(r.url());

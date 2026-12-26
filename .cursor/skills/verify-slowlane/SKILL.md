@@ -69,6 +69,8 @@ It runs Doctor before provisioning fixtures, then refuses production Clerk keys,
 
 The harness covers empty authenticated Home, workspace creation/rename and both switch entries, Studio catalog and AI-image draft/Library, campaign audience creation and five angles, incomplete drafts, brief review/approval, placement review/confirmation/Calendar, and optionally live Relay completion/reopening and Stop after partial text. Review reads `/api/brand/:workspaceId/profile` immediately before submission and sends its validated `revision` as `brandRef.expectedKnowledgeRevision` with `kind: current`; the proof asserts the actual request payload. The production Planning reference adapters now validate current scoped audience, angles, account fingerprints and frozen brief context. Studio exposes scheduling controls backed by real options, review and confirm APIs. Empty migrations still lack the connected account, ready approved media and Billing entitlement required to finish these journeys.
 
+To verify consent withdrawal through completed erasure, launch a fresh instance with only `VERIFY_PERFORMANCE_JOBS=1`, then drive with `VERIFY_FOCUS=performance`. The [consent recipe](features/performance-consent.md) runs the app's local job endpoint once using a disposable service credential. It verifies both workspaces' retention outcomes and explicit owner re-enablement. The default run stops at pending erasure. No live collection or provider is configured.
+
 For the complete local review → approval → scheduling proof, launch a **new** instance with the explicit producer-fixture opt-in, then drive the focused journey:
 
 ```sh
