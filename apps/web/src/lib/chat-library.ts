@@ -3,6 +3,7 @@ import { DatasetError } from "@repo/datasets";
 import { type ChatLibrary, libraryReply } from "@/modules/chat/library";
 import { datasetService } from "./dataset-composition";
 import { primaryLibrary } from "./primary-library";
+import { rememberRelayLibrary } from "./relay-usage";
 
 type Library = Record<string, unknown>;
 function platforms(workspace: Library): Array<"x" | "linkedin"> {
@@ -20,42 +21,45 @@ async function selectLibrary(
   user: string,
   libraries: Library[],
   question: string,
-  query: string,
   previous?: ReturnType<typeof libraryReply>,
-  purpose: "answer" | "draft" = "answer",
 ) {
-  if (previous) {
-    const workspace = libraries.find(
-      (w) => String(w.id) === previous.workspaceId,
-    );
-    const platform = previous.answer.sources[0]?.platform;
-    if (workspace && platform) return { workspace, platform };
-  }
-  const requested =
-    purpose === "draft" &&
-    !/\bfrom (?:the )?(?:linkedin|x|twitter)\b/i.test(question)
-      ? undefined
-      : /\blinkedin\b/i.test(question)
-        ? "linkedin"
-        : /\b(?:twitter|tweets?)\b|\bx posts?\b/i.test(question)
-          ? "x"
-          : undefined;
+  const source = question.match(/\bfrom (?:the )?(linkedin|x|twitter)\b/i)?.[1];
+  const destination =
+    /\b(?:into|as|draft|write|compose|create) (?:an? )?(?:linkedin|x|twitter) posts?\b/gi;
+  const sourceQuestion = question.replace(destination, "").trim();
+  const platformText = source ?? sourceQuestion;
+  const requested = /\blinkedin\b/i.test(platformText)
+    ? "linkedin"
+    : /\b(?:twitter|tweets?)\b|\bx posts?\b|^x$/i.test(platformText)
+      ? "x"
+      : undefined;
   const candidates = libraries.flatMap((workspace) =>
     platforms(workspace)
       .filter((platform) => !requested || platform === requested)
       .map((platform) => ({ workspace, platform })),
   );
-  if (!candidates.length)
-    throw new DatasetError(
-      "LIBRARY_UNAVAILABLE",
-      404,
-      "No authorized library is available for that platform.",
-    );
+  if (candidates.length <= 1) return candidates[0];
+  const previousPlatform = previous?.answer.sources[0]?.platform;
+  const isPrevious = (candidate: (typeof candidates)[number]) =>
+    String(candidate.workspace.id) === previous?.workspaceId &&
+    (!previousPlatform || candidate.platform === previousPlatform);
+  if (
+    !requested &&
+    /^(?:turn|make|rewrite|summari[sz]e|shorten|expand) (?:it|that|this|those)\b/i.test(
+      sourceQuestion,
+    )
+  ) {
+    const prior = candidates.find(isPrevious);
+    if (prior) return prior;
+  }
+  const words = ` ${sourceQuestion} `
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ");
   const ranked = await Promise.all(
     candidates.map(async (candidate) => {
       const result = await service.search(user, {
         workspaceId: candidate.workspace.id,
-        query,
+        query: sourceQuestion.slice(0, 2000),
         mode: "keyword",
         filters: { platform: candidate.platform },
         limit: 1,
@@ -63,9 +67,6 @@ async function selectLibrary(
       const topics = Array.isArray(candidate.workspace.topics)
         ? candidate.workspace.topics
         : [];
-      const words = ` ${question} ${query} `
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, " ");
       const topicMatch = topics.some(
         (topic) =>
           typeof topic === "string" &&
@@ -87,12 +88,20 @@ async function selectLibrary(
   ranked.sort(
     (a, b) =>
       b.rank - a.rank ||
+      Number(isPrevious(b)) - Number(isPrevious(a)) ||
       Number(b.workspace.id === primary?.id) -
         Number(a.workspace.id === primary?.id) ||
       Number(b.platform === "x") - Number(a.platform === "x"),
   );
   return ranked[0];
 }
+
+const unavailable = () =>
+  new DatasetError(
+    "LIBRARY_UNAVAILABLE",
+    404,
+    "No authorized library is available for that platform.",
+  );
 
 export const chatLibrary: ChatLibrary = {
   async respond(user, messages, signal) {
@@ -108,7 +117,6 @@ export const chatLibrary: ChatLibrary = {
       (w) => w.has_corpus,
     );
     if (!libraries.length) return;
-    const plannerWorkspace = primaryLibrary(libraries) ?? libraries[0];
     const abort = AbortSignal.any([signal, AbortSignal.timeout(50000)]);
     const text = (message: (typeof messages)[number]) =>
       message.parts
@@ -130,6 +138,18 @@ export const chatLibrary: ChatLibrary = {
     const priorQuestion = messages
       .slice(0, priorIndex)
       .findLast((m) => m.role === "user");
+    // Resolve the charge scope before the planner makes the first paid call.
+    const selected = await selectLibrary(
+      service,
+      user,
+      libraries,
+      question,
+      previous,
+    );
+    const plannerWorkspace = selected?.workspace ?? primaryLibrary(libraries);
+    if (!plannerWorkspace) return;
+    abort.throwIfAborted();
+    await rememberRelayLibrary(user, String(plannerWorkspace.id));
     const plan = await service.planChat(
       user,
       String(plannerWorkspace.id),
@@ -163,20 +183,23 @@ export const chatLibrary: ChatLibrary = {
         400,
         "Keep library questions under 2,000 characters.",
       );
-    const { workspace, platform } = await selectLibrary(
-      service,
-      user,
-      libraries,
-      question,
-      plan.query || question,
-      plan.reusePrevious ? previous : undefined,
-      plan.purpose,
-    );
+    if (
+      plan.reusePrevious &&
+      previous &&
+      !libraries.some((library) => String(library.id) === previous.workspaceId)
+    )
+      throw new DatasetError(
+        "LIBRARY_UNAVAILABLE",
+        404,
+        "The previous post library is no longer available.",
+      );
+    if (!selected) throw unavailable();
+    const { workspace, platform } = selected;
     const reuse =
       plan.reusePrevious &&
       previous &&
       previous.workspaceId === String(workspace.id) &&
-      previous.answer.sources.length > 0
+      previous.answer.sources[0]?.platform === platform
         ? await this.read(user, previous)
         : undefined;
     const context = {
@@ -240,13 +263,11 @@ export const chatLibrary: ChatLibrary = {
         404,
         "No authorized post library is available. Ask your administrator to add one.",
       );
-    const { workspace, platform } = await selectLibrary(
-      service,
-      user,
-      libraries,
-      question,
-      question,
-    );
+    const selected = await selectLibrary(service, user, libraries, question);
+    if (!selected) throw unavailable();
+    const { workspace, platform } = selected;
+    signal.throwIfAborted();
+    await rememberRelayLibrary(user, String(workspace.id));
     return {
       workspaceId: String(workspace.id),
       workspaceName: String(workspace.name),
