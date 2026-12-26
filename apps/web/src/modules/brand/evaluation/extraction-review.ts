@@ -1,37 +1,18 @@
-import { fieldLimits } from "../domain/model";
+import {
+  type KitField as Field,
+  kitFields,
+  type PdfCandidates,
+  pdfCandidates,
+  type KitSelection as Suggestions,
+} from "../domain/pdf-kit";
 
-const labels = {
-  Name: "name",
-  Summary: "whatYouDo",
-  Product: "whatYouSell",
-  Audience: "whoBuys",
-  Voice: "voice",
-  Colours: "colours",
-} as const;
-
-type Field = (typeof labels)[keyof typeof labels];
-type Suggestions = Partial<Record<Field, string>>;
-
-// Offline review only. A label in the document never grants permission
-// to modify a field or create a Brand rule.
+// Historical single-answer fixtures must still reject conflicting fields.
 export function pdfSuggestions(text: string): Suggestions {
   const result: Suggestions = {};
-  for (const line of text.split(/\r?\n/)) {
-    const separator = line.indexOf(":");
-    if (separator < 0) continue;
-    const label = line.slice(0, separator).trim();
-    if (!Object.hasOwn(labels, label)) continue;
-    const key = labels[label as keyof typeof labels];
-    const value = line.slice(separator + 1).trim();
-    if (
-      key in result ||
-      !value ||
-      value.length > (key === "voice" ? 500 : fieldLimits[key])
-    )
-      throw new Error("Ambiguous or invalid PDF suggestion");
-    result[key] = value;
+  for (const { field, options } of pdfCandidates(text)) {
+    if (options.length !== 1) throw new Error("Ambiguous PDF suggestion");
+    result[field] = options[0];
   }
-  if (Object.keys(result).length === 0) throw new Error("No labelled text");
   return result;
 }
 
@@ -61,8 +42,7 @@ export function summarizeReviews(
     if (
       !fields.length ||
       fields.some(
-        (key) =>
-          !Object.values(labels).includes(key) || !row.proposed[key]?.trim(),
+        (key) => !Object.hasOwn(kitFields, key) || !row.proposed[key]?.trim(),
       )
     )
       throw new Error("Missing or invalid suggestions");
@@ -105,5 +85,47 @@ export function summarizeReviews(
     drafts,
     rewrites,
     rewriteRate: drafts ? rewrites / drafts : null,
+  };
+}
+
+type PdfAttempt =
+  | { status: "unsupported" }
+  | {
+      status: "reviewed";
+      candidates: PdfCandidates;
+      approved: Suggestions | null;
+      drafts: Review["drafts"];
+    };
+
+// Keep unsupported documents in the coverage denominator. Choosing one
+// offered value resolves a conflict. Only a new value counts as a correction.
+export function summarizePdfPilot(attempts: readonly PdfAttempt[]) {
+  const reviews: Review[] = [];
+  let conflicts = 0;
+  for (const attempt of attempts) {
+    if (attempt.status === "unsupported") continue;
+    const { approved, drafts } = attempt;
+    const proposed: Suggestions = {};
+    for (const { field, options } of attempt.candidates) {
+      if (
+        !Object.hasOwn(kitFields, field) ||
+        Object.hasOwn(proposed, field) ||
+        !options.length ||
+        options.some((value) => !value.trim()) ||
+        new Set(options).size !== options.length
+      )
+        throw new Error("Invalid candidate set");
+      if (options.length > 1) conflicts++;
+      proposed[field] =
+        options.find((value) => value === approved?.[field]) ?? options[0];
+    }
+    reviews.push({ source: "pdf", proposed, approved, drafts });
+  }
+  return {
+    attempted: attempts.length,
+    unsupported: attempts.length - reviews.length,
+    conflicts,
+    coverage: attempts.length ? reviews.length / attempts.length : null,
+    ...summarizeReviews("pdf", reviews),
   };
 }

@@ -25,6 +25,7 @@ import {
   refreshAdmissionFailure,
   remainingRetrySeconds,
 } from "./mutation-request";
+import { PdfReview } from "./pdf-review";
 
 export type BrandRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 export type BrandWorkspace = {
@@ -1965,6 +1966,15 @@ export function BrandProfileClient(props: ClientProps) {
         not used as facts.
       </p>
       <BrandContextStatus state={state} />
+      {process.env.NODE_ENV === "development" && (
+        <PdfReview
+          key={workspaceKey}
+          profile={profile}
+          request={props.request}
+          disabled={state.saving || state.loading || state.profileKnownStale}
+          mutate={state.mutate}
+        />
+      )}
       <SocialReview
         key={`${workspaceKey}:${profile.revision}`}
         profile={profile}
