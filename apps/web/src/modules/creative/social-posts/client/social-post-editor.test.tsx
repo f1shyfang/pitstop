@@ -461,6 +461,44 @@ it("recovers only the existing run after a lost paid POST and reload without sto
   expect(
     server.mock.calls.some(([url]) => url.includes(`runs/${operationId}?`)),
   ).toBe(true);
+  // The first hold may have used the last credits. A fresh admission
+  // probe fails, but the existing result is still readable.
+  cleanup();
+  const before = server.mock.calls.length;
+  server.mockResolvedValueOnce(
+    Response.json(
+      { code: "FOUNDATION_UNAVAILABLE", available: false, modes: [] },
+      { status: 503 },
+    ),
+  );
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  const post = await screen.findByDisplayValue("Draft number 1.");
+  expect((post as HTMLTextAreaElement).readOnly).toBe(true);
+  expect(
+    screen.queryByRole("button", { name: /quote|select post/i }),
+  ).toBeNull();
+  expect(
+    server.mock.calls.slice(before).every(([, init]) => init.method === "GET"),
+  ).toBe(true);
+  expect(
+    server.mock.calls
+      .slice(before)
+      .some(([url]) => url.includes(`runs/${operationId}?`)),
+  ).toBe(true);
+
+  cleanup();
+  server
+    .mockResolvedValueOnce(
+      Response.json({ code: "FOUNDATION_UNAVAILABLE" }, { status: 503 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    );
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByText(/Access changed/);
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
   cleanup();
   identity.actorId = "other";
   render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
