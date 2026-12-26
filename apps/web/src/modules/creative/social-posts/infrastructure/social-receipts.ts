@@ -63,6 +63,53 @@ const identifier = z
   .string()
   .max(200)
   .regex(/^[\w.:/-]+$/);
+// Only deployment-approved identities can verify historical evidence. Never
+// derive trusted model IDs from the receipt or the worker observations.
+const historicalPolicy = z.strictObject({
+  platform: z.enum(["x", "linkedin"]),
+  settlementPolicyVersion: identifier,
+  stagePlanVersion: z.literal("social-text-v1"),
+  manifest: z.strictObject({
+    version: identifier,
+    generationId: identifier,
+    generationServedId: identifier,
+    checkerId: identifier,
+    checkerServedId: identifier,
+    embeddingId: identifier.optional(),
+    embeddingServedId: identifier.optional(),
+  }),
+});
+
+export function historicalSocialReceipts(
+  platform: string,
+  modelVersion: string,
+  planVersion: string,
+  settlementVersion: string,
+) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(process.env.SOCIAL_SETTLEMENT_HISTORY ?? "[]");
+  } catch {
+    throw new SocialPostError("SOCIAL_EVIDENCE_INVALID");
+  }
+  const policies = z.array(historicalPolicy).max(32).safeParse(raw);
+  requireProof(policies.success);
+  const matches = policies.data.filter(
+    (p) =>
+      p.platform === platform &&
+      p.manifest.version === modelVersion &&
+      p.stagePlanVersion === planVersion &&
+      p.settlementPolicyVersion === settlementVersion,
+  );
+  requireProof(matches.length === 1);
+  const { manifest, stagePlanVersion, settlementPolicyVersion } = matches[0];
+  return createSocialReceipts({
+    manifest,
+    stagePlanVersion,
+    settlementPolicyVersion,
+  });
+}
+
 function identity(policy: SocialReceiptPolicy, step: string) {
   const model = policy.manifest;
   const kind = step.split(":")[0];

@@ -526,7 +526,9 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         };
         await publish(randomUUID());
         await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
+        await expect(authorize("generate")).rejects.toThrow("CONTEXT_STALE");
         await publish(child.id);
+        expect((await authorize("generate")).work).toEqual(refine);
         expect((await authorize("read")).work).toEqual(refine);
         const recover = (expectedSelectionVersion: number) =>
           db.transaction((tx) =>

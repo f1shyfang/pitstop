@@ -220,12 +220,15 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             expectedHeadVersion: 0,
           }),
         );
+        // Equal ranks use ID order. Put an exclusion and duplicate bodies
+        // ahead of both distinct examples outside the first ten results.
+        const posts = Array.from({ length: 13 }, () => randomUUID()).sort();
         const command = {
           operationId,
           briefId,
           briefRevision,
           mode: "rag" as const,
-          exclusions: [],
+          exclusions: [posts[0]],
           briefProcessing: "allowed" as const,
         };
         const prepare = () =>
@@ -277,17 +280,31 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             preparePreview(tx, access, { operationId, previewId }, policy),
           );
         await expect(preview()).rejects.toThrow("PREPARATION_REQUIRED");
+        const state = {
+          id: operationId,
+          purpose: "prepare",
+          phase: "queued",
+          version: 1,
+          deadline: Date.now() + 180000,
+          admitted: [],
+        };
+        await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,request,state,reservation_id)
+ VALUES(${workspaceId},${actorId},${operationId},${JSON.stringify(request)}::jsonb,${JSON.stringify(state)}::jsonb,${reservationId})`;
+        const reserve = () =>
+          db.transaction((tx) => worker.stage.reserve(tx, id, context));
         const secondary = randomUUID();
-        for (const [index, post] of [
-          randomUUID(),
-          randomUUID(),
-          randomUUID(),
-        ].entries()) {
+        for (const [index, post] of posts.entries()) {
+          if (index === 2) {
+            await expect(reserve()).rejects.toThrow("RETRIEVAL_UNAVAILABLE");
+            expect(
+              await client`select calls from dataset_budget where calls>0`,
+            ).toHaveLength(0);
+          }
           const revision = randomUUID(),
-            recording = index === 0 ? secondary : randomUUID();
+            recording = index === 1 ? secondary : randomUUID();
           const observed = {
             platform: "x",
-            body: `Writing for teams ${index}`,
+            body: `Writing for teams ${index > 0 && index <= 10 ? 1 : index}`,
             author: `author ${index}`,
             completeness: "complete",
           };
@@ -305,18 +322,6 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             interactive.canRetrieve(tx, access, context.brief),
           );
         expect(await canRetrieve()).toBe(true);
-        const state = {
-          id: operationId,
-          purpose: "prepare",
-          phase: "queued",
-          version: 1,
-          deadline: Date.now() + 180000,
-          admitted: [],
-        };
-        await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,request,state,reservation_id)
- VALUES(${workspaceId},${actorId},${operationId},${JSON.stringify(request)}::jsonb,${JSON.stringify(state)}::jsonb,${reservationId})`;
-        const reserve = () =>
-          db.transaction((tx) => worker.stage.reserve(tx, id, context));
         await expect(
           db.transaction((tx) => interactive.stage.reserve(tx, id, context)),
         ).rejects.toThrow("RETRIEVAL_UNAVAILABLE");
@@ -358,7 +363,11 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
           "INVALID_EMBEDDING",
         );
         const candidates = await rank([1, 0, 0]);
-        expect(candidates).toHaveLength(3);
+        expect(candidates.map((item) => item.ref.id)).toEqual([
+          posts[1],
+          posts[11],
+          posts[12],
+        ]);
         await db.transaction((tx) =>
           worker.stage.recheck(tx, id, context, candidates),
         );

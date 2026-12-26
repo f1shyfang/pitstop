@@ -83,6 +83,42 @@ function revisionKey(workspaceId: string, revisionId: string) {
   );
 }
 
+// Status projects each original slot onto its current head. Never follow an
+// adoption into a different context using the original run's authorization.
+export async function loadRunVariant(
+  tx: AppTx,
+  workspaceId: string,
+  setId: string,
+  contextId: string,
+  originalId: string,
+) {
+  const [original] = await tx
+    .select({ variantId: revisions.variantId })
+    .from(revisions)
+    .where(
+      and(
+        revisionKey(workspaceId, originalId),
+        eq(revisions.setId, setId),
+        eq(revisions.contextId, contextId),
+      ),
+    );
+  if (!original) stale();
+  const [head] = await tx
+    .select({ id: revisions.revisionId })
+    .from(revisions)
+    .where(
+      and(
+        eq(revisions.workspaceId, workspaceId),
+        eq(revisions.setId, setId),
+        eq(revisions.variantId, original.variantId),
+        eq(revisions.contextId, contextId),
+        eq(revisions.isHead, true),
+      ),
+    );
+  if (!head) stale();
+  return loadRevision(tx, workspaceId, head.id);
+}
+
 // Locate the context before taking Creative locks. Re-read under the set guard
 // to reject a racing archive or edit of this variant.
 export async function loadRevision(

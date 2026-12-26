@@ -375,11 +375,12 @@ export async function authorizeOperationSource(
   let admission =
     access.permission === "generate" &&
     (work.purpose === "full" || work.purpose === "refine");
+  let completed = false;
   if (admission && binding.reservationId) {
     // The first committed generator intent fixes the admitted brief. Later
     // checks must still revalidate all live source rights and the target.
-    const [submitted] = await tx.execute(sql`
-      SELECT 1 FROM creative_social_text_operations
+    const [submitted] = await tx.execute<{ phase: string }>(sql`
+      SELECT state->>'phase' AS phase FROM creative_social_text_operations
       WHERE workspace_id=${workspaceId} AND actor_id=${actorId} AND operation_id=${operationId}
        AND reservation_id=${binding.reservationId} AND request->>'inputHash'=${binding.inputHash}
        AND state->>'phase' IN ('generating','validating','completed')
@@ -387,6 +388,7 @@ export async function authorizeOperationSource(
          WHERE step->>'step'=${`generator:${work.purpose}`}
            AND step->>'outcome' IN ('submission_intent','response','known_invalid_response'))`);
     admission = !submitted;
+    completed = submitted?.phase === "completed";
   }
   const live = await guardedLive(
     tx,
@@ -413,7 +415,10 @@ export async function authorizeOperationSource(
       same(current.selection, work.selection);
     } else if (work.purpose !== "validate") stale();
   }
-  if (work.purpose === "refine" && access.permission === "read") {
+  if (
+    work.purpose === "refine" &&
+    (access.permission === "read" || completed)
+  ) {
     // A published refinement has already replaced its parent as head.
     const [parent] =
       await tx.execute(sql`SELECT 1 FROM creative_social_revisions r

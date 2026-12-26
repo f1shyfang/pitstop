@@ -100,6 +100,7 @@ export function createSocialCapabilities(
           access.permission !== "generate"
         )
           return unavailable(["identity_workspace_bridge"]);
+        await socialIdentity.authorize(tx, scope, "read");
         const ports = await bind(tx, access);
         return ports
           ? probe(tx, scope, ports)

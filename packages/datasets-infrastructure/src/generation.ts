@@ -65,7 +65,9 @@ const socialEligibleSql =
    WHERE se.workspace_id=p.workspace_id AND se.post_id=p.id
      AND (sr.cancelled OR sr.generation <> se.generation OR se.generation<1 OR sr.permission_version<1)
  )`;
+const excludedPosts = z.array(z.string().min(1).max(200)).max(100).default([]);
 const socialIndex = scopeSchema.extend({
+  exclusions: excludedPosts,
   embeddingModel: z.string().trim().min(1).max(200),
   dimensions: z.number().int().min(1).max(10000),
 });
@@ -86,6 +88,7 @@ export async function socialRetrievalAvailable(
     `WITH eligible AS (${socialEligibleSql}), candidates AS (
        SELECT e.revision_id FROM eligible e
        WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
+       AND NOT ($6::jsonb ? e.id::text)
      )
      SELECT EXISTS (SELECT 1 FROM candidates OFFSET 1)
        AND EXISTS (SELECT 1 FROM candidates c JOIN dataset_embeddings b
@@ -99,6 +102,7 @@ export async function socialRetrievalAvailable(
       input.embeddingModel,
       input.dimensions,
       input.callLimit,
+      JSON.stringify(input.exclusions),
     ],
   );
   return result?.ready === true;
@@ -116,18 +120,19 @@ export function rankGenerationExamples(tx: GenerationReadTx, raw: RankInput) {
 
 export async function rankSocialGenerationExamples(
   tx: GenerationReadTx,
-  raw: RankInput & { dimensions: number },
+  raw: RankInput & { dimensions: number; exclusions?: string[] },
 ) {
-  const { dimensions, ...input } = raw;
+  const { dimensions, exclusions, ...input } = raw;
   if (!Number.isSafeInteger(dimensions) || dimensions !== input.vector.length)
     throw new Error("INVALID_GENERATION_VECTOR");
-  return rankExamples(tx, input, true);
+  return rankExamples(tx, input, true, excludedPosts.parse(exclusions));
 }
 
 async function rankExamples(
   tx: GenerationReadTx,
   raw: RankInput,
   social: boolean,
+  exclusions: string[] = [],
 ): Promise<Array<{ row: Row; score: number }>> {
   const input = scopeSchema
     .extend({
@@ -143,17 +148,22 @@ async function rankExamples(
   const eligibility = social ? socialEligibleSql : generationEligibleSql;
   const base = `WITH eligible AS (${eligibility}) SELECT e.*, ${social ? socialPermissions : sourcePermissions} AS source_permissions FROM eligible e
     WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2`;
+  // Exclude before either rank cutoff so an omitted post cannot displace
+  // an eligible match or change its reciprocal rank.
+  const excluded = exclusions.length ? [JSON.stringify(exclusions)] : [];
   const keyword = await tx.query(
     `${base}
+    ${excluded.length ? "AND NOT ($4::jsonb ? e.id::text)" : ""}
     AND ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$3)
     ORDER BY ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
-    [input.workspaceId, input.platform, input.query],
+    [input.workspaceId, input.platform, input.query, ...excluded],
   );
   const cosineGuard = social
     ? ` AND ${validCosine} AND ($4::vector <=> $4::vector) BETWEEN 0 AND 2`
     : "";
   const semantic = await tx.query(
     `${base}
+    ${excluded.length ? "AND NOT ($6::jsonb ? e.id::text)" : ""}
     AND EXISTS (SELECT 1 FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard})
     ORDER BY (SELECT b.vector <=> $4::vector FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard}),e.id LIMIT 100`,
     [
@@ -162,6 +172,7 @@ async function rankExamples(
       input.embeddingModel,
       JSON.stringify(input.vector),
       input.vector.length,
+      ...excluded,
     ],
   );
   if (social && semantic.length === 0)

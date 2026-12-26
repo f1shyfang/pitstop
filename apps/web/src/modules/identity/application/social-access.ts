@@ -70,20 +70,34 @@ const operation = z.strictObject({
   operationId: z.uuid(),
 });
 
+async function requireSocialGrant(
+  tx: AppTx,
+  { actor, workspaceId }: SocialScope,
+  permission: SocialPermission,
+) {
+  if (!actor?.sessionId || !actor.clerkUserId)
+    throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
+  await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    permission === "manage_grants" ? "owner" : "member",
+  );
+  const { clerkId } = await mapping(tx, workspaceId, actor.userId);
+  if (clerkId !== actor.clerkUserId) throw notFound();
+  if (permission !== "manage_grants")
+    await requireGrant(tx, workspaceId, actor.userId, clerkId, permission);
+}
+
+// Removal of saved content does not consume Dataset evidence. Keep this
+// guard separate so it can never issue a Dataset-backed SocialAccess.
+export async function authorizeSocialRetirement(tx: AppTx, scope: SocialScope) {
+  await requireSocialGrant(tx, scope, "write");
+}
+
 export const socialIdentity: SocialIdentity = {
   async authorize(tx, { actor, workspaceId }, permission) {
-    if (!actor?.sessionId || !actor.clerkUserId)
-      throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
-    await requireWorkspaceInTransaction(
-      tx,
-      actor,
-      workspaceId,
-      permission === "manage_grants" ? "owner" : "member",
-    );
-    const { clerkId } = await mapping(tx, workspaceId, actor.userId);
-    if (clerkId !== actor.clerkUserId) throw notFound();
-    if (permission !== "manage_grants")
-      await requireGrant(tx, workspaceId, actor.userId, clerkId, permission);
+    await requireSocialGrant(tx, { actor, workspaceId }, permission);
     const { datasetWorkspaceId, bindingVersion, membershipVersion } =
       await resolveDatasetBindingInTransaction(tx, actor, workspaceId);
     return {

@@ -209,3 +209,18 @@ it("quotes only the current selection version and includes it in immutable refin
     },
   });
 });
+
+it.each(["preparationQuote", "prepare"] as const)(
+  "requires preview access before %s",
+  async (action) => {
+    mock.authorize
+      .mockResolvedValueOnce(scope)
+      .mockRejectedValueOnce(new Error("no read grant"));
+    await expect(
+      executeSocialCommand(tx, scope, action, "brief", input),
+    ).rejects.toThrow("no read grant");
+    expect(mock.authorize).toHaveBeenLastCalledWith(tx, scope, "read");
+    expect(mock.quote).not.toHaveBeenCalled();
+    expect(mock.enqueue).not.toHaveBeenCalled();
+  },
+);

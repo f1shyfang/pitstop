@@ -20,6 +20,7 @@ import { contextInput } from "../testing/fixtures";
 import {
   appendRevision,
   loadRevision,
+  loadRunVariant,
   saveGeneratedSet,
   saveSelection,
 } from "./revision-repository";
@@ -138,7 +139,10 @@ describe.runIf(target && new URL(target).pathname === "/test_social_s")(
           briefId,
           revision: randomUUID(),
           expectedHeadVersion,
-          fields: { topic: randomUUID() },
+          fields: {
+            topic: randomUUID(),
+            ...(expectedHeadVersion ? {} : { platform: "x" as const }),
+          },
         });
       await db.transaction((tx) => save(tx, 0));
       const result = await Promise.allSettled([
@@ -157,7 +161,7 @@ describe.runIf(target && new URL(target).pathname === "/test_social_s")(
       ).rejects.toThrow("rollback");
       expect(
         await db.transaction((tx) => loadBrief(tx, workspaceId, briefId)),
-      ).toMatchObject({ headVersion: 2 });
+      ).toMatchObject({ headVersion: 2, platform: "x" });
     });
 
     it("rejects changed or expired previews", async () => {
@@ -314,6 +318,24 @@ describe.runIf(target && new URL(target).pathname === "/test_social_s")(
         version: 2,
         revisionId: head.id,
       });
+      await expect(load(rows[0].id)).rejects.toThrow("REVISION_CONFLICT");
+      const current = await db.transaction((tx) =>
+        Promise.all(
+          rows.map((row) =>
+            loadRunVariant(tx, workspaceId, setId, context.id, row.id),
+          ),
+        ),
+      );
+      expect(current.map((item) => item.revision.id)).toEqual([
+        head.id,
+        sibling.id,
+        rows[2].id,
+      ]);
+      await expect(
+        db.transaction((tx) =>
+          loadRunVariant(tx, workspaceId, setId, randomUUID(), rows[0].id),
+        ),
+      ).rejects.toThrow("REVISION_CONFLICT");
       expect((await load(rows[2].id)).revision).toEqual(rows[2]);
       expect(
         await client`SELECT version FROM creative_social_selections WHERE workspace_id=${workspaceId} AND set_id=${setId}`,

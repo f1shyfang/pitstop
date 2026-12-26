@@ -2,7 +2,10 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AppTx } from "@/lib/db";
-import { socialIdentity } from "@/modules/identity/application/social-access";
+import {
+  authorizeSocialRetirement,
+  socialIdentity,
+} from "@/modules/identity/application/social-access";
 import { assertLive, hash } from "../domain/context";
 import {
   type Context,
@@ -208,30 +211,12 @@ export async function executeRevision(
     action === "recoveryQuote" ||
     action === "validate" ||
     action === "recover";
-  const writing = [
-    "edit",
-    "adopt",
-    "select",
-    "accept",
-    "archive",
-    "erase",
-  ].includes(action);
-  const access = await socialIdentity.authorize(
-    tx,
-    scope,
-    paid ? "generate" : writing ? "write" : "read",
-  );
-  if ((paid || writing) && action !== "archive" && action !== "erase")
-    await socialIdentity.authorize(tx, scope, "read");
   const operationId = "operationId" in input ? input.operationId : "";
   const id = { workspaceId, actorId: actor.userId, operationId };
-  const mutationId = hash(id);
-  const fresh =
-    paid ||
-    action === "read" ||
-    (await claimReplay(tx, id, hash({ pathId, input })));
+  const claim = () => claimReplay(tx, id, hash({ pathId, input }));
   if (action === "archive" || action === "erase") {
-    if (fresh)
+    await authorizeSocialRetirement(tx, scope);
+    if (await claim())
       await retireSocialSet(
         tx,
         workspaceId,
@@ -241,6 +226,15 @@ export async function executeRevision(
       );
     return { setId: pathId, archived: true, erased: action === "erase" };
   }
+  const writing = ["edit", "adopt", "select", "accept"].includes(action);
+  const access = await socialIdentity.authorize(
+    tx,
+    scope,
+    paid ? "generate" : writing ? "write" : "read",
+  );
+  if (paid || writing) await socialIdentity.authorize(tx, scope, "read");
+  const mutationId = hash(id);
+  const fresh = paid || action === "read" || (await claim());
   const changing = action === "edit" || action === "adopt";
   const revisionId =
     action === "read"

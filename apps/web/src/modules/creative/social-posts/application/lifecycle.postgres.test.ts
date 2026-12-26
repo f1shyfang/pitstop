@@ -382,8 +382,16 @@ it.runIf(target && new URL(target).pathname === "/test_social_l")(
       await expect(run("erase", setId, command(1))).rejects.toThrow(
         "SELECTION_CONFLICT",
       );
+      await client`UPDATE identity_dataset_bindings SET enabled=false,version=version+1 WHERE workspace_id=${workspaceId}`;
+      await client`UPDATE creative_social_permissions SET can_write=false WHERE workspace_id=${workspaceId}`;
+      await expect(run("erase", setId, command(2))).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await client`UPDATE creative_social_permissions SET can_write=true WHERE workspace_id=${workspaceId}`;
       await run("archive", setId, command(2));
-      await expect(run("read", first.variantId)).rejects.toThrow("NOT_FOUND");
+      await expect(run("read", first.variantId)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
       const erase = command(2);
       await run("erase", setId, erase);
       expect(await run("erase", setId, erase)).toMatchObject({ erased: true });

@@ -7,6 +7,7 @@ import {
   capabilities,
   isolated,
   nativeEnabled,
+  response,
   signIn,
   tenant,
   workflow,
@@ -204,4 +205,50 @@ it.runIf(nativeEnabled)(
     });
   },
   60000,
+);
+
+it.runIf(nativeEnabled)(
+  "replays a paid refinement and returns all three current slots from the original run",
+  async () => {
+    await isolated(false, async (db, transport) => {
+      const t = await tenant(db);
+      const original = await workflow(db, t, transport, "brand_only");
+      const operationId = randomUUID();
+      const { quoteId } = await t.command(
+        "generationQuote",
+        original.contextId,
+        {
+          operationId,
+          refine: {
+            revisionId: original.revisionId,
+            expectedSelectionVersion: original.expectedSelectionVersion,
+            instruction: "Make it practical.",
+            processing: "allowed",
+          },
+        },
+      );
+      transport
+        .mockResolvedValueOnce(response("refine"))
+        .mockResolvedValueOnce(response("validate"));
+      const submit = () =>
+        t.command("run", "", { quoteId, operationId, consent: true });
+      await submit();
+      const refined = await original.drain(operationId);
+      expect(refined.variants[0].revisionId).not.toBe(original.revisionId);
+      expect(await submit()).toMatchObject({ operationId, phase: "completed" });
+      const current = await t.command(
+        "status",
+        original.operationId,
+        {},
+        "GET",
+      );
+      expect(current.variants).toHaveLength(3);
+      expect(current.variants[0]).toEqual(refined.variants[0]);
+      expect(transport).toHaveBeenCalledTimes(7);
+      const [lot] =
+        await db`select captured::int,reserved::int from billing_credit_lots where account_id=${t.account}`;
+      expect(lot).toMatchObject({ captured: 3, reserved: 0 });
+    });
+  },
+  90000,
 );

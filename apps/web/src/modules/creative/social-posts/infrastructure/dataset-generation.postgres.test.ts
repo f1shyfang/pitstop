@@ -129,6 +129,12 @@ describe.runIf(url)("social retrieval with native pgvector", () => {
           platform: "linkedin",
         }),
       ).toBe(false);
+      expect(await adapter.canRetrieve(tx, access, selection, [first])).toBe(
+        false,
+      );
+      await expect(
+        adapter.rank(tx, access, "x", { ...query, exclusions: [second] }),
+      ).rejects.toThrow("INSUFFICIENT_EXAMPLES");
       const hits = await adapter.rank(tx, access, "x", query);
       expect(hits.map((h) => h.ref.id)).toEqual([first, second]);
       expect(hits[0].score).toBeCloseTo(1 / 61 + 1 / 62, 7);

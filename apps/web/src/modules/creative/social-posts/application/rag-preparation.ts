@@ -122,7 +122,10 @@ export function createSocialRetrieval(
   const stage: SocialRetrievalStage = {
     async reserve(tx, id, input) {
       const { access, query } = await dispatch(tx, id, input);
-      if (!(await dataset.canRetrieve(tx, access, input.brief))) unavailable();
+      if (
+        !(await dataset.canRetrieve(tx, access, input.brief, input.exclusions))
+      )
+        unavailable();
       const limit = datasetConfiguration().maxAiCalls;
       // The runner holds the operation lock, and records submission intent in
       // this transaction. A retry after commit cannot reserve another call.
@@ -161,6 +164,7 @@ export function createSocialRetrieval(
           query,
           vector,
           servedModelId,
+          exclusions: input.exclusions,
         })
         .catch((error) => {
           if (
@@ -178,6 +182,7 @@ export function createSocialRetrieval(
         if (seen.has(item.canonicalId)) continue;
         seen.add(item.canonicalId);
         candidates.push(item);
+        if (candidates.length === 10) break;
       }
       if (candidates.length < 2)
         throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
