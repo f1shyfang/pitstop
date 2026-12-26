@@ -18,6 +18,25 @@ describe("Brand extraction review", () => {
     ).toEqual({ name: "A", whatYouDo: "A: B" });
   });
 
+  it("does not count blank proposals, unrelated approvals or unassessed drafts", () => {
+    const row = {
+      source: "pdf",
+      proposed: { name: "Studio" },
+      approved: { name: "Studio" },
+      drafts: ["rewrite"],
+    } as const;
+    for (const invalid of [
+      { proposed: { name: undefined } },
+      { proposed: { name: " " } },
+      { approved: { name: "Studio", voice: "Pre-existing rule" } },
+      { drafts: ["rewrite", "unassessed"] },
+    ]) {
+      // Review records can be imported from local JSON.
+      const imported = JSON.parse(JSON.stringify({ ...row, ...invalid }));
+      expect(() => summarizeReviews("pdf", [imported])).toThrow();
+    }
+  });
+
   it("keeps source cohorts, rejected profiles and actual rewrite denominators separate", () => {
     const proposed = { name: "Private", whatYouDo: "We sell chairs" };
     expect(

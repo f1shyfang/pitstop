@@ -35,13 +35,14 @@ export function pdfSuggestions(text: string): Suggestions {
   return result;
 }
 
+const ratings = ["usable", "minor_edits", "rewrite"] as const;
 type Review = {
   source: "pdf" | "website";
   proposed: Suggestions;
   // Null means rejected. Include only approved fields, never a pre-existing
   // profile value for a proposal the reviewer declined.
   approved: Suggestions | null;
-  drafts: readonly ("usable" | "minor_edits" | "rewrite")[];
+  drafts: readonly (typeof ratings)[number][];
 };
 
 export function summarizeReviews(
@@ -57,11 +58,27 @@ export function summarizeReviews(
   let rewrites = 0;
   for (const row of rows) {
     const fields = Object.keys(row.proposed) as Field[];
-    if (!fields.length) throw new Error("Missing suggestions");
+    if (
+      !fields.length ||
+      fields.some(
+        (key) =>
+          !Object.values(labels).includes(key) || !row.proposed[key]?.trim(),
+      )
+    )
+      throw new Error("Missing or invalid suggestions");
+    if (
+      !Array.isArray(row.drafts) ||
+      row.drafts.some((rating) => !ratings.includes(rating))
+    )
+      throw new Error("Invalid draft rating");
     if (row.approved === null) {
       if (row.drafts.length) throw new Error("Drafts require approval");
       continue;
     }
+    if (
+      Object.keys(row.approved).some((key) => !Object.hasOwn(row.proposed, key))
+    )
+      throw new Error("Approved field was not proposed");
     if (!fields.some((key) => row.approved?.[key]?.trim()))
       throw new Error("Missing approved fields");
     accepted++;
