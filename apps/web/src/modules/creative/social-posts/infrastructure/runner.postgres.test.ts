@@ -183,6 +183,7 @@ async function fixture(mode: "full" | "brand_only" | "rag" = "full") {
   const model = {
     manifest,
     available: () => true,
+    preflight: { generate: vi.fn(), validate: vi.fn(), prepare: vi.fn() },
     generate: vi.fn(async () => response(output, manifest.generationId)),
     validate: vi.fn(async () => response(clean(confirmed), manifest.checkerId)),
     prepare: vi.fn(async () => response(prepared, manifest.checkerId)),

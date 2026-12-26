@@ -10,7 +10,7 @@ const approval = z.object({
   deploymentId: version,
   settlementPolicyVersion: version,
   policyVersion: version,
-  freshness: z.coerce.number().int().positive().safe(),
+  freshness: z.coerce.number().int().positive().max(2_147_483_647),
 });
 export function deployment() {
   const config = approval.safeParse({
@@ -29,6 +29,7 @@ export async function socialHealth(
   modelManifestVersion: string,
   now = Date.now(),
 ): Promise<SocialHealth | null> {
+  if (!Number.isSafeInteger(now) || now <= 0) return null;
   const cfg = deployment();
   const [row] = await tx.execute<{
     workspace: string;
@@ -97,9 +98,22 @@ export async function socialHealth(
 // Parse the actual column references even in an empty workspace. Missing
 // migrations and missing read privileges must fail on the first request.
 export async function checkSocialStorage(tx: AppTx) {
-  await tx.execute(sql`SELECT b.brief_id,c.signature,w.work,o.input_hash,
- a.attempt_id,d.evidence_id,v.revision_id,s.version
- FROM creative_social_briefs b, creative_social_contexts c, creative_social_operation_work w,
- creative_social_operation_bindings o,creative_social_attempt_receipts a,
- creative_social_delivery_receipts d,creative_social_revisions v,creative_social_selections s LIMIT 0`);
+  await tx.execute(sql`
+ SELECT brief_id FROM creative_social_briefs
+ UNION ALL SELECT head_version::text FROM creative_social_brief_versions
+ UNION ALL SELECT signature FROM creative_social_contexts
+ UNION ALL SELECT work::text FROM creative_social_operation_work
+ UNION ALL SELECT input_hash FROM creative_social_operation_bindings
+ UNION ALL SELECT attempt_id::text FROM creative_social_attempt_receipts
+ UNION ALL SELECT evidence_id::text FROM creative_social_delivery_receipts
+ UNION ALL SELECT attempt_id::text FROM creative_social_delivery_attempts
+ UNION ALL SELECT revision_id FROM creative_social_revisions
+ UNION ALL SELECT version::text FROM creative_social_selections
+ UNION ALL SELECT set_id FROM creative_social_draft_sets
+ UNION ALL SELECT validation_id FROM creative_social_validations
+ UNION ALL SELECT acceptance_id FROM creative_social_acceptances
+ UNION ALL SELECT input_hash FROM creative_social_replay_tombstones
+ UNION ALL SELECT lease_until::text FROM creative_social_text_operations
+ UNION ALL SELECT purge_at::text FROM creative_social_cleanup
+ LIMIT 0`);
 }
