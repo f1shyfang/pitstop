@@ -372,6 +372,50 @@ describe("Support panel", () => {
     expect(setSpy).not.toHaveBeenCalled();
   });
 
+  it.each(["save", "remove"])(
+    "preserves a newer device copy on a stale %s",
+    async (action) => {
+      const id = "shared-draft-0001";
+      localStorage.setItem(keyA, envelope([draft(id)]));
+      const notify = vi.fn();
+      render(<SupportPanel notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Edit draft" }),
+      );
+      const editor = screen.getByLabelText(
+        "Feedback draft",
+      ) as HTMLTextAreaElement;
+      fireEvent.change(editor, { target: { value: "Unsaved in this tab" } });
+      const newer = envelope([
+        draft(id, "Other tab"),
+        draft("extra-draft-00002", "Another note"),
+      ]);
+      localStorage.setItem(keyA, newer);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: action === "save" ? "Save draft" : "Remove draft",
+        }),
+      );
+      expect(localStorage.getItem(keyA)).toBe(newer);
+      expect(editor.value).toBe("Unsaved in this tab");
+      expect(screen.getByRole("alert").textContent).toMatch(/changed/i);
+      expect(notify).not.toHaveBeenCalled();
+    },
+  );
+  it("does not reset drafts recovered elsewhere while confirmation was open", async () => {
+    localStorage.setItem(keyA, "broken");
+    const recovered = envelope([draft("shared-draft-0001", "Recovered")]);
+    vi.stubGlobal("confirm", () => {
+      localStorage.setItem(keyA, recovered);
+      return true;
+    });
+    render(<SupportPanel notify={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Reset drafts/ }),
+    );
+    expect(localStorage.getItem(keyA)).toBe(recovered);
+    expect(screen.getByRole("alert").textContent).toMatch(/changed/i);
+  });
   it("resets only the current account and workspace key after explicit confirmation", async () => {
     localStorage.setItem(keyA, "invalid data");
     localStorage.setItem(legacyKey, "legacy-bytes-stay-here");
