@@ -131,12 +131,14 @@ describe.skipIf(!target)(
       );
       expect(response.status).toBe(200);
     }
-    async function create(video = false) {
+    async function create(
+      modeKey: "image" | "ai:image" | "ai:video" = "image",
+    ) {
       const response = await creatives.POST(
         request(root, {
           title: "Test draft",
-          formatKey: video ? "ai" : "wall-of-text",
-          modeKey: video ? "ai:video" : "image",
+          formatKey: modeKey === "image" ? "wall-of-text" : "ai",
+          modeKey,
         }),
       );
       expect(response.status).toBe(201);
@@ -176,6 +178,28 @@ describe.skipIf(!target)(
         { language: "es", text: "Hola", hash: first.inputHash },
         { language: "de", text: "Hallo", hash: second.inputHash },
       ]);
+    });
+    it("retains exact variant script language provenance after the preference changes", async () => {
+      const id = await create();
+      await choose("French");
+      const draft = await saved(id, { script: "Écoutez" });
+      await choose("German", 2);
+      const handlers = createScriptHandlers({
+        identity: sharedCreativeIdentity,
+        service: createScriptService(postgresScriptRepository),
+      });
+      const exact = await handlers.GET(
+        new Request(`${origin}${root}/${id}/scripts/${draft.scriptId}`),
+        {
+          params: Promise.resolve({ creativeId: id, scriptId: draft.scriptId }),
+        },
+      );
+      expect(exact.status).toBe(200);
+      expect((await exact.json()).data.script).toMatchObject({
+        language: "fr",
+        body: "Écoutez",
+        writingLanguage: { source: "workspace", code: "fr", version: 2 },
+      });
     });
     it("requires a supported override for each unmapped Settings language without blocking unrelated drafts", async () => {
       const id = await create();
@@ -269,8 +293,134 @@ describe.skipIf(!target)(
       expect(exact.status).toBe(200);
       expect((await exact.json()).data.script).toEqual(script);
     });
+    function resolveInput(
+      creativeId: string,
+      variantId: string,
+      operation: "image" | "video",
+      language?: string,
+    ) {
+      const access = createPostgresGenerationAccess(createAppCreativeSql());
+      return sharedCreativeIdentity.withWorkspaceMutation(
+        request(root, {}),
+        "member",
+        (principal, tx) =>
+          access.resolveAndAuthorize({
+            tx,
+            actorId: principal.actorId,
+            workspaceId: principal.workspaceId,
+            request: generationRequestSchema.parse({
+              creativeId,
+              variantId,
+              operation,
+              formatKey: "ai",
+              modeKey: `ai:${operation}`,
+              model:
+                operation === "video"
+                  ? "replicate-video"
+                  : "openai-brand-image",
+              prompt: "Bonjour",
+              options: language ? { language } : {},
+            }),
+          }),
+      );
+    }
+    it("uses the configured video default only on the enabled parent mode and keeps script-only language out of generation options", async () => {
+      const videoId = await create("ai:video");
+      const imageId = await create("ai:image");
+      const saveWithVideoOptions = async (
+        creativeId: string,
+        options: string[],
+        body: unknown,
+      ) => {
+        const handler = createCreativeVariantHandler({
+          identity: sharedCreativeIdentity,
+          service: createCreativeService(createPostgresCreativeRepository(), {
+            list: async () => [
+              {
+                formatKey: "ai",
+                modeKey: "ai:video",
+                available: true,
+                options,
+                models: [],
+              },
+            ],
+          }),
+        });
+        return handler.POST(request(`${root}/${creativeId}/variants`, body), {
+          params: Promise.resolve({ creativeId }),
+        });
+      };
+      const omitted = { input: { modeKey: "ai:image", prompt: "Bonjour" } };
+      await choose("French");
+      const enabled = await saveWithVideoOptions(
+        videoId,
+        ["language"],
+        omitted,
+      );
+      expect(enabled.status).toBe(201);
+      expect((await enabled.json()).data.variant.input).toMatchObject({
+        options: { language: "fr" },
+        writingLanguage: { source: "workspace", version: 2, code: "fr" },
+      });
+      const scriptOnly = await saveWithVideoOptions(imageId, ["language"], {
+        script: "Bonjour",
+        input: { modeKey: "ai:video" },
+      });
+      expect(scriptOnly.status).toBe(201);
+      const scriptDraft = (await scriptOnly.json()).data.variant;
+      expect(scriptDraft.input.writingLanguage).toMatchObject({ code: "fr" });
+      expect(scriptDraft.input.options).toBeUndefined();
+      await expect(
+        resolveInput(imageId, scriptDraft.id, "image"),
+      ).resolves.toMatchObject({
+        canonicalInput: { options: {} },
+        authorizedSources: { script: { language: "fr" } },
+      });
+      await choose("Japanese", 2);
+      expect(
+        (await saveWithVideoOptions(videoId, ["language"], omitted)).status,
+      ).toBe(400);
+      const noControl = await saveWithVideoOptions(
+        videoId,
+        ["durationSeconds"],
+        omitted,
+      );
+      expect(noControl.status).toBe(201);
+      const plainVideo = (await noControl.json()).data.variant;
+      expect(plainVideo.input).toEqual(omitted.input);
+      await expect(
+        resolveInput(videoId, plainVideo.id, "video"),
+      ).resolves.toMatchObject({ canonicalInput: { options: {} } });
+      const exempt = await saveWithVideoOptions(imageId, ["language"], {
+        input: { modeKey: "ai:video" },
+      });
+      expect(exempt.status).toBe(201);
+      expect(
+        (await exempt.json()).data.variant.input.writingLanguage,
+      ).toBeUndefined();
+    });
+    it("binds a top-level AI video language to quotes even without a nested option", async () => {
+      const id = await create("ai:video");
+      await choose("French");
+      const draft = await saved(id, {
+        language: "workspace",
+        input: { prompt: "Bonjour", options: { durationSeconds: 15 } },
+      });
+      await choose("German", 2);
+      const resolve = (language?: string) =>
+        resolveInput(id, draft.id, "video", language);
+      await expect(resolve("de")).rejects.toThrow(/language/);
+      await expect(resolve()).rejects.toThrow(/language/);
+      await expect(resolve("fr")).resolves.toMatchObject({
+        canonicalInput: { options: { language: "fr" } },
+      });
+      expect(draft.input.options).toEqual({
+        language: "fr",
+        durationSeconds: 15,
+      });
+    });
     it("binds the AI video quote input to the saved language even after a preference change", async () => {
-      const id = await create(true);
+      const id = await create("ai:video");
       await choose("French");
       const input = { prompt: "Bonjour", options: { language: "workspace" } };
       const draft = await saved(id, { input, language: "workspace" });

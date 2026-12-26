@@ -166,7 +166,7 @@ async function resolveSources(
       submitted_input: Record<string, unknown> | null;
     }>(
       `SELECT creative_id,lifecycle,script_revision_id,version,draft_input_hash,submitted_input,
-        CASE WHEN draft_input ? 'writingLanguage' THEN draft_input #>> '{options,language}' END AS saved_language FROM creative_variants
+        CASE WHEN draft_input #>> '{options,language}' IS NOT NULL THEN draft_input #>> '{writingLanguage,code}' END AS saved_language FROM creative_variants
         WHERE workspace_id=$1 AND id=$2 AND lifecycle <> 'archived'`,
       [workspaceId, request.variantId],
     );

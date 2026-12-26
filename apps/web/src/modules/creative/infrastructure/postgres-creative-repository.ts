@@ -445,7 +445,10 @@ export function createPostgresCreativeRepository(): CreativeRepository {
             principal.workspaceId,
             creativeId,
             input.language,
-            JSON.stringify({ text: input.script }),
+            JSON.stringify({
+              text: input.script,
+              writingLanguage: draftInput.writingLanguage,
+            }),
             principal.actorId,
           ],
         );

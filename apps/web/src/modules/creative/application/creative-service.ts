@@ -10,6 +10,7 @@ import {
   type CreativeRepository,
   type CreativeTransaction,
 } from "../domain/contracts";
+import type { GenerationCapabilityPort } from "./generation-jobs";
 import { resolveWritingLanguage } from "./writing-language";
 
 function canonical(value: unknown): string {
@@ -35,7 +36,10 @@ function requirePermission(
     throw new CreativeAuthorizationError();
 }
 
-export function createCreativeService(repository: CreativeRepository) {
+export function createCreativeService(
+  repository: CreativeRepository,
+  capabilities?: Pick<GenerationCapabilityPort, "list">,
+) {
   return {
     async createCreative(
       tx: CreativeTransaction,
@@ -130,15 +134,41 @@ export function createCreativeService(repository: CreativeRepository) {
       if (!/^[0-9a-f-]{36}$/i.test(creativeId))
         throw new CreativeNotFoundError();
       const option = input.input.options?.language;
+      // API callers may send a top-level choice or omit both controls. Resolve
+      // the mode from the saved creative, not the editable draft payload.
+      let bindOption = option !== undefined;
+      if (!bindOption) {
+        const videoLanguage =
+          input.language !== undefined ||
+          (await capabilities?.list?.())?.some(
+            (item) =>
+              item.formatKey === "ai" &&
+              item.modeKey === "ai:video" &&
+              item.available &&
+              item.options.includes("language"),
+          );
+        if (videoLanguage) {
+          const parent = await repository.getCreative(
+            tx,
+            principal,
+            creativeId,
+          );
+          if (!parent) throw new CreativeNotFoundError();
+          bindOption =
+            parent.formatKey === "ai" && parent.modeKey === "ai:video";
+        }
+      }
       const choice =
-        input.language ?? option ?? (input.script ? "workspace" : undefined);
+        input.language ??
+        option ??
+        (input.script || bindOption ? "workspace" : undefined);
       const writingLanguage = choice
         ? await resolveWritingLanguage(tx, principal, choice)
         : undefined;
       const draft = {
         ...input.input,
         ...(writingLanguage ? { writingLanguage } : {}),
-        ...(option && writingLanguage
+        ...(bindOption && writingLanguage
           ? {
               options: {
                 ...input.input.options,
