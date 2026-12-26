@@ -263,3 +263,12 @@ it("micro-averages character errors within each canonical post before summarizin
     p90: null,
   });
 });
+
+it("breaks overlap ties consistently for distinct IDs with the same collation", () => {
+  const good = { ...prediction, id: "e\u0301" };
+  const bad = { ...prediction, id: "\u00e9", text: "xxxx" };
+  const forward = run({ ...row, predictions: [good, bad] });
+  const reversed = run({ ...row, predictions: [bad, good] });
+  expect(reversed).toEqual(forward);
+  expect(forward.x.scores.characterAccuracy).toBe(1);
+});
