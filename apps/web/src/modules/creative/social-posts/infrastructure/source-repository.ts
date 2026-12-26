@@ -197,6 +197,7 @@ export const socialWorkSchema = z.discriminatedUnion("purpose", [
   }),
   z.strictObject({
     purpose: z.literal("validate"),
+    expectedSelectionVersion: z.int().nonnegative(),
     revisionId: key,
     text: z.string().max(24000),
     processing: z.literal("allowed"),

@@ -40,3 +40,16 @@ it("rejects session authority even inside an otherwise valid refinement", () => 
     }).success,
   ).toBe(false);
 });
+
+it("requires an exact selection version for validation", () => {
+  const work = {
+    purpose: "validate",
+    revisionId: "parent",
+    text: "draft",
+    processing: "allowed",
+  };
+  expect(socialWorkSchema.safeParse(work).success).toBe(false);
+  expect(
+    socialWorkSchema.safeParse({ ...work, expectedSelectionVersion: 0 }).success,
+  ).toBe(true);
+});
