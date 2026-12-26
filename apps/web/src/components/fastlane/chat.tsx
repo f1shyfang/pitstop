@@ -17,6 +17,7 @@ import {
   migrateBrowserChats,
   notifyChatsChanged,
 } from "./chat-client";
+import { GuidoSuggestions } from "./guido-suggestions";
 import { LibraryAnswer } from "./library-answer";
 import { RelayUsage } from "./relay-usage";
 import { Button, GuidoAvatar, Icon, PageHeader, useStored } from "./ui";
@@ -28,6 +29,8 @@ function MessageComposer({
   large = false,
   disabled = false,
   initialLibrary = false,
+  workspace,
+  hasGoal,
 }: {
   onSend: (text: string) => undefined | boolean | Promise<undefined | boolean>;
   busy?: boolean;
@@ -35,11 +38,15 @@ function MessageComposer({
   large?: boolean;
   disabled?: boolean;
   initialLibrary?: boolean;
+  workspace?: string;
+  hasGoal?: boolean;
 }) {
   const [message, setMessage] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
   const [tool, setTool] = useState(large ? "Image" : "");
   const [useLibrary, setUseLibrary] = useState(initialLibrary);
   const [sending, setSending] = useState(false);
+  const limit = useLibrary ? 2000 : 11980;
   const submit = async () => {
     if (!message.trim() || busy || disabled || sending) return;
     setSending(true);
@@ -69,7 +76,8 @@ function MessageComposer({
           aria-label="Message Guido"
           rows={large ? 3 : 1}
           value={message}
-          maxLength={useLibrary ? 2000 : 11980}
+          ref={input}
+          maxLength={limit}
           disabled={disabled || sending}
           placeholder="Ask Guido for an ad, a campaign, or anything about Pitstop"
           onChange={(e) => setMessage(e.target.value)}
@@ -136,6 +144,20 @@ function MessageComposer({
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
       </div>
+      {workspace && (
+        <GuidoSuggestions
+          workspace={workspace}
+          hasGoal={hasGoal}
+          task={useLibrary ? "library" : tool}
+          message={message}
+          limit={limit}
+          disabled={disabled || busy || sending}
+          onInsert={(value) => {
+            setMessage(value);
+            input.current?.focus();
+          }}
+        />
+      )}
       <RelayUsage busy={busy || sending} />
     </form>
   );
@@ -144,9 +166,11 @@ function MessageComposer({
 export function Composer({
   large = false,
   workspace: suppliedWorkspace,
+  hasGoal,
 }: {
   large?: boolean;
   workspace?: string;
+  hasGoal?: boolean;
 }) {
   const router = useRouter();
   const { user, isLoaded } = useUser();
@@ -157,6 +181,9 @@ export function Composer({
     <>
       {error && <p role="alert">{error}</p>}
       <MessageComposer
+        key={JSON.stringify([user?.id, workspace])}
+        workspace={isLoaded && user ? suppliedWorkspace : undefined}
+        hasGoal={hasGoal}
         large={large}
         disabled={!isLoaded}
         onSend={async (text) => {
@@ -495,6 +522,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       </div>
       <div className="home-composer">
         <MessageComposer
+          workspace={workspace}
           busy={busy}
           disabled={(!busy && current.busy) || !!syncError}
           onStop={() => void stop()}

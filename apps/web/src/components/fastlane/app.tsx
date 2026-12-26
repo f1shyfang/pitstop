@@ -27,6 +27,7 @@ import { Brand } from "./brand";
 import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
 
 import { Extras } from "./extras";
+import { GuidoSuggestions } from "./guido-suggestions";
 import {
   type RelayRequestStatus,
   RelayRequestStatusPanel,
@@ -517,7 +518,7 @@ function Home({
   const planningFetch = usePlanningFetch();
   const { generation } = usePlanningWorkspace();
   const generationRef = useRef(generation);
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState<string>();
   const [threads, setThreads] = useState<
     Array<{ id: string; title: string; updatedAt?: string }>
   >([]);
@@ -529,7 +530,7 @@ function Home({
     let active = true;
     if (generationRef.current !== generation) {
       generationRef.current = generation;
-      setGoal("");
+      setGoal(undefined);
       setThreads([]);
       setReviewCount(null);
       setGoalError("");
@@ -643,7 +644,12 @@ function Home({
         )}
       </section>
       <div className="home-composer">
-        <RelayComposer workspace={workspace} />
+        <RelayComposer
+          workspace={workspace}
+          hasGoal={
+            goal === undefined || goalError ? undefined : Boolean(goal.trim())
+          }
+        />
       </div>
     </>
   );
@@ -756,6 +762,8 @@ export function Composer({
   const planningFetch = usePlanningFetch();
   const { generation } = usePlanningWorkspace();
   const router = useRouter();
+  const { selectedWorkspace } = useWorkspace();
+  const input = useRef<HTMLTextAreaElement>(null);
   const [intent, setIntent] = useState<
     "general" | "campaign" | "image" | "video" | "script"
   >("general");
@@ -839,6 +847,7 @@ export function Composer({
       )}
       <div className="message-input">
         <textarea
+          ref={input}
           aria-label="Message Guido"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
@@ -872,6 +881,20 @@ export function Composer({
           </button>
         )}
       </div>
+      {selectedWorkspace && (
+        <GuidoSuggestions
+          workspace={selectedWorkspace.name}
+          owner={selectedWorkspace.role === "owner"}
+          task={intent}
+          message={message}
+          limit={16000}
+          disabled={busy}
+          onInsert={(value) => {
+            setMessage(value);
+            input.current?.focus();
+          }}
+        />
+      )}
       <p className="muted">
         Messages and intent save to this workspace. Image, video, script, and
         file handoffs remain unavailable until Creative is connected.
