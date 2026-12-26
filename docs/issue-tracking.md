@@ -22,8 +22,19 @@ Existing GitHub type labels (`bug`, `enhancement`, `documentation`) remain avail
 - **In Progress**: someone is actively implementing or verifying the issue.
 - **Done**: acceptance criteria met with linked review and verification evidence.
 
-Track backend acceptance in [#1](https://github.com/f1shyfang/pitstop/issues/1) and product work in [#15](https://github.com/f1shyfang/pitstop/issues/15).
-Issues #2–#13 and #16–#22 closed during consolidation. Use their plans and evidence when checking the acceptance criteria in the open epics.
+Use the backend epic for acceptance, remaining verification and named
+dependencies. The original Brand issue #3 and the other issues #2–#13 closed
+during consolidation. Cite their evidence against the retained clauses in the
+backend epic. [Backend acceptance #1](https://github.com/f1shyfang/pitstop/issues/1)
+
+Use the product epic for product priorities and sequencing. Issues #16–#22
+closed during consolidation. [Product priorities #15](https://github.com/f1shyfang/pitstop/issues/15)
+
+For Wave 1 Track C, use `track_c_reconciliation` in the December backlog. It
+covers merges through `be79ffe5` and records the evidence and remaining gap for
+each of the 112 obligations. Carry the specific outstanding clause and any
+named dependency into follow-up tracking. Use the source pin and verification
+scope when citing a merged PR. [December backlog](slowlane/backend-completion-20261211/backlog.json)
 
 The integrated backend program, shared contracts and verification records live
 on `main` under `docs/slowlane/`. Completed planning packages live under
