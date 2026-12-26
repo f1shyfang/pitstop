@@ -104,3 +104,14 @@ describe("server social model policy", () => {
     }
   });
 });
+
+it("honors an explicit platform allowlist and rejects ambiguous scope", () => {
+  const read = (platforms: unknown) =>
+    socialGenerationConfiguration({
+      ...env,
+      SOCIAL_GENERATION_MODEL_MANIFEST: JSON.stringify({ ...text, platforms }),
+    });
+  expect(read(["x"])?.text.platforms).toEqual(["x"]);
+  for (const platforms of [[], ["x", "x"], ["other"], "linkedin"])
+    expect(read(platforms)).toBeNull();
+});
