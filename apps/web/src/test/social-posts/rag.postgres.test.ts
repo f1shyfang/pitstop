@@ -71,7 +71,7 @@ async function probe(t: Tenant, rag: boolean) {
     modes: rag ? ["brand_only", "rag"] : ["brand_only"],
   });
 }
-async function queued(t: Tenant) {
+async function queued(t: Tenant, mode: "rag" | "brand_only" = "rag") {
   const brief = await t.command("create", "", {
     operationId: randomUUID(),
     fields: {
@@ -89,7 +89,7 @@ async function queued(t: Tenant) {
     {
       operationId: randomUUID(),
       briefRevision: brief.revision,
-      mode: "rag",
+      mode,
       exclusions: [],
       briefProcessing: "allowed",
     },
@@ -97,16 +97,16 @@ async function queued(t: Tenant) {
   await t.command("prepare", brief.id, { operationId, quoteId, consent: true });
   return operationId as string;
 }
-async function step() {
+async function step(limit?: number) {
   const { serviceCapabilityForCli } = await import("@/lib/jobs/service");
   const { runSocialBatch } = await import(
     "@/modules/creative/social-posts/infrastructure/social-worker"
   );
-  return runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
+  return runSocialBatch(serviceCapabilityForCli("creative.jobs.run"), limit);
 }
 
 describe.runIf(nativeEnabled)(
-  "RAG release evidence on the registered Node runtime",
+  "RAG release evidence on the deployed Node runtime",
   () => {
     it("scopes GET to current rights, platform, usable model, remaining allowance and workspace rollout", async () => {
       await isolated(true, async (db, transport) => {
@@ -201,6 +201,38 @@ describe.runIf(nativeEnabled)(
         expect(await db`select captured::int from billing_credit_lots`).toEqual(
           [{ captured: 0 }],
         );
+      });
+    }, 60000);
+
+    it("preserves Brand-only health and the sole worker slot when queued RAG is disabled", async () => {
+      await isolated(true, async (db, transport) => {
+        const t = await tenant(db);
+        await examples(db, t);
+        const disabled = await queued(t);
+        await db`update creative_social_rollouts set rag=false where workspace_id=${t.workspaceId}`;
+        await step(1);
+        await probe(t, false);
+        expect(transport).not.toHaveBeenCalled();
+
+        // Keep the older RAG hold queued until another job has completed.
+        const ready = await queued(t, "brand_only");
+        transport.mockResolvedValueOnce(response("prepare"));
+        expect(await step(1)).toEqual({ claimed: 1, completed: 1 });
+        const status = (id: string) => t.command("status", id, {}, "GET");
+        expect((await status(ready)).phase).toBe("completed");
+        await probe(t, false);
+        const pending = await status(disabled);
+        expect(pending.phase).toBe("queued");
+        const stopped = await t.command("cancel", disabled, {
+          version: pending.version,
+        });
+        expect(stopped.phase).toBe("cancelled");
+        await step();
+        expect(transport).toHaveBeenCalledTimes(1);
+        expect(await db`select calls from dataset_budget`).toHaveLength(0);
+        expect(
+          await db`select captured::int,reserved::int from billing_credit_lots where account_id=${t.account}`,
+        ).toEqual([{ captured: 1, reserved: 0 }]);
       });
     }, 60000);
 
