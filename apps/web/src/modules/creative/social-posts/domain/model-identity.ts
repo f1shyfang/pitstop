@@ -34,7 +34,11 @@ const model = z.object({
   provider,
 });
 const text = z.object({
-  version: id,
+  // The opt-in checker namespaces its version to avoid matching a v1 receipt.
+  version: z
+    .string()
+    .max(200)
+    .regex(/^(?:social-prompts-v2:)?[\w.-]+(?:\/[\w.-]+)?$/),
   generator: model,
   checker: model,
   promptVersion: id,
