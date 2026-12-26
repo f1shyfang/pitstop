@@ -189,7 +189,7 @@ export async function socialModeHealth(
     policy.manifest.version,
     now,
     cfg,
-    { key, clock },
+    { key, clock, mode },
   );
   if (!health?.enabledModes.includes(mode)) return null;
   const { enabledModes: _modes, ...proof } = health;
@@ -215,7 +215,7 @@ async function readHealth(
   modelManifestVersion: string,
   now: number,
   cfg: ReturnType<typeof deployment>,
-  scope?: { key: string; clock: string },
+  scope?: { key: string; clock: string; mode: SocialMode },
 ): Promise<SocialHealth | null> {
   if (!Number.isSafeInteger(now) || now <= 0) return null;
   const [row] = await tx.execute<{
@@ -249,7 +249,17 @@ async function readHealth(
    scope
      ? sql`AND c.stage_plan_version=h.stage_plan_version AND c.settlement_policy_version=h.settlement_policy_version
    AND c.worker_checked_at=h.worker_checked_at AND c.settlement_checked_at=h.settlement_checked_at
-   AND c.expires_at>to_timestamp(${now}::double precision / 1000)`
+   AND c.expires_at>to_timestamp(${now}::double precision / 1000)
+   -- A signed re-enable invalidates only that mode. approved_at also
+   -- changes for sibling stops, which must leave healthy text online.
+   AND NOT EXISTS (
+     SELECT 1 FROM identity_audit_events a
+     WHERE a.workspace_id=r.workspace_id
+       AND a.created_at>=least(h.worker_checked_at,h.settlement_checked_at)
+       AND a.action='creative.social_rollout.changed'
+       AND a.metadata->>'deployment'=r.deployment_id
+       AND a.metadata->>'mode'=${scope.mode} AND a.metadata->>'action'='enable'
+   )`
      : sql``
  }
  WHERE h.workspace_id=${workspaceId} AND r.deployment_id=${cfg.deploymentId}

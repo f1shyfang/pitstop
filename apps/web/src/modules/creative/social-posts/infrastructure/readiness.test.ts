@@ -390,6 +390,12 @@ describe("mode-specific social health", () => {
           expect(await read("rag")).toBeNull();
           expect(await write("rag", "settlement", t + 8)).toBe(false);
           expect(await read("rag", rotated)).not.toBeNull();
+          // A scoped restart requires new checks for just that mode.
+          await client`INSERT INTO identity_audit_events(workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata,created_at)
+            VALUES(${workspaceId},${reviewer},'user','creative.social_rollout.changed','workspace',${workspaceId},
+            '{"deployment":"deploy","mode":"rag","action":"enable"}',to_timestamp(${t + 9.5}::double precision/1000))`;
+          expect(await read("rag", rotated)).toBeNull();
+          expect(await read("brand_only", textOnly)).not.toBeNull();
           vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "new");
           expect(await read("rag")).toBeNull();
           await write("rag", "settlement", t + 10, rotated);
