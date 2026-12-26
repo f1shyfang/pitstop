@@ -67,6 +67,7 @@ type Props = {
 
 export function SocialPostEditor(props: Props) {
   const [open, setOpen] = useState(false);
+  const { actorId } = useWorkspace();
   return (
     <section
       aria-label="Social posts"
@@ -97,7 +98,7 @@ export function SocialPostEditor(props: Props) {
       </div>
       {open && (
         <Editor
-          key={props.workspaceId}
+          key={JSON.stringify([props.workspaceId, actorId])}
           {...props}
           close={() => setOpen(false)}
         />
@@ -262,24 +263,39 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }, []);
   useEffect(() => {
     let current = true;
+    function restoreMarker() {
+      try {
+        const saved = storage?.read();
+        if (!saved) return false;
+        marker.current = saved;
+        setLost(saved);
+        setRestore(true);
+        setChoice(saved.mode);
+        return true;
+      } catch {
+        setMemoryOnly(true);
+        return false;
+      }
+    }
     api.sources().then(
       (result) => {
         if (!current) return;
-        try {
-          const saved = storage?.read();
-          if (saved) {
-            marker.current = saved;
-            setLost(saved);
-            setRestore(true);
-            setChoice(saved.mode);
-          }
-        } catch {
-          setMemoryOnly(true);
-        }
+        restoreMarker();
         setSources(result);
       },
       (cause) => {
-        if (current) deny(cause);
+        if (!current) return;
+        // Admission may fail after the last credit is held. The marker
+        // grants no access. Reauthorize the run and its heads via GET.
+        if (
+          cause instanceof SocialApiError &&
+          [403, 503].includes(cause.status) &&
+          restoreMarker()
+        ) {
+          setSources(undefined);
+          return;
+        }
+        deny(cause);
       },
     );
     return () => {
@@ -666,8 +682,36 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const canUse = !!selected && !actionsDisabled && selected.check === "valid";
   return (
     <>
-      {!sources && !error && (
-        <div role="status">Checking workspace access…</div>
+      {!sources && !run && !error && (
+        <div role="status">
+          {restore
+            ? "Checking the existing request…"
+            : "Checking workspace access…"}
+        </div>
+      )}
+      {!sources && run && (
+        <div style={stack}>
+          <p role="status">
+            {run.superseded ? "This run was superseded." : `Run ${status}.`} New
+            generation is unavailable.
+          </p>
+          {posts.map((post) => (
+            <label key={post.variantId}>
+              Post {post.slot}
+              <textarea readOnly rows={6} value={post.body} />
+            </label>
+          ))}
+          {active && !polling && (
+            <Button
+              onClick={() => {
+                setError("");
+                setPolling(true);
+              }}
+            >
+              Refresh status
+            </Button>
+          )}
+        </div>
       )}
       {sources && (
         <>
@@ -1286,7 +1330,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       )}
       {message && <div role="status">{message}</div>}
       <div>
-        {posts.length > 0 && (
+        {sources && posts.length > 0 && (
           <Button
             disabled={locked || dirty}
             onClick={() => {
@@ -1298,7 +1342,9 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           </Button>
         )}
         <Button
-          disabled={busy || active || polling || dirty || restore}
+          disabled={
+            busy || (!!sources && (active || polling)) || dirty || restore
+          }
           onClick={close}
         >
           Close editor

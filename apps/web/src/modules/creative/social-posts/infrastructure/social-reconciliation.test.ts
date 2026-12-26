@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import {
   isolated,
   nativeEnabled,
+  response,
   signIn,
   tenant,
 } from "@/test/social-posts/retrieval-runtime.postgres.test";
@@ -12,11 +13,10 @@ import { canonical } from "../domain/context";
 import type { SocialLateChallenge } from "../domain/operations";
 
 type Transport = ReturnType<typeof vi.fn<typeof fetch>>;
-async function lostPreparation(db: Sql, transport: Transport) {
+async function queuePreparation(db: Sql) {
   // Load the worker after the native fixture has installed the Clerk and
   // network substitutes. All other services run against a fresh database.
   const { serviceCapabilityForCli } = await import("@/lib/jobs/service");
-  const { runSocialBatch } = await import("./social-worker");
   const { workspaceId, actorId, brandId, account, command } = await tenant(db);
   const operationId = randomUUID();
   const id = { workspaceId, actorId, operationId };
@@ -38,13 +38,24 @@ async function lostPreparation(db: Sql, transport: Transport) {
     exclusions: [],
     briefProcessing: "allowed",
   });
-  await command("prepare", brief.id, {
+  const queued = await command("prepare", brief.id, {
     operationId,
     quoteId: quote.quoteId,
     consent: true,
   });
+  return {
+    id,
+    command,
+    account,
+    service: serviceCapabilityForCli("creative.jobs.run"),
+    version: queued.version,
+  };
+}
+async function lostPreparation(db: Sql, transport: Transport) {
+  const { runSocialBatch } = await import("./social-worker");
+  const { id, account, service } = await queuePreparation(db);
+  const { workspaceId, actorId, operationId } = id;
   transport.mockRejectedValueOnce(new TypeError("Response lost"));
-  const service = serviceCapabilityForCli("creative.jobs.run");
   expect((await runSocialBatch(service)).claimed).toBe(1);
   expect(transport).toHaveBeenCalledTimes(1);
   const [receipt] =
@@ -443,6 +454,59 @@ it.runIf(nativeEnabled).each(["response", "invalid_response"] as const)(
         await db`select state->>'phase' as phase,result from creative_social_text_operations where workspace_id=${id.workspaceId} and actor_id=${id.actorId} and operation_id=${id.operationId}`,
       ).toEqual([{ phase: "failed", result: null }]);
       expect(transport).toHaveBeenCalledTimes(1);
+    });
+  },
+  60000,
+);
+
+it.runIf(nativeEnabled).each(["delivered", "confirmed_failure"] as const)(
+  "lists an untagged %s receipt awaiting historical verification without affecting the hold",
+  async (outcome) => {
+    await isolated(false, async (db, transport) => {
+      const { id, service, command, version } = await queuePreparation(db);
+      const { getDb } = await import("@/lib/db");
+      const { socialWorkerRuntime } = await import("./runtime");
+      const { listSocialSettlementReviews } = await import(
+        "./social-reconciliation"
+      );
+      // Stop at receipt issuance, before the worker can ask Billing to settle.
+      if (outcome === "delivered") {
+        transport.mockResolvedValueOnce(response("prepare", []));
+        await socialWorkerRuntime(service, "x").runner.runStep(id);
+      } else {
+        await command("cancel", id.operationId, { version });
+      }
+      vi.stubEnv("SOCIAL_SETTLEMENT_HISTORY", "[]");
+      vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "rotated");
+      const [receipt] =
+        await db`SELECT evidence_id,reservation_id,operation_version,outcome
+        FROM creative_social_delivery_receipts WHERE workspace_id=${id.workspaceId}
+          AND actor_id=${id.actorId} AND operation_id=${id.operationId}`;
+      expect(receipt.outcome).toBe(outcome);
+      const reviews = (workspaceId: string = id.workspaceId, after?: string) =>
+        getDb().transaction((tx) =>
+          listSocialSettlementReviews(tx, service, workspaceId, after),
+        );
+      expect(await reviews()).toEqual([
+        {
+          ...id,
+          evidenceId: receipt.evidence_id,
+          reservationId: receipt.reservation_id,
+          operationVersion: receipt.operation_version,
+          status: "verification_pending",
+        },
+      ]);
+      expect(await reviews(randomUUID())).toEqual([]);
+      expect(await reviews(id.workspaceId, receipt.evidence_id)).toEqual([]);
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "billing.jobs.run");
+      await expect(reviews()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        await db`SELECT state,reconciliation_reason FROM billing_operations WHERE id=${receipt.reservation_id}`,
+      ).toEqual([{ state: "reserved", reconciliation_reason: null }]);
+      expect(
+        await db`SELECT event_kind FROM billing_ledger WHERE operation_id=${receipt.reservation_id}`,
+      ).toEqual([{ event_kind: "reserve" }]);
+      expect(transport).toHaveBeenCalledTimes(outcome === "delivered" ? 1 : 0);
     });
   },
   60000,
