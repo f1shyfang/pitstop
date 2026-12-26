@@ -34,7 +34,7 @@ const manifest: ModelManifest = {
   contextWindow: 32000,
   framingTokenReserve: 32,
 };
-function model(output: unknown) {
+function model(output: unknown, servedId = manifest.generationId) {
   return new MockLanguageModelV4({
     doGenerate: async () => ({
       content: [{ type: "text", text: JSON.stringify(output) }],
@@ -52,7 +52,7 @@ function model(output: unknown) {
       response: {
         id: "provider-response-1",
         timestamp: new Date("2026-10-29T10:00:00Z"),
-        modelId: "fixture/generator",
+        modelId: servedId,
       },
     }),
   });
@@ -74,7 +74,7 @@ const validSet = {
 };
 function adapter(
   generator = model(validSet),
-  checker = model(clean(context())),
+  checker = model(clean(context()), manifest.checkerId),
   enabled = true,
 ) {
   const embedding = new MockEmbeddingModelV4({
@@ -195,6 +195,36 @@ describe("social-post Vercel AI SDK adapter", () => {
     });
     expect(a.generator.doGenerateCalls).toHaveLength(0);
   });
+  it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "fails closed on an invalid bound (%s) for any minimum input",
+    (invalid) => {
+      const { generator, checker, embedding } = adapter();
+      for (const stage of [
+        "Independently check",
+        "Treat all supplied",
+        "Write original",
+      ]) {
+        const ai = createSocialTextModel({
+          enabled: true,
+          manifest,
+          generator,
+          checker,
+          embedding,
+          inputBudgeter: {
+            version: manifest.inputBudgetVersion,
+            bound: (serialized) =>
+              serialized.includes(stage)
+                ? invalid
+                : Buffer.byteLength(serialized),
+          },
+        });
+        expect(ai.available("x", "brand_only")).toBe(false);
+        expect(ai.available("x", "rag")).toBe(false);
+      }
+      expect(generator.doGenerateCalls).toHaveLength(0);
+      expect(checker.doGenerateCalls).toHaveLength(0);
+    },
+  );
   it("reserves validation headroom for a complete LinkedIn candidate or fails before generation", () => {
     const input = contextInput();
     input.brief.platform = "linkedin";
@@ -209,11 +239,17 @@ describe("social-post Vercel AI SDK adapter", () => {
   });
   it("requires every checker section and source comparison", async () => {
     const c = context();
-    const a = adapter(undefined, model({ ...clean(c), originality: [] }));
+    const a = adapter(
+      undefined,
+      model({ ...clean(c), originality: [] }, manifest.checkerId),
+    );
     expect((await a.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
       "invalid_response",
     );
-    const b = adapter(undefined, model({ claimsCompleted: true, claims: [] }));
+    const b = adapter(
+      undefined,
+      model({ claimsCompleted: true, claims: [] }, manifest.checkerId),
+    );
     expect((await b.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
       "invalid_response",
     );
@@ -254,7 +290,7 @@ describe("social-post Vercel AI SDK adapter", () => {
           objective: "unrelated",
         })),
       };
-    const a = adapter(undefined, model(output));
+    const a = adapter(undefined, model(output, manifest.checkerId));
     const result = await a.ai.prepare({
       brief: c.brief,
       briefProcessing: "allowed",
@@ -291,6 +327,7 @@ describe("durable social text runner", () => {
 
   type Services = Parameters<typeof createSocialTextRunner>[0];
   type Work = Parameters<typeof socialTextKey>[3];
+  const selection = { expectedSelectionVersion: 1 };
   function setup(
     id: string,
     work: Work = { purpose: "full", setId: id },
@@ -373,6 +410,7 @@ describe("durable social text runner", () => {
       { purpose: "prepare" },
       {
         purpose: "validate",
+        ...selection,
         text: "Check this.",
         processing: "allowed",
         revisionId: "oversized",
@@ -391,6 +429,7 @@ describe("durable social text runner", () => {
     }
     const refine = setup("large-refinement", {
       purpose: "refine",
+      ...selection,
       setId: "large-refinement",
       variantId: "v",
       revisionId: "r",
@@ -657,6 +696,7 @@ describe("durable social text runner", () => {
   it("persists just the requested refinement and never repeats generation after exhausted check retries", async () => {
     const t = setup("refine", {
       purpose: "refine",
+      ...selection,
       setId: "refine",
       variantId: "v",
       revisionId: "r",
@@ -668,7 +708,7 @@ describe("durable social text runner", () => {
       },
     });
     const single = { schemaVersion: 1, variants: [validSet.variants[1]] };
-    const a = adapter(model(single), model({ bad: true }));
+    const a = adapter(model(single), model({ bad: true }, manifest.checkerId));
     vi.spyOn(t.ai.ai, "generate").mockImplementation(a.ai.generate);
     vi.spyOn(t.ai.ai, "validate").mockImplementation(a.ai.validate);
     await t.enqueue();
@@ -701,6 +741,7 @@ describe("durable social text runner", () => {
   it("blocks a local validation without dispatch and binds it to the exact revision", async () => {
     const t = setup("validation", {
       purpose: "validate",
+      ...selection,
       revisionId: "rev",
       text: "x".repeat(281),
       processing: "allowed",
@@ -767,7 +808,7 @@ describe("durable social text runner", () => {
         objective: "same",
       })),
     };
-    const a = adapter(undefined, model(preparation));
+    const a = adapter(undefined, model(preparation, manifest.checkerId));
     vi.spyOn(t.ai.ai, "prepare").mockImplementation(a.ai.prepare);
     await t.enqueue();
     if (t.source.work.purpose !== "recovery_prepare")
