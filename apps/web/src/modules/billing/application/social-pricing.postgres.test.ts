@@ -160,6 +160,17 @@ describe.skipIf(!connection)(
       expect(await probe()).toEqual([]);
     });
 
+    it("uses the entitlement resolver's tie-breaker for simultaneous subscription updates", async () => {
+      const { account, probe } = await fixture();
+      await client`insert into billing_subscriptions(id,account_id,provider,status,catalog_version,updated_at)
+        select 'ffffffff-ffff-ffff-ffff-ffffffffffff',account_id,provider,'canceled',catalog_version,updated_at
+        from billing_subscriptions where account_id=${account}`;
+      expect(await probe()).toEqual([]);
+      await client`update billing_subscriptions set id='00000000-0000-0000-0000-000000000000'
+        where account_id=${account} and status='canceled'`;
+      expect(await probe()).toEqual(["brand_only", "rag"]);
+    });
+
     it("rechecks funding, expiry, financial holds and the current plan", async () => {
       const { key, account, probe } = await fixture();
       const quote = await db.transaction((tx) => port.quote(tx, key));

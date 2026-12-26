@@ -297,7 +297,7 @@ async function currentSubscription(
       join billing_subscriptions s on s.account_id=a.id
       join billing_catalog_versions c on c.version=s.catalog_version
       where a.id=${accountId}
-      order by s.updated_at desc limit 1 ${lock ? sql`for update of a,s,c` : sql``}
+      order by s.updated_at desc,s.id desc limit 1 ${lock ? sql`for update of a,s,c` : sql``}
     `),
   )[0];
 }
