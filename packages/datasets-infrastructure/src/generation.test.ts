@@ -8,6 +8,8 @@ import {
   type GenerationReadTx,
   loadGenerationExamples,
   rankGenerationExamples,
+  rankSocialGenerationExamples,
+  socialRetrievalAvailable,
 } from "./generation";
 
 describe("generation dataset export SQL (PGlite supplement, not native AppTx evidence)", () => {
@@ -132,6 +134,55 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
         embeddingModel: "fixture/model-v2",
       }),
     ).toEqual([]);
+  });
+  it("requires a compatible nonzero semantic rank even with keyword matches", async () => {
+    const input = {
+      workspaceId: workspace,
+      platform: "x" as const,
+      query: "writing",
+      embeddingModel: "fixture/model-v1",
+      vector: [1, 0, 0],
+      dimensions: 3,
+    };
+    const rows = await rankSocialGenerationExamples(tx, input);
+    expect(rows.map(({ row }) => row.id)).toEqual([ids.good]);
+    expect(rows[0].score).toBeCloseTo(2 / 61);
+    expect(
+      await socialRetrievalAvailable(tx, {
+        workspaceId: workspace,
+        platform: "x",
+        embeddingModel: input.embeddingModel,
+        dimensions: 3,
+        callLimit: 1,
+      }),
+    ).toBe(false);
+    await expect(
+      rankSocialGenerationExamples(tx, { ...input, embeddingModel: "missing" }),
+    ).rejects.toThrow("GENERATION_SEMANTIC_UNAVAILABLE");
+    await expect(
+      rankSocialGenerationExamples(tx, { ...input, dimensions: 2 }),
+    ).rejects.toThrow("INVALID_GENERATION_VECTOR");
+    await expect(
+      rankSocialGenerationExamples(tx, {
+        ...input,
+        dimensions: 2,
+        vector: [1, 0],
+      }),
+    ).rejects.toThrow("GENERATION_SEMANTIC_UNAVAILABLE");
+    await pg.query(
+      "UPDATE dataset_embeddings SET vector='[0,0,0]' WHERE workspace_id=$1",
+      [workspace],
+    );
+    try {
+      await expect(rankSocialGenerationExamples(tx, input)).rejects.toThrow(
+        "GENERATION_SEMANTIC_UNAVAILABLE",
+      );
+    } finally {
+      await pg.query(
+        "UPDATE dataset_embeddings SET vector='[1,0,0]' WHERE workspace_id=$1",
+        [workspace],
+      );
+    }
   });
   it("requires every source recording to permit model processing", async () => {
     await pg.query(

@@ -38,6 +38,7 @@ export type ValidationRecord = {
   warningIds: string[];
 };
 export type Acceptance = {
+  selectionVersion: number;
   id: string;
   revisionId: string;
   contextSignature: string;
@@ -237,12 +238,14 @@ export function acceptRevision(
   assertLive(revision.context, input.live, input.now);
   currentValidation(revision, record, input.requiredCheckerPolicy);
   if (
+    input.acknowledgements.length !== new Set(input.acknowledgements).size ||
     canonical([...new Set(input.acknowledgements)].sort()) !==
-    canonical([...new Set(record.warningIds)].sort())
+      canonical([...new Set(record.warningIds)].sort())
   )
     throw new SocialPostError("WARNING_ACKNOWLEDGEMENT_REQUIRED", 422);
   return {
     id: input.acceptanceId,
+    selectionVersion: selection.version,
     revisionId: revision.id,
     contextSignature: revision.context.signature,
     validationId: record.id,
@@ -267,6 +270,7 @@ export function copyEligible(
   currentValidation(revision, record, input.requiredCheckerPolicy);
   if (
     !acceptance ||
+    acceptance.selectionVersion !== selection.version ||
     acceptance.revisionId !== revision.id ||
     acceptance.contextSignature !== revision.context.signature ||
     acceptance.validationId !== record.id ||
