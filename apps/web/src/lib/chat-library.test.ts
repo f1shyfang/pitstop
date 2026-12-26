@@ -482,6 +482,10 @@ describe("automatic contextual library", () => {
   it.each([
     "Turn that into an X post",
     "Turn that into a short X post",
+    "Turn that into a few X replies",
+    "Adapt that as a Twitter thread",
+    "Rewrite that as an X comment",
+    "Turn that into a tweet",
     "Could you rewrite this as a concise X post?",
   ])(
     "keeps LinkedIn citations when the draft destination is X: %s",
@@ -600,6 +604,8 @@ describe("automatic contextual library", () => {
     ["Find X posts about brands using LinkedIn", "x"],
     ["Find LinkedIn posts about advice from X-ray technicians", "linkedin"],
     ["Expand on that using X posts", "x"],
+    ["Expand on that using X replies", "x"],
+    ["Turn that into X replies using LinkedIn posts", "linkedin"],
     ["What do users of X think about Amazon?", "x"],
     ["What do users of LinkedIn think about X posts?", "linkedin"],
     ["Expand on that using LinkedIn posts", "linkedin"],
@@ -647,7 +653,10 @@ describe("automatic contextual library", () => {
     expect(service.readAnswer).not.toHaveBeenCalled();
   });
 
-  it("allows general questions about a platform with no authorized corpus", async () => {
+  it.each([
+    "What is LinkedIn?",
+    "Translate ‘She said LinkedIn is hiring’ into French",
+  ])("allows a general turn with no platform corpus: %s", async (prompt) => {
     service.planChat.mockResolvedValue({
       intent: "general",
       response: "A professional network.",
@@ -656,7 +665,7 @@ describe("automatic contextual library", () => {
     await expect(
       chatLibrary.respond?.(
         "owner",
-        [user("What is LinkedIn?")],
+        [user(prompt)],
         new AbortController().signal,
       ),
     ).resolves.toEqual({ kind: "general", text: "A professional network." });

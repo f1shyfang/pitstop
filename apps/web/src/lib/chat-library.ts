@@ -18,7 +18,7 @@ function platforms(workspace: Library): Array<"x" | "linkedin"> {
 }
 // Bind the source in both "LinkedIn users" and "users of LinkedIn".
 const sourceNoun =
-  "posts?|users?|creators?|comments?|threads?|authors?|members?|contributors?|profiles?|discussions?|conversations?|replies|library|corpus";
+  "posts?|users?|creators?|comments?|threads?|authors?|members?|contributors?|profiles?|discussions?|conversations?|repl(?:y|ies)|library|corpus";
 const sourcePattern = new RegExp(
   [
     String.raw`\b(?:from|according\s+to|based\s+on|using|search|on|(?:${sourceNoun})\s+of)\s+(?:the\s+)?(linkedin|x|twitter)\b(?!-)`,
@@ -43,7 +43,7 @@ function routingIntent(question: string) {
     )
       ? instruction
           .replace(
-            /(?:\b(?:into|as)|^(?:draft|write|compose|create))\s+(?:[\w-]+\s+){0,4}?(?:linkedin|x|twitter)\s+posts?\b/gi,
+            /(?:\b(?:into|as)|^(?:draft|write|compose|create))\s+(?:[\w-]+\s+){0,4}?(?:(?:linkedin|x|twitter)\s+(?:posts?|repl(?:y|ies)|threads?|comments?|captions?|articles?|updates?|drafts?|messages?|tweets?)|tweets?)\b/gi,
             // "Draft a summary of LinkedIn posts" names an input library.
             (phrase) =>
               /\s(?:of|from|about|using|based|on|with|to|for)\s/i.test(phrase)
@@ -65,7 +65,7 @@ function routingIntent(question: string) {
     : undefined;
   const explicitSource =
     !!source ||
-    /\b(?:posts?|library|corpus|search|sources?|citations?|comments?|threads?|discussions?|saying|said)\b/i.test(
+    /\b(?:posts?|library|corpus|search|sources?|citations?|comments?|threads?|discussions?)\b/i.test(
       sourceQuestion,
     );
   // A demonstrative alone can refer back. With a noun, require an
