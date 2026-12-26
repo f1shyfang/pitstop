@@ -211,8 +211,10 @@ jobs:
           PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_RESEARCH_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PLANNING_CAMPAIGN_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PLANNING_PILOT_SOURCE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
           test -n "$PLANNING_CAMPAIGN_TEST_DATABASE_URL"
+          test -n "$PLANNING_PILOT_SOURCE_TEST_DATABASE_URL"
           PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
           export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
@@ -236,6 +238,7 @@ jobs:
             src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
+            src/modules/planning/infrastructure/relay-worker-recovery.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Advertising draft edits, owner capacity and archive recovery
         if: matrix.suite == 'core'
