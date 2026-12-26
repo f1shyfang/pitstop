@@ -8,6 +8,10 @@ import {
   lockSettlementScopeInTransaction,
 } from "@/modules/billing/application/credit-ledger";
 import type { BillingIdentityConsumerBoundary } from "@/modules/billing/infrastructure/identity-runtime";
+import {
+  billingOperations,
+  billingQuotes,
+} from "@/modules/billing/infrastructure/schema";
 import type { Scope } from "../infrastructure/drafts";
 import {
   outboundJobs as jobs,
@@ -55,7 +59,7 @@ export async function hold(
     identity.authorization,
   ).reserveInTransaction(tx, context, {
     action,
-    idempotencyKey: requestId,
+    idempotencyKey: requestId.toLowerCase(),
     canonicalPayload: payload,
     quoteId: quote.id,
     cost: BigInt(quote.units),
@@ -94,7 +98,8 @@ export async function settle(
         eq(obligations.actorId, job.actorId),
         eq(obligations.requestId, job.requestId),
       ),
-    );
+    )
+    .for("update");
   if (obligation?.state !== "reserved" || obligation.action !== action)
     throw conflict();
   const scope = await lockSettlementScopeInTransaction(
@@ -108,6 +113,24 @@ export async function settle(
     scope.units !== String(obligation.quotedAmount)
   )
     throw conflict();
+  // Multiple jobs can have the same member, action and price. After locking
+  // the operation, verify its exact request and accepted quote before moving
+  // any credits, including on cancellation and expiry.
+  const [binding] = await tx
+    .select({ id: billingOperations.id })
+    .from(billingOperations)
+    .innerJoin(billingQuotes, eq(billingQuotes.id, billingOperations.quoteId))
+    .where(
+      and(
+        eq(billingOperations.id, obligation.reservationId),
+        eq(billingOperations.idempotencyKey, job.requestId),
+        eq(billingQuotes.id, obligation.quoteId),
+        eq(billingQuotes.acceptedOperationId, obligation.reservationId),
+        eq(billingQuotes.catalogVersion, obligation.policyVersion),
+      ),
+    )
+    .for("update");
+  if (!binding) throw conflict();
   const publish = disposition === "publish";
   const target = publish ? "captured" : "released";
   await createTransactionCreditLedger(

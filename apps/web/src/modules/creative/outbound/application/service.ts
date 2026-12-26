@@ -334,26 +334,30 @@ export function createOutboundStudio(
 
   async function assertSuccessor(
     tx: AppTx,
-    current: Context,
+    current: Context | undefined,
     candidate: Context,
   ) {
     // Permit a chain of clarifications and edits, never a proposal from
     // another branch or one that bypasses a newly discovered contradiction.
     let child = candidate;
     const visited = new Set<string>();
-    while (child.id !== current.id) {
+    while (child.id !== current?.id) {
+      // Starting a separate draft has no current selection. Check the entire
+      // proposal chain back to the initial context in that case.
+      if (!current && !child.parentContextId) return;
       if (
         !child.parentContextId ||
         visited.has(child.id) ||
-        child.prospectId !== current.prospectId
+        (current && child.prospectId !== current.prospectId)
       )
         throw conflict();
       visited.add(child.id);
       const parent =
-        child.parentContextId === current.id
+        current && child.parentContextId === current.id
           ? current
           : await readContext(tx, workspaceId, child.parentContextId);
       if (
+        parent.prospectId !== child.prospectId ||
         parent.conflicts.some(
           (c) => !child.resolutions?.some((r) => r.conflictId === c.id),
         )
@@ -476,6 +480,7 @@ export function createOutboundStudio(
     confirm: (contextId: string, reviewVersion: number, mode: Mode) =>
       run(async (tx) => {
         const context = await confirmSaved(tx, contextId, reviewVersion);
+        await assertSuccessor(tx, undefined, context);
         const [draft] = await tx
           .insert(drafts)
           .values({

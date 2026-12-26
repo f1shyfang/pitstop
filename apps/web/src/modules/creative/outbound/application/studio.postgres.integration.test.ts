@@ -440,6 +440,39 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
     });
   });
 
+  it("rejects another reservation for the same member and price during settlement", async () => {
+    const { studio, draft, credits, worker } = await tenant();
+    const { id, version } = await draft();
+    const submit = async () =>
+      studio.submit(
+        id,
+        version,
+        await studio.quote(id, version),
+        randomUUID(),
+        true,
+      );
+    const first = await submit();
+    const second = await submit();
+    await client`update outbound_billing_obligations a
+      set reservation_id=b.reservation_id, quote_id=b.quote_id
+      from outbound_billing_obligations b
+      where a.job_id=${first} and b.job_id=${second}`;
+    await expect(studio.cancel(first)).rejects.toThrow();
+    await expect(worker(first)).rejects.toThrow();
+    expect((await studio.read(id)).choices).toEqual([]);
+    expect(await credits()).toEqual({
+      available: 96,
+      reserved: 4,
+      captured: 0,
+    });
+    await studio.cancel(second);
+    expect(await credits()).toEqual({
+      available: 98,
+      reserved: 2,
+      captured: 0,
+    });
+  });
+
   it("rolls back publication and capture together, then expires without a second dispatch", async () => {
     const generate = vi.fn(fixture.generate);
     const { studio, draft, credits, worker } = await tenant({ generate });
@@ -1077,6 +1110,9 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
       ),
     );
     await expect(studio.adopt(id, version, earlier.id, 1)).rejects.toThrow();
+    await expect(
+      studio.confirm(earlier.id, 1, "existing_connection"),
+    ).rejects.toThrow();
     render(
       createElement(OutboundStudio, { scopeKey: "conflicts", actions: studio }),
     );
