@@ -49,8 +49,8 @@ export type AnalyticsSummary = {
   }[];
 };
 
-export function usePerformanceRequest() {
-  const { request } = useWorkspaceApi();
+export function usePerformanceRequest(denial?: "resource-denied") {
+  const { request } = useWorkspaceApi(denial);
   return useCallback(
     <T>(path: string, init?: RequestInit) => request<T>(path, init),
     [request],
