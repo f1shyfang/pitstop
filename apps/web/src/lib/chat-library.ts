@@ -16,54 +16,117 @@ function platforms(workspace: Library): Array<"x" | "linkedin"> {
     ? values
     : [/linkedin/i.test(String(workspace.name)) ? "linkedin" : "x"];
 }
+function routingIntent(question: string) {
+  const instruction = question
+    .replace(
+      /^(?:please[,\s]+)?(?:(?:could|can|would|will)\s+you\s+)?(?:please[,\s]+)?/i,
+      "",
+    )
+    .trim();
+  // Only remove output destinations in writing instructions. Research
+  // questions such as "How do founders write LinkedIn posts?" name a source.
+  const sourceQuestion =
+    /^(?:turn|make|rewrite|convert|transform|adapt|draft|write|compose|create|summari[sz]e)\b/i.test(
+      instruction,
+    )
+      ? instruction
+          .replace(
+            /(?:\b(?:into|as)|^(?:draft|write|compose|create))\s+(?:[\w-]+\s+){0,4}?(?:linkedin|x|twitter)\s+posts?\b/gi,
+            // "Draft a summary of LinkedIn posts" names an input library.
+            (phrase) =>
+              /\s(?:of|from|about|using|based|on|with|to|for)\s/i.test(phrase)
+                ? phrase
+                : " ",
+          )
+          .trim()
+      : instruction;
+  // Prefer the first attributed source or named collection. Later mentions
+  // can belong to its topic ("LinkedIn posts about brands using X").
+  const source = sourceQuestion.match(
+    /\b(?:from|according\s+to|based\s+on|using|search|on)\s+(?:the\s+)?(linkedin|x|twitter)\b(?!-)|\b(linkedin|x|twitter)\s+(?:posts?|users?|creators?|comments?|threads?|authors?|members?|library|corpus)\b|\btweets?\b/i,
+  );
+  const platform = source
+    ? (source[1] ?? source[2] ?? "twitter")
+    : sourceQuestion.match(/\b(?:linkedin|twitter)\b(?!-)|^x$/i)?.[0];
+  const requested = platform
+    ? platform.toLowerCase() === "linkedin"
+      ? "linkedin"
+      : "x"
+    : undefined;
+  const explicitSource =
+    !!source ||
+    /\b(?:posts?|library|corpus|search|sources?|citations?)\b/i.test(
+      sourceQuestion,
+    );
+  // A demonstrative alone can refer back. With a noun, require an
+  // answer reference so "this week's layoffs" still gets topic ranking.
+  const reference = instruction.match(
+    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )([\s\S]+)$/i,
+  )?.[1];
+  const followUp =
+    !!reference &&
+    (/^it\b/i.test(reference) ||
+      /^(?:that|this|those|these)(?:$|[.!?,:;]|\s+(?:into|as|in|for|with|without|using|to|again|further|more|shorter|longer)\b)/i.test(
+        reference,
+      ) ||
+      /^(?:that|this|those|these|the|your)\s+(?:[\w-]+\s+){0,2}(?:answers?|points?|examples?|responses?|citations?|sources?|drafts?|posts?)\b/i.test(
+        reference,
+      ));
+  return { sourceQuestion, requested, explicitSource, followUp };
+}
+
+// PostgreSQL's simple text search requires every word in a query. On a
+// first-pass miss, compare a bounded set of content words across libraries.
+function routingTerms(question: string) {
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return [
+    ...new Set(
+      words.filter(
+        (word) =>
+          word.length >= 3 &&
+          !/^(?:the|and|for|from|with|about|what|when|where|why|who|how|does|did|are|was|were|can|could|would|you|your|please|find|show|tell|say|says|posts?|comments?|library|linkedin|twitter)$/.test(
+            word,
+          ),
+      ),
+    ),
+  ].slice(0, 4);
+}
+
 async function selectLibrary(
   service: ReturnType<typeof datasetService>,
   user: string,
   libraries: Library[],
-  question: string,
+  { sourceQuestion, requested, followUp }: ReturnType<typeof routingIntent>,
   previous?: ReturnType<typeof libraryReply>,
 ) {
-  const source = question.match(/\bfrom (?:the )?(linkedin|x|twitter)\b/i)?.[1];
-  const destination =
-    /\b(?:into|as|draft|write|compose|create) (?:an? )?(?:linkedin|x|twitter) posts?\b/gi;
-  const sourceQuestion = question.replace(destination, "").trim();
-  const platformText = source ?? sourceQuestion;
-  const requested = /\blinkedin\b/i.test(platformText)
-    ? "linkedin"
-    : /\b(?:twitter|tweets?)\b|\bx posts?\b|^x$/i.test(platformText)
-      ? "x"
-      : undefined;
   const candidates = libraries.flatMap((workspace) =>
     platforms(workspace)
       .filter((platform) => !requested || platform === requested)
       .map((platform) => ({ workspace, platform })),
   );
-  if (candidates.length <= 1) return candidates[0];
   const previousPlatform = previous?.answer.sources[0]?.platform;
   const isPrevious = (candidate: (typeof candidates)[number]) =>
     String(candidate.workspace.id) === previous?.workspaceId &&
     (!previousPlatform || candidate.platform === previousPlatform);
-  if (
-    !requested &&
-    /^(?:turn|make|rewrite|summari[sz]e|shorten|expand) (?:it|that|this|those)\b/i.test(
-      sourceQuestion,
-    )
-  ) {
-    const prior = candidates.find(isPrevious);
-    if (prior) return prior;
-  }
+  if (!requested && followUp && previous) return candidates.find(isPrevious);
+  if (candidates.length <= 1) return candidates[0];
   const words = ` ${sourceQuestion} `
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ");
+  async function probe(candidate: (typeof candidates)[number], query: string) {
+    if (!query) return 0;
+    const result = await service.search(user, {
+      workspaceId: candidate.workspace.id,
+      query,
+      mode: "keyword",
+      filters: { platform: candidate.platform },
+      limit: 1,
+    });
+    return Number(result.items[0]?.keywordRank ?? 0);
+  }
   const ranked = await Promise.all(
     candidates.map(async (candidate) => {
-      const result = await service.search(user, {
-        workspaceId: candidate.workspace.id,
-        query: sourceQuestion.slice(0, 2000),
-        mode: "keyword",
-        filters: { platform: candidate.platform },
-        limit: 1,
-      });
+      const rank = await probe(candidate, sourceQuestion.slice(0, 2000));
       const topics = Array.isArray(candidate.workspace.topics)
         ? candidate.workspace.topics
         : [];
@@ -80,10 +143,24 @@ async function selectLibrary(
       );
       return {
         ...candidate,
-        rank: Number(result.items[0]?.keywordRank ?? 0) + (topicMatch ? 1 : 0),
+        rank: rank + (topicMatch ? 1 : 0),
       };
     }),
   );
+  if (ranked.every(({ rank }) => rank === 0)) {
+    const terms = routingTerms(sourceQuestion.slice(0, 2000));
+    await Promise.all(
+      ranked.map(async (candidate) => {
+        for (const term of terms) {
+          if (
+            term !== sourceQuestion.toLowerCase() &&
+            (await probe(candidate, term)) > 0
+          )
+            candidate.rank++;
+        }
+      }),
+    );
+  }
   const primary = primaryLibrary(libraries);
   ranked.sort(
     (a, b) =>
@@ -139,25 +216,36 @@ export const chatLibrary: ChatLibrary = {
       .slice(0, priorIndex)
       .findLast((m) => m.role === "user");
     // Resolve the charge scope before the planner makes the first paid call.
+    const forcedLibrary =
+      last?.parts.some(
+        (p) => p.type === "text" && /^\/posts(?:\s|$)/i.test(p.text),
+      ) ?? false;
+    const intent = routingIntent(question);
     const selected = await selectLibrary(
       service,
       user,
       libraries,
-      question,
+      intent,
       previous,
     );
+    // A missing explicit source or a revoked follow-up must fail before the
+    // first debit.
+    if (
+      !selected &&
+      (!intent.requested || forcedLibrary || intent.explicitSource)
+    )
+      throw unavailable();
+    // A bare mention may still get a general answer. Never synthesize from
+    // a different platform if the planner asks for retrieval.
     const plannerWorkspace = selected?.workspace ?? primaryLibrary(libraries);
-    if (!plannerWorkspace) return;
+    if (!plannerWorkspace) throw unavailable();
     abort.throwIfAborted();
     await rememberRelayLibrary(user, String(plannerWorkspace.id));
     const plan = await service.planChat(
       user,
       String(plannerWorkspace.id),
       JSON.stringify({
-        forcedLibrary:
-          last?.parts.some(
-            (p) => p.type === "text" && /^\/posts(?:\s|$)/i.test(p.text),
-          ) ?? false,
+        forcedLibrary,
         previousLibrary: previous
           ? {
               question: priorQuestion ? text(priorQuestion).slice(0, 1000) : "",
@@ -177,6 +265,7 @@ export const chatLibrary: ChatLibrary = {
     );
     if (plan.intent === "general")
       return { kind: "general", text: plan.response };
+    if (!selected) throw unavailable();
     if (question.length > 2000)
       throw new DatasetError(
         "INVALID_QUESTION",
@@ -193,7 +282,6 @@ export const chatLibrary: ChatLibrary = {
         404,
         "The previous post library is no longer available.",
       );
-    if (!selected) throw unavailable();
     const { workspace, platform } = selected;
     const reuse =
       plan.reusePrevious &&
@@ -202,6 +290,15 @@ export const chatLibrary: ChatLibrary = {
       previous.answer.sources[0]?.platform === platform
         ? await this.read(user, previous)
         : undefined;
+    // Do not silently turn requested citation reuse into a fresh search in
+    // another paid workspace. An explicit source switch takes precedence.
+    if (
+      plan.reusePrevious &&
+      previous?.answer.sources.length &&
+      !intent.requested &&
+      !reuse
+    )
+      throw unavailable();
     const context = {
       purpose: plan.purpose,
       ...(reuse
@@ -263,7 +360,12 @@ export const chatLibrary: ChatLibrary = {
         404,
         "No authorized post library is available. Ask your administrator to add one.",
       );
-    const selected = await selectLibrary(service, user, libraries, question);
+    const selected = await selectLibrary(
+      service,
+      user,
+      libraries,
+      routingIntent(question),
+    );
     if (!selected) throw unavailable();
     const { workspace, platform } = selected;
     signal.throwIfAborted();
