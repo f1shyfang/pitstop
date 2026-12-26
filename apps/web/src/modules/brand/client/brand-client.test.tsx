@@ -370,6 +370,164 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Brand promotion expiry", () => {
+  async function mountOffer({ delayProfile = false } = {}) {
+    vi.useFakeTimers();
+    const pending = mockFetch();
+    const promotion = { text: "Two for one", lastDay: "2026-03-08" };
+    const profile = {
+      ...createEmptyProfile("workspace-a"),
+      revision: 7,
+      promotion,
+    };
+    const context = {
+      ...profile,
+      observedAt: "2026-03-09T03:59:59.000Z",
+      promotionExpiresAt: "2026-03-09T04:00:00.000Z",
+      timezone: "America/New_York",
+      timezoneSource: "workspace",
+      media: [],
+      mediaAvailable: false,
+      mediaNextCursor: null,
+    };
+    render(<BrandProfileHost />);
+    await act(async () => {
+      if (!delayProfile) pending[0].resolve(jsonResponse(profile));
+      pending[1].resolve(jsonResponse(context));
+    });
+    return { pending, profile, context };
+  }
+
+  it("rechecks context at midnight even while the profile is still loading", async () => {
+    const { pending, profile, context } = await mountOffer({
+      delayProfile: true,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(pending).toHaveLength(3);
+    expect(pending[2].path).toBe("/api/brand/workspace-a/context");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_000);
+      pending[0].resolve(jsonResponse(profile));
+    });
+    expect(screen.queryByText(/Active through/)).toBeNull();
+    await act(async () =>
+      pending[2].resolve(
+        jsonResponse({
+          ...context,
+          promotion: null,
+          promotionExpiresAt: null,
+          observedAt: context.promotionExpiresAt,
+        }),
+      ),
+    );
+    expect(screen.getByText(/Expired through 2026-03-08/)).toBeTruthy();
+  });
+
+  it("waits for the remaining server interval if a recheck still reports active", async () => {
+    const { pending, context } = await mountOffer();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      pending[2].resolve(
+        jsonResponse({ ...context, observedAt: "2026-03-09T03:59:59.750Z" }),
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(249);
+    });
+    expect(pending).toHaveLength(3);
+    expect(screen.getByText(/Active through/)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(pending).toHaveLength(4);
+    expect(pending[3].path).toBe("/api/brand/workspace-a/context");
+  });
+
+  it("cancels the pending expiry when the owner clears the offer", async () => {
+    const { pending, profile, context } = await mountOffer();
+    fireEvent.click(getButtonByName("No offer"));
+    expect(pending[2].method).toBe("DELETE");
+    const cleared = { ...profile, revision: 8, promotion: null };
+    await act(async () =>
+      pending[2].resolve(jsonResponse({ profile: cleared })),
+    );
+    await act(async () => {
+      pending[3].resolve(jsonResponse(cleared));
+      pending[4].resolve(
+        jsonResponse({ ...context, ...cleared, promotionExpiresAt: null }),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(screen.getByText("No promotion saved.")).toBeTruthy();
+    expect(pending).toHaveLength(5);
+  });
+
+  it("leaves status unavailable and the draft intact if the expiry check fails", async () => {
+    const { pending } = await mountOffer();
+    fireEvent.change(screen.getByLabelText("Your current offer"), {
+      target: { value: "Draft after outage" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      pending[2].reject(new TypeError("Offline"));
+    });
+    expect(
+      screen.getByText(/Status unavailable until workspace context loads/),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Your current offer")).toHaveProperty(
+      "value",
+      "Draft after outage",
+    );
+    expect(getButtonByName("Retry Brand context").disabled).toBe(false);
+  });
+
+  it("rechecks the offer at server midnight without discarding a later draft", async () => {
+    const { pending, context } = await mountOffer();
+    fireEvent.change(screen.getByLabelText("Your current offer"), {
+      target: { value: "Future offer" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    expect(
+      screen.getByText(
+        /Active through 2026-03-08 inclusive [(]America\/New_York[)]/,
+      ),
+    ).toBeTruthy();
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(pending).toHaveLength(3);
+    expect(pending[2].path).toBe("/api/brand/workspace-a/context");
+    expect(screen.queryByText(/Active through/)).toBeNull();
+    await act(async () =>
+      pending[2].resolve(
+        jsonResponse({
+          ...context,
+          promotion: null,
+          observedAt: context.promotionExpiresAt,
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        /Expired through 2026-03-08 inclusive [(]America\/New_York[)]/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Your current offer")).toHaveProperty(
+      "value",
+      "Future offer",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(pending).toHaveLength(3);
+  });
+});
+
 describe("Brand products profile load ownership", () => {
   it("keeps the successful Strict Mode replay load clear of the abandoned attempt's error", async () => {
     const pending = mockFetch();
@@ -2190,7 +2348,7 @@ function completedRefresh(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
-async function openCompletedRefresh() {
+async function startRefreshPolling() {
   const pending = mockFetch();
   const view = render(<BrandProfileHost />);
   await waitFor(() => expect(pending).toHaveLength(2));
@@ -2206,10 +2364,47 @@ async function openCompletedRefresh() {
     jsonResponse({ jobId: refreshId, replayed: false, status: "queued" }),
   );
   await waitFor(() => expect(pending).toHaveLength(4));
+  return { pending, view };
+}
+async function openCompletedRefresh() {
+  const { pending, view } = await startRefreshPolling();
   pending[3].resolve(jsonResponse(completedRefresh()));
   await screen.findByRole("checkbox");
   return { pending, view };
 }
+it("stops polling without cancelling the website job and checks the same job again", async () => {
+  const { pending } = await startRefreshPolling();
+  const path = `/api/brand/workspace-a/refresh/${refreshId}`;
+  expect(pending[3]).toMatchObject({ method: "GET", path });
+  fireEvent.click(getButtonByName("Stop checking"));
+  expect(pending[3].signal?.aborted).toBe(true);
+  fireEvent.click(getButtonByName("Check status"));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  expect(pending[4]).toMatchObject({ method: "GET", path });
+  pending[4].resolve(jsonResponse(completedRefresh()));
+  await screen.findByRole("checkbox");
+  await act(async () =>
+    pending[3].resolve(
+      jsonResponse(
+        completedRefresh({
+          status: "running",
+          jobRevision: 1,
+          suggestions: [],
+        }),
+      ),
+    ),
+  );
+  expect(screen.getByRole("checkbox")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Stop checking" })).toBeNull();
+  expect(pending.map((item) => item.method)).toEqual([
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+    "GET",
+  ]);
+});
+
 async function resolveRefreshRead(
   pending: PendingFetch[],
   from: number,

@@ -659,6 +659,7 @@ try {
         }),
       }),
       offer = `Exact launch wording ${runId}`;
+    const contextPath = profilePath.replace(/\/profile$/, "/context");
     for (const [lastDay, status] of [
       ["2099-12-31", "Active"],
       ["2000-01-01", "Expired"],
@@ -691,10 +692,17 @@ try {
       await expect(message).toContainText(
         `${status} through ${lastDay} inclusive`,
       );
-      expect((await api(profilePath)).promotion).toMatchObject({
-        text: offer,
-        lastDay,
-      });
+      await expect(message).toContainText("inclusive (UTC fallback)");
+      const saved = await api(profilePath);
+      const context = await api(contextPath);
+      expect(saved.promotion).toEqual({ text: offer, lastDay });
+      expect(context.revision).toBe(saved.revision);
+      expect(context.promotion).toEqual(
+        status === "Active" ? saved.promotion : null,
+      );
+      expect(context.promotionExpiresAt).toBe(
+        status === "Active" ? "2100-01-01T00:00:00.000Z" : null,
+      );
       await capture(`brand-${status.toLowerCase()}-promotion-saved-reloaded`);
     }
     const clearPromotionResponse = page.waitForResponse(
@@ -716,6 +724,7 @@ try {
     await expect(
       page.getByText("No promotion saved.", { exact: true }),
     ).toBeVisible();
+    expect((await api(contextPath)).promotion).toBeNull();
     await capture("brand-promotion-cleared");
     await page.goto(`${state.url}/brand/products`);
     const sellingModeSave = page.waitForResponse(
@@ -968,6 +977,23 @@ try {
       await expect(
         secondSessionPage.locator("button.workspace-select"),
       ).toContainText(primaryName);
+      const signedIn = (target) =>
+        target.evaluate(() => ({
+          session: globalThis.Clerk?.session?.id,
+          user: globalThis.Clerk?.user?.id,
+        }));
+      const [first, second] = await Promise.all([
+        signedIn(page),
+        signedIn(secondSessionPage),
+      ]);
+      if (
+        !first.session ||
+        !second.session ||
+        first.session === second.session ||
+        first.user !== user.id ||
+        second.user !== user.id
+      )
+        throw Error("Expected two distinct sessions for the same Clerk user");
       const secondSessionProfile = await api(profilePath, secondSessionPage);
       if (
         secondSessionProfile.fields.name?.value !== `Saved Brand ${runId}` ||
@@ -1008,6 +1034,7 @@ try {
             profile: secondSessionProfile,
             authorizedSession:
               "fresh Clerk sign-in for the same disposable test user",
+            distinctSessions: true,
           },
           null,
           2,

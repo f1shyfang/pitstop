@@ -134,7 +134,7 @@ export function createPlanningIdentityPorts(
       const mutationRole =
         path.endsWith("/approve") ||
         (path.endsWith("/research") && command.method !== "GET") ||
-        path === "audiences" ||
+        (path === "audiences" && command.method !== "GET") ||
         path === "relay-policy-accounts" ||
         path.startsWith("audiences/") ||
         (path.startsWith("relay-policies/") && command.method === "PATCH")

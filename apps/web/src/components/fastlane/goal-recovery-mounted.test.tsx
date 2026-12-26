@@ -113,6 +113,7 @@ function setup(
   objective: (init?: RequestInit) => Promise<Response>,
   brand: () => Response | Promise<Response> = () =>
     response({ workspaceId: fixture.identity.workspace, fields: {} }),
+  audiences = () => response({ items: [] }),
 ) {
   const paths: string[] = [];
   vi.stubGlobal(
@@ -132,7 +133,8 @@ function setup(
         ).toBe(fixture.identity.workspace);
         return objective(init);
       }
-      if (pathname.endsWith("/audiences") || pathname.endsWith("/campaigns"))
+      if (pathname.endsWith("/audiences")) return Promise.resolve(audiences());
+      if (pathname.endsWith("/campaigns"))
         return Promise.resolve(response({ items: [] }));
       throw new Error(`Unexpected controlled path ${pathname}`);
     }),
@@ -172,6 +174,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Goal recovery with mounted Identity and Planning transport", () => {
+  it.each([403, 404])(
+    "keeps the goal available after a restricted audience read (%i)",
+    async (status) => {
+      fixture.identity.role = "member";
+      let reads = 0;
+      const paths = setup(
+        async () => response({ text: "Shared goal", version: 1 }),
+        undefined,
+        () => {
+          // Stop a regression from remounting indefinitely.
+          if (++reads > 1) return response({ items: [] });
+          return response(
+            {
+              code: status === 403 ? "FORBIDDEN" : "NOT_FOUND",
+              message: "Audience unavailable",
+            },
+            status,
+          );
+        },
+      );
+      render(
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>,
+      );
+      await screen.findByText("Shared goal", { exact: false });
+      await open();
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Mine",
+      );
+      expect(reads).toBe(1);
+      expect(
+        paths.filter((path) => path === "/api/identity/bootstrap"),
+      ).toHaveLength(2);
+    },
+  );
+
   it("offers editable presets for the current Brand and only saves on explicit submission", async () => {
     const writes: unknown[] = [];
     let current = { text: "Original", version: 4 };
