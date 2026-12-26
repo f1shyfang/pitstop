@@ -1231,7 +1231,7 @@ describe.skipIf(!databaseUrl)(
       ).toEqual([{ total: 0 }]);
     });
 
-    it("persists the mounted manual goal, angles and exact brief lifecycle through owner approval and revision", async () => {
+    async function readyManualDraft() {
       if (!fixture) throw new Error("Missing Planning fixture");
       expect(await enrollDefault()).toMatchObject({
         mutationBindingReady: true,
@@ -1338,6 +1338,30 @@ describe.skipIf(!databaseUrl)(
       expect(Number.isSafeInteger(brandRef.expectedKnowledgeRevision)).toBe(
         true,
       );
+      return {
+        campaign,
+        goal,
+        draft,
+        angles,
+        selected,
+        brandRef,
+        audience,
+        connection,
+      };
+    }
+
+    it("persists the mounted manual goal, angles and exact brief lifecycle through owner approval and revision", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const {
+        campaign,
+        goal,
+        draft,
+        angles,
+        selected,
+        brandRef,
+        audience,
+        connection,
+      } = await readyManualDraft();
       const reviewKey = randomUUID();
       const reviewInput = { expectedVersion: draft.version, brandRef };
       const reviewed = await data(
@@ -1411,12 +1435,56 @@ describe.skipIf(!databaseUrl)(
       expect(
         await data(mounted("GET", `campaigns/${campaign.id}`)),
       ).toMatchObject({ state: "draft", version: revised.campaign.version });
-      const editedAngle = await data(
+      // Reusing an angle in a second draft must not couple their selections.
+      const other = await data(
+        mounted("POST", "campaigns", { audienceId: audience.id }),
+      );
+      await data(
+        mounted("PATCH", `campaigns/${other.id}`, {
+          expectedVersion: other.version,
+          angleIds: selected,
+        }),
+      );
+      const renamed = await data(
         mounted("PATCH", `angles/${angles[0].id}`, {
           expectedVersion: angles[0].version,
           name: "Renamed manual angle",
+        }),
+      );
+      expect(renamed.description).toBe(angles[0].description);
+      const editedAngle = await data(
+        mounted("PATCH", `angles/${angles[0].id}`, {
+          expectedVersion: renamed.version,
           description: "Edited after immutable review",
         }),
+      );
+      expect(editedAngle.name).toBe("Renamed manual angle");
+      const incomplete = await data(
+        mounted("PATCH", `campaigns/${campaign.id}`, {
+          expectedVersion: revised.campaign.version,
+          angleIds: selected.slice(1),
+          currentStep: 1,
+        }),
+      );
+      bound.sessionId = "reopen-partial-selection";
+      expect(
+        await data(mounted("GET", `campaigns/${campaign.id}`)),
+      ).toMatchObject({
+        angleIds: selected.slice(1),
+        currentStep: 1,
+      });
+      const activeAngles = () =>
+        data(
+          mounted("GET", "angles", undefined, randomUUID(), {
+            audienceId: audience.id,
+          }),
+        );
+      expect((await activeAngles()).items).toContainEqual(editedAngle);
+      expect(await data(mounted("GET", `campaigns/${other.id}`))).toMatchObject(
+        { angleIds: selected },
+      );
+      expect(await data(mounted("GET", `briefs/${reviewed.briefId}`))).toEqual(
+        originalBrief,
       );
       expect(
         (
@@ -1431,11 +1499,32 @@ describe.skipIf(!databaseUrl)(
           expectedVersion: editedAngle.version,
         }),
       );
+      bound.sessionId = "reopen-after-archive";
+      expect((await activeAngles()).items).not.toContainEqual(
+        expect.objectContaining({ id: editedAngle.id }),
+      );
+      const retained = await data(mounted("GET", `campaigns/${other.id}`));
+      expect(retained.angleIds).toEqual(selected);
+      expect(
+        await mounted("PATCH", `campaigns/${other.id}`, {
+          expectedVersion: retained.version,
+          currentStep: 2,
+        }),
+      ).toMatchObject({
+        status: 422,
+        body: { error: { code: "VALIDATION_ERROR" } },
+      });
+      await data(
+        mounted("POST", `campaigns/${other.id}/archive`, {
+          expectedVersion: retained.version,
+        }),
+      );
       const successorAngles = angles.slice(1, 6).map((angle) => angle.id);
       const changed = await data(
         mounted("PATCH", `campaigns/${campaign.id}`, {
-          expectedVersion: revised.campaign.version,
+          expectedVersion: incomplete.version,
           angleIds: successorAngles,
+          currentStep: 5,
         }),
       );
       expect(
@@ -1450,6 +1539,12 @@ describe.skipIf(!databaseUrl)(
         }),
       );
       expect(nextReview.briefId).not.toBe(reviewed.briefId);
+      const successor = await data(
+        mounted("GET", `briefs/${nextReview.briefId}`),
+      );
+      expect(
+        successor.snapshot.angles.map((angle: { id: string }) => angle.id),
+      ).toEqual(successorAngles);
       expect(
         await mounted("POST", `campaigns/${campaign.id}/approve`, {
           expectedVersion: nextReview.campaign.version,
@@ -1498,6 +1593,151 @@ describe.skipIf(!databaseUrl)(
         await fixture.client`SELECT used::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='planning.campaigns'`;
       expect(usage.used).toBe("0");
     }, 60_000);
+
+    // Hold the selected angle while the first request reaches it. Observe
+    // the second request blocked on the first before releasing either.
+    async function raceAngleCommands(
+      angleId: string,
+      first: () => ReturnType<typeof mounted>,
+      second: () => ReturnType<typeof mounted>,
+    ) {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const { client } = fixture;
+      const waiter = async (blocker: number) => {
+        const deadline = Date.now() + 2_000;
+        while (Date.now() < deadline) {
+          const [row] = await client`
+            SELECT pid FROM pg_stat_activity
+            WHERE datname=current_database() AND ${blocker}::int=ANY(pg_blocking_pids(pid))
+          `;
+          if (row) return Number(row.pid);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        throw new Error("Did not observe the expected Planning lock wait");
+      };
+      const pending: ReturnType<typeof mounted>[] = [];
+      try {
+        await client.begin(async (tx) => {
+          const [lock] =
+            await tx`SELECT pg_backend_pid() AS pid FROM planning_angles
+            WHERE workspace_id=${workspaceId} AND id=${angleId} FOR UPDATE`;
+          pending.push(first());
+          const firstPid = await waiter(lock.pid);
+          pending.push(second());
+          await waiter(firstPid);
+        });
+        return await Promise.all(pending);
+      } finally {
+        await Promise.allSettled(pending);
+      }
+    }
+
+    for (const action of ["review", "approve"] as const)
+      for (const mutation of ["edit", "archive"] as const)
+        it.each(["campaign", "angle"] as const)(
+          `serializes ${action} against angle ${mutation} with %s first`,
+          async (first) => {
+            if (!fixture) throw new Error("Missing Planning fixture");
+            const { draft, campaign, angles, brandRef } =
+              await readyManualDraft();
+            const path = `campaigns/${campaign.id}`;
+            const reviewInput = { expectedVersion: draft.version, brandRef };
+            const reviewed =
+              action === "approve"
+                ? await data(mounted("POST", `${path}/review`, reviewInput))
+                : null;
+            const key = randomUUID();
+            const transition = () =>
+              mounted(
+                "POST",
+                `${path}/${action}`,
+                reviewed
+                  ? {
+                      expectedVersion: reviewed.campaign.version,
+                      briefId: reviewed.briefId,
+                    }
+                  : reviewInput,
+                key,
+              );
+            const angle = angles[0];
+            const edit = {
+              name: "Revised story",
+              description: "Complete replacement description",
+            };
+            const mutate = () =>
+              mutation === "edit"
+                ? mounted("PATCH", `angles/${angle.id}`, {
+                    expectedVersion: angle.version,
+                    ...edit,
+                  })
+                : mounted("POST", `angles/${angle.id}/archive`, {
+                    expectedVersion: angle.version,
+                  });
+            const [outcome, change] =
+              first === "campaign"
+                ? await raceAngleCommands(angle.id, transition, mutate)
+                : (
+                    await raceAngleCommands(angle.id, mutate, transition)
+                  ).reverse();
+            expect(change.status, JSON.stringify(change.body)).toBe(200);
+            expect(change.body.data).toMatchObject({
+              id: angle.id,
+              version: angle.version + 1,
+              ...(mutation === "edit" ? edit : { active: false }),
+            });
+            bound.sessionId = "reopened-after-race";
+            const current = await data(mounted("GET", path));
+            if (first === "campaign") {
+              expect(outcome.status, JSON.stringify(outcome.body)).toBe(200);
+              expect(current.state).toBe(reviewed ? "approved" : "review");
+            } else {
+              expect(outcome.status, JSON.stringify(outcome.body)).toBe(
+                reviewed ? 403 : 409,
+              );
+              expect(current.state).toBe(reviewed ? "review" : "draft");
+              if (!reviewed) {
+                expect(outcome.body.error.code).toBe("CONFLICT");
+                expect(
+                  await fixture.client`SELECT id FROM planning_briefs WHERE workspace_id=${workspaceId} AND campaign_id=${campaign.id}`,
+                ).toHaveLength(0);
+                const retry = await transition();
+                expect(retry.status, JSON.stringify(retry.body)).toBe(
+                  mutation === "edit" ? 200 : 422,
+                );
+                if (mutation === "archive") {
+                  expect((await data(mounted("GET", path))).state).toBe(
+                    "draft",
+                  );
+                  expect(
+                    await fixture.client`SELECT id FROM planning_briefs WHERE workspace_id=${workspaceId} AND campaign_id=${campaign.id}`,
+                  ).toHaveLength(0);
+                  return;
+                }
+              }
+            }
+            const brief = await data(mounted("GET", `${path}/briefs`));
+            if (reviewed) expect(brief.id).toBe(reviewed.briefId);
+            const expected = angles
+              .slice(0, 5)
+              .map(({ id, name, description }) => ({
+                id,
+                name,
+                description,
+                provenance: "manual",
+              }));
+            if (first === "angle" && !reviewed)
+              Object.assign(expected[0], edit);
+            expect(brief.snapshot.angles).toEqual(expected);
+            const events =
+              await fixture.client`SELECT kind FROM planning_brief_events WHERE workspace_id=${workspaceId} AND brief_id=${brief.id} ORDER BY campaign_version`;
+            expect(events.map((row) => row.kind)).toEqual(
+              current.state === "approved"
+                ? ["submitted", "approved"]
+                : ["submitted"],
+            );
+          },
+          60_000,
+        );
 
     it("records one creation and one archive for repeated requests", async () => {
       const createKey = randomUUID();
