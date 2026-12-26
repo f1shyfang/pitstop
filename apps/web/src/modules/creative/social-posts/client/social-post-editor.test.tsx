@@ -50,7 +50,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-function fixture() {
+function fixture(mode = "brand_only") {
   const calls: string[] = [];
   let purpose = "prepare",
     operationId = "";
@@ -61,7 +61,7 @@ function fixture() {
     const send = (value: unknown, status = 200) =>
       Response.json(value, { status });
     if (path === "capabilities")
-      return send({ available: true, modes: ["brand_only"] });
+      return send({ available: true, modes: [mode] });
     if (path === "briefs")
       return send(body ? brief : { selection: { subject, platform: "x" } });
     if (path.endsWith("-quote")) {
@@ -125,14 +125,21 @@ function fixture() {
       return send({
         previewId: "preview",
         signature: "signature",
-        mode: "brand_only",
+        mode,
         brief,
         facts: ["Identity", "Business summary"].map((statement) => ({
           statement,
           qualifiers: [],
         })),
         rules: [],
-        examples: [],
+        examples:
+          mode === "rag"
+            ? ["one", "two"].map((sourceId) => ({
+                sourceId,
+                platform: "x",
+                body: `Sample ${sourceId}`,
+              }))
+            : [],
       });
     if (path === "contexts/preview/confirm")
       return send({
@@ -152,10 +159,13 @@ function fixture() {
   render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
   return { server, calls };
 }
-async function fill() {
+async function fill(mode = "Brand only") {
   await click("Create social post");
-  fireEvent.click(await screen.findByRole("radio", { name: "Brand only" }));
-  expect(screen.queryByRole("radio", { name: "Brand + examples" })).toBeNull();
+  fireEvent.click(await screen.findByRole("radio", { name: mode }));
+  if (mode === "Brand only")
+    expect(
+      screen.queryByRole("radio", { name: "Brand + examples" }),
+    ).toBeNull();
   for (const name of ["Audience", "Topic", "Objective", "Takeaway"])
     fireEvent.change(screen.getByRole("textbox", { name }), {
       target: { value: name },
@@ -320,4 +330,54 @@ it("retries the status read after a completed enqueue without offering a second 
   expect(
     calls.filter((path) => path.endsWith("/generation-quote")),
   ).toHaveLength(1);
+}, 12000);
+
+it("excludes references locally, invalidates confirmation and requires a fresh quote and consent", async () => {
+  const { calls, server } = fixture("rag");
+  await fill("Brand + examples");
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  const exclude = await screen.findByRole("checkbox", {
+    name: "Exclude example 1",
+  });
+  const count = calls.length;
+  fireEvent.click(exclude);
+  expect(screen.queryByRole("button", { name: "Confirm sources" })).toBeNull();
+  await click("Return to brief with exclusions");
+  expect(screen.queryByText("Sample one")).toBeNull();
+  expect(calls).toHaveLength(count);
+  await click("Get preparation quote");
+  await screen.findByRole("checkbox", {
+    name: "I approve this cost and processing",
+  });
+  expect(button("Start preparation").disabled).toBe(true);
+  const quotes = server.mock.calls
+    .filter(([url]) => url.endsWith("/preparation-quote"))
+    .map(([, init]) => JSON.parse(String(init.body)));
+  expect(quotes.map((q) => q.exclusions)).toEqual([[], ["one"]]);
+  expect(quotes[1].operationId).not.toBe(quotes[0].operationId);
+  expect(calls.filter((path) => path.endsWith("/preparations"))).toHaveLength(
+    1,
+  );
+}, 12000);
+
+it("removes reviewed references if permission is revoked on confirmation", async () => {
+  const { server } = fixture("rag");
+  await fill("Brand + examples");
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await screen.findByText("Sample one");
+  server.mockResolvedValueOnce(
+    Response.json({ error: { code: "SOURCE_QUARANTINED" } }, { status: 409 }),
+  );
+  await click("Confirm sources");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Access changed",
+  );
+  expect(screen.queryByText("Sample one")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Get generation quote" }),
+  ).toBeNull();
 }, 12000);

@@ -1315,3 +1315,49 @@ it.each([true, false])(
     expect(keys[1]).toBe(keys[0]);
   },
 );
+
+it("suggests prompts for the current Planning task without creating a thread or sharing workspace data", async () => {
+  fixture.path = "/home/planning/new";
+  const view = render(<Pitstop />);
+  const input = (await screen.findByRole("textbox", {
+    name: "Message Guido",
+  })) as HTMLTextAreaElement;
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const changelog = "Turn this changelog into a post.";
+  const original = "Release notes: exported reports now preserve dates.";
+  fireEvent.change(input, { target: { value: original } });
+  expect(screen.queryByText(changelog)).toBeNull();
+  click("Suggest a prompt");
+  expect(screen.getByText(/Suggestions for Studio/)).toBeTruthy();
+  expect(screen.getByText(/define a measurable goal/)).toBeTruthy();
+  click("Campaign");
+  expect(screen.queryByText(changelog)).toBeNull();
+  expect(screen.getByText(/Plan a launch campaign/)).toBeTruthy();
+  click("Campaign");
+  click(changelog);
+  expect(input.value).toEqual(`${original}\n\n${changelog}`);
+  expect(document.activeElement).toBe(input);
+  expect(fixture.planningFetch).not.toHaveBeenCalled();
+  click("Suggest a prompt");
+  fixture.state.selectedWorkspace = {
+    id: "workspace-2",
+    name: "Second",
+    role: "member",
+  };
+  fixture.state.generation++;
+  view.rerender(<Pitstop />);
+  expect(screen.queryByText(/Suggestions for Studio/)).toBeNull();
+  expect(
+    (
+      screen.getByRole("textbox", {
+        name: "Message Guido",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("");
+  click("Suggest a prompt");
+  expect(screen.getByText(/Suggestions for Second/)).toBeTruthy();
+  expect(screen.getByText(/questions to ask my team/)).toBeTruthy();
+  expect(screen.queryByText(/define a measurable goal/)).toBeNull();
+  expect(fixture.planningFetch).not.toHaveBeenCalled();
+});
