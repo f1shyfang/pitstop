@@ -44,6 +44,10 @@ function CampaignRoute() {
   );
 }
 
+// Valid IDs mount suggestion history alongside the angle list.
+const archived = "20000000-0000-4000-8000-000000000001";
+const replacement = "20000000-0000-4000-8000-000000000002";
+
 function mountCampaign(
   status: number,
   inaccessible: "campaign" | "audiences" | "angles" = "campaign",
@@ -51,7 +55,7 @@ function mountCampaign(
   const member = {
     id: "primary",
     name: "Primary",
-    role: inaccessible === "audiences" ? "member" : "owner",
+    role: inaccessible === "campaign" ? "owner" : "member",
     joinedAt: "2026-01-01T00:00:00Z",
   };
   const calls = { bootstraps: 0, campaigns: 0, member: true };
@@ -79,7 +83,7 @@ function mountCampaign(
             version: 1,
             state: "draft",
             currentStep: 1,
-            audienceId: inaccessible === "angles" ? "archived" : null,
+            audienceId: inaccessible === "angles" ? archived : null,
             angleIds: [],
             accountRefs: [],
           },
@@ -100,13 +104,36 @@ function mountCampaign(
           { error: { code: "FORBIDDEN", message: "Owner required." } },
           { status },
         );
-      return Response.json({ data: { items: [] } });
+      return Response.json({
+        data: {
+          items: [
+            {
+              id: replacement,
+              label: "Local customers",
+              active: true,
+              version: 1,
+            },
+          ],
+        },
+      });
     }
-    if (path === "/api/planning/angles?audienceId=archived&workspaceId=primary")
+    if (
+      path ===
+        `/api/planning/angles?audienceId=${archived}&workspaceId=primary` ||
+      path ===
+        `/api/planning/angle-suggestions?audienceId=${archived}&workspaceId=primary`
+    )
       return Response.json(
         { error: { code: "NOT_FOUND", message: "Audience not found." } },
         { status },
       );
+    if (
+      path ===
+        `/api/planning/angles?audienceId=${replacement}&workspaceId=primary` ||
+      path ===
+        `/api/planning/angle-suggestions?audienceId=${replacement}&workspaceId=primary`
+    )
+      return Response.json({ data: { items: [], nextCursor: null } });
     if (path === "/api/planning/objective?workspaceId=primary")
       return Response.json({ data: null });
     throw Error(`Unexpected route ${path}`);
@@ -123,22 +150,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Direct campaign access with mounted workspace membership", () => {
-  it.each([
-    ["audiences", 403, "Audience details are unavailable right now."],
-    ["angles", 404, "Audience not found."],
-  ] as const)(
-    "keeps the authorized draft visible when %s cannot load",
-    async (resource, status, message) => {
-      const calls = mountCampaign(status, resource);
-      await screen.findByText(message);
-      expect(
-        screen.getByRole("heading", {
-          name: "Choose an audience and five distinct angles",
-        }),
-      ).toBeTruthy();
-      expect(calls).toMatchObject({ bootstraps: 2, campaigns: 1 });
-    },
-  );
+  it("keeps the authorized draft visible when audiences cannot load", async () => {
+    const calls = mountCampaign(403, "audiences");
+    await screen.findByText("Audience details are unavailable right now.");
+    expect(
+      screen.getByRole("heading", {
+        name: "Choose an audience and five distinct angles",
+      }),
+    ).toBeTruthy();
+    expect(calls).toMatchObject({ bootstraps: 2, campaigns: 1 });
+  });
+
+  it("lets a member replace an archived audience after angles and suggestion history both return 404", async () => {
+    const calls = mountCampaign(404, "angles");
+    await screen.findByText("Audience not found.");
+    await screen.findByText(
+      "Angle request history could not be loaded. Refresh history.",
+    );
+    const audience = screen.getByRole("combobox", { name: "Audience" });
+    fireEvent.change(audience, { target: { value: replacement } });
+    await screen.findByText("No saved angle requests for this audience.");
+    expect(audience).toHaveProperty("value", replacement);
+    expect(screen.queryByText("Audience not found.")).toBeNull();
+    expect(calls).toMatchObject({ bootstraps: 3, campaigns: 1 });
+  });
+
   it.each([403, 404])(
     "rechecks membership once after %i and removes the route if membership is lost on retry",
     async (status) => {
