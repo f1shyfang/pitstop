@@ -259,3 +259,73 @@ export function relevantExamples(
     )
     .map((r) => r.exampleId);
 }
+
+// Preview evidence is intentionally unsigned for dispatch. Only confirmation
+// may create an admission window, and recovery never receives one.
+export function sealPreview(
+  input: Omit<ContextInput, "confirmedAt" | "generationAdmissionUntil">,
+  id: string,
+  now: number,
+): Context {
+  assertFactValidity(input.facts, now);
+  const until = Math.min(
+    now + 30 * 60_000,
+    ...input.facts.map((f) =>
+      f.validUntil ? Date.parse(f.validUntil) : Infinity,
+    ),
+  );
+  return confirmedContext({
+    ...input,
+    id,
+    confirmedAt: new Date(now).toISOString(),
+    generationAdmissionUntil:
+      input.use === "generation" ? new Date(until).toISOString() : null,
+  });
+}
+
+export function reviewedExamples(
+  result: Preparation,
+  candidates: readonly Omit<ContextInput["examples"][number], "relevant">[],
+  input: Pick<ContextInput, "facts" | "mode" | "brief" | "exclusions" | "use">,
+): ContextInput["examples"] {
+  const ids = candidates.map((e) => e.ref.id);
+  if (
+    !uniqueIds(ids) ||
+    !uniqueIds(input.exclusions) ||
+    (input.mode === "brand_only" && ids.length) ||
+    candidates.some(
+      (e) =>
+        e.platform !== input.brief.platform ||
+        input.exclusions.includes(e.ref.id) ||
+        codePoints(e.body) > 5000,
+    )
+  )
+    throw new SocialPostError("INVALID_EXAMPLE", 422);
+  const relevant = new Set(
+    relevantExamples(
+      result,
+      ids,
+      input.facts.map((f) => f.ref.id),
+    ),
+  );
+  const kept: ContextInput["examples"] = [];
+  const canonicals = new Set<string>();
+  const authors = new Map<string, number>();
+  for (const example of candidates) {
+    if (!relevant.has(example.ref.id) || canonicals.has(example.canonicalId))
+      continue;
+    if (example.authorId) {
+      const count = authors.get(example.authorId) ?? 0;
+      if (count >= 2) continue;
+      authors.set(example.authorId, count + 1);
+    }
+    canonicals.add(example.canonicalId);
+    kept.push({ ...example, relevant: true });
+    if (kept.length === 5) break;
+  }
+  if (input.use === "revision_recovery" && kept.length !== candidates.length)
+    throw new SocialPostError("RECOVERY_SCOPE_MISMATCH", 422);
+  if (input.mode === "rag" && kept.length < 2)
+    throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
+  return kept;
+}
