@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/brand/[workspaceId]/pdf-preview/route";
 import { notFound } from "@/lib/api/errors";
@@ -124,3 +125,26 @@ it("discards private previews if access or knowledge changes during extraction",
     expect(await result.text()).not.toContain("Private");
   }
 });
+
+it.each(["127.0.0.1", "[::1]"])(
+  "checks the exact Host when Next normalizes %s to localhost",
+  async (address) => {
+    const app = `http://${address}:3000`;
+    vi.stubEnv("APP_ORIGIN", app);
+    const preview = (host: string) =>
+      GET(new NextRequest(app, { headers: { host } }), context);
+    expect(await (await preview(`${address}:3000`)).json()).toMatchObject({
+      data: { available: true },
+    });
+    for (const host of [
+      "localhost:3000",
+      "other.test:3000",
+      `${address}:3001`,
+    ]) {
+      expect(await (await preview(host)).json()).toMatchObject({
+        data: { available: false },
+      });
+    }
+    expect(read).toHaveBeenCalledOnce();
+  },
+);

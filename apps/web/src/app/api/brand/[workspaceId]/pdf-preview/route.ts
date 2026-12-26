@@ -18,13 +18,21 @@ const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function enabled(request: Request, workspaceId: string) {
   const origin = new URL(request.url);
+  const app = URL.parse(process.env.APP_ORIGIN ?? "");
   const database = URL.parse(process.env.DATABASE_URL ?? "");
   return (
     process.env.NODE_ENV === "development" &&
     z.uuid().safeParse(workspaceId).success &&
     process.env.BRAND_PDF_WORKSPACE_ID === workspaceId &&
-    origin.origin === process.env.APP_ORIGIN &&
-    loopback.has(origin.hostname) &&
+    app &&
+    app.origin === process.env.APP_ORIGIN &&
+    loopback.has(app.hostname) &&
+    // NextRequest rewrites loopback IPs to localhost. Keep the actual Host
+    // pinned to the configured address and require the same scheme and port.
+    (request.headers.get("host") ?? origin.host) === app.host &&
+    origin.protocol === app.protocol &&
+    origin.port === app.port &&
+    (origin.hostname === app.hostname || origin.hostname === "localhost") &&
     database &&
     ["postgresql:", "postgres:"].includes(database.protocol) &&
     loopback.has(database.hostname) &&
