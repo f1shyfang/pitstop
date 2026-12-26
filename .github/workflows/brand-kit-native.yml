@@ -529,6 +529,7 @@ jobs:
             src/modules/identity/infrastructure/native-postgres.integration.test.ts \
             src/modules/identity/infrastructure/workspace-create-pilot.postgres.integration.test.ts \
             src/modules/identity/infrastructure/workspace-create-pilot-failure.postgres.integration.test.ts \
+            src/modules/identity/client/settings-preferences.postgres.integration.test.tsx \
             src/modules/identity/application/actor-preferences.postgres.integration.test.ts \
             src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts \
             src/modules/identity/application/invitation-create.test.ts \

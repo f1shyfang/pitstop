@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type postgres from "postgres";
 import { creativeDeletionNativeTarget } from "@/test/creative-deletion-native-target";
 
@@ -84,12 +85,12 @@ export async function migrateIdentitySchema(
   namespace: string,
 ) {
   assert(/^[a-z_]+_[a-f0-9]{32}$/.test(namespace));
-  const root = new URL("../../../../", import.meta.url);
+  const root = resolve(import.meta.dirname, "../../../..");
   const { entries } = JSON.parse(
-    await readFile(new URL("drizzle/meta/_journal.json", root), "utf8"),
+    await readFile(resolve(root, "drizzle/meta/_journal.json"), "utf8"),
   );
   const { canonicalSql } = JSON.parse(
-    await readFile(new URL("drizzle-native-baseline.json", root), "utf8"),
+    await readFile(resolve(root, "drizzle-native-baseline.json"), "utf8"),
   );
   assert(
     Array.isArray(entries) &&
@@ -109,7 +110,7 @@ export async function migrateIdentitySchema(
           /^\d{4}_[a-z0-9_]+$/.test(entry.tag),
       );
       const source = await readFile(
-        new URL(`drizzle/${entry.tag}.sql`, root),
+        resolve(root, `drizzle/${entry.tag}.sql`),
         "utf8",
       );
       assert.equal(

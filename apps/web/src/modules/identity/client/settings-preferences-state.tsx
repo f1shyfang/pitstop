@@ -9,6 +9,7 @@ import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { LANGUAGES } from "../domain/prefs";
 
 const snapshotSchema = z.object({
+  membershipId: z.string().uuid().optional(),
   workspace: z.object({
     language: z.enum(LANGUAGES),
     notificationEmailEnabled: z.boolean(),
@@ -72,7 +73,12 @@ function frameFor(scope: string, ready: boolean) {
 }
 type Frame = ReturnType<typeof frameFor>;
 function checkMembershipVersion(frame: Frame, snapshot: Snapshot) {
-  if (frame.data && snapshot.member.version < frame.data.member.version) {
+  if (
+    frame.data &&
+    (snapshot.member.version < frame.data.member.version ||
+      (frame.data.membershipId !== undefined &&
+        snapshot.membershipId !== frame.data.membershipId))
+  ) {
     // Removing a member also removes their personal preference row. A new
     // membership may start again at version one, under a fresh workspace read.
     frame.needsWorkspaceRefresh = true;
@@ -265,7 +271,7 @@ export function useIdentityPreferenceState() {
       const response = await latest.current.request<unknown>(path, {
         method: "PATCH",
         signal: controller.signal,
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, membershipId: saved.membershipId }),
       });
       if (!valid(candidate) || serial !== candidate.serial) return;
       const result = snapshotSchema.safeParse(response);
