@@ -595,6 +595,40 @@ describe("automatic contextual library", () => {
     },
   );
 
+  it.each([
+    ["Find LinkedIn posts about brands using X", "linkedin"],
+    ["Find X posts about brands using LinkedIn", "x"],
+    ["Find LinkedIn posts about advice from X-ray technicians", "linkedin"],
+    ["Expand on that using X posts", "x"],
+    ["Expand on that using LinkedIn posts", "linkedin"],
+    ["According to X-ray technicians, how useful is Amazon?", "linkedin"],
+  ] as const)(
+    "routes by source before topic in %s",
+    async (prompt, platform) => {
+      const linkedin = randomUUID();
+      service.workspaces.mockResolvedValue([
+        { id: workspace, name: "X", has_corpus: true },
+        {
+          id: linkedin,
+          name: "LinkedIn",
+          has_corpus: true,
+          topics: ["amazon"],
+        },
+      ]);
+      await chatLibrary.respond?.(
+        "owner",
+        [previous, user(prompt)],
+        new AbortController().signal,
+      );
+      const workspaceId = platform === "x" ? workspace : linkedin;
+      expect(service.planChat.mock.calls[0][1]).toBe(workspaceId);
+      expect(service.answer.mock.calls[0][1]).toMatchObject({
+        workspaceId,
+        platform,
+      });
+    },
+  );
+
   it("routes a fresh topic after a demonstrative to its matching library", async () => {
     const linkedin = randomUUID();
     service.workspaces.mockResolvedValue([
