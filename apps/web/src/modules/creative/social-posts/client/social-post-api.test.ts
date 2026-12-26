@@ -71,36 +71,47 @@ it("discards a response from the prior actor and workspace generation", async ()
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
-it("rejects sparse retrieval without switching to brand-only", async () => {
-  const fetcher = vi.fn().mockResolvedValue(
-    Response.json({
-      mode: "rag",
-      previewId: "preview",
-      signature: "signature",
-      brief: {
-        ...selection,
-        id: "b",
-        revision: "r",
-        workspaceId: workspace,
-        audience: "a",
-        topic: "t",
-        objective: "o",
-        takeaway: "t",
-      },
-      facts: ["identity", "summary"].map((statement) => ({
-        statement,
-        qualifiers: [],
-      })),
-      rules: [],
-      examples: [{ body: "one", platform: "x" }],
-    }),
-  );
-  vi.stubGlobal("fetch", fetcher);
-  await expect(api.preview("op", "rag")).rejects.toMatchObject({
-    code: "INSUFFICIENT_EXAMPLES",
-  });
-  expect(fetcher).toHaveBeenCalledTimes(1);
-});
+it.each([
+  { ids: ["one"], code: "INSUFFICIENT_EXAMPLES" },
+  { ids: ["one", "one"], code: "INSUFFICIENT_EXAMPLES" },
+  { ids: ["one", "excluded"], code: "CONTEXT_STALE" },
+])(
+  "rejects sparse or excluded examples $ids without switching to brand-only",
+  async ({ ids, code }) => {
+    const fetcher = vi.fn().mockResolvedValue(
+      Response.json({
+        mode: "rag",
+        previewId: "preview",
+        signature: "signature",
+        brief: {
+          ...selection,
+          id: "b",
+          revision: "r",
+          workspaceId: workspace,
+          audience: "a",
+          topic: "t",
+          objective: "o",
+          takeaway: "t",
+        },
+        facts: ["identity", "summary"].map((statement) => ({
+          statement,
+          qualifiers: [],
+        })),
+        rules: [],
+        examples: ids.map((sourceId) => ({
+          sourceId,
+          body: sourceId,
+          platform: "x",
+        })),
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(api.preview("op", "rag", ["excluded"])).rejects.toMatchObject({
+      code,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
 it("does not copy substituted text or repeat a paid request on failure", async () => {
   const writeText = vi.fn();
   vi.stubGlobal("navigator", { clipboard: { writeText } });
