@@ -258,6 +258,58 @@ integration("performance Postgres repository integration", () => {
     ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
   });
 
+  it("retains both new and corrected clicks for 192 hours across daylight saving", async () => {
+    if (!fixture) throw new Error("Performance database setup did not run");
+    const { workspaceId, actor } = await fixture.ownerFixture();
+    const sourceId = randomUUID();
+    const namespaceId = randomUUID();
+    const placementId = randomUUID();
+    const sql = getTestSql();
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
+      VALUES(${sourceId},${workspaceId},'daylight-saving','meta','active',${namespaceId})`;
+    await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation)
+      VALUES(${workspaceId},true,1)`;
+    vi.stubEnv("PERFORMANCE_LINKAGE_HMAC_KEY", "test-linkage-key".repeat(3));
+    try {
+      await fixture.db.transaction(async (transaction) => {
+        await transaction.execute(
+          drizzleSql`SET LOCAL TIME ZONE 'America/New_York'`,
+        );
+        for (const [revision, time] of [
+          [1, "2026-03-06T16:00:00Z"],
+          [2, "2026-10-30T16:00:00Z"],
+        ] as const) {
+          vi.setSystemTime(new Date(time));
+          const clickedAt = new Date();
+          await insertTouchpointBatch({
+            context: { ...context(workspaceId, actor.userId), transaction },
+            sourceId,
+            namespaceId,
+            consentGeneration: 1,
+            items: [
+              {
+                sourceEventId: "dst-click",
+                revision,
+                clickedAt,
+                token: "same-browser-token",
+                placementId,
+              },
+            ],
+            coverage: [],
+            idempotencyKey: `dst-click-import-${revision}`,
+          });
+          const rows = await transaction.execute(drizzleSql`
+            SELECT revision::int, extract(epoch from expires_at - clicked_at)::int AS seconds
+            FROM performance_touchpoints WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`);
+          expect(rows[0]).toEqual({ revision, seconds: 8 * 86400 });
+        }
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("binds import idempotency records to the source and token namespace", async () => {
     const workspaceId = randomUUID();
     const sourceA = randomUUID();
@@ -354,7 +406,7 @@ integration("performance Postgres repository integration", () => {
       });
       const storedClick = (
         expected: Date,
-      ) => sql`SELECT revision::int, clicked_at=${expected.toISOString()}::timestamptz AS valid_time, expires_at=clicked_at+interval '8 days' AS valid_expiry
+      ) => sql`SELECT revision::int, clicked_at=${expected.toISOString()}::timestamptz AS valid_time, extract(epoch from expires_at - clicked_at)=691200 AS valid_expiry
         FROM performance_touchpoints WHERE workspace_id=${workspaceId} AND source_id=${sourceA} AND source_event_id=${click.sourceEventId}`;
       expect(await storedClick(click.clickedAt)).toEqual([
         { revision: 1, valid_time: true, valid_expiry: true },
