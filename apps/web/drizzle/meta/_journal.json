@@ -330,6 +330,13 @@
       "when": 1798274497169,
       "tag": "0060_creative_social_text_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798274497170,
+      "tag": "0061_social_generation_foundations",
+      "breakpoints": true
     }
   ]
 }

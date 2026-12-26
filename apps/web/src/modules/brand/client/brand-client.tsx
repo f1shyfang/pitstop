@@ -650,6 +650,209 @@ function BrandContextStatus({
   );
 }
 
+const decisionsPath = "/api/brand/:workspaceId/social-attestations";
+type Review = { version: number; revision: number; platform: string | null };
+export function SocialReview({
+  profile,
+  request,
+}: {
+  profile: BrandProfile;
+  request: BrandRequest;
+}) {
+  const [review, setReview] = useState<Review | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit(change?: Record<string, unknown>) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (!change) {
+        const current = await request<Review>(decisionsPath);
+        if (current.revision !== profile.revision)
+          throw new Error("Reload the current profile before reviewing.");
+        setReview(current);
+      } else {
+        await request(decisionsPath, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...change, expectedVersion: review?.version }),
+        });
+        setReview(null);
+        setMessage(
+          change.action === "revoke"
+            ? "Social permissions revoked."
+            : "Social decisions saved.",
+        );
+      }
+    } catch (error) {
+      setReview(null);
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const permissions = (id: string) => (
+    <>
+      <label>
+        <input type="checkbox" name={`${id}.processing`} /> Allow external
+        processing
+      </label>
+      <label>
+        <input type="checkbox" name={`${id}.public`} /> Allow public output
+      </label>
+    </>
+  );
+  function confirm(data: FormData) {
+    const grant = (id: string) => ({
+      processing: data.has(`${id}.processing`) ? "allowed" : "denied",
+      publicOutput: data.has(`${id}.public`) ? "allowed" : "denied",
+    });
+    const instant = (field: string) =>
+      data.get(field) ? new Date(String(data.get(field))).toISOString() : null;
+    const fact = (id: string) => ({
+      ...grant(id),
+      qualifiers: String(data.get(`${id}.qualifiers`))
+        .split("\n")
+        .map((v) => v.trim())
+        .filter(Boolean),
+      validFrom: instant(`${id}.from`),
+      validUntil: instant(`${id}.until`),
+    });
+    if (!data.has("mode")) {
+      setMessage("Choose at least one generation mode.");
+      return;
+    }
+    void submit({
+      action: "confirm",
+      expectedRevision: profile.revision,
+      platform: data.get("platform"),
+      productId: data.get("product") || null,
+      speakerId: data.get("speaker") || null,
+      modes: data.getAll("mode"),
+      identity: fact("identity"),
+      business_summary: fact("business_summary"),
+      rules: profile.rules.map((r) => ({
+        id: r.id,
+        mandatory: data.has(`${r.id}.mandatory`),
+        ...grant(r.id),
+      })),
+    });
+  }
+  return (
+    <section className="brand-group">
+      {!review ? (
+        <Button disabled={busy} onClick={() => void submit()}>
+          Review social permissions
+        </Button>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirm(new FormData(event.currentTarget));
+          }}
+        >
+          <fieldset disabled={busy}>
+            <legend>Social generation permissions</legend>
+            <p>
+              These choices replace prior approvals for the workspace. Unchecked
+              permissions are denied. Both facts and each mandatory rule require
+              both permissions for generation.
+            </p>
+            <label>
+              Platform
+              <select name="platform" defaultValue={review.platform ?? "x"}>
+                <option value="x">X</option>
+                <option value="linkedin">LinkedIn</option>
+              </select>
+            </label>
+            <label>
+              Product
+              <select name="product">
+                <option value="">Brand only</option>
+                {profile.products
+                  .filter((p) => !p.archivedAt)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Speaker ID (optional)
+              <input name="speaker" maxLength={200} />
+            </label>
+            <label>
+              <input name="mode" type="checkbox" value="brand_only" /> Brand
+              facts only
+            </label>
+            <label>
+              <input name="mode" type="checkbox" value="rag" /> With dataset
+              examples
+            </label>
+            {(["identity", "business_summary"] as const).map((id) => (
+              <fieldset key={id}>
+                <legend>
+                  {id === "identity" ? "Identity" : "Business summary"}
+                </legend>
+                <p>
+                  {profile.fields[id === "identity" ? "name" : "whatYouDo"]
+                    ?.value ?? "Missing field"}
+                </p>
+                <label>
+                  Qualifiers (one per line)
+                  <textarea name={`${id}.qualifiers`} />
+                </label>
+                <label>
+                  Valid from (optional)
+                  <input type="datetime-local" name={`${id}.from`} />
+                </label>
+                <label>
+                  Valid until (optional)
+                  <input type="datetime-local" name={`${id}.until`} />
+                </label>
+                {permissions(id)}
+              </fieldset>
+            ))}
+            {profile.rules.length === 0 && (
+              <p>No rules apply to this profile.</p>
+            )}
+            {profile.rules.map((r) => (
+              <fieldset key={r.id}>
+                <legend>
+                  {r.kind === "do" ? "Do" : "Do not"} {r.text}
+                </legend>
+                <label>
+                  <input
+                    name={`${r.id}.mandatory`}
+                    type="checkbox"
+                    defaultChecked
+                  />{" "}
+                  Mandatory for social posts
+                </label>
+                {permissions(r.id)}
+              </fieldset>
+            ))}
+            <Button type="submit">Confirm social decisions</Button>
+            {review.version > 0 && (
+              <Button
+                type="button"
+                onClick={() => void submit({ action: "revoke" })}
+              >
+                Revoke social permissions
+              </Button>
+            )}
+            <Button type="button" onClick={() => setReview(null)}>
+              Cancel review
+            </Button>
+          </fieldset>
+        </form>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}
+
 export function BrandProfileClient(props: ClientProps) {
   const state = useBrandProfile(props);
   const [edit, setEdit] = useState("");
@@ -1762,6 +1965,11 @@ export function BrandProfileClient(props: ClientProps) {
         not used as facts.
       </p>
       <BrandContextStatus state={state} />
+      <SocialReview
+        key={`${workspaceKey}:${profile.revision}`}
+        profile={profile}
+        request={props.request}
+      />
       {state.error && (
         <div role="alert" className="field-note">
           {state.error}

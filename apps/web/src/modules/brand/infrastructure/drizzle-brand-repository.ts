@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type {
@@ -316,10 +316,36 @@ export class DrizzleBrandRepository implements BrandRepository {
         updatedAt: this.now(),
       })
       .where(eq(brandProfiles.id, locked.id));
-    await tx.delete(brandRules).where(eq(brandRules.profileId, locked.id));
-    if (next.rules.length)
+    // Preserve unchanged rule rows and their creation evidence. Remove all
+    // displaced ordinals before inserting the replacements under the same IDs.
+    const changed = (rule: BrandProfile["rules"][number]) =>
+      !current.rules.some(
+        (existing) =>
+          existing.id === rule.id &&
+          existing.kind === rule.kind &&
+          existing.text === rule.text &&
+          existing.normalizedText === rule.normalizedText &&
+          existing.ordinal === rule.ordinal,
+      );
+    const replacements = next.rules.filter(changed);
+    const retained = new Set(
+      next.rules.filter((rule) => !changed(rule)).map((rule) => rule.id),
+    );
+    const removed = current.rules
+      .filter((rule) => !retained.has(rule.id))
+      .map((rule) => rule.id);
+    if (removed.length)
+      await tx
+        .delete(brandRules)
+        .where(
+          and(
+            eq(brandRules.profileId, locked.id),
+            inArray(brandRules.id, removed),
+          ),
+        );
+    if (replacements.length)
       await tx.insert(brandRules).values(
-        next.rules.map((rule) => ({
+        replacements.map((rule) => ({
           id: rule.id,
           workspaceId: command.workspaceId,
           profileId: locked.id,
