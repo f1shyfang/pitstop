@@ -38,7 +38,7 @@ class WorkflowTests(unittest.TestCase):
                 continue
             brief = (dag.HERE / "briefs" / f"{i}.md").read_text()
             self.assertIn(node["branch"], brief)
-            self.assertIn(self.manifest["baseline"], brief)
+            self.assertIn(self.manifest["track_base"], brief)
             paths = re.findall(r"^- `([^`]+)`$", brief, re.MULTILINE)
             self.assertCountEqual(paths, [
                 "apps/web/drizzle/0062_linkedin_outbound.sql" if p == dag.SQL else p
@@ -54,11 +54,45 @@ class WorkflowTests(unittest.TestCase):
             checksum = row.pop("artifact_hash")
             self.assertEqual(dag.digest(row), checksum)
             self.assertEqual(row["branch"], n["branch"])
-            self.assertEqual(row["base"], self.manifest["baseline"])
+            self.assertEqual(row["base"], self.manifest["track_base"])
             self.assertRegex(row["pr_url"], dag.URL)
             dag.check_paths(n, row["touched_files"])
+        self.assertEqual(checkpoint["integration"], {
+            "main": self.manifest["baseline"],
+            "track_base": self.manifest["track_base"],
+            "heads": {i: checkpoint[i]["head"] for i in self.nodes},
+            "status": "integrated",
+        })
         for gate in self.manifest["manual"]:
             self.assertEqual(checkpoint[gate["id"]], gate)
+
+    def test_main_requires_verified_commits_and_exact_contents(self):
+        report = json.loads((dag.HERE / "checkpoint.json").read_text())
+        paths = {report[i]["head"]: report[i]["touched_files"] for i in self.nodes}
+        main = "f" * 40
+        drift = ""
+
+        def repository(_, command, *args):
+            if command == "rev-parse":
+                return main
+            if command == "diff" and "--no-renames" in args:
+                return "".join(p + "\0" for p in paths[args[-1]])
+            if command == "diff":
+                return drift
+            self.assertEqual(command, "merge-base")
+            return ""
+
+        with patch.object(dag, "git", side_effect=repository), patch.object(dag, "check_content"):
+            integration = dag.check_main(self.manifest, report)
+            self.assertEqual(integration["main"], main)
+            self.assertEqual(set(integration["heads"]), set(self.nodes))
+            drift = "unverified.ts"
+            with self.assertRaisesRegex(ValueError, "changed on main"):
+                dag.check_main(self.manifest, report)
+            drift = ""
+            report["C"]["status"] = "failed"
+            with self.assertRaisesRegex(ValueError, "invalid verification"):
+                dag.check_main(self.manifest, report)
 
     def test_dependencies_and_checks_cannot_be_dropped(self):
         for i, key, bad in [("A", "depends_on", []), ("B", "depends_on", ["0", "A"]),
@@ -107,6 +141,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(dag.check_tests(data, ["src/social.test.ts"]), 1)
         with self.assertRaises(ValueError):
             dag.check_tests(data, ["missing.test.ts"])
+        with self.assertRaises(ValueError):
+            dag.check_tests(data, ["src/social.test.t"])
         for status in ("skipped", "todo", "failed"):
             row["status"] = status
             with self.assertRaises(ValueError):

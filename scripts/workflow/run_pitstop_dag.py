@@ -37,13 +37,14 @@ def digest(obj):
 
 def write(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
+    temp = path.with_suffix(f".{os.getpid()}.tmp")
     temp.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
     temp.replace(path)
 
 
 def validate(manifest):
     require(re.fullmatch("[a-f0-9]{40}", manifest["baseline"]), "pin the baseline")
+    require(re.fullmatch("[a-f0-9]{40}", manifest["track_base"]), "pin the track base")
     require(manifest["locks"] == LOCKS, "reserved file locks changed")
     nodes = {n["id"]: n for n in manifest["nodes"]}
     require(len(manifest["nodes"]) == len(nodes) and nodes.keys() == WAVES.keys(),
@@ -150,11 +151,43 @@ def commands(n):
 def check_tests(data, targets):
     files = data["testResults"]
     for target in targets:
-        require(any(target in suite["name"] for suite in files), f"missing suite {target}")
+        def matches(name):
+            path = "/" + name.replace(chr(92), "/").lstrip("/")
+            return "/" + target in path if target.endswith("/") else path.endswith("/" + target)
+        require(any(matches(suite["name"]) for suite in files), f"missing suite {target}")
     cases = [case for suite in files for case in suite["assertionResults"]]
     require(cases and all(case["status"] == "passed" for case in cases)
             and all(s["assertionResults"] for s in files), "missing, skipped or failed tests")
     return len(cases)
+
+
+def check_main(manifest, report):
+    """Verify inclusion of the tested commits and their exact file contents."""
+    nodes = validate(manifest)
+    main = git(ROOT, "rev-parse", "--verify", "origin/main^{commit}")
+    base = manifest["track_base"]
+    git(ROOT, "merge-base", "--is-ancestor", base, manifest["baseline"])
+    git(ROOT, "merge-base", "--is-ancestor", manifest["baseline"], main)
+    heads = {}
+    for i, n in nodes.items():
+        row = report[i].copy()
+        checksum = row.pop("artifact_hash")
+        head = row["head"]
+        require(digest(row) == checksum and row["id"] == i and row["branch"] == n["branch"]
+                and row["base"] == base and row["status"] == "verified" and not row["blockers"]
+                and re.fullmatch("[0-9a-f]{40}", head)
+                and (head == base if i == "0" else head != base), f"{i}: invalid verification")
+        git(ROOT, "merge-base", "--is-ancestor", base, head)
+        git(ROOT, "merge-base", "--is-ancestor", head, main)
+        files = git(ROOT, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")[:-1]
+        require(files == row["touched_files"], f"{i}: changed file list")
+        check_paths(n, files)
+        check_content(ROOT, n, base, head, files)
+        if i != "0":
+            require(files and not git(ROOT, "diff", "--name-only", head, main, "--", *files),
+                    f"{i}: verified files changed on main")
+        heads[i] = head
+    return {"main": main, "track_base": base, "heads": heads, "status": "integrated"}
 
 
 def cached(path, expected):
@@ -248,7 +281,8 @@ def run_node(n, deps, args):
                     print(proc.stdout, proc.stderr, file=sys.stderr)
                     raise ValueError(f"verification failed: {cmd}")
                 if "vitest" in argv:
-                    count = check_tests(json.loads(report.read_text()), cmd.split()[len(VITEST.split()):])
+                    targets = cmd.removeprefix(VITEST).split()
+                    count = check_tests(json.loads(report.read_text()), targets)
                     result["tests_passed"] += count
                     result["verify_output"] += f"{count} tests passed\n"
         require(snapshot() == path, "verification changed revision")
@@ -280,6 +314,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "manifest.json")
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--check-main", action="store_true",
+                        help="verify checkpoint heads against fetched origin/main, without rerunning workers")
     parser.add_argument("--through", type=int, choices=range(4), default=0)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--trees", type=Path, default=ROOT.parent / "pitstop-tracks")
@@ -291,7 +327,15 @@ def main():
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text())
     nodes = validate(manifest)
-    args.baseline = manifest["baseline"]
+    args.baseline = manifest["track_base"]
+    if args.check_main:
+        require(not (args.run or args.prepare or args.worker or args.only or args.pr or args.through),
+                "use --check-main separately")
+        report = json.loads(args.manifest.with_name("checkpoint.json").read_text())
+        integration = check_main(manifest, report)
+        write(args.state / "main.json", {**report, "integration": integration})
+        print("verified integration", integration["main"])
+        return 0
     require(args.jobs > 0, "use at least one job")
     args.prs = dict(p.split("=", 1) for p in args.pr)
     require(all(i in nodes and i != "0" and re.fullmatch(URL, url) for i, url in args.prs.items()), "invalid PR")
