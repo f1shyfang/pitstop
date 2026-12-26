@@ -1835,12 +1835,6 @@ export class PlanningPostgresRepository {
     const brandRevision = input.pilot
       ? (input.brandReference?.expectedKnowledgeRevision ?? null)
       : null;
-    if (input.media)
-      await authorizeMessageMedia(
-        this.connection,
-        input.workspaceId,
-        input.media,
-      );
     const requestInput = {
       intent: input.intent,
       ...(datasetQuery === null ? {} : { datasetQuery }),
@@ -1950,6 +1944,15 @@ export class PlanningPostgresRepository {
           changed: false,
         };
     }
+    // Replays are scoped to the current member and the original media digest.
+    // Only a new send needs live attachment evidence. A failure rolls back
+    // the receipt claim in the same workspace transaction.
+    if (input.media)
+      await authorizeMessageMedia(
+        this.connection,
+        input.workspaceId,
+        input.media,
+      );
     const thread = await this.connection.query<{
       id: string;
       next_sequence: string;

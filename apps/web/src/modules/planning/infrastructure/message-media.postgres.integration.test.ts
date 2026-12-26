@@ -252,6 +252,56 @@ describe.skipIf(!url)("Workspace composer and private Studio uploads", () => {
     expect(JSON.stringify(stale)).not.toContain(a.mediaId);
     expect((await f.send([a])).status).toBe(404);
   });
+  it.each([
+    ["general", "new version"],
+    ["general", "revoked grant"],
+    ["image", "new version"],
+  ])(
+    "replays the accepted %s send after a lost response and a %s",
+    async (intent, loss) => {
+      const f = await fixture();
+      const item = await f.upload();
+      const key = randomUUID();
+      const accepted = await data(await f.send([item], key, intent));
+      if (loss === "revoked grant")
+        await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp()
+        WHERE workspace_id=${f.workspaceId} AND state='active'`;
+      else
+        await h.client`UPDATE creative_media SET version=version+1
+        WHERE workspace_id=${f.workspaceId} AND id=${item.mediaId}`;
+
+      const replay = await data(await f.send([item], key, intent));
+      expect(replay).toMatchObject({
+        message: { id: accepted.message.id },
+        request: { id: accepted.request.id },
+        changed: false,
+      });
+      if (intent === "general")
+        expect(replay).toEqual({ ...accepted, changed: false });
+      expect(JSON.stringify(replay)).not.toContain(item.mediaId);
+      expect(
+        (await f.send([{ ...item, version: item.version + 1 }], key, intent))
+          .status,
+      ).toBe(409);
+      const fresh = randomUUID();
+      expect((await f.send([item], fresh, intent)).status).toBe(404);
+      expect(
+        await h.client`SELECT id FROM planning_idempotency WHERE workspace_id=${f.workspaceId} AND key=${fresh}`,
+      ).toHaveLength(0);
+      const history = await data(await f.history());
+      expect(history.items).toMatchObject([
+        { id: accepted.message.id, mediaUnavailable: true },
+      ]);
+      expect(JSON.stringify(history)).not.toContain(item.mediaId);
+      expect(
+        await h.client`SELECT id FROM planning_requests WHERE workspace_id=${f.workspaceId}`,
+      ).toHaveLength(1);
+      expect(
+        await h.client`SELECT id FROM planning_pilot_relay_operations WHERE workspace_id=${f.workspaceId}`,
+      ).toHaveLength(intent === "general" ? 1 : 0);
+    },
+  );
+
   it("rejects invalid, oversized, unfinished and foreign selections atomically and withdraws revoked access", async () => {
     const foreign = await fixture();
     const other = await foreign.upload();
@@ -284,10 +334,13 @@ describe.skipIf(!url)("Workspace composer and private Studio uploads", () => {
       { media: [item] },
     ]);
     expect((await f.preview(item)).status).toBe(302);
+    const memberKey = randomUUID();
+    await data(await f.send([item], memberKey));
     current.clerkId = f.actor.clerkUserId;
     await removeMemberWithDb(h.db, actor, f.workspaceId, foreign.actor.userId);
     current.clerkId = foreign.actor.clerkUserId;
     expect((await f.history()).status).toBe(404);
+    expect((await f.send([item], memberKey)).status).toBe(404);
     expect([403, 404]).toContain((await f.preview(item)).status);
   });
 
