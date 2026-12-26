@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createSingleImageTrainingArchive } from "./persona-training-dataset";
 
@@ -9,11 +10,16 @@ describe("single-image persona training archive", () => {
       mime: "image/jpeg",
     });
     const second = createSingleImageTrainingArchive({
-      bytes,
+      bytes: bytes.slice(),
       mime: "image/jpeg",
     });
     const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
     expect(first).toEqual(second);
+    // A restart after a deployment must reproduce the previously approved ZIP.
+    expect(createHash("sha256").update(second).digest("hex")).toBe(
+      "89588ec1de8a7dc89fb3a3453ea8795dfe59aa1525292354a57f22db27710547",
+    );
+    expect(view.getUint16(8, true)).toBe(0); // Stored without compression.
     expect(view.getUint32(0, true)).toBe(0x04034b50);
     const nameLength = view.getUint16(26, true);
     expect(new TextDecoder().decode(first.slice(30, 30 + nameLength))).toBe(
@@ -22,7 +28,9 @@ describe("single-image persona training archive", () => {
     expect(
       first.slice(30 + nameLength, 30 + nameLength + bytes.length),
     ).toEqual(bytes);
-    expect(view.getUint32(first.byteLength - 22, true)).toBe(0x06054b50);
+    const end = first.byteLength - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(1); // One directory entry.
   });
 
   it("rejects unsupported MIME and over-limit base bytes", () => {
