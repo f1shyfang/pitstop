@@ -7,9 +7,11 @@ and limited to one named internal workspace with retrieval off.
 
 ## Local evidence on 2026-12-26 UTC
 
-The Q changes build on [NATIVE at 6a233a07](https://github.com/f1shyfang/pitstop/commit/6a233a071d876b7dcb271fe6f193f6db3d4434cc).
+The [tested Q merge at 9fa856be](https://github.com/f1shyfang/pitstop/commit/9fa856be3b96e47d4b46b668990f9d721354382e)
+includes [NATIVE at f46e2964](https://github.com/f1shyfang/pitstop/commit/f46e2964dec2e1787f89a5bb11611f53598bb119).
 The [native suite](../../../apps/web/src/test/social-posts/brand-only.postgres.test.ts)
-passed five cases on disposable PostgreSQL 18 databases with pgvector.
+passed all five cases without skips on disposable PostgreSQL 18.7
+databases with pgvector.
 It runs journaled migrations, Identity, Brand, Creative, the worker and
 Billing locally. Clerk sessions and Gateway responses are simulated.
 The facts, credits and catalog are synthetic. A worker batch started by
