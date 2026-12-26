@@ -7,7 +7,13 @@ both X and LinkedIn. An untested platform leaves the release gate open.
 
 ## Local verification
 
-The QR baseline is #283 at `6a233a071d876b7dcb271fe6f193f6db3d4434cc`.
+The integrated NATIVE baseline is #283 at
+`f46e2964dec2e1787f89a5bb11611f53598bb119`. The local QR test revision
+is `b65aeebe006a3ea7122844e15f67e3aaf8200444`. All eight native cases
+passed with zero skips. The oversized LinkedIn case recorded no submission
+intent, no Dataset call and one release of the original hold. Two browser
+guards passed with the live authenticated journey deliberately skipped.
+
 On the final integrated revision record the actual SHA, lockfile digest,
 migration results and Social posts native PostgreSQL workflow URL. Require
 every native file and case, worker concurrency and restart, settlement
@@ -48,9 +54,12 @@ mandatory facts, UUID source IDs, 64-character author hashes and v2 checker,
 the 16,000-byte input bound includes 12,000 reserved for a 3,000-character
 candidate and 100 for framing. The other serialized fields consume 3,858
 bytes, leaving 42 for both escaped example bodies. The concise pair uses
-27 bytes. The longer pair uses 49 + 36 bytes and totals 16,043. On the
-baseline this failed after the embedding. Require the final preflight fix
-and rerun before sign-off. These measurements are fixture-specific.
+27 bytes. The longer pair uses 49 + 36 bytes and totals 16,043. On
+`6a233a07` the worker spent an embedding before discovering this overflow.
+The updated worker checks a bounded sample of eligible examples before
+reserving allowance and checks the actual ranked examples after embedding.
+This cannot guarantee a relevant pair or approval for every corpus.
+These measurements are fixture-specific.
 Measure the full escaped input again for the approved model, subject,
 facts, rules, actual corpus, brief and platform. Never truncate evidence,
 lower the reserve or substitute a different source mode to obtain a pass.
