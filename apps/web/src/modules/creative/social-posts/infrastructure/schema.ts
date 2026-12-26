@@ -20,8 +20,14 @@ import {
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
-import type { SocialMode } from "../application/ports";
-import type { Context, ContextInput, Platform } from "../domain/contracts";
+import type { SocialMode, SocialModeHealth } from "../application/ports";
+import {
+  type Context,
+  type ContextInput,
+  type Platform,
+  platformSchema,
+  socialModelIdentitySchema,
+} from "../domain/contracts";
 import type { AttemptOutcome, Purpose } from "../domain/operations";
 
 const created = () =>
@@ -84,6 +90,37 @@ export const socialRollouts = pgTable("creative_social_rollouts", {
     .references(() => users.id),
   approvedAt: timestamp("approved_at", { withTimezone: true }).notNull(),
 });
+
+// POL persistence map (0061, no new migration).
+// - A health row belongs to one deployment scope. Keep independent worker and
+//   settlement times. Rollout approval always uses the raw deployment ID.
+// - Bindings freeze model/plan versions and hashes. Delivery receipts pin the
+//   settlement version for historical verification against approved settings.
+// - New fenced observations append to attempt/delivery receipts and their
+//   normalized links. Never replace a prior unknown receipt.
+// - Cleanup keys identify resources per tenant. Resolve dependencies through
+//   context parent IDs, work and revision links before purging shared inputs.
+//
+// The v2 writer and reader must both use this key. The leading "[" is outside
+// the deployment ID alphabet, so old joins cannot accept mode-specific proof.
+// A rotated pin gets a fresh row. Only unexpired proof for the exact key counts.
+export function socialHealthScope({
+  deploymentId,
+  platform,
+  identity,
+}: Pick<SocialModeHealth, "deploymentId" | "platform" | "identity">): string {
+  if (!/^[\w./:-]{1,200}$/.test(deploymentId))
+    throw new Error("Invalid deployment ID");
+  const pin = socialModelIdentitySchema.parse(identity);
+  return JSON.stringify([
+    pin.version,
+    deploymentId,
+    platformSchema.parse(platform),
+    pin.mode,
+    pin.textHash,
+    pin.mode === "rag" ? pin.retrievalHash : null,
+  ]);
+}
 
 export const socialHealth = pgTable(
   "creative_social_health",
