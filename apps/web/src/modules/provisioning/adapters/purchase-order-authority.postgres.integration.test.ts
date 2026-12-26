@@ -587,18 +587,39 @@ describe.skipIf(!canonical && (!nativeUrl || !nativeOid || !nativeOptIn))(
         validUntil: "2026-10-27T00:00:00.000Z",
         sourceEvidenceRef: "authority-fixture-catalog",
       });
+      // A concurrent identical insert can hit either the primary key or
+      // the workspace/semantic unique key. Check the entire staged binding
+      // in a fresh statement before invoking Billing on the caller's tx.
       await tx.execute(sql`
         insert into provisioning_orders
           (id,workspace_id,creator_actor_id,offer_id,offer_version,quote_price_minor,currency,quote_snapshot)
         values (${tuple.orderId},${tuple.workspaceId},${creatorId},${offerId},1,12500,'USD',${quoteSnapshot}::jsonb)
-        on conflict (id) do nothing
+        on conflict do nothing
       `);
       await tx.execute(sql`
         insert into provisioning_operations
           (workspace_id,order_id,kind,operation_id,generation,provider_namespace,request_hash)
         values (${tuple.workspaceId},${tuple.orderId},'checkout',${tuple.operationId},1,'purchase-payment','authority-fixture-request')
-        on conflict (operation_id) do nothing
+        on conflict do nothing
       `);
+      const [staged] = rows<{ matched: boolean }>(
+        await tx.execute(sql`
+        select exists (
+          select 1 from provisioning_orders o
+          join provisioning_operations op on op.workspace_id=o.workspace_id and op.order_id=o.id
+          where o.id=${tuple.orderId} and o.workspace_id=${tuple.workspaceId}
+            and o.creator_actor_id=${creatorId} and o.offer_id=${offerId} and o.offer_version=1
+            and o.quote_price_minor=${tuple.amountMinor} and o.currency=${tuple.currency}
+            and o.quote_snapshot=${quoteSnapshot}::jsonb
+            and op.kind='checkout' and op.generation=1 and op.operation_id=${tuple.operationId}
+            and op.provider_namespace='purchase-payment' and op.request_hash='authority-fixture-request'
+        ) as matched
+      `),
+      );
+      if (!staged?.matched)
+        throw new Error(
+          "Native staged checkout does not match the requested tuple",
+        );
     }
 
     async function nativePersistedCounts() {
@@ -948,6 +969,10 @@ describe.skipIf(!canonical && (!nativeUrl || !nativeOid || !nativeOptIn))(
       await expect(nativeReserve()).resolves.toMatchObject({ replay: false });
       await expect(nativeReserve()).resolves.toMatchObject({ replay: true });
       const beforeRollback = await nativePersistedCounts();
+      await expect(
+        nativeReserve({ ...binding, operationId: raceOperationId }),
+      ).rejects.toThrow("Native staged checkout does not match");
+      expect(await nativePersistedCounts()).toEqual(beforeRollback);
       const billingRuntime = nativeBilling;
       if (!billingRuntime)
         throw new Error("Guarded native Billing runtime is not initialized");
