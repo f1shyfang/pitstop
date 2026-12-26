@@ -34,19 +34,19 @@ function routingIntent(question: string) {
             /(?:\b(?:into|as)|^(?:draft|write|compose|create))\s+(?:[\w-]+\s+){0,4}?(?:linkedin|x|twitter)\s+posts?\b/gi,
             // "Draft a summary of LinkedIn posts" names an input library.
             (phrase) =>
-              /\b(?:of|from|about|using|based|on|with|to|for)\b/i.test(phrase)
+              /\s(?:of|from|about|using|based|on|with|to|for)\s/i.test(phrase)
                 ? phrase
                 : " ",
           )
           .trim()
       : instruction;
   const source = question.match(
-    /\bfrom\s+(?:the\s+)?(linkedin|x|twitter)\b/i,
+    /\b(?:from|according\s+to|based\s+on|using|search)\s+(?:the\s+)?(linkedin|x|twitter)\b/i,
   )?.[1];
   const platformText = source ?? sourceQuestion;
   const requested = /\blinkedin\b/i.test(platformText)
     ? "linkedin"
-    : /\b(?:twitter|tweets?)\b|\bx\s+posts?\b|\b(?:on|using|search)\s+x\b|^x$/i.test(
+    : /\b(?:twitter|tweets?)\b|\bx\s+(?:posts?|users?|creators?|comments?|threads?)\b|\b(?:on|using|search)\s+x\b|^x$/i.test(
           platformText,
         )
       ? "x"
@@ -54,18 +54,18 @@ function routingIntent(question: string) {
   // A platform can be the subject of a general question, not its source.
   const explicitSource =
     !!source ||
-    /\b(?:posts?|tweets?|library|corpus|search|using|on)\b/i.test(
+    /\b(?:posts?|tweets?|library|corpus|search|using|on|users?|creators?|comments?|threads?|sources?|citations?|examples?|authors?|members?)\b/i.test(
       sourceQuestion,
     );
   // A demonstrative alone can refer back. With a noun, require an
   // answer reference so "this week's layoffs" still gets topic ranking.
   const reference = instruction.match(
-    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )(.+)$/i,
+    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )(.+)$/is,
   )?.[1];
   const followUp =
     !!reference &&
     (/^it\b/i.test(reference) ||
-      /^(?:that|this|those|these)(?:[.!?]*$|\s+(?:into|as|in|using|again|further|more|shorter|longer)\b)/i.test(
+      /^(?:that|this|those|these)(?:$|[.!?,:;]|\s+(?:into|as|in|for|with|without|using|to|again|further|more|shorter|longer)\b)/i.test(
         reference,
       ) ||
       /^(?:that|this|those|these|the|your)\s+(?:[\w-]+\s+){0,2}(?:answers?|points?|examples?|responses?|citations?|sources?|drafts?|posts?)\b/i.test(

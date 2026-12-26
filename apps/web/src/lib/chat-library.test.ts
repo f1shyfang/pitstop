@@ -548,6 +548,9 @@ describe("automatic contextual library", () => {
     },
   );
   it.each([
+    ["Turn that into a how-to LinkedIn post", true],
+    ["Rewrite that for executives", true],
+    ["Turn that into a short LinkedIn post.\nKeep the Amazon example.", true],
     ["Could you expand on the Amazon point?", true],
     ["Please tell me more about that Amazon example", true],
     ["Could you expand on that using posts from LinkedIn?", false],
@@ -566,7 +569,7 @@ describe("automatic contextual library", () => {
           id: linkedin,
           name: "LinkedIn",
           has_corpus: true,
-          topics: ["amazon"],
+          topics: ["amazon", "executives"],
         },
       ]);
       service.planChat.mockResolvedValue({
@@ -637,7 +640,14 @@ describe("automatic contextual library", () => {
     expect(service.answer).not.toHaveBeenCalled();
   });
 
-  it.each(["/posts from LinkedIn", "Search LinkedIn posts", "/posts LinkedIn"])(
+  it.each([
+    "/posts from LinkedIn",
+    "Search LinkedIn posts",
+    "/posts LinkedIn",
+    "According to LinkedIn users, why did Amazon cut jobs?",
+    "What do LinkedIn users think of Amazon?",
+    "Find examples from the LinkedIn library",
+  ])(
     "does not charge the primary library for a missing explicit source: %s",
     async (prompt) => {
       await expect(
