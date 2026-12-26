@@ -34,7 +34,7 @@ async function record(
   await db.begin(async (tx) => {
     await tx`insert into dataset_posts(id,workspace_id) values(${id},${dataset})`;
     await tx`insert into dataset_revisions(id,workspace_id,post_id,observed,patterns,state,created_by)
- values(${revision},${dataset},${id},${JSON.stringify(observed)}::jsonb,'{}','approved','reviewer')`;
+ values(${revision},${dataset},${id},${JSON.stringify(observed)}::text::jsonb,'{}','approved','reviewer')`;
     await tx`update dataset_posts set current_revision_id=${revision} where id=${id}`;
     await tx`insert into dataset_embeddings(workspace_id,revision_id,model,content_hash,vector)
  values(${dataset},${revision},'vector','fixture','[1,0,0]'::vector)`;
