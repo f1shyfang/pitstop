@@ -13,6 +13,7 @@ it("allows incomplete briefs without accepting server identity or version fields
 it("rejects session authority even inside an otherwise valid refinement", () => {
   const work = {
     purpose: "refine",
+    expectedSelectionVersion: 1,
     setId: "set",
     variantId: "one",
     revisionId: "parent",
@@ -24,6 +25,11 @@ it("rejects session authority even inside an otherwise valid refinement", () => 
     },
   };
   expect(socialWorkSchema.parse(work)).toEqual(work);
+  for (const expectedSelectionVersion of [undefined, -1, 1.5]) {
+    expect(
+      socialWorkSchema.safeParse({ ...work, expectedSelectionVersion }).success,
+    ).toBe(false);
+  }
   expect(
     socialWorkSchema.safeParse({ ...work, actor: { sessionId: "no" } }).success,
   ).toBe(false);
@@ -33,4 +39,17 @@ it("rejects session authority even inside an otherwise valid refinement", () => 
       refinement: { ...work.refinement, sessionId: "no" },
     }).success,
   ).toBe(false);
+});
+
+it("requires an exact selection version for validation", () => {
+  const work = {
+    purpose: "validate",
+    revisionId: "parent",
+    text: "draft",
+    processing: "allowed",
+  };
+  expect(socialWorkSchema.safeParse(work).success).toBe(false);
+  expect(
+    socialWorkSchema.safeParse({ ...work, expectedSelectionVersion: 0 }).success,
+  ).toBe(true);
 });
