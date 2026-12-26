@@ -24,7 +24,7 @@ const listQuerySchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(24),
     search: z.string().max(200).optional(),
-    cursor: z.string().max(1024).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
     kind: z.enum(["image", "video", "slideshow"]).optional(),
     formatKey: z.string().max(120).optional(),
   })
@@ -49,25 +49,19 @@ function jsonError(message: string, status: number) {
   return errorResponse(code, message, status);
 }
 
-function decodeCursor(
-  value: string | undefined,
-): { createdAt: string; id: string } | undefined {
-  if (!value) return undefined;
+const creativeCursor = z.strictObject({
+  // Keep PostgreSQL microseconds intact and accept previous JS Date cursors.
+  createdAt: z
+    .union([z.iso.datetime({ precision: 3 }), z.iso.datetime({ precision: 6 })])
+    .refine((value) => !value.startsWith("0000-")),
+  id: z.guid(),
+});
+
+function decodeCursor(value: string) {
   try {
-    const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
-    ) as { createdAt?: unknown; id?: unknown };
-    if (
-      typeof parsed.createdAt !== "string" ||
-      !Number.isFinite(Date.parse(parsed.createdAt)) ||
-      typeof parsed.id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(parsed.id)
-    )
-      return undefined;
-    return {
-      createdAt: new Date(parsed.createdAt).toISOString(),
-      id: parsed.id,
-    };
+    const bytes = Buffer.from(value, "base64url");
+    if (bytes.toString("base64url") !== value) return undefined;
+    return creativeCursor.parse(JSON.parse(bytes.toString("utf8")));
   } catch {
     return undefined;
   }

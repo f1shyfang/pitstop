@@ -255,8 +255,13 @@ export function createPostgresCreativeRepository(): CreativeRepository {
     },
 
     async listCreatives(tx, principal, query) {
-      const rows = await tx.unsafe<CreativeRow>(
-        `SELECT ${creativeSelect} FROM creative_creatives c ${latestJobJoin}
+      // Older cursors used the displayed millisecond timestamp. Recover the
+      // exact boundary only for a matching row in the current workspace.
+      const legacy = /\.\d{3}Z$/.test(query.cursor?.createdAt ?? "");
+      const rows = await tx.unsafe<CreativeRow & { cursor_time: string }>(
+        `SELECT ${creativeSelect},
+           to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
+          FROM creative_creatives c ${latestJobJoin}
           WHERE c.workspace_id = $1 AND c.archived_at IS NULL
             AND ($2::text IS NULL OR c.title ILIKE '%' || $2 || '%')
             AND ($3::text IS NULL OR c.format_key=$3)
@@ -264,7 +269,11 @@ export function createPostgresCreativeRepository(): CreativeRepository {
                  ($4='image' AND (${creativeReadMode}) IN ('image','ai:image')) OR
                  ($4='video' AND (${creativeReadMode}) IN ('video','ai:video')) OR
                  ($4='slideshow' AND c.mode_key='slideshow'))
-            AND ($5::timestamptz IS NULL OR (c.created_at,c.id) < ($5::timestamptz,$6::uuid))
+            AND ($5::timestamptz IS NULL OR (c.created_at,c.id) < (
+              COALESCE((SELECT anchor.created_at FROM creative_creatives anchor
+                         WHERE $8::boolean AND anchor.workspace_id=$1 AND anchor.id=$6::uuid
+                           AND date_trunc('milliseconds',anchor.created_at)=$5::timestamptz),
+                       $5::timestamptz), $6::uuid))
           ORDER BY c.created_at DESC, c.id DESC
           LIMIT $7`,
         [
@@ -275,15 +284,16 @@ export function createPostgresCreativeRepository(): CreativeRepository {
           query.cursor?.createdAt ?? null,
           query.cursor?.id ?? null,
           query.limit + 1,
+          legacy,
         ],
       );
       const hasMore = rows.length > query.limit;
       const creatives = rows.slice(0, query.limit).map(toCreative);
-      const last = creatives.at(-1);
+      const last = rows[query.limit - 1];
       return {
         creatives,
         nextCursor:
-          hasMore && last ? { createdAt: last.createdAt, id: last.id } : null,
+          hasMore && last ? { createdAt: last.cursor_time, id: last.id } : null,
       };
     },
 
