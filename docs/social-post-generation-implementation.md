@@ -1,6 +1,46 @@
-# Social-post generation implementation checkpoint
+# Social-post generation
 
-> Historical implementation checkpoint. Environment observations and verification counts below describe the recorded revision. For current setup and migration guidance, see [local development](development.md) and [architecture](architecture.md). The generation capability endpoint continues to report missing owner integrations.
+## Current production capabilities
+
+`GET /api/creative/social-posts/capabilities?workspaceId=<uuid>` checks
+readiness for the signed-in actor and requested workspace. Responses use
+`Cache-Control: private, no-store`. Missing authentication returns 401, an
+invalid or absent workspace ID returns 400, and Identity preserves its own
+access errors. The handler verifies the actor and active workspace and Dataset
+binding before running any [owner probe](social-post-ports.md) in the same
+transaction.
+
+| Merged owner | Readiness check |
+| --- | --- |
+| [D · Brand #203](https://github.com/f1shyfang/pitstop/pull/203) | `brand_confirmed_purposes` checks current facts, mandatory rules and separate processing and public-output permissions. |
+| [E · Creative #206](https://github.com/f1shyfang/pitstop/pull/206) | `creative_text_runner` checks the configured text model and reads the operation schema for this actor and workspace. |
+| [F · Billing #205](https://github.com/f1shyfang/pitstop/pull/205) | `billing_social_actions` requires a current paid account, approved social actions and enough available credit for each action. The pilot has no social meter. |
+
+A 200 response contains `available: true` and only the modes all three owners
+support. `brand_only` needs no examples. `rag` additionally requires enabled
+Datasets, a configured embedding model and at least two eligible examples
+on the attested platform in the bound Dataset workspace. The Dataset query
+applies the generation export's source permissions, including external model
+use. Missing adapters, probe failures or an empty intersection return 503
+with `FOUNDATION_UNAVAILABLE`, `available: false`, `modes: []` and known missing
+owner keys. Readiness performs no reservation, provider call or dispatch.
+A generation request must independently recheck its exact inputs and rights.
+
+**Deployment status.** All three port factories have merged. This checkout
+enables no modes by default. Server startup must supply
+`installSocialGenerationServices` in `presentation/capabilities.ts` with the
+Brand attestation reader, approved model configuration, Creative source
+authorizer and durable Billing evidence reader. The current application has
+no such startup binding. Brand profile text cannot establish purpose grants,
+and the merged Billing port supplies no production prices. The route stays
+unavailable without these prerequisites. The configured path is tested with
+controlled evidence, database responses and model adapters.
+
+## Historical checkpoint
+
+The following record describes the October 2026 implementation. For current
+setup and migration guidance, see [local development](development.md) and
+[architecture](architecture.md).
 
 Date: 2026-10-29, Australia/Sydney.
 
@@ -17,7 +57,7 @@ Initial inspected base: `main` at
 `8b2f446cebab427fd0c94c3a338e7c9c48a4c558`. The implementation was rebased onto
 `4990598ebc43ab801340ceb4edf367eb2e28b4f1` after its unrelated Relay UI cleanup
 landed; that update does not supply the missing owner foundations.
-Main contains the merged dataset foundation and `users`, but no integrated
+At that revision, main contained the merged dataset foundation and `users`, but no integrated
 Identity, Brand, Creative runner or Billing modules. Historical owner branches
 were fetched and inspected, not merged. Existing Clerk authentication and the
 dataset pipeline are preserved.
@@ -29,8 +69,8 @@ financial ledger, queue, production worker, source mutation consumer or Studio
 generation flow. No remote migration or live provider request was run.
 
 In the initial PR #28 increment, the sole new public endpoint was authenticated
-`GET /api/creative/social-posts/capabilities`. It returns 503 with
-`available: false` until real owner composition is implemented. Neither an API
+`GET /api/creative/social-posts/capabilities`. It returned 503 with
+`available: false` pending owner composition. Neither an API
 key nor a client flag can enable an unintegrated feature. Test fixtures are never
 imported by production composition.
 
@@ -144,7 +184,7 @@ acceptance. Identity/bridge native evidence now exists on the continuation branc
 | 25 Late validation/policy changes         | Exact revision/context/checker binding and copy rejection tests      | P5/P9 native late-result/acceptance races               |
 | v4 Historical recovery after brief edit   | Same-brief identical-text recovery policy, generation-use rejection  | P10 real target-bound preparation/confirmation/adoption |
 
-## Verification and next dependency
+## Historical verification and dependencies
 
 Run `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build`. SDK transport
 tests use `ai/test` at the provider boundary; domain fixtures live only in
@@ -158,8 +198,6 @@ passes with the same 85 pre-existing web warnings; the new files pass Biome
 without diagnostics. These results cover the available implementation slice,
 not the pending native owner or live-model gates.
 
-The next blocking delivery is F1 ([#2](https://github.com/f1shyfang/fastlane-proj/issues/2))
-plus the selected F2–F4 owner integrations. Follow the plan's P1–P5 transaction,
-catalog and persistence gates before wiring paid production dispatch. Keep the
-capability endpoint unavailable until those real integrations, required tests,
-retention and configured provider policies are supplied.
+The original blockers were F1 Identity and the F2–F4 owner integrations.
+See [current production capabilities](#current-production-capabilities) for
+the merged probes and outstanding deployment prerequisites.
