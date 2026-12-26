@@ -1060,11 +1060,11 @@ export async function insertTouchpointBatch(input: {
         );
       }
       if (existing) {
-        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}+interval '8 days'
+        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}::timestamptz+interval '192 hours'
           WHERE workspace_id=${input.context.workspaceId} AND id=${existing.id}`;
       } else {
         await sql`INSERT INTO performance_touchpoints(workspace_id,source_id,source_event_id,revision,payload_hash,namespace_id,token_hash,placement_id,clicked_at,consent_generation,expires_at)
-          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}+interval '8 days')`;
+          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}::timestamptz+interval '192 hours')`;
       }
       await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
         VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
@@ -1800,13 +1800,33 @@ export async function listRetentionWorkspaceScopes(
     )`SELECT w.id AS workspace_id,w.owner_user_id AS initiator_user_id
       FROM identity_workspaces w
       JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id
-      WHERE NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
-        AND j.run_date=current_date AND j.status='done')
-        AND NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
-          AND j.run_date=current_date AND ((j.status='queued' AND j.next_attempt_at > now())
-            OR (j.status='running' AND j.lease_until >= now())))
-      ORDER BY w.id LIMIT ${limit}`,
+      LEFT JOIN performance_retention_jobs j ON j.workspace_id=w.id AND j.run_date=current_date
+      WHERE j.id IS NULL OR (j.next_attempt_at <= now()
+        AND (j.status='queued' OR (j.status='running' AND j.lease_until < now())))
+      ORDER BY coalesce(j.next_attempt_at,w.created_at),w.id LIMIT ${limit}`,
   );
+}
+
+/** A NOWAIT conflict rolls back the whole sweep, including its claim.
+ * Put this workspace behind other due work without delaying its next retry.
+ * Never replace a concurrent completion, live lease or scheduled continuation.
+ */
+export async function rotateLockedRetentionJob(input: {
+  workspaceId: string;
+  initiatorUserId: string;
+  transaction: AppTx;
+  deadline: number;
+}) {
+  return withPerformanceTx(input.transaction, async (unbounded) => {
+    const sql = workerQueryBudget(unbounded, input.deadline);
+    await sql`INSERT INTO performance_retention_jobs AS j
+        (workspace_id,initiator_user_id,run_date,next_attempt_at)
+      VALUES(${input.workspaceId},${input.initiatorUserId},current_date,clock_timestamp())
+      ON CONFLICT(workspace_id,run_date) DO UPDATE
+      SET next_attempt_at=clock_timestamp(),updated_at=clock_timestamp()
+      WHERE j.next_attempt_at <= now()
+        AND (j.status='queued' OR (j.status='running' AND j.lease_until < now()))`;
+  });
 }
 
 /** Daily retention batch, bounded by 500 clicks and 500 linkage tokens per tenant transaction. */

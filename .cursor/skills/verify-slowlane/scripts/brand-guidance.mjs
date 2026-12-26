@@ -14,6 +14,7 @@ export async function verifyGuidance({
     (await api(profilePath)).rules
       .filter((rule) => rule.kind === kind)
       .sort((a, b) => a.ordinal - b.ordinal);
+  const retained = [];
   for (const [kind, label] of [
     ["do", "Do"],
     ["dont", "Don't"],
@@ -80,12 +81,25 @@ export async function verifyGuidance({
     await page.reload();
     await expect(rows).toHaveText(texts.slice(1));
     const remaining = await saved(kind);
-    expect(remaining.map(({ id, ordinal }) => ({ id, ordinal }))).toEqual(
-      full.slice(1).map(({ id }, ordinal) => ({ id, ordinal })),
+    expect(remaining).toEqual(
+      full.slice(1).map((rule, ordinal) => ({ ...rule, ordinal })),
     );
+    retained.push({ kind, rows, rules: remaining });
     await input.fill(`Available again ${runId}`);
     await expect(add).toBeEnabled();
     await input.clear();
     await capture(`brand-${kind}-removed-reloaded`);
+  }
+
+  // The last reload must include both lists. Mutating Don't must never
+  // replace, renumber or drop the Do records checked in the first pass.
+  const { rules } = await api(profilePath);
+  for (const list of retained) {
+    await expect(list.rows).toHaveText(list.rules.map((rule) => rule.text));
+    expect(
+      rules
+        .filter((rule) => rule.kind === list.kind)
+        .sort((a, b) => a.ordinal - b.ordinal),
+    ).toEqual(list.rules);
   }
 }

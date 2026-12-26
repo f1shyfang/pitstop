@@ -387,7 +387,11 @@ try {
     }
   }
   const focus = process.env.VERIFY_FOCUS?.split(",") ?? [];
-  if (focus.includes("goal") || focus.includes("rename")) {
+  if (
+    focus.includes("goal") ||
+    focus.includes("rename") ||
+    focus.includes("planner")
+  ) {
     await test("auth-second-session", async () => {
       secondContext = await browser.newContext({
         viewport: { width: 1440, height: 1000 },
@@ -1450,6 +1454,39 @@ try {
         campaignURL,
         campaignDetail,
       });
+    });
+  }
+  if (focus.includes("planner")) {
+    let planner;
+    await test("planner-audience-workspace-resume", async () => {
+      requirePassed("auth-second-session");
+      requirePassed("planning-five-angles-persist");
+      const { plannerNavigation } = await import("./planner-navigation.mjs");
+      planner = plannerNavigation({
+        page,
+        other: secondPage,
+        expect,
+        state,
+        workspaceId,
+        renamed,
+        secondName,
+        audienceName,
+        audienceId,
+        selectedAngles,
+        api,
+        action,
+        capture,
+        saveRead,
+      });
+      await planner.navigation();
+    });
+    await test("planner-format-pace-stale-save", async () => {
+      requirePassed("planner-audience-workspace-resume");
+      await planner.preferences();
+    });
+    await test("planner-ordered-older-angles", async () => {
+      requirePassed("planner-format-pace-stale-save");
+      await planner.olderAngles();
     });
   }
   await test("relay-home-send-reopen", async () => {

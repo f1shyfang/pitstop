@@ -108,6 +108,67 @@ async function authorizedMutation<T>(
   });
 }
 
+describe("Stored promotions at the workspace date boundary", () => {
+  it("keeps the exact offer through the final millisecond, then expires context without changing the saved revision", async () => {
+    const { database, db, service } = await setup();
+    try {
+      const promotion = {
+        text: "2 for 1 — code: SAVE  NOW",
+        lastDay: "2026-03-08",
+      };
+      const saved = await authorizedMutation(db, actorA, (transaction) =>
+        service.putPromotion({
+          workspaceId,
+          actorId: actorA,
+          idempotencyKey: crypto.randomUUID(),
+          expectedRevision: 0,
+          transaction,
+          promotion,
+        }),
+      );
+      for (const [zone, midnight] of [
+        [undefined, "2026-03-09T00:00:00.000Z"],
+        ["Invalid/Zone", "2026-03-09T00:00:00.000Z"],
+        ["America/New_York", "2026-03-09T04:00:00.000Z"],
+        ["Asia/Kathmandu", "2026-03-08T18:15:00.000Z"],
+      ] as const) {
+        let instant = Date.parse(midnight) - 1;
+        const clock = () => new Date(instant++);
+        const reader = new BrandService(new DrizzleBrandRepository(db, clock));
+        const active = await reader.readContext(workspaceId, zone);
+        expect(active.promotion).toEqual(promotion);
+        expect(active.observedAt).toBe(
+          new Date(Date.parse(midnight) - 1).toISOString(),
+        );
+        expect(active.promotionExpiresAt).toBe(midnight);
+        expect(active.timezoneSource).toBe(
+          !zone || zone === "Invalid/Zone" ? "utc-fallback" : "workspace",
+        );
+        const expired = await reader.readContext(workspaceId, zone);
+        expect(expired.observedAt).toBe(midnight);
+        expect(expired.promotion).toBeNull();
+        expect(expired.revision).toBe(saved.profile.revision);
+      }
+      expect((await service.getProfile(workspaceId)).promotion).toEqual(
+        promotion,
+      );
+      await authorizedMutation(db, actorA, (transaction) =>
+        service.clearPromotion({
+          workspaceId,
+          actorId: actorA,
+          idempotencyKey: crypto.randomUUID(),
+          expectedRevision: saved.profile.revision,
+          transaction,
+        }),
+      );
+      expect((await service.getProfile(workspaceId)).promotion).toBeNull();
+      expect((await service.readContext(workspaceId)).promotion).toBeNull();
+    } finally {
+      await database.close();
+    }
+  });
+});
+
 describe("Brand command receipts against PGlite", () => {
   it("replays stable command data with the current profile after another member edits", async () => {
     const { database, db, service } = await setup();

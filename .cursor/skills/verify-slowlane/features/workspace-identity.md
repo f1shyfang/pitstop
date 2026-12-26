@@ -39,3 +39,22 @@ Run the authenticated helper with `VERIFY_FOCUS=settings,support,goal,rename` on
 - **Rename.** Use the second session to save a competing name. Check that the original draft survives the conflict, requires explicit review and appears in both sessions after the reviewed save and reload.
 
 These checks use one account. They do not exercise a second member or live content providers.
+
+## Two-user access and revocation
+
+Follow [the multi-member recipe](brand.md#distinct-member-access-and-revocation)
+on a fresh `VERIFY_MULTI_MEMBER=1` instance with all other launch profiles off.
+For the driver only, add `VERIFY_WORKSPACE_ACCESS=1` to the
+`brand-multimember.mjs` command. Use the same exact-owned cleanup procedure.
+The invite link stays in memory. No message is sent.
+
+This option changes ownership twice in the disposable workspace. It checks
+invalid and cancelled names before the owner saves a new name and goal.
+The signed-in invitee must get 404 on both reads before acceptance. After
+acceptance the member can update the shared goal and cannot see Rename.
+Transfer ownership through Settings, test the previous owner's open rename
+form and restore the original owner. Remove the member with both a goal
+and a rename draft still open. Both writes and fresh reads must fail, both
+forms must disappear, and the owner's saved versions and values must survive.
+See `workspaceAccess.checks` in `brand-multimember-result.json` and the
+`workspace-access-*` captures.

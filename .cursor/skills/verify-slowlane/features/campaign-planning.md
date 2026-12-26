@@ -13,7 +13,7 @@ Members choose an audience, shape campaign angles, persist a draft, submit an im
 ## How to get to it (user POV)
 
 - Sidebar `Strategy` → `/strategy`; follow `New campaign` to `/strategy/new` and choose an audience.
-- Open the audience planning route `/strategy/:audienceId/plan`, then `Open planner`.
+- Open the audience count on Strategy. Choose `Start campaign` beside the active audience, then `Open planner` on `/strategy/:audienceId/plan`.
 - Reopen a saved campaign from Campaign drafts or `/strategy/campaign/:id`.
 - Follow `Calendar` from Strategy to `/strategy/calendar`.
 
@@ -32,6 +32,14 @@ Preconditions: real test session, selected UI-created workspace, an active audie
 - **Calendar entry.** Return to `/strategy`, click `page.getByRole('link', {name:'Calendar', exact:true})` and require `/strategy/calendar`. Compare actual scheduled items with the campaign state; an unapproved draft must not become scheduled merely by saving. A successful scheduled-campaign journey requires its own approved-brief/account setup and resulting calendar item.
 
 - **Revision and archive.** The [optional schedule editing profile](publishing-scheduling.md) keeps the original review open in a second tab. Revise the approved campaign before moving to Studio. Try to approve from that stale tab and require a rejection with the revised draft unchanged. Resubmit through the current tab, verify a new brief ID and the unchanged original snapshot, then approve the replacement. After the scheduling journey, archive the campaign. Reopen and reload to confirm a read-only archived revision.
+
+## Optional planner navigation and older angles
+
+Use the populated YouTube profile and add `planner` to the drive focus, for example `VERIFY_FOCUS=planning,publishing,planner` with the schedule editing profile. This signs the disposable user into a second independent browser context. The additional draft uses the existing manual angles in a different order. It leaves the original approval and schedule intact.
+
+- Open the audience drawer on Strategy and follow **Start campaign**. Check **Open planner** creates one draft with the correct audience snapshot. Select all five angles and jump to **4 Format and pace**. Switch workspaces while the draft is open. Require a scoped 404 and **Campaign unavailable**, then an empty campaign list. Switch back and resume the saved version from both sessions.
+- Save video, daily pace and captions on via **Back**. Reload at Accounts and advance. Attempt a conflicting save from the older session. Require the stale version rejection, retained unsaved choices and unchanged persisted fields. Reload in the other session, then verify slideshow with twice-daily pace and captions off, followed by mix with three weekly and captions on.
+- Return to **1 Angles**. Create and deselect 23 additional manual angles so the first 25 rows include only two of the five selections. Check the unresolved positions and **Load more angles**. Save at Review with incomplete details. Briefly disconnect Chromium's transport in this tab through DevTools, leaving the OS online state unchanged. Restore connectivity in cleanup and require **Retry angle details** to request the same cursor. Reload and compare ordered descriptions and saved angle IDs with the scoped reads. No Planning response is supplied by the verifier.
 
 ## Gotchas
 

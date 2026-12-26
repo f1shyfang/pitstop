@@ -91,6 +91,7 @@ class MemoryBrandRepository implements BrandRepository {
       schemaVersion: 1,
       revision: profile.revision,
       observedAt: new Date().toISOString(),
+      promotionExpiresAt: null,
       timezone,
       timezoneSource: timezone === "UTC" ? "utc-fallback" : "workspace",
       fields: profile.fields,
