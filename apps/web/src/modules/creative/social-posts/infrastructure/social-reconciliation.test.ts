@@ -196,7 +196,7 @@ async function scenario(db: Sql, transport: Transport) {
     );
     return () => resolve(id, version);
   };
-  const reviews = (workspaceId = id.workspaceId, after?: string) =>
+  const reviews = (workspaceId: string = id.workspaceId, after?: string) =>
     getDb().transaction((tx) =>
       listSocialSettlementReviews(tx, service, workspaceId, after),
     );
