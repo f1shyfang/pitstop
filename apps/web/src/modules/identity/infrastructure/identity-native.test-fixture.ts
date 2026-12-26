@@ -16,7 +16,7 @@ export function identityNativeTarget(env: Environment = process.env) {
     !Object.keys(env).some(
       (key) =>
         env[key] !== undefined &&
-        (/^SLOWLANE_(?:TEST_IDENTITY_(?:ACTOR_PREFERENCES|PROVENANCE)|IDENTITY_NOOP)_/.test(
+        (/^SLOWLANE_(?:TEST_IDENTITY_(?:ACTOR_PREFERENCES|ACTOR_PROVISIONING|PROVENANCE)|IDENTITY_NOOP)_/.test(
           key,
         ) ||
           [
