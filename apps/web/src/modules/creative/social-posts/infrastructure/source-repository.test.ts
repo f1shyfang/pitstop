@@ -50,6 +50,7 @@ it("requires an exact selection version for validation", () => {
   };
   expect(socialWorkSchema.safeParse(work).success).toBe(false);
   expect(
-    socialWorkSchema.safeParse({ ...work, expectedSelectionVersion: 0 }).success,
+    socialWorkSchema.safeParse({ ...work, expectedSelectionVersion: 0 })
+      .success,
   ).toBe(true);
 });
