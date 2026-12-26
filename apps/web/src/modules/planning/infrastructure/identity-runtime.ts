@@ -41,7 +41,11 @@ import {
   type PlanningResearchResolver,
 } from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
-import { readRelayProposal, resolveProposalDraft } from "./relay-proposals";
+import {
+  proposalSelection,
+  readRelayProposal,
+  resolveProposalDraft,
+} from "./relay-proposals";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -1799,6 +1803,17 @@ export function createPlanningIdentityPorts(
                   ...request,
                   version: source.requestVersion,
                   proposal: source.proposal,
+                  ...(source.proposal.state === "proposed" &&
+                  source.proposal.draft.audienceId
+                    ? {
+                        proposalSelection: await proposalSelection(
+                          connection,
+                          workspaceId,
+                          source.proposal.draft,
+                          resolveActiveAudience,
+                        ),
+                      }
+                    : {}),
                 }
               : request,
           };

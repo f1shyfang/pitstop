@@ -104,6 +104,76 @@ function mount() {
     </WorkspaceProvider>,
   );
 }
+it("reviews current audience and ordered angle names and blocks stale selections until refreshed", async () => {
+  const draft = {
+    audienceId: threadId,
+    angleIds: [
+      "40000000-0000-4000-8000-000000000001",
+      "50000000-0000-4000-8000-000000000001",
+    ],
+  };
+  let proposalSelection: {
+    audienceName: string | null;
+    angleNames: (string | null)[];
+  } = {
+    audienceName: "New listeners",
+    angleNames: ["Launch episode", "Meet the host"],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (
+        path === `/api/planning/requests/${requestId}?workspaceId=${owner.id}`
+      )
+        return success({
+          id: requestId,
+          version: 4,
+          state: "succeeded",
+          canCancel: false,
+          errorCode: null,
+          proposal: {
+            id: "20000000-0000-4000-8000-000000000001",
+            state: "proposed",
+            version: 1,
+            acceptedCampaignId: null,
+            draft,
+          },
+          proposalSelection,
+        });
+      throw Error(path);
+    }),
+  );
+  mount();
+  await screen.findByText("New listeners");
+  expect(
+    screen.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual(["Launch episode", "Meet the host"]);
+  const accept = screen.getByRole("button", { name: "Accept as draft" });
+  const refresh = screen.getByRole("button", {
+    name: "Refresh request status",
+  });
+  expect(accept.hasAttribute("disabled")).toBe(false);
+  proposalSelection = {
+    audienceName: "Returning listeners",
+    angleNames: [null, "Updated introduction"],
+  };
+  fireEvent.click(refresh);
+  await screen.findByText("Returning listeners");
+  expect(screen.getByText("Angle unavailable")).toBeTruthy();
+  expect(screen.queryByText("Launch episode")).toBeNull();
+  expect(accept.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Reject proposal" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+  proposalSelection = { audienceName: null, angleNames: [null, null] };
+  fireEvent.click(refresh);
+  await screen.findByText("Audience unavailable");
+  expect(screen.queryByText("Updated introduction")).toBeNull();
+});
+
 it.each(["accept", "reject", "denied", "conflict", "retry"])(
   "rechecks a campaign proposal after %s and displays only an authorized draft link",
   async (action) => {

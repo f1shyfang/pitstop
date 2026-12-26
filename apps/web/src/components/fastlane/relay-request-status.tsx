@@ -20,6 +20,10 @@ export type RelayRequestStatus = {
   cancellationPending: boolean;
   canCancel: boolean;
   proposal?: RelayProposal;
+  proposalSelection?: {
+    audienceName: string | null;
+    angleNames: (string | null)[];
+  };
 };
 export function relayRequestStatus(
   value: unknown,
@@ -50,6 +54,28 @@ export function relayRequestStatus(
     throw new Error(
       "Request status could not be verified. Refresh its current status.",
     );
+  const proposal =
+    row.state === "succeeded" && row.proposal !== undefined
+      ? relayProposal(row.proposal)
+      : undefined;
+  let proposalSelection: RelayRequestStatus["proposalSelection"];
+  if (proposal?.state === "proposed" && proposal.draft.audienceId) {
+    const selection = row.proposalSelection;
+    const label = (value: unknown, max: number) =>
+      typeof value === "string" && value.trim() && [...value].length <= max
+        ? value
+        : null;
+    const ids = proposal.draft.angleIds ?? [];
+    const names =
+      Array.isArray(selection?.angleNames) &&
+      selection.angleNames.length === ids.length
+        ? selection.angleNames
+        : [];
+    proposalSelection = {
+      audienceName: label(selection?.audienceName, 160),
+      angleNames: ids.map((_, index) => label(names[index], 120)),
+    };
+  }
   return {
     id,
     version: Number(row.version),
@@ -57,9 +83,8 @@ export function relayRequestStatus(
     errorCode: row.errorCode,
     canCancel: row.canCancel,
     cancellationPending: row.cancellationPending === true,
-    ...(row.state === "succeeded" && row.proposal !== undefined
-      ? { proposal: relayProposal(row.proposal) }
-      : {}),
+    ...(proposal ? { proposal } : {}),
+    ...(proposalSelection ? { proposalSelection } : {}),
   };
 }
 function unresolved(state: string, code?: string | null) {
@@ -200,7 +225,9 @@ export function RelayRequestStatusPanel({
       if (
         latest &&
         status.version === latest.version &&
-        JSON.stringify(status) !== JSON.stringify(latest)
+        // Owner labels can change without a new Relay request version.
+        JSON.stringify({ ...status, proposalSelection: undefined }) !==
+          JSON.stringify({ ...latest, proposalSelection: undefined })
       )
         throw new Error(
           "The same request version returned conflicting status. Refresh current status.",
@@ -356,6 +383,12 @@ export function RelayRequestStatusPanel({
     }
   }
   const proposal = current?.proposalVerified ? status?.proposal : undefined;
+  const selection =
+    proposal?.state === "proposed" ? status?.proposalSelection : undefined;
+  const missingSelection = Boolean(
+    proposal?.draft.audienceId &&
+      (!selection?.audienceName || selection.angleNames.includes(null)),
+  );
   async function decide(action: "accept" | "reject") {
     if (
       !valid() ||
@@ -365,6 +398,7 @@ export function RelayRequestStatusPanel({
       accessBlocked ||
       !proposal ||
       proposal.state !== "proposed" ||
+      (action === "accept" && missingSelection) ||
       frame.latest?.proposal !== proposal
     )
       return;
@@ -440,25 +474,38 @@ export function RelayRequestStatusPanel({
           {proposal.draft.objectiveText && (
             <p>{proposal.draft.objectiveText}</p>
           )}
-          {proposal.draft.audienceId && (
-            <p>
-              Includes a saved audience and{" "}
-              {proposal.draft.angleIds?.length ?? 0}{" "}
-              {proposal.draft.angleIds?.length === 1
-                ? "selected angle"
-                : "selected angles"}
-              .
-            </p>
+          {selection && (
+            <dl>
+              <dt>Audience</dt>
+              <dd>{selection.audienceName ?? "Audience unavailable"}</dd>
+              {selection.angleNames.length > 0 && (
+                <>
+                  <dt>Selected angles</dt>
+                  <dd>
+                    <ol>
+                      {selection.angleNames.map((name, index) => (
+                        <li key={proposal.draft.angleIds?.[index]}>
+                          {name ?? "Angle unavailable"}
+                        </li>
+                      ))}
+                    </ol>
+                  </dd>
+                </>
+              )}
+            </dl>
           )}
           {proposal.state === "proposed" ? (
             <>
               <p>
-                Accepting creates one editable draft. You can review it before
-                approval.
+                {missingSelection
+                  ? "Refresh request status to check unavailable selections before accepting."
+                  : "Accepting creates one editable draft. You can review it before approval."}
               </p>
               <button
                 type="button"
-                disabled={current.reading || current.writing}
+                disabled={
+                  current.reading || current.writing || missingSelection
+                }
                 onClick={() => void decide("accept")}
               >
                 Accept as draft

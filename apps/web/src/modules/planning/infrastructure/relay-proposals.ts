@@ -40,11 +40,16 @@ export async function readRelayProposal(
         AND a.phase='completed' AND a.dispatch_marked_at IS NOT NULL AND a.completed_at IS NOT NULL AND a.ended_at IS NOT NULL
         AND a.remote_operation_id=r.provider_operation_id AND btrim(a.remote_operation_id)<>''
         AND btrim(a.billing_reservation_id)<>'' AND btrim(a.delivery_reference)<>''
-        AND a.billable_units>=0 AND a.billable_units<'Infinity'::numeric AND a.settlement_state IN ('capture_pending','captured')
+        AND a.billable_units>=0 AND a.billable_units<'Infinity'::numeric
         AND a.validated_output=jsonb_build_object('kind','chat','text',m.text,'proposal',p.draft_payload)
         AND EXISTS(SELECT 1 FROM planning_billing_settlement_outbox o
           WHERE o.workspace_id=r.workspace_id AND o.request_id=r.id AND o.attempt_id=a.id AND o.action='capture'
-            AND o.reservation_id=a.billing_reservation_id AND o.delivery_reference=a.delivery_reference AND o.units=a.billable_units)
+            AND o.reservation_id=a.billing_reservation_id AND o.delivery_reference=a.delivery_reference AND o.units=a.billable_units
+            -- The completed answer remains valid when capture reconciliation
+            -- is uncertain. A draft decision never retries that capture.
+            AND ((a.settlement_state='capture_pending' AND o.state IN ('pending','running'))
+              OR (a.settlement_state='captured' AND o.state='succeeded')
+              OR (a.settlement_state='unknown' AND o.state='unknown' AND o.attempts>0)))
         AND NOT EXISTS(SELECT 1 FROM planning_proposals other
           WHERE other.workspace_id=p.workspace_id AND other.request_id=p.request_id AND other.id<>p.id)
         ${decide ? "AND p.id=$3 FOR UPDATE OF p" : "AND p.request_id=$3"}`,
@@ -82,42 +87,86 @@ export async function readRelayProposal(
   }
 }
 
+type ResolveAudience = (
+  id: string,
+) => Promise<{ name: string; version: number }>;
+
+async function readSelection(
+  connection: PlanningSqlConnection,
+  workspaceId: string,
+  draft: ProposalDraft,
+  resolveAudience: ResolveAudience,
+  lock: boolean,
+) {
+  const audience = draft.audienceId
+    ? await resolveAudience(draft.audienceId).catch((error) => {
+        if (
+          error instanceof PlanningError &&
+          (error.code === "NOT_FOUND" ||
+            (!lock && error.code === "DEPENDENCY_UNAVAILABLE"))
+        )
+          return null;
+        throw error;
+      })
+    : null;
+  const ids = draft.angleIds ?? [];
+  const rows =
+    audience && ids.length
+      ? (
+          await connection.query<{ id: string; name: string }>(
+            `SELECT id,name FROM planning_angles WHERE workspace_id=$1 AND audience_id=$2
+      AND archived_at IS NULL AND id=ANY($3::uuid[]) ORDER BY id ${lock ? "FOR UPDATE" : ""}`,
+            [workspaceId, draft.audienceId, ids],
+          )
+        ).rows
+      : [];
+  const names = new Map(rows.map((row) => [row.id, row.name]));
+  return { audience, angleNames: ids.map((id) => names.get(id) ?? null) };
+}
+
+// Read labels from their current owners, never from model output or a receipt.
+export async function proposalSelection(
+  connection: PlanningSqlConnection,
+  workspaceId: string,
+  draft: ProposalDraft,
+  resolveAudience: ResolveAudience,
+) {
+  const { audience, angleNames } = await readSelection(
+    connection,
+    workspaceId,
+    draft,
+    resolveAudience,
+    false,
+  );
+  return { audienceName: audience?.name ?? null, angleNames };
+}
+
 export async function resolveProposalDraft(
   connection: PlanningSqlConnection,
   workspaceId: string,
   draft: ProposalDraft,
-  resolveAudience: (id: string) => Promise<{ name: string; version: number }>,
+  resolveAudience: ResolveAudience,
 ) {
-  const stale = () =>
-    new PlanningError(
+  const { audience, angleNames } = await readSelection(
+    connection,
+    workspaceId,
+    draft,
+    resolveAudience,
+    true,
+  );
+  if ((draft.audienceId && !audience) || angleNames.includes(null))
+    throw new PlanningError(
       "INVALID_INPUT",
       "The proposed audience or angles are no longer available.",
       422,
     );
-  const audienceId = draft.audienceId ?? null;
-  const audience = audienceId
-    ? await resolveAudience(audienceId).catch((error) => {
-        if (error instanceof PlanningError && error.code === "NOT_FOUND")
-          throw stale();
-        throw error;
-      })
-    : null;
-  const angleIds = draft.angleIds ?? [];
-  if (angleIds.length) {
-    const active = await connection.query<{ id: string }>(
-      `SELECT id FROM planning_angles WHERE workspace_id=$1 AND audience_id=$2
-          AND archived_at IS NULL AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE`,
-      [workspaceId, audienceId, angleIds],
-    );
-    if (active.rows.length !== angleIds.length) throw stale();
-  }
   return {
     objectiveText: draft.objectiveText ?? null,
     objectiveVersion: null,
-    audienceId,
+    audienceId: draft.audienceId ?? null,
     audienceSnapshot: audience
       ? { label: audience.name, version: audience.version }
       : null,
-    angleIds,
+    angleIds: draft.angleIds ?? [],
   };
 }
