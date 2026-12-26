@@ -49,7 +49,10 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
       ["rejected", "allowed", "x", workspace, "rejected", "complete"],
       ["partial", "allowed", "x", workspace, "approved", "partial"],
     ]) {
-      const post = randomUUID(),
+      const post =
+          name === "good"
+            ? "aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa"
+            : randomUUID(),
         revision = randomUUID(),
         recording = randomUUID();
       ids[name] = post;
@@ -183,6 +186,60 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
         "UPDATE dataset_embeddings SET vector='[1,0,0]' WHERE workspace_id=$1",
         [workspace],
       );
+    }
+  });
+  it("matches uppercase UUID exclusions before readiness, sizing and both ranks while preserving opaque keys", async () => {
+    await pg.exec("BEGIN");
+    try {
+      await pg.query(
+        "UPDATE dataset_revisions SET observed=$2::jsonb WHERE post_id=$1",
+        [
+          ids.linkedin,
+          JSON.stringify({
+            platform: "x",
+            body: "Another writing tip",
+            completeness: "complete",
+          }),
+        ],
+      );
+      const scope = {
+        workspaceId: workspace,
+        platform: "x" as const,
+        embeddingModel: "fixture/model-v1",
+        dimensions: 3,
+      };
+      const exclusions = [ids.good.toUpperCase(), "Opaque-Key"];
+      expect(
+        await socialRetrievalAvailable(tx, { ...scope, callLimit: 1 }),
+      ).toBe(true);
+      const parameters: unknown[] = [];
+      const observed: GenerationReadTx = {
+        query: async <T extends Row>(sql: string, params: unknown[] = []) => {
+          parameters.push(params[2]);
+          return tx.query<T>(sql, params);
+        },
+      };
+      const ready = await socialRetrievalAvailable(observed, {
+        ...scope,
+        exclusions,
+        callLimit: 1,
+      });
+      const input = { ...scope, query: "writing", exclusions };
+      const fit = await socialFitCandidates(observed, input);
+      const ranked = await rankSocialGenerationExamples(observed, {
+        ...input,
+        vector: [1, 0, 0],
+      });
+      expect(ready).toBe(false);
+      expect(fit.map((r) => r.id)).toEqual([ids.linkedin]);
+      expect(ranked.map((r) => r.row.id)).toEqual([ids.linkedin]);
+      expect(ranked[0].score).toBeCloseTo(2 / 61);
+      expect(parameters).toEqual(
+        Array(4).fill(JSON.stringify([ids.good, "Opaque-Key"])),
+      );
+      expect(exclusions[0]).toBe(ids.good.toUpperCase());
+    } finally {
+      await pg.exec("ROLLBACK");
     }
   });
   it("fuses duplicate social bodies once without mixing source permissions or changing non-social ranks", async () => {
