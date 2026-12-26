@@ -6,6 +6,7 @@ import type { SocialDispatchAccess } from "./ports";
 import {
   authorizeOperationSource,
   guardedLive,
+  matchesSourcePolicy,
   type SourcePolicy,
 } from "./source-authorization";
 
@@ -74,4 +75,14 @@ it("guards rules and inspiration before touching Creative rows", async () => {
     ),
   ).rejects.toThrow("revoked");
   expect(assertExamples).toHaveBeenCalledOnce();
+});
+
+it("allows a format upgrade only for the same legacy deployment policy", () => {
+  expect(matchesSourcePolicy("policy-1", "v2@policy-1")).toBe(true);
+  expect(matchesSourcePolicy("v2@policy-1", "v2@policy-1")).toBe(true);
+  expect(matchesSourcePolicy("v2@policy-1", "policy-1")).toBe(false);
+  expect(matchesSourcePolicy("policy-1", "v2@policy-2")).toBe(false);
+  expect(matchesSourcePolicy("v2@", "v2@")).toBe(false);
+  expect(matchesSourcePolicy("v2@policy-1", "v2@v2@policy-1")).toBe(false);
+  expect(matchesSourcePolicy("v3@policy-1", "v3@policy-1")).toBe(false);
 });
