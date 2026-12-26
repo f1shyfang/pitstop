@@ -1656,7 +1656,7 @@ export class PlanningPostgresRepository {
       [
         input.workspaceId,
         input.actorId,
-        (input.title ?? "New chat").slice(0, 120),
+        input.title ?? "New chat",
         input.campaignId ?? null,
       ],
     );
@@ -2086,7 +2086,7 @@ export class PlanningPostgresRepository {
     changed: boolean;
   }> {
     const operation = `thread.${input.threadId}.rename`;
-    const title = input.title.trim().slice(0, 120);
+    const title = input.title.trim();
     const digest = hash({
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,

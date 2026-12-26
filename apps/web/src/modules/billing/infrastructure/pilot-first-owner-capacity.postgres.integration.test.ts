@@ -860,7 +860,7 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
     });
   });
 
-  it("serializes archive and create at full opening capacity without over-admitting", async () => {
+  async function contestedCapacity(opening: 9 | 10) {
     const contestedOwnerId = randomUUID();
     const contestedWorkspaceId = randomUUID();
     const archivedResourceId = randomUUID();
@@ -868,7 +868,7 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
     await admin.begin(async (tx) => {
       await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${contestedWorkspaceId},'Archive/create boundary',${contestedOwnerId})`;
       await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${contestedWorkspaceId},${contestedOwnerId})`;
-      for (let index = 0; index < 10; index += 1) {
+      for (let index = 0; index < opening; index += 1) {
         await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version) VALUES(${index === 0 ? archivedResourceId : randomUUID()},${contestedWorkspaceId},${`Contested opening competitor ${index}`},1)`;
       }
     });
@@ -879,10 +879,115 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       randomUUID(),
     );
     expect(enrolled.meters["intelligence.competitors"]).toMatchObject({
-      remaining: "0",
-      totals: { state: "verified", used: "10", held: "0" },
+      remaining: String(10 - opening),
+      totals: { state: "verified", used: String(opening), held: "0" },
     });
 
+    const archiveKey = `contested-archive-${randomUUID()}`;
+    const createKey = `contested-create-${randomUUID()}`;
+    const archive = () =>
+      deleteCompetitor(
+        new Request(
+          `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors/${archivedResourceId}`,
+          {
+            method: "DELETE",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+              "idempotency-key": archiveKey,
+            },
+            body: JSON.stringify({ expectedVersion: 1 }),
+          },
+        ),
+        {
+          params: Promise.resolve({
+            workspaceId: contestedWorkspaceId,
+            competitorId: archivedResourceId,
+          }),
+        },
+      );
+    const create = () =>
+      postCompetitors(
+        new Request(
+          `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+              "idempotency-key": createKey,
+            },
+            body: JSON.stringify({ name: "Concurrent capacity refill" }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceId: contestedWorkspaceId }) },
+      );
+    return { contestedWorkspaceId, archive, create };
+  }
+
+  it.each(["create", "archive"] as const)(
+    "keeps competitor usage monotonic when an older %s transaction acquires the owner lock last",
+    async (older) => {
+      const opening = older === "create" ? 10 : 9;
+      const race = await contestedCapacity(opening);
+      const [initial] = await admin`
+        SELECT version::int FROM billing_pilot_usage
+        WHERE workspace_id=${race.contestedWorkspaceId} AND meter='intelligence.competitors'`;
+      const db = getDb();
+      const transaction = db.transaction.bind(db);
+      const later = older === "create" ? "archive" : "create";
+      const statuses = { create: 0, archive: 0 };
+      let overtaken = false;
+      let newerTimestamp = "";
+      // Start the real outer transaction, then let the other route commit on
+      // a second connection before the older request enters its owner fence.
+      const order = vi
+        .spyOn(db, "transaction")
+        .mockImplementationOnce((run, config) =>
+          transaction(async (tx) => {
+            statuses[later] = (await race[later]()).status;
+            const [usage] = await tx.execute(sql`
+              SELECT updated_at > transaction_timestamp() AS newer, updated_at::text AS stamp
+              FROM billing_pilot_usage WHERE workspace_id=${race.contestedWorkspaceId}
+                AND meter='intelligence.competitors'`);
+            overtaken = usage.newer === true;
+            newerTimestamp = String(usage.stamp);
+            return run(tx);
+          }, config),
+        );
+      try {
+        statuses[older] = (await race[older]()).status;
+      } finally {
+        order.mockRestore();
+      }
+      expect(overtaken).toBe(true);
+      expect(statuses).toEqual({ create: 201, archive: 200 });
+      expect((await race.create()).status).toBe(201);
+      expect((await race.archive()).status).toBe(200);
+      const [usage] = await admin`
+        SELECT used, held, version::int, updated_at >= ${newerTimestamp}::timestamptz AS monotonic,
+          (SELECT count(*)::int FROM intelligence_competitors WHERE workspace_id=u.workspace_id AND archived_at IS NULL) AS active,
+          (SELECT count(*)::int FROM billing_pilot_capacity_effects WHERE workspace_id=u.workspace_id AND effect='create') AS creates,
+          (SELECT count(*)::int FROM billing_pilot_capacity_effects WHERE workspace_id=u.workspace_id AND effect='archive') AS archives
+        FROM billing_pilot_usage u WHERE workspace_id=${race.contestedWorkspaceId}
+          AND meter='intelligence.competitors'`;
+      expect(usage).toMatchObject({
+        used: String(opening),
+        held: "0",
+        active: opening,
+        monotonic: true,
+        version: initial.version + 3, // One hold, one capture and one release, including replays.
+        creates: 1,
+        archives: 1,
+      });
+    },
+  );
+
+  it("serializes archive and create at full opening capacity without over-admitting", async () => {
+    const race = await contestedCapacity(10);
+    const { contestedWorkspaceId } = race;
     let signalLocked!: () => void;
     const lockAcquired = new Promise<void>((resolve) => {
       signalLocked = resolve;
@@ -897,43 +1002,8 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       await fence;
     });
     await lockAcquired;
-    const archive = deleteCompetitor(
-      new Request(
-        `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors/${archivedResourceId}`,
-        {
-          method: "DELETE",
-          headers: {
-            "content-type": "application/json",
-            origin: "https://local.test",
-            "sec-fetch-site": "same-origin",
-            "idempotency-key": `contested-archive-${randomUUID()}`,
-          },
-          body: JSON.stringify({ expectedVersion: 1 }),
-        },
-      ),
-      {
-        params: Promise.resolve({
-          workspaceId: contestedWorkspaceId,
-          competitorId: archivedResourceId,
-        }),
-      },
-    );
-    const create = postCompetitors(
-      new Request(
-        `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: "https://local.test",
-            "sec-fetch-site": "same-origin",
-            "idempotency-key": `contested-create-${randomUUID()}`,
-          },
-          body: JSON.stringify({ name: "Concurrent capacity refill" }),
-        },
-      ),
-      { params: Promise.resolve({ workspaceId: contestedWorkspaceId }) },
-    );
+    const archive = race.archive();
+    const create = race.create();
     let blocked: { pid: number; query: string }[] = [];
     try {
       const deadline = Date.now() + 5000;
