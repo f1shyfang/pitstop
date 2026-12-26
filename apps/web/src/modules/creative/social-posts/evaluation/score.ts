@@ -88,10 +88,12 @@ export function freeze(raw: unknown) {
     briefs,
     failures,
   };
-  return {
+  // Callers may annotate or trim an exported plan. Keep the scorer's
+  // denominator, rubric and negative checks independent of those copies.
+  return structuredClone({
     ...plan,
     input_hash: createHash("sha256").update(JSON.stringify(plan)).digest("hex"),
-  };
+  });
 }
 
 function resolve(v: z.infer<typeof variant>) {

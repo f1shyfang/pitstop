@@ -90,3 +90,30 @@ it("rejects altered plans, retries, duplicate and unknown IDs and incomplete set
       score(settings, { ...sample, attempts: [...attempts, row] }),
     ).toThrow();
 });
+
+it("isolates exported plans from future scoring and preserves the held-out denominator", () => {
+  const exported = freeze(settings);
+  exported.briefs[0].topic = "Edited outside the scorer";
+  exported.briefs.splice(1);
+  expect(freeze(settings).input_hash).toBe(sample.input_hash);
+  const [brand, rag] = score(settings, sample).results;
+  expect(brand.quality.total).toBe(50);
+  expect(rag.quality.total).toBe(50);
+});
+
+it("keeps retrieval reviews independent across an uneven platform split", () => {
+  const [brand, rag] = score(settings, {
+    ...sample,
+    attempts: attempts.map((a) => ({ ...a, mode: "rag" })),
+    negativeCases: [
+      { mode: "rag", id: "irrelevant_retrieval", observed: "block" },
+    ],
+  }).results;
+  expect(brand.quality.usable).toBe(0);
+  expect(rag.quality.meetsTarget).toBe(true);
+  expect(rag.byPlatform).toMatchObject([
+    { platform: "x", usable: 25, meetsTarget: true },
+    { platform: "linkedin", usable: 15, meetsTarget: false },
+  ]);
+  expect(rag.negative.passed).toBe(1);
+});
