@@ -137,6 +137,8 @@ function config(env: Record<string, string | undefined> = process.env) {
   const workspaceId = env.VERIFY_SOCIAL_WORKSPACE_ID;
   requireCheck(
     env.VERIFY_SOCIAL_SPEND_APPROVED === "YES" &&
+      env.VERCEL_ENV !== "production" &&
+      env.NODE_TLS_REJECT_UNAUTHORIZED !== "0" &&
       origin &&
       host &&
       origin === `https://${host}` &&
@@ -200,6 +202,10 @@ it.each(["x", "linkedin"])(
     };
     const { approved } = config(env);
     checkSource(approved, approved);
+    expect(() => config({ ...env, VERCEL_ENV: "production" })).toThrow();
+    expect(() =>
+      config({ ...env, NODE_TLS_REJECT_UNAUTHORIZED: "0" }),
+    ).toThrow();
     for (const key of Object.keys(env))
       expect(() => config({ ...env, [key]: undefined })).toThrow();
     for (const change of [
