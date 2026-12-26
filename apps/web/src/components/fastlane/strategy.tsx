@@ -15,6 +15,7 @@ import {
   type ResearchReadiness,
 } from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
+import { checkedGoal, GoalRecovery } from "./goal-recovery";
 import {
   Button,
   Empty,
@@ -156,7 +157,7 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
-  const { generation, isCurrent } = usePlanningWorkspace();
+  const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const loadSequenceRef = useRef(0);
   const audienceWriteEpochRef = useRef(0);
@@ -164,7 +165,6 @@ export function Strategy({
   const [goal, setGoal] = useState("");
   const [goalVersion, setGoalVersion] = useState<number | null>(null);
   const [goalReady, setGoalReady] = useState(false);
-  const [draftGoal, setDraftGoal] = useState("");
   const [modal, setModal] = useState("");
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -183,8 +183,8 @@ export function Strategy({
     setCampaignLoadError("");
     setGoalLoadError("");
     const [objective, audiencePage, campaignPage] = await Promise.allSettled([
-      planningFetch<{ text: string; version: number } | null>(
-        "/api/planning/objective",
+      planningFetch<unknown>("/api/planning/objective").then((value) =>
+        checkedGoal(value, workspaceId),
       ),
       planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
@@ -195,8 +195,8 @@ export function Strategy({
     )
       return;
     if (objective.status === "fulfilled") {
-      setGoal(objective.value?.text ?? "");
-      setGoalVersion(objective.value?.version ?? null);
+      setGoal(objective.value.text);
+      setGoalVersion(objective.value.version);
       setGoalReady(true);
     } else setGoalLoadError("Workspace goal could not load.");
     if (audienceWriteEpochAtStart === audienceWriteEpochRef.current) {
@@ -208,7 +208,7 @@ export function Strategy({
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [generation, isCurrent, planningFetch]);
+  }, [generation, workspaceId, isCurrent, planningFetch]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
@@ -353,10 +353,7 @@ export function Strategy({
             <Button
               className="compact"
               disabled={!goalReady}
-              onClick={() => {
-                setDraftGoal(goal);
-                setModal("goal");
-              }}
+              onClick={() => setModal("goal")}
             >
               Change
             </Button>
@@ -425,54 +422,18 @@ export function Strategy({
           )}
         </section>
       )}
-      {modal === "goal" && (
-        <Modal title="Your goal" drawer onClose={() => setModal("")}>
-          <p>What should Guido work towards for your business?</p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void planningFetch<{ text: string; version: number }>(
-                "/api/planning/objective",
-                {
-                  method: "PATCH",
-                  headers: { "Idempotency-Key": idempotencyKey() },
-                  body: JSON.stringify({
-                    text: draftGoal,
-                    expectedVersion: goalVersion,
-                  }),
-                },
-              ).then(
-                (saved) => {
-                  setGoal(saved.text);
-                  setGoalVersion(saved.version);
-                  setModal("");
-                  notify("Goal saved.");
-                },
-                (cause: unknown) =>
-                  notify(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Goal could not be saved.",
-                  ),
-              );
-            }}
-          >
-            <label>
-              Goal
-              <textarea
-                rows={3}
-                value={draftGoal}
-                maxLength={2000}
-                required
-                onChange={(event) => setDraftGoal(event.target.value)}
-              />
-            </label>
-            <Button type="submit" className="dark" disabled={!goalReady}>
-              Save goal
-            </Button>
-          </form>
-        </Modal>
-      )}
+      <GoalRecovery
+        open={modal === "goal"}
+        initial={{ text: goal, version: goalVersion }}
+        ready={goalReady}
+        path={path}
+        onClose={() => setModal("")}
+        onCurrent={(current) => {
+          setGoal(current.text);
+          setGoalVersion(current.version);
+        }}
+        notify={notify}
+      />
       {modal === "audiences" && (
         <Modal title="Your audiences" drawer onClose={() => setModal("")}>
           <p>
