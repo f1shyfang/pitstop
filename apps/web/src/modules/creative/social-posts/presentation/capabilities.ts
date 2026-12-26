@@ -3,41 +3,12 @@ import { z } from "zod";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth/actor";
 import { type AppTx, getDb } from "@/lib/db";
-import type {
-  SocialBilling,
-  SocialBillingDependencies,
-} from "@/modules/billing/application/consumer-contracts";
-import type {
-  createSocialBrand,
-  SocialBrand,
-} from "@/modules/brand/application/brand-service";
-import { resolveDatasetBindingInTransaction } from "@/modules/identity/application/dataset-bindings";
+import type { SocialBilling } from "@/modules/billing/application/consumer-contracts";
+import type { SocialBrand } from "@/modules/brand/application/brand-service";
+import { socialIdentity } from "@/modules/identity/application/social-access";
+import type { SocialAccess } from "../application/ports";
 import type { ContextInput, SocialScope } from "../domain/contracts";
-import type {
-  createSocialTextRunner,
-  SocialTextRunner,
-} from "../domain/operations";
-import type { createSocialTextModel } from "../infrastructure/ai";
-
-// Server startup supplies owner readers and model policy, never a readiness flag.
-// Share the binding across Next's server bundles, but never cache workspace results.
-type Services = {
-  readBrand: Parameters<typeof createSocialBrand>[0];
-  model: Parameters<typeof createSocialTextModel>[0];
-  authorize: Parameters<typeof createSocialTextRunner>[0]["authorize"];
-  resolveEvidence: SocialBillingDependencies["resolveEvidence"];
-};
-const serviceKey = Symbol.for("slowlane.social.generation.services");
-export function installSocialGenerationServices(services: Services) {
-  Object.defineProperty(globalThis, serviceKey, {
-    value: Object.freeze({ ...services }),
-  });
-}
-export function socialGenerationServices() {
-  return (globalThis as typeof globalThis & { [serviceKey]?: Services })[
-    serviceKey
-  ];
-}
+import type { SocialTextRunner } from "../domain/operations";
 
 const owners = [
   "brand_confirmed_purposes",
@@ -94,7 +65,7 @@ async function probe(tx: AppTx, scope: SocialScope, ports: Probes) {
 
 export function createSocialCapabilities(
   user: () => Promise<string | null>,
-  bind: (tx: AppTx, scope: SocialScope, datasetWorkspaceId: string) => Probes,
+  bind: (tx: AppTx, access: SocialAccess) => Probes | Promise<Probes | null>,
 ) {
   return async (request: Request) => {
     try {
@@ -120,19 +91,19 @@ export function createSocialCapabilities(
         const actor = await requireActor({ tx });
         if (actor.clerkUserId !== signedIn)
           throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
-        const binding = await resolveDatasetBindingInTransaction(
-          tx,
-          actor,
-          workspace.data,
-        );
+        const scope = { actor, workspaceId: workspace.data };
+        const access = await socialIdentity.authorize(tx, scope, "generate");
         if (
-          binding.actorId !== actor.userId ||
-          binding.workspaceId !== workspace.data ||
-          !binding.datasetWorkspaceId
+          access.actor.userId !== actor.userId ||
+          access.workspaceId !== scope.workspaceId ||
+          !access.datasetWorkspaceId ||
+          access.permission !== "generate"
         )
           return unavailable(["identity_workspace_bridge"]);
-        const scope = { actor, workspaceId: binding.workspaceId };
-        return probe(tx, scope, bind(tx, scope, binding.datasetWorkspaceId));
+        const ports = await bind(tx, access);
+        return ports
+          ? probe(tx, scope, ports)
+          : unavailable(["brand_confirmed_purposes"]);
       });
     } catch (error) {
       if (error instanceof IdentityError)
