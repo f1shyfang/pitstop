@@ -221,12 +221,18 @@ it.runIf(target && new URL(target).pathname === "/test_social_l")(
       };
       await insertCheck("valid");
       let revoked = false;
+      let policy = context.policyVersion;
+      let manifest = context.modelManifestVersion;
       // The sources owner is tested separately. Identity, grants, storage, CAS
       // and erasure below run against the actual migrated owner tables.
       const owners: RevisionOwners = {
         authorize: async (_tx, _access, c) => ({
-          live: { ...live(c), lineageQuarantined: revoked },
-          requiredCheckerPolicy: c.modelManifestVersion,
+          live: {
+            ...live(c),
+            lineageQuarantined: revoked,
+            requiredPolicyVersion: policy,
+          },
+          currentManifestVersion: manifest,
         }),
         quote: vi.fn(),
         enqueue: vi.fn(),
@@ -250,6 +256,23 @@ it.runIf(target && new URL(target).pathname === "/test_social_l")(
         expectedSelectionVersion: version,
         operationId: randomUUID(),
       });
+      const validation = {
+        ...binding,
+        purpose: "validate" as const,
+        operationId: randomUUID(),
+        quoteId: randomUUID(),
+        inputHash: hash("validation"),
+        requestHash: hash("validation-request"),
+      };
+      await db.transaction((tx) =>
+        saveOperationSource(tx, access, validation, {
+          purpose: "validate",
+          expectedSelectionVersion: 0,
+          revisionId: first.id,
+          text: first.body,
+          processing: "allowed",
+        }),
+      );
       const select = { ...command(0), revisionId: first.id };
       expect(await run("select", setId, select)).toMatchObject({
         selection: { version: 1, revisionId: first.id },
@@ -257,12 +280,34 @@ it.runIf(target && new URL(target).pathname === "/test_social_l")(
       expect(await run("select", setId, select)).toMatchObject({
         selection: { version: 1 },
       });
+      // A newer selection version cannot be substituted into a paid quote
+      // even when the selected revision itself has not changed.
+      for (const expectedSelectionVersion of [0, 1]) {
+        await expect(
+          run("validate", first.id, {
+            operationId: validation.operationId,
+            quoteId: validation.quoteId,
+            expectedSelectionVersion,
+            consent: true,
+          }),
+        ).rejects.toThrow("SELECTION_CONFLICT");
+      }
+      expect(owners.enqueue).not.toHaveBeenCalled();
       await expect(
         run("copy", setId, { ...command(1), revisionId: first.id }),
       ).rejects.toThrow("ACCEPTANCE_REQUIRED");
       await run("accept", first.id, { ...command(1), acknowledgements: [] });
       const copy = { ...command(1), revisionId: first.id };
       expect(await run("copy", setId, copy)).toEqual({ text: first.body });
+      manifest = "unrelated-generator-rotation";
+      expect(await run("read", first.variantId)).toMatchObject({
+        accepted: true,
+      });
+      expect(await run("copy", setId, copy)).toEqual({ text: first.body });
+      policy = "new-validation-policy";
+      await expect(run("copy", setId, copy)).rejects.toThrow("CONTEXT_STALE");
+      policy = context.policyVersion;
+      manifest = context.modelManifestVersion;
       const edit = {
         ...command(1),
         revisionId: sibling.id,
@@ -353,7 +398,15 @@ it.runIf(target && new URL(target).pathname === "/test_social_l")(
       ).toHaveLength(0);
       expect(
         await client`SELECT request_hash FROM creative_social_operation_bindings`,
-      ).toEqual([{ request_hash: binding.requestHash }]);
+      ).toEqual(
+        expect.arrayContaining([
+          { request_hash: binding.requestHash },
+          { request_hash: validation.requestHash },
+        ]),
+      );
+      await expect(
+        db.transaction((tx) => loadOperationSource(tx, validation)),
+      ).rejects.toThrow("ERASED_OPERATION");
       expect(
         JSON.stringify(
           await client`SELECT result FROM creative_social_text_operations`,
