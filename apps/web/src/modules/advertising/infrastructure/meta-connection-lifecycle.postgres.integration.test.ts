@@ -342,6 +342,77 @@ describe.skipIf(!url)(
       });
     }
 
+    it.each([
+      { stage: "callback", acknowledgement: "late", status: 504 },
+      { stage: "completed", acknowledgement: "late", status: 504 },
+      { stage: "completed", acknowledgement: "lost", status: 500 },
+    ])(
+      "does not replay a $stage transaction with a $acknowledgement COMMIT acknowledgement",
+      async ({ stage, acknowledgement, status }) => {
+        const f = await setup();
+        const state = await f.start();
+        // Let PostgreSQL commit. Withhold only the driver's acknowledgement.
+        const release = Promise.withResolvers<void>();
+        let committed = false;
+        const delayed = new Proxy(h.db, {
+          get(target, key) {
+            if (key !== "transaction") return Reflect.get(target, key);
+            return async (...args: Parameters<AppDb["transaction"]>) => {
+              const result = await target.transaction(...args);
+              committed = true;
+              if (acknowledgement === "lost") throw new Error("lost response");
+              await release.promise;
+              return result;
+            };
+          },
+        });
+        if (stage === "callback") {
+          const consume = f.store.consumeState;
+          vi.spyOn(f.store, "consumeState").mockImplementationOnce((input) => {
+            locator.db = delayed;
+            return consume({ ...input, deadlineAt: performance.now() + 750 });
+          });
+        } else {
+          const complete = f.store.completeConnection;
+          vi.spyOn(f.store, "completeConnection").mockImplementationOnce(
+            (input) => {
+              locator.db = delayed;
+              return complete({
+                ...input,
+                deadlineAt: performance.now() + 750,
+              });
+            },
+          );
+        }
+        let guardFired = false;
+        const guard = setTimeout(() => {
+          guardFired = true;
+          release.resolve();
+        }, 3000);
+        try {
+          await expect(f.callback(state)).rejects.toMatchObject({
+            code: "INTERNAL_ERROR",
+            status,
+            fields: { outcome: "unknown" },
+          });
+          expect(guardFired).toBe(false);
+          expect(committed).toBe(true);
+          expect(
+            await h.client`select consumed_status from advertising_oauth_states where workspace_id=${f.workspaceId}`,
+          ).toEqual([{ consumed_status: stage }]);
+        } finally {
+          locator.db = h.db;
+          clearTimeout(guard);
+          release.resolve();
+        }
+        expect(await f.callback(state)).toEqual({ status: "restart_required" });
+        expect(f.transport).toHaveBeenCalledTimes(stage === "callback" ? 0 : 4);
+        expect(await f.counts()).toEqual(
+          stage === "callback" ? empty : connected,
+        );
+      },
+    );
+
     it("cancels an audit write blocked behind a second session and restores the prior flow", async () => {
       const f = await setup();
       const original = await f.start();
