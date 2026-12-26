@@ -1,7 +1,19 @@
+import { readFile } from "node:fs/promises";
+import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
+import {
+  createGenerationRunner,
+  type GenerationBillingPort,
+  GenerationLeaseLostError,
+} from "../../application/generation-jobs";
+import type { CreativeSql } from "../postgres-creative-repository";
+import { createPostgresGenerationRepository } from "../postgres-generation-repository";
+import type { GenerationProvider } from "./contracts";
 import {
   createReplicateTrainingProviderFromEnv,
   ReplicateTrainingProvider,
+  type TrainingSnapshot,
 } from "./replicate-training-provider";
 
 const version = "b".repeat(64);
@@ -74,39 +86,48 @@ describe("ReplicateTrainingProvider", () => {
     });
   });
 
-  it("keeps training capability unavailable without credentials, destination, version, or allowed storage origin", () => {
-    const missingCredentials = createReplicateTrainingProviderFromEnv({
-      CREATIVE_REPLICATE_TRAINING_MODEL_OWNER: "studio-org",
-      CREATIVE_REPLICATE_TRAINING_MODEL_NAME: "character-model",
-      CREATIVE_REPLICATE_TRAINING_MODEL_VERSION: version,
-      CREATIVE_REPLICATE_TRAINING_DESTINATION_OWNER: "studio-org",
-      CREATIVE_REPLICATE_TRAINING_DESTINATION_NAME: "persona-output",
-      CREATIVE_REPLICATE_TRAINING_DATA_FIELD: "input_images",
-      CREATIVE_REPLICATE_TRAINING_INPUT_ORIGINS: "https://media.example.test",
-      CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
-    });
-    const missingStorage = new ReplicateTrainingProvider({
-      apiToken: "token",
-      models: [modelConfig],
-      manualUncertaintyReconciliation: true,
-    });
-    const missingModelDetails = createReplicateTrainingProviderFromEnv({
-      REPLICATE_API_TOKEN: "token",
-      CREATIVE_REPLICATE_TRAINING_MODEL_OWNER: "studio-org",
-      CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
-    });
+  const env = {
+    REPLICATE_API_TOKEN: "token",
+    CREATIVE_REPLICATE_TRAINING_MODEL_OWNER: modelConfig.modelOwner,
+    CREATIVE_REPLICATE_TRAINING_MODEL_NAME: modelConfig.modelName,
+    CREATIVE_REPLICATE_TRAINING_MODEL_VERSION: version,
+    CREATIVE_REPLICATE_TRAINING_DESTINATION_OWNER: modelConfig.destinationOwner,
+    CREATIVE_REPLICATE_TRAINING_DESTINATION_NAME: modelConfig.destinationName,
+    CREATIVE_REPLICATE_TRAINING_DATA_FIELD: modelConfig.trainingDataField,
+    CREATIVE_REPLICATE_TRAINING_INPUT_ORIGINS: "https://media.example.test",
+    CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+  };
+  const model = "replicate-persona-training";
 
-    expect(missingCredentials.capabilities()).toEqual([]);
-    expect(missingStorage.capabilities()).toEqual([]);
-    expect(missingModelDetails.capabilities()).toEqual([]);
-    expect(configured(vi.fn<typeof fetch>()).capabilities()).toEqual([
+  it("advertises the configured training destination", () => {
+    expect(createReplicateTrainingProviderFromEnv(env).capabilities()).toEqual([
       {
         provider: "replicate",
-        model: "persona-v1",
+        model,
         destination: "studio-org/persona-output",
       },
     ]);
   });
+
+  it.each(Object.keys(env))(
+    "does not advertise or submit training without %s",
+    async (missing) => {
+      const fetchImpl = vi.fn<typeof fetch>();
+      const provider = createReplicateTrainingProviderFromEnv(
+        { ...env, [missing]: undefined },
+        fetchImpl,
+      );
+
+      expect(provider.capabilities()).toEqual([]);
+      const result = await provider.submit({
+        model,
+        datasetUrl,
+        clientReference: request.clientReference,
+      });
+      expect(["unknown", "failed"]).toContain(result.status);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not advertise or submit when the manual reconciliation runbook gate is off", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
@@ -254,4 +275,216 @@ describe("ReplicateTrainingProvider", () => {
     });
     expect(JSON.stringify(rejected)).not.toContain("provider private text");
   });
+});
+
+// Training admission is disabled. Seed existing work and adapt only the transport
+// so the real runner and repository own every reserve, submit and retry decision.
+function trainingTransport(fetchImpl: typeof fetch): GenerationProvider {
+  const training = configured(fetchImpl);
+  const snapshot = ({
+    trainingId,
+    artifactUrls,
+    ...rest
+  }: TrainingSnapshot) => ({
+    ...rest,
+    providerJobId: trainingId,
+    outputUrls: artifactUrls,
+  });
+  return {
+    id: "replicate",
+    capabilities: () => [],
+    submit: async ({ clientReference, model, options }) =>
+      snapshot(
+        await training.submit({ clientReference, model, options, datasetUrl }),
+      ),
+    get: async (reference, id) => snapshot(await training.get(reference, id)),
+    cancel: vi.fn(),
+  };
+}
+
+async function seedTrainingJob(db: PGlite) {
+  for (const path of [
+    "../../../../../drizzle/0006_creative.sql",
+    "../creative-claim-fence-test.sql",
+  ]) {
+    await db.exec(await readFile(new URL(path, import.meta.url), "utf8"));
+  }
+  // The legacy recovery schema has no captured-output deletion authority.
+  await db.exec(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
+    RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT false $$`);
+  const workspaceId = crypto.randomUUID();
+  const jobId = crypto.randomUUID();
+  await db.query(
+    `WITH quote AS (
+       INSERT INTO creative_quotes(workspace_id,actor_id,operation,input_snapshot,input_hash,billing_quote_id,expires_at)
+       VALUES ($1,$2,'persona_training',$3::jsonb,repeat('a',64),'training-quote',now()+interval '1 hour')
+       RETURNING *
+     ), job AS (
+       INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,
+         idempotency_key,request_hash,provider_client_ref,execution_state,settlement_state)
+       SELECT $4,workspace_id,actor_id,id,operation,input_snapshot,input_hash,
+         'training-approval','request-hash',$5,'reservation_pending','reserve_pending' FROM quote
+       RETURNING workspace_id,id
+     )
+     INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+     SELECT workspace_id,id,'reserve',$6 FROM job`,
+    [
+      workspaceId,
+      crypto.randomUUID(),
+      JSON.stringify({ model: request.model, options: request.options }),
+      jobId,
+      request.clientReference,
+      `creative:${jobId}:reserve`,
+    ],
+  );
+  const unsafe =
+    (client: Pick<PGlite, "query">) =>
+    async <T extends Record<string, unknown>>(
+      query: string,
+      values: readonly unknown[] = [],
+    ) =>
+      (await client.query<T>(query, [...values])).rows;
+  const sql: CreativeSql = {
+    unsafe: unsafe(db),
+    begin: (run) => db.transaction((tx) => run({ unsafe: unsafe(tx) })),
+  };
+  return { sql, workspaceId, jobId };
+}
+
+describe("persona training recovery over persisted jobs", () => {
+  const pool = setupPgliteTestPool();
+
+  it.each([
+    "a lost response",
+    "lease expiry during submit",
+    "acceptance",
+  ] as const)(
+    "keeps one reservation and one training POST across restarts after %s",
+    async (outcome) => {
+      const db = await pool.acquire();
+      const { sql, jobId, workspaceId } = await seedTrainingJob(db);
+      const reservationId = "training-reservation";
+      const billing = {
+        quote: vi.fn(),
+        reserve: vi
+          .fn<GenerationBillingPort["reserve"]>()
+          .mockResolvedValue({ status: "unknown" }),
+        lookup: vi
+          .fn<GenerationBillingPort["lookup"]>()
+          .mockResolvedValue({ status: "reserved", reservationId }),
+        capture: vi.fn(),
+        release: vi.fn(),
+      };
+      const trainingId = "training-12345678";
+      const fetchImpl = vi.fn<typeof fetch>();
+      const reserveOutput = vi.fn(async () => ({ id: "output-hold" }));
+      const hasSavedId = outcome === "acceptance";
+      if (hasSavedId) {
+        fetchImpl
+          .mockResolvedValueOnce(
+            response({ id: trainingId, status: "starting" }),
+          )
+          .mockResolvedValueOnce(response({}, 503))
+          .mockResolvedValueOnce(
+            response({ id: trainingId, status: "processing" }),
+          );
+      } else if (outcome === "lease expiry during submit") {
+        fetchImpl.mockImplementationOnce(async () => {
+          // The provider accepted the POST but the worker lost its lease before saving the ID.
+          await db.exec(`
+            UPDATE creative_jobs SET lease_until=now()-interval '1 second';
+            UPDATE creative_outbox SET lease_until=now()-interval '1 second' WHERE status='leased';
+          `);
+          return response({ id: trainingId, status: "starting" });
+        });
+      } else {
+        fetchImpl.mockRejectedValueOnce(new Error("lost response"));
+      }
+
+      async function restart() {
+        await db.exec(
+          `UPDATE creative_outbox SET next_attempt_at=now()-interval '1 second' WHERE status='pending'`,
+        );
+        const repository = createPostgresGenerationRepository(sql);
+        const runner = createGenerationRunner({
+          repository,
+          billing,
+          providerFor: () => trainingTransport(fetchImpl),
+          access: {
+            resolveAndAuthorize: vi.fn(),
+            revalidateBeforeDispatch: async () => true,
+          },
+          outputQuota: {
+            lookup: async () => ({ state: "absent" }),
+            reserve: reserveOutput,
+            commit: vi.fn(),
+            release: vi.fn(),
+          },
+          materializer: { verifyAndStore: vi.fn() },
+        });
+        expect((await runner.runBatch()).claimed).toBe(1);
+        return repository.getJob(jobId);
+      }
+
+      expect(await restart()).toMatchObject({
+        executionState: "reservation_pending",
+        settlementState: "reconciling",
+        reservationId: null,
+      });
+      const held = { reservationId, settlementState: "reserved" };
+      expect(await restart()).toMatchObject({
+        ...held,
+        executionState: "queued",
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+
+      const submitted = {
+        ...held,
+        outputQuotaReservationId: "output-hold",
+        providerClientRef: request.clientReference,
+        executionState: hasSavedId ? "running" : "reconciling",
+        providerExternalId: hasSavedId ? trainingId : null,
+      };
+      if (outcome === "lease expiry during submit") {
+        await expect(restart()).rejects.toBeInstanceOf(
+          GenerationLeaseLostError,
+        );
+        expect(
+          await createPostgresGenerationRepository(sql).getJob(jobId),
+        ).toMatchObject({
+          ...submitted,
+          executionState: "submitting",
+        });
+      } else {
+        expect(await restart()).toMatchObject(submitted);
+      }
+      expect(await restart()).toMatchObject({
+        ...submitted,
+        executionState: "reconciling",
+      });
+      expect(await restart()).toMatchObject(submitted);
+
+      const key = { workspaceId, idempotencyKey: `creative:${jobId}:reserve` };
+      expect(billing.reserve).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining(key),
+      );
+      expect(billing.lookup).toHaveBeenCalledExactlyOnceWith(key);
+      expect(reserveOutput).toHaveBeenCalledTimes(1);
+      expect(billing.capture).not.toHaveBeenCalled();
+      expect(billing.release).not.toHaveBeenCalled();
+      const poll = [
+        "GET",
+        `https://api.replicate.com/v1/trainings/${trainingId}`,
+      ];
+      expect(
+        fetchImpl.mock.calls.map(([url, init]) => [init?.method, url]),
+      ).toEqual([
+        [
+          "POST",
+          `https://api.replicate.com/v1/models/studio-org/character-model/versions/${version}/trainings`,
+        ],
+        ...(hasSavedId ? [poll, poll] : []),
+      ]);
+    },
+  );
 });
