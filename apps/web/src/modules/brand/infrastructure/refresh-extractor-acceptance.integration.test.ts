@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { auth } from "@clerk/nextjs/server";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as profile from "@/app/api/brand/[workspaceId]/profile/route";
+import * as refresh from "@/app/api/brand/[workspaceId]/refresh/[jobId]/route";
+import { POST as enqueue } from "@/app/api/brand/[workspaceId]/refresh/route";
+import { POST as runJobs } from "@/app/api/internal/brand/refresh-jobs/route";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
-import type { AppTx } from "@/lib/db";
+import { type AppTx, closeDb } from "@/lib/db";
 import {
   requireServiceWorkspaceInTransaction,
   type ServiceCapability,
@@ -17,6 +22,11 @@ import {
   registerBrandAuditActions,
 } from "../presentation/audit";
 import {
+  getBrandComposition,
+  installBrandCompositionForTests,
+  resetBrandCompositionForTests,
+} from "../presentation/runtime";
+import {
   type BrandRefreshRunnerAuth,
   DurableBrandRefreshRunner,
 } from "./brand-refresh-runner";
@@ -27,6 +37,7 @@ import {
 import { BrandRefreshJobs } from "./refresh-jobs";
 import { createSafeWebsiteExtractor } from "./safe-website-extractor";
 
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 function validatedLoopbackTestDatabaseUrl(value: string | undefined) {
   if (!value) return null;
   let url: URL;
@@ -124,6 +135,9 @@ if (databaseUrl) {
 
     afterAll(async () => {
       try {
+        resetBrandCompositionForTests();
+        vi.unstubAllEnvs();
+        await closeDb();
         await connection.close();
         await client.unsafe(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
       } finally {
@@ -352,6 +366,354 @@ if (databaseUrl) {
            AND actor_kind = 'system' AND action = 'brand.refresh.job_updated'
       `;
       expect(successfulAudits[0]?.count).toBe(2);
+    });
+
+    // Exercise the bound API and worker together. Only Clerk and the website's
+    // DNS/HTTP responses are controlled. Each case owns a fresh workspace.
+    async function startWebsiteRefresh() {
+      const workspaceId = randomUUID();
+      await client.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces (id, name, owner_user_id)
+          VALUES (${workspaceId}, ${`Workshop ${workspaceId}`}, ${actorId})`;
+        await tx`INSERT INTO identity_memberships (workspace_id, user_id)
+          VALUES (${workspaceId}, ${actorId})`;
+      });
+      const origin = "https://brand.test";
+      const website = "https://workshop.example/";
+      vi.stubEnv("DATABASE_URL", databaseWithSearchPath.toString());
+      vi.stubEnv("APP_ORIGIN", origin);
+      vi.stubEnv("BRAND_REFRESH_SCHEDULE_CONFIGURED", "true");
+      vi.mocked(auth).mockResolvedValue({
+        userId: clerkUserId,
+        sessionId: "controlled-refresh-routes",
+      } as never);
+
+      const websiteResponse = () => ({
+        status: 200,
+        headers: { "content-type": "text/html" },
+        body: Buffer.from(
+          '<title>New Workshop</title><meta name="description" content="Custom chairs">',
+        ),
+      });
+      const fetchWebsite = vi.fn(async (_url: URL) => websiteResponse());
+      const extractor = createSafeWebsiteExtractor({
+        resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+        request: fetchWebsite,
+      });
+      const composition = getBrandComposition();
+      expect(composition.refreshRunner).toBeDefined();
+      installBrandCompositionForTests({
+        ...composition,
+        refreshRunner: new DurableBrandRefreshRunner(jobs, extractor.extract),
+      });
+      const request = (
+        path: string,
+        method = "GET",
+        body?: unknown,
+        key = randomUUID(),
+      ) =>
+        new Request(`${origin}/api/brand/${workspaceId}/${path}`, {
+          method,
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+          },
+          body: JSON.stringify(body),
+        });
+      const params = Promise.resolve({ workspaceId });
+      const patch = (expectedRevision: number, patch: Record<string, string>) =>
+        profile.PATCH(
+          request("profile", "PATCH", { expectedRevision, patch }),
+          { params },
+        );
+      const read = async () => {
+        const response = await profile.GET(request("profile"), { params });
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      expect(
+        (
+          await patch(0, {
+            website,
+            name: "Workshop",
+            whatYouDo: "Repair chairs",
+          })
+        ).status,
+      ).toBe(200);
+      expect(await read()).toMatchObject({
+        revision: 1,
+        website: { value: website },
+      });
+      const requestRefresh = () =>
+        enqueue(request("refresh", "POST", { expectedRevision: 1 }), {
+          params,
+        });
+      const queued = await requestRefresh();
+      expect(queued.status).toBe(202);
+      const { jobId } = (await queued.json()).data;
+      const jobParams = { params: Promise.resolve({ workspaceId, jobId }) };
+      const path = `refresh/${jobId}`;
+      const poll = async (id: string = jobId) => {
+        const response = await refresh.GET(request(`refresh/${id}`), {
+          params: Promise.resolve({ workspaceId, jobId: id }),
+        });
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      expect(await poll()).toMatchObject({
+        id: jobId,
+        status: "queued",
+        jobRevision: 1,
+      });
+      const run = async () => {
+        const response = await runJobs(
+          new Request(`${origin}/api/internal/brand/refresh-jobs`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+            },
+            body: JSON.stringify({ maxJobs: 1 }),
+          }),
+        );
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      return {
+        jobId,
+        read,
+        patch,
+        poll,
+        requestRefresh,
+        run,
+        website,
+        fetchWebsite,
+        websiteResponse,
+        apply: (body: unknown, key = randomUUID()) =>
+          refresh.POST(request(path, "POST", body, key), jobParams),
+        dismiss: (
+          expectedRevision: number,
+          jobRevision: number,
+          key = randomUUID(),
+        ) =>
+          refresh.DELETE(
+            request(path, "DELETE", { expectedRevision, jobRevision }, key),
+            jobParams,
+          ),
+      };
+    }
+
+    it("replays the exact two-suggestion command even in reverse source order", async () => {
+      const { run, poll, apply, read } = await startWebsiteRefresh();
+      expect(await run()).toMatchObject({ succeeded: 1 });
+      const { jobRevision, suggestions } = await poll();
+      expect(suggestions).toHaveLength(2);
+      const selectedSuggestionIds = [suggestions[1].id, suggestions[0].id];
+      const command = {
+        expectedRevision: 1,
+        jobRevision,
+        selectedSuggestionIds,
+      };
+      const key = randomUUID();
+      for (const replayed of [false, true]) {
+        const response = await apply(command, key);
+        expect(response.status).toBe(200);
+        expect((await response.json()).data).toMatchObject({
+          replayed,
+          ...(replayed ? { revision: 2 } : { committedRevision: 2 }),
+          result: { selectedSuggestionIds },
+        });
+      }
+      expect(
+        (
+          await apply(
+            { ...command, selectedSuggestionIds: [suggestions[0].id] },
+            key,
+          )
+        ).status,
+      ).toBe(409);
+      expect(await read()).toMatchObject({
+        revision: 2,
+        fields: {
+          name: { value: "New Workshop" },
+          whatYouDo: { value: "Custom chairs" },
+        },
+      });
+    });
+
+    it("retries the same failed fetch once and persists only the selected field", async () => {
+      const { run, poll, read, apply, jobId, website, fetchWebsite } =
+        await startWebsiteRefresh();
+      fetchWebsite.mockRejectedValueOnce(new Error("controlled outage"));
+      expect(await run()).toEqual({
+        claimed: 1,
+        failed: 1,
+        succeeded: 0,
+        fenced: 0,
+      });
+      expect(await poll()).toMatchObject({
+        id: jobId,
+        status: "queued",
+        jobRevision: 3,
+        errorCode: "EXTRACTION_FAILED",
+        suggestions: [],
+      });
+      expect(await run()).toEqual({
+        claimed: 1,
+        failed: 0,
+        succeeded: 1,
+        fenced: 0,
+      });
+      expect(fetchWebsite.mock.calls.map(([url]) => url.href)).toEqual([
+        website,
+        website,
+      ]);
+      const result = await poll();
+      expect(result).toMatchObject({
+        id: jobId,
+        status: "succeeded",
+        jobRevision: 5,
+        errorCode: null,
+        suggestions: [
+          { field: "name", value: "New Workshop", sourceUrl: website },
+          { field: "whatYouDo", value: "Custom chairs", sourceUrl: website },
+        ],
+      });
+      expect(await read()).toMatchObject({
+        revision: 1,
+        fields: { name: { value: "Workshop" } },
+      });
+      const command = {
+        expectedRevision: 1,
+        jobRevision: result.jobRevision,
+        selectedSuggestionIds: [result.suggestions[0].id],
+      };
+      const unrelated = await apply({
+        ...command,
+        selectedSuggestionIds: [randomUUID()],
+      });
+      expect(unrelated.status).toBe(400);
+      expect((await apply(command)).status).toBe(200);
+      expect((await apply(command)).status).toBe(409);
+      expect(await poll()).toMatchObject({ status: "applied", jobRevision: 6 });
+      expect(await read()).toMatchObject({
+        revision: 2,
+        fields: {
+          name: {
+            value: "New Workshop",
+            provenance: {
+              source: "extraction",
+              jobId,
+              sourceUrl: website,
+              retrievedAt: result.suggestions[0].retrievedAt,
+            },
+          },
+          whatYouDo: { value: "Repair chairs", provenance: { source: "user" } },
+        },
+      });
+    });
+
+    it("caps automatic attempts and accepts a fresh request only after cooldown", async () => {
+      const { run, poll, requestRefresh, read, jobId, fetchWebsite } =
+        await startWebsiteRefresh();
+      for (const status of ["queued", "failed"]) {
+        fetchWebsite.mockRejectedValueOnce(new Error("controlled outage"));
+        expect(await run()).toMatchObject({ claimed: 1, failed: 1 });
+        expect(await poll()).toMatchObject({
+          id: jobId,
+          status,
+          errorCode: "EXTRACTION_FAILED",
+        });
+      }
+      expect(await run()).toMatchObject({ claimed: 0 });
+      expect(fetchWebsite).toHaveBeenCalledTimes(2);
+      const limited = await requestRefresh();
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+
+      // Age just this fixture's terminal row past the 60-second cooldown.
+      await client`UPDATE brand_refresh_jobs SET created_at=clock_timestamp()-interval '61 seconds'
+        WHERE id=${jobId} AND status='failed'`;
+      const retry = await requestRefresh();
+      expect(retry.status).toBe(202);
+      const retryId = (await retry.json()).data.jobId;
+      expect(retryId).not.toBe(jobId);
+      expect(await run()).toMatchObject({ succeeded: 1 });
+      expect(await poll(retryId)).toMatchObject({
+        id: retryId,
+        status: "succeeded",
+      });
+      expect(await poll()).toMatchObject({ id: jobId, status: "failed" });
+      expect(await read()).toMatchObject({ revision: 1 });
+    });
+
+    it("fences a late extraction after a running job is dismissed", async () => {
+      const { run, poll, read, dismiss, fetchWebsite, websiteResponse } =
+        await startWebsiteRefresh();
+      const key = randomUUID();
+      fetchWebsite.mockImplementationOnce(async () => {
+        const job = await poll();
+        expect(job).toMatchObject({ status: "running", jobRevision: 2 });
+        expect((await dismiss(1, job.jobRevision, key)).status).toBe(200);
+        return websiteResponse();
+      });
+      expect(await run()).toEqual({
+        claimed: 1,
+        failed: 0,
+        succeeded: 0,
+        fenced: 1,
+      });
+      expect(await poll()).toMatchObject({
+        status: "dismissed",
+        jobRevision: 3,
+        suggestions: [],
+      });
+      const replay = await dismiss(1, 2, key);
+      expect((await replay.json()).data).toMatchObject({
+        status: "dismissed",
+        replayed: true,
+      });
+      expect(await run()).toMatchObject({ claimed: 0 });
+      expect(fetchWebsite).toHaveBeenCalledTimes(1);
+      expect(await read()).toMatchObject({ revision: 1 });
+    });
+
+    it("rejects stale results even if submitted with the newer profile revision", async () => {
+      const {
+        run,
+        poll,
+        patch,
+        read,
+        apply,
+        dismiss,
+        fetchWebsite,
+        websiteResponse,
+      } = await startWebsiteRefresh();
+      fetchWebsite.mockImplementationOnce(async () => {
+        expect((await patch(1, { name: "Member edit" })).status).toBe(200);
+        return websiteResponse();
+      });
+      expect(await run()).toMatchObject({ succeeded: 1 });
+      const { jobRevision, suggestions } = await poll();
+      for (const expectedRevision of [1, 2]) {
+        const response = await apply({
+          expectedRevision,
+          jobRevision,
+          selectedSuggestionIds: [suggestions[0].id],
+        });
+        expect(response.status).toBe(409);
+      }
+      expect((await dismiss(1, jobRevision)).status).toBe(409);
+      expect((await dismiss(2, jobRevision)).status).toBe(200);
+      expect(await poll()).toMatchObject({ status: "dismissed" });
+      expect(await read()).toMatchObject({
+        revision: 2,
+        fields: {
+          name: { value: "Member edit", provenance: { source: "user" } },
+        },
+      });
     });
   });
 } else {

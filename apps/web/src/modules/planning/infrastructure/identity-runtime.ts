@@ -41,6 +41,11 @@ import {
   type PlanningResearchResolver,
 } from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
+import {
+  proposalSelection,
+  readRelayProposal,
+  resolveProposalDraft,
+} from "./relay-proposals";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -52,6 +57,7 @@ import {
   validateAngleName,
   validateObjective,
 } from "../domain/contracts";
+import { parseMessageMedia } from "../domain/message-media";
 import {
   preferenceChoices,
   validatePreferences,
@@ -62,6 +68,7 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import { attachMessagePreviews } from "./message-media";
 import { preparePilotRelayAdmission } from "./pilot-relay-admission";
 import { createPilotRelayBudget } from "./pilot-relay-budget";
 import { pilotRelayAdmissionEnabled } from "./pilot-relay-configuration";
@@ -134,7 +141,7 @@ export function createPlanningIdentityPorts(
       const mutationRole =
         path.endsWith("/approve") ||
         (path.endsWith("/research") && command.method !== "GET") ||
-        path === "audiences" ||
+        (path === "audiences" && command.method !== "GET") ||
         path === "relay-policy-accounts" ||
         path.startsWith("audiences/") ||
         (path.startsWith("relay-policies/") && command.method === "PATCH")
@@ -145,6 +152,7 @@ export function createPlanningIdentityPorts(
         context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
       ) => {
         if (
+          (path.startsWith("proposals/") && path.endsWith("/accept")) ||
           path === "campaigns" ||
           path.startsWith("campaigns/") ||
           (command.method !== "GET" &&
@@ -1602,18 +1610,25 @@ export function createPlanningIdentityPorts(
           const thread = await repo.getThread(workspaceId, threadId);
           if (!thread)
             throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
-          const before = parseOptionalPositiveInteger(
-            command.query.get("beforeSequence"),
-          );
-          const after = parseOptionalPositiveInteger(
-            command.query.get("afterSequence"),
-          );
+          const before = optionalSequence(command.query, "beforeSequence");
+          const after = optionalSequence(command.query, "afterSequence");
+          if (
+            (before !== undefined && after !== undefined) ||
+            command.query.getAll("pageSize").length > 1
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Use one direction and one page size for chat history.",
+              422,
+            );
           const page = await repo.listMessages({
             workspaceId,
             threadId,
             beforeSequence: before,
             afterSequence: after,
-            limit: 50,
+            limit: command.query.has("pageSize")
+              ? boundedPageSize(command.query.get("pageSize"))
+              : 50,
           });
           const items = await filterPilotRelayMessagesForViewerInTransaction(
             tx,
@@ -1621,7 +1636,16 @@ export function createPlanningIdentityPorts(
             workspaceId,
             page.items,
           );
-          return { data: { ...page, items } };
+          return {
+            data: {
+              ...page,
+              items: await attachMessagePreviews(
+                toSqlConnection(tx),
+                workspaceId,
+                items,
+              ),
+            },
+          };
         }
         if (
           path.startsWith("threads/") &&
@@ -1643,12 +1667,7 @@ export function createPlanningIdentityPorts(
               "Message must contain text.",
               422,
             );
-          if (body.mediaIds !== undefined)
-            throw new PlanningError(
-              "DEPENDENCY_UNAVAILABLE",
-              "Creative media references are not connected yet. A filename cannot be attached as uploaded media.",
-              503,
-            );
+          const media = parseMessageMedia(body.mediaIds);
           const intent = body.intent;
           if (
             !(
@@ -1691,6 +1710,7 @@ export function createPlanningIdentityPorts(
           const threadId = pilotSend ? rawThreadId.toLowerCase() : rawThreadId;
           const key = requireKey(command.idempotencyKey);
           const result = await repo.appendMessage({
+            media,
             workspaceId,
             actorId: actor.userId,
             threadId,
@@ -1748,6 +1768,8 @@ export function createPlanningIdentityPorts(
             body.expectedVersion,
             "expectedVersion",
           );
+          if (!(await repo.getThread(workspaceId, threadId)))
+            throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
           const updated = await repo.renameThread({
             workspaceId,
             actorId: actor.userId,
@@ -1785,7 +1807,169 @@ export function createPlanningIdentityPorts(
             workspaceId,
             requestId,
           );
-          return { data: request };
+          const source =
+            request.kind === "chat" && request.state === "succeeded"
+              ? await readRelayProposal(connection, workspaceId, actor.userId, {
+                  requestId,
+                })
+              : null;
+          return {
+            data: source
+              ? {
+                  ...request,
+                  version: source.requestVersion,
+                  proposal: source.proposal,
+                  ...(source.proposal.state === "proposed" &&
+                  source.proposal.draft.audienceId
+                    ? {
+                        proposalSelection: await proposalSelection(
+                          connection,
+                          workspaceId,
+                          source.proposal.draft,
+                          resolveActiveAudience,
+                        ),
+                      }
+                    : {}),
+                }
+              : request,
+          };
+        }
+        if (path.startsWith("proposals/") && command.method === "POST") {
+          assertFields(body, ["expectedVersion"]);
+          const decisionId = requireUuid(
+            command.segments[1],
+            "proposalId",
+          ).toLowerCase();
+          const key = requireKey(command.idempotencyKey);
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+          );
+          const state =
+            command.segments[2] === "accept" ? "accepted" : "rejected";
+          const source = await readRelayProposal(
+            connection,
+            workspaceId,
+            actor.userId,
+            { decisionId },
+          );
+          if (!source)
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Campaign proposal not found.",
+              404,
+            );
+          const { requestId, proposal } = source;
+          await assertPilotRelayRequestVisibleInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            requestId,
+          );
+          const digest = planningCanonicalInputHash({
+            decisionId,
+            state,
+            expectedVersion,
+          });
+          const commandArgs = [
+            connection,
+            workspaceId,
+            actor.userId,
+            "proposal.decide",
+            key,
+            digest,
+          ] as const;
+          if (!(await claimPlanningMutation(...commandArgs))) {
+            return { data: await replayPlanningMutation(...commandArgs) };
+          }
+          if (proposal.state === state) {
+            await storePlanningMutationResult(...commandArgs, proposal);
+            return { data: proposal };
+          }
+          if (
+            proposal.state !== "proposed" ||
+            proposal.version !== expectedVersion
+          )
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "This proposal changed. Refresh its current status.",
+              409,
+            );
+          let acceptedCampaignId: string | null = null;
+          if (state === "accepted") {
+            const fields = await resolveProposalDraft(
+              connection,
+              workspaceId,
+              proposal.draft,
+              resolveActiveAudience,
+            );
+            // Campaign capacity settlement verifies its own permanent creation
+            // receipt. A decision receipt alone cannot authorize a new draft.
+            const creationArgs = [
+              connection,
+              workspaceId,
+              actor.userId,
+              "campaign.create",
+              key,
+              digest,
+            ] as const;
+            if (!(await claimPlanningMutation(...creationArgs)))
+              throw new PlanningError(
+                "IDEMPOTENCY_CONFLICT",
+                "This campaign key was already used.",
+                409,
+              );
+            const campaign = await repo.createRecommendationDraft({
+              workspaceId,
+              actorId: actor.userId,
+              ...fields,
+              capacityCommand: { source: "http", key, digest },
+            });
+            acceptedCampaignId = campaign.id;
+            await storePlanningMutationResult(...creationArgs, {
+              id: campaign.id,
+              version: 1,
+            });
+          }
+          const updated = await connection.query<{ version: number }>(
+            `UPDATE planning_proposals SET state=$3,accepted_campaign_id=$4,version=version+1,updated_at=now()
+              WHERE workspace_id=$1 AND id=$2 AND state='proposed' AND version=$5 RETURNING version`,
+            [
+              workspaceId,
+              decisionId,
+              state,
+              acceptedCampaignId,
+              expectedVersion,
+            ],
+          );
+          if (!updated.rows[0])
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "This proposal changed. Refresh its current status.",
+              409,
+            );
+          // The request status includes the proposal, so advance its revision too.
+          await connection.query(
+            "UPDATE planning_requests SET version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, requestId],
+          );
+          const result = {
+            ...proposal,
+            state,
+            version: updated.rows[0].version,
+            acceptedCampaignId,
+          };
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            `proposal.${state}`,
+            "proposal",
+            decisionId,
+            {},
+          );
+          await storePlanningMutationResult(...commandArgs, result);
+          return { data: result };
         }
         if (path.startsWith("requests/") && command.method === "POST") {
           const requestId = requireUuid(command.segments[1], "requestId");
@@ -2056,7 +2240,7 @@ export function createPlanningIdentityPorts(
           return { data: policyDto(updated.policy) };
         }
         if (
-          ["angles", "calendar", "requests", "proposals"].some(
+          ["angles", "calendar", "requests"].some(
             (part) => path === part || path.startsWith(`${part}/`),
           )
         ) {
@@ -2349,12 +2533,25 @@ function positiveInteger(
     );
   return Number(value);
 }
-function parseOptionalPositiveInteger(
-  value: string | null,
+function optionalSequence(
+  query: URLSearchParams,
+  field: "beforeSequence" | "afterSequence",
 ): number | undefined {
-  if (value === null) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const values = query.getAll(field);
+  if (values.length === 0) return undefined;
+  const sequence = Number(values[0]);
+  if (
+    values.length !== 1 ||
+    !/^\d+$/u.test(values[0]) ||
+    !Number.isSafeInteger(sequence) ||
+    (field === "beforeSequence" && sequence === 0)
+  )
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Invalid chat history position.",
+      422,
+    );
+  return sequence;
 }
 function parseUuidArray(value: unknown, field: string, max: number): string[] {
   if (!Array.isArray(value) || value.length > max)

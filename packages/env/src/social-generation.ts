@@ -18,7 +18,7 @@ const model = z.strictObject({
 const textPolicy = z.strictObject({
   version: id,
   approvedBy: id,
-  promptVersion: z.literal("social-prompts-v1"),
+  promptVersion: z.enum(["social-prompts-v1", "social-prompts-v2"]),
   schemaVersion: z.literal("social-schemas-v1"),
   tokenizerVersion: z.literal("utf8-bytes-v1"),
   budgetVersion: z.literal("social-limits-v1"),

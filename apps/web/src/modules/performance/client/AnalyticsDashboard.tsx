@@ -9,6 +9,11 @@ import {
   defaultRange,
   usePerformanceRequest,
 } from "./api";
+import {
+  formatMinorUnits,
+  PerformanceTotals,
+  platforms,
+} from "./PerformanceTotals";
 
 type Conversion = {
   source_event_id: string;
@@ -70,15 +75,6 @@ function handoffMessage(decision: Decision): string | null {
     return "Planning handoff is in progress.";
   return "The accepted recommendation is awaiting verified Planning handoff status. No draft destination has been confirmed.";
 }
-
-const platforms = [
-  "all",
-  "meta",
-  "youtube",
-  "instagram",
-  "tiktok",
-  "linkedin",
-] as const;
 
 function HandoffRecovery({
   decision,
@@ -152,8 +148,37 @@ const workspaceScope = (workspace: ReturnType<typeof useWorkspace>) =>
     workspace.generation,
   ].join("\u0000");
 
+type ReportFilters = { days: number; platform: (typeof platforms)[number] };
+
+function readReportFilters(key: string): ReportFilters {
+  if (!key) return { days: 28, platform: "all" };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      [7, 28, 90, 366].includes(saved?.days) &&
+      platforms.includes(saved?.platform)
+    )
+      return { days: saved.days, platform: saved.platform };
+  } catch {
+    // A blocked or malformed preference must not prevent fresh report reads.
+  }
+  return { days: 28, platform: "all" };
+}
+
 export function AnalyticsDashboard() {
-  const request = usePerformanceRequest();
+  const workspace = useWorkspace();
+  const actor = workspace.actor?.id;
+  const workspaceId = workspace.selectedWorkspace?.id;
+  const preferenceKey =
+    actor && workspaceId ? `analytics.filters.v1:${actor}:${workspaceId}` : "";
+  return (
+    <Report key={workspaceScope(workspace)} preferenceKey={preferenceKey} />
+  );
+}
+
+function Report({ preferenceKey }: { preferenceKey: string }) {
+  const request = usePerformanceRequest("resource-denied");
+  const command = usePerformanceRequest();
   const workspace = useWorkspace();
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -168,11 +193,17 @@ export function AnalyticsDashboard() {
   const [uncertain, setUncertain] = useState<string | null>(null);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
-  const generation = workspace.generation;
-  const generationRef = useRef(generation);
-  generationRef.current = generation;
-  const [days, setDays] = useState(28);
-  const [platform, setPlatform] = useState<(typeof platforms)[number]>("all");
+  const [{ days, platform: rollingPlatform }, setFilters] =
+    useState<ReportFilters>(() => readReportFilters(preferenceKey));
+  function selectFilters(next: ReportFilters) {
+    setFilters(next);
+    if (!preferenceKey) return;
+    try {
+      sessionStorage.setItem(preferenceKey, JSON.stringify(next));
+    } catch {
+      // Keep the selected filters in memory when storage is unavailable.
+    }
+  }
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [conversions, setConversions] = useState<Conversion[] | null>(null);
   const [learnings, setLearnings] = useState<Learning[] | null>(null);
@@ -196,6 +227,9 @@ export function AnalyticsDashboard() {
   const [syncPending, setSyncPending] = useState(false);
   const busy = actionBusy || syncPending;
   const [fixedRange, setFixedRange] = useState<SyncRange | null>(null);
+  const [syncPlatform, setSyncPlatform] =
+    useState<ReportFilters["platform"]>("all");
+  const platform = fixedRange ? syncPlatform : rollingPlatform;
 
   useEffect(() => {
     mounted.current = true;
@@ -301,9 +335,8 @@ export function AnalyticsDashboard() {
           ]);
         if (!stillCurrent()) return;
         if (
-          fixedRange &&
-          (Date.parse(nextSummary.range.from) !== Date.parse(fixedRange.from) ||
-            Date.parse(nextSummary.range.to) !== Date.parse(fixedRange.to))
+          Date.parse(nextSummary.range.from) !== Date.parse(range.from) ||
+          Date.parse(nextSummary.range.to) !== Date.parse(range.to)
         )
           throw Error("Measurement range changed");
         setSummary(nextSummary);
@@ -344,64 +377,27 @@ export function AnalyticsDashboard() {
     setUncertain((previous) => (previous === scopeKey ? previous : null));
   }, [scopeKey]);
 
-  function formatMinorUnits(amount: string, currency: string): string {
-    const formatter = new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-    });
-    const places = formatter.resolvedOptions().maximumFractionDigits ?? 0;
-    const minor = BigInt(amount);
-    const scale = BigInt(10) ** BigInt(places);
-    const negative = minor < BigInt(0);
-    const absolute = negative ? -minor : minor;
-    const whole = absolute / scale;
-    const fraction =
-      places === 0 ? "" : (absolute % scale).toString().padStart(places, "0");
-    const grouped = new Intl.NumberFormat(undefined, {
-      useGrouping: true,
-      maximumFractionDigits: 0,
-    }).format(whole);
-    let integerWritten = false;
-    return formatter
-      .formatToParts(negative ? BigInt(-1) : BigInt(1))
-      .map((part) => {
-        if (part.type === "integer") {
-          if (integerWritten) return "";
-          integerWritten = true;
-          return grouped;
-        }
-        if (part.type === "group") return "";
-        if (part.type === "fraction") return fraction;
-        return part.value;
-      })
-      .join("");
-  }
-
   async function recomputeLearning() {
-    if (platform === "all") return;
-    const generationAtStart = generation;
+    if (!current() || platform === "all") return;
     setBusy(true);
     setActionMessage("");
     try {
       const range = fixedRange ?? defaultRange(days);
-      await requestRef.current(
-        "/api/workspaces/:workspaceId/performance/learnings",
-        {
-          method: "POST",
-          body: JSON.stringify({ ...range, platform, dimension: "campaignId" }),
-        },
-      );
-      if (generationRef.current === generationAtStart) {
+      await command("/api/workspaces/:workspaceId/performance/learnings", {
+        method: "POST",
+        body: JSON.stringify({ ...range, platform, dimension: "campaignId" }),
+      });
+      if (current()) {
         setActionMessage("Learning evidence refreshed.");
         await load();
       }
     } catch (reason) {
-      if (generationRef.current === generationAtStart)
+      if (current())
         setActionMessage(
           reason instanceof Error ? reason.message : "Learning refresh failed",
         );
     } finally {
-      if (generationRef.current === generationAtStart) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
 
@@ -418,13 +414,10 @@ export function AnalyticsDashboard() {
     setBusy(true);
     setActionMessage("");
     try {
-      await requestRef.current(
-        "/api/workspaces/:workspaceId/performance/decisions",
-        {
-          method: "POST",
-          body: JSON.stringify({ learningId }),
-        },
-      );
+      await command("/api/workspaces/:workspaceId/performance/decisions", {
+        method: "POST",
+        body: JSON.stringify({ learningId }),
+      });
       if (current()) {
         setActionMessage("Decision proposal created.");
         await load();
@@ -461,7 +454,7 @@ export function AnalyticsDashboard() {
     setBusy(true);
     setActionMessage("");
     try {
-      const result = await requestRef.current<Decision>(
+      const result = await command<Decision>(
         `/api/workspaces/:workspaceId/performance/decisions/${decision.id}`,
         {
           method: "PATCH",
@@ -507,7 +500,7 @@ export function AnalyticsDashboard() {
     setBusy(true);
     setActionMessage("");
     try {
-      await requestRef.current(
+      await command(
         `/api/workspaces/:workspaceId/performance/decisions/${decision.id}`,
         {
           method: "PATCH",
@@ -563,7 +556,7 @@ export function AnalyticsDashboard() {
                     [7, 28, 90, 366].includes(next)
                   ) {
                     setFixedRange(null);
-                    setDays(next);
+                    selectFilters({ days: next, platform: rollingPlatform });
                   }
                 }}
               >
@@ -582,10 +575,10 @@ export function AnalyticsDashboard() {
                 value={platform}
                 disabled={busy}
                 onChange={(event) => {
-                  if (!busy && confirming.current !== scopeKey)
-                    setPlatform(
-                      event.target.value as (typeof platforms)[number],
-                    );
+                  if (busy || confirming.current === scopeKey) return;
+                  const next = event.target.value as ReportFilters["platform"];
+                  if (fixedRange) setSyncPlatform(next);
+                  else selectFilters({ days, platform: next });
                 }}
               >
                 {platforms.map((item) => (
@@ -615,19 +608,7 @@ export function AnalyticsDashboard() {
           </p>
         ) : (
           <>
-            <div className="referral-totals">
-              {summary.totals.map((item) => (
-                <div key={item.metric}>
-                  <h3>{item.metric}</h3>
-                  <strong>{item.value ?? "—"}</strong>
-                  <p>
-                    {item.value === null
-                      ? (item.reason ?? "Coverage is incomplete")
-                      : "Verified total"}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <PerformanceTotals summary={summary} />
             <p className="muted">
               Range {new Date(summary.range.from).toLocaleDateString()}–
               {new Date(summary.range.to).toLocaleDateString()} ·{" "}
@@ -658,7 +639,7 @@ export function AnalyticsDashboard() {
           onPending={setSyncPending}
           onMeasurements={(range) => {
             if (!busy && current()) {
-              setPlatform("all");
+              setSyncPlatform("all");
               setFixedRange({ ...range });
             }
           }}

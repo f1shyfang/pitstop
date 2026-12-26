@@ -1,26 +1,33 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { sql as drizzleSql } from "drizzle-orm";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import { closeDb, getDb } from "@/lib/db";
+import { type AppDb, getDb } from "@/lib/db";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
 import type { PerformanceActorContext } from "../domain/contracts";
 import { signSourceImport } from "../domain/source-import-signature";
 import { createPerformanceHandlers } from "../presentation/handlers";
 import { performanceSignedImportRoute } from "../presentation/signed-import-route";
 import { runPerformanceHandlerInTransaction } from "./identity-runtime";
+import { createDefaultMetricsRuntime } from "./metrics-runtime";
 import { performancePlanningHandoff } from "./planning-adapter";
 import {
   claimAttributionJob,
+  claimSyncBatch,
   completeAttributionJob,
+  computeLearning,
   erasePerformanceWorkspace,
   insertAdjustmentBatch,
   insertConversionBatch,
   insertTouchpointBatch,
+  persistProviderPage,
   proposeDecision,
+  queueSync,
   readAnalytics,
   readConversions,
   runRetentionSweep,
@@ -28,11 +35,18 @@ import {
   updateConsent,
 } from "./repository";
 
-const testUrl = process.env.TEST_DATABASE_URL;
+const boundary = vi.hoisted(() => ({ db: null as AppDb | null }));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<typeof import("@/lib/db")>()),
+  getDb: () => {
+    if (!boundary.db)
+      throw new Error("Performance repository fixture unavailable");
+    return boundary.db;
+  },
+}));
+const testUrl = process.env.PERFORMANCE_PILOT_ANALYTICS_TEST_DATABASE_URL;
 const integration = describe.skipIf(!testUrl);
-const workspaces: string[] = [];
-const identityWorkspaces: Array<{ workspaceId: string; userId: string }> = [];
-let setupSql: ReturnType<typeof postgres> | undefined;
+let fixture: ResearchFixture | undefined;
 
 function context(
   workspaceId: string,
@@ -52,60 +66,29 @@ function context(
   };
 }
 function getTestSql() {
-  if (!setupSql) throw new Error("TEST_DATABASE_URL setup did not run");
-  return setupSql;
+  if (!fixture) throw new Error("Performance database setup did not run");
+  return fixture.client;
 }
 
 integration("performance Postgres repository integration", () => {
   beforeAll(async () => {
-    if (!testUrl) return;
-    if (testUrl === process.env.DATABASE_URL)
-      throw new Error("TEST_DATABASE_URL must be isolated from DATABASE_URL");
-    process.env.DATABASE_URL = testUrl;
-    setupSql = postgres(testUrl, { max: 1, prepare: false });
-    const migration = await readFile(
-      fileURLToPath(
-        new URL("../../../../drizzle/0009_performance.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    await setupSql.unsafe(migration);
-  });
+    if (!testUrl)
+      throw new Error("Explicit Analytics test allocation required");
+    fixture = await openResearchFixture(testUrl);
+    boundary.db = fixture.db;
+  }, 120_000);
   afterAll(async () => {
-    if (setupSql) {
-      for (const workspaceId of workspaces) {
-        await setupSql`DELETE FROM planning_recommendation_receipts WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM planning_campaigns WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_history_coverage WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_token_history_epochs WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_retention_jobs WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_request_keys WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_attribution_heads WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_attribution_results WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_attribution_jobs WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_conversion_adjustments WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_sources WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_attribution_consent WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_consent_jobs WHERE workspace_id=${workspaceId}`;
-        await setupSql`DELETE FROM performance_learnings WHERE workspace_id=${workspaceId}`;
-      }
-      for (const identity of identityWorkspaces) {
-        await setupSql`DELETE FROM identity_workspaces WHERE id=${identity.workspaceId}`;
-        await setupSql`DELETE FROM users WHERE id=${identity.userId}`;
-      }
-      await setupSql.end();
-      await closeDb();
-    }
+    boundary.db = null;
+    if (fixture) await fixture.close();
   });
 
   it("keeps source reads workspace scoped", async () => {
     const workspaceId = randomUUID(),
       foreignWorkspaceId = randomUUID();
     const sql = getTestSql();
-    workspaces.push(workspaceId, foreignWorkspaceId);
     await sql`INSERT INTO performance_sources(workspace_id,source_key,provider,state,capabilities)
-      VALUES(${workspaceId},'one','youtube','active',${sql.json({ metrics: ["views", "likes", "comments"] })}),
-            (${foreignWorkspaceId},'foreign','youtube','active',${sql.json({ metrics: ["views", "likes", "comments"] })})`;
+      VALUES(${workspaceId},'one','youtube','active',${JSON.stringify({ metrics: ["views", "likes", "comments"] })}::jsonb),
+            (${foreignWorkspaceId},'foreign','youtube','active',${JSON.stringify({ metrics: ["views", "likes", "comments"] })}::jsonb)`;
     const result = await readAnalytics(context(workspaceId), {
       from: new Date("2026-01-01Z"),
       to: new Date("2026-01-02Z"),
@@ -120,25 +103,24 @@ integration("performance Postgres repository integration", () => {
     const baselineId = randomUUID();
     const endpointId = randomUUID();
     const sql = getTestSql();
-    workspaces.push(workspaceId);
     const from = new Date("2026-01-01T00:00:00.000Z");
     const to = new Date("2026-01-02T00:00:00.000Z");
     await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,capabilities)
-      VALUES(${sourceId},${workspaceId},'cumulative-source','youtube','active',${sql.json({ metrics: ["views"] })})`;
+      VALUES(${sourceId},${workspaceId},'cumulative-source','youtube','active',${JSON.stringify({ metrics: ["views"] })}::jsonb)`;
     await sql`INSERT INTO performance_metric_revisions
       (id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,
        interval_start,interval_end,observation_kind,counter_epoch,value,amount_minor,currency,dimensions,provider_as_of)
       VALUES(${baselineId},${workspaceId},${sourceId},'account:views:baseline','revision-1',1,${"e".repeat(64)},'views','views-v1',
-        ${new Date("2025-12-31T00:00:00.000Z")},${from},'cumulative','counter-epoch-1',100,NULL,NULL,'{}'::jsonb,${from}),
+        ${new Date("2025-12-31T00:00:00.000Z").toISOString()},${from.toISOString()},'cumulative','counter-epoch-1',100,NULL,NULL,'{}'::jsonb,${from.toISOString()}),
        (${endpointId},${workspaceId},${sourceId},'account:views:endpoint','revision-1',1,${"f".repeat(64)},'views','views-v1',
-        ${from},${to},'cumulative','counter-epoch-1',150,NULL,NULL,'{}'::jsonb,${to})`;
+        ${from.toISOString()},${to.toISOString()},'cumulative','counter-epoch-1',150,NULL,NULL,'{}'::jsonb,${to.toISOString()})`;
     await sql`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
       VALUES(${workspaceId},${sourceId},'account:views:baseline',${baselineId},1),
             (${workspaceId},${sourceId},'account:views:endpoint',${endpointId},1)`;
     const dimensionsHash = createHash("sha256").update("{}").digest("hex");
     await sql`INSERT INTO performance_coverage_segments
       (workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available)
-      VALUES(${workspaceId},${sourceId},'views','views-v1',${dimensionsHash},${from},${to},1,now(),true,true)`;
+      VALUES(${workspaceId},${sourceId},'views','views-v1',${dimensionsHash},${from.toISOString()},${to.toISOString()},1,now(),true,true)`;
 
     const result = await readAnalytics(context(workspaceId), { from, to });
     expect(result.totals.find((item) => item.metric === "views")).toMatchObject(
@@ -182,7 +164,6 @@ integration("performance Postgres repository integration", () => {
     const workspaceId = randomUUID(),
       sourceId = randomUUID();
     const sql = getTestSql();
-    workspaces.push(workspaceId);
     const namespaceId = randomUUID();
     await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
       VALUES(${sourceId},${workspaceId},'conversion-source','meta','active',${namespaceId})`;
@@ -246,7 +227,6 @@ integration("performance Postgres repository integration", () => {
     const sourceA = randomUUID();
     const sourceB = randomUUID();
     const sql = getTestSql();
-    workspaces.push(workspaceId);
     await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
       VALUES(${sourceA},${workspaceId},'idempotency-source-a','meta','active'),
             (${sourceB},${workspaceId},'idempotency-source-b','meta','active')`;
@@ -278,6 +258,58 @@ integration("performance Postgres repository integration", () => {
     ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
   });
 
+  it("retains both new and corrected clicks for 192 hours across daylight saving", async () => {
+    if (!fixture) throw new Error("Performance database setup did not run");
+    const { workspaceId, actor } = await fixture.ownerFixture();
+    const sourceId = randomUUID();
+    const namespaceId = randomUUID();
+    const placementId = randomUUID();
+    const sql = getTestSql();
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
+      VALUES(${sourceId},${workspaceId},'daylight-saving','meta','active',${namespaceId})`;
+    await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation)
+      VALUES(${workspaceId},true,1)`;
+    vi.stubEnv("PERFORMANCE_LINKAGE_HMAC_KEY", "test-linkage-key".repeat(3));
+    try {
+      await fixture.db.transaction(async (transaction) => {
+        await transaction.execute(
+          drizzleSql`SET LOCAL TIME ZONE 'America/New_York'`,
+        );
+        for (const [revision, time] of [
+          [1, "2026-03-06T16:00:00Z"],
+          [2, "2026-10-30T16:00:00Z"],
+        ] as const) {
+          vi.setSystemTime(new Date(time));
+          const clickedAt = new Date();
+          await insertTouchpointBatch({
+            context: { ...context(workspaceId, actor.userId), transaction },
+            sourceId,
+            namespaceId,
+            consentGeneration: 1,
+            items: [
+              {
+                sourceEventId: "dst-click",
+                revision,
+                clickedAt,
+                token: "same-browser-token",
+                placementId,
+              },
+            ],
+            coverage: [],
+            idempotencyKey: `dst-click-import-${revision}`,
+          });
+          const rows = await transaction.execute(drizzleSql`
+            SELECT revision::int, extract(epoch from expires_at - clicked_at)::int AS seconds
+            FROM performance_touchpoints WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`);
+          expect(rows[0]).toEqual({ revision, seconds: 8 * 86400 });
+        }
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("binds import idempotency records to the source and token namespace", async () => {
     const workspaceId = randomUUID();
     const sourceA = randomUUID();
@@ -285,7 +317,6 @@ integration("performance Postgres repository integration", () => {
     const namespaceA = randomUUID();
     const namespaceB = randomUUID();
     const sql = getTestSql();
-    workspaces.push(workspaceId);
     const oldLinkageKey = process.env.PERFORMANCE_LINKAGE_HMAC_KEY;
     process.env.PERFORMANCE_LINKAGE_HMAC_KEY =
       "test-linkage-hmac-key-000000000000";
@@ -373,6 +404,30 @@ integration("performance Postgres repository integration", () => {
         coverage: [],
         idempotencyKey: "shared-touchpoint-key-0001",
       });
+      const storedClick = (
+        expected: Date,
+      ) => sql`SELECT revision::int, clicked_at=${expected.toISOString()}::timestamptz AS valid_time, extract(epoch from expires_at - clicked_at)=691200 AS valid_expiry
+        FROM performance_touchpoints WHERE workspace_id=${workspaceId} AND source_id=${sourceA} AND source_event_id=${click.sourceEventId}`;
+      expect(await storedClick(click.clickedAt)).toEqual([
+        { revision: 1, valid_time: true, valid_expiry: true },
+      ]);
+      const corrected = {
+        ...click,
+        revision: 2,
+        clickedAt: new Date(click.clickedAt.getTime() - 60_000),
+      };
+      await insertTouchpointBatch({
+        context: context(workspaceId),
+        sourceId: sourceA,
+        namespaceId: namespaceA,
+        consentGeneration: 1,
+        items: [corrected],
+        coverage: [],
+        idempotencyKey: "corrected-touchpoint-key-0002",
+      });
+      expect(await storedClick(corrected.clickedAt)).toEqual([
+        { revision: 2, valid_time: true, valid_expiry: true },
+      ]);
       await expect(
         insertTouchpointBatch({
           context: context(workspaceId),
@@ -394,7 +449,6 @@ integration("performance Postgres repository integration", () => {
   it("keeps refunds out of conversion counts and computes current net revenue", async () => {
     const workspaceId = randomUUID();
     const sourceId = randomUUID();
-    workspaces.push(workspaceId);
     await getTestSql()`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
       VALUES(${sourceId},${workspaceId},'adjustment-source','meta','active')`;
     const occurredAt = new Date();
@@ -502,68 +556,204 @@ integration("performance Postgres repository integration", () => {
   });
 
   it("allows dismissing stale evidence while refusing stale acceptance", async () => {
-    const workspaceId = randomUUID();
-    const learningId = randomUUID();
-    workspaces.push(workspaceId);
-    await getTestSql()`INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_hash,status,computed_at)
-      VALUES(${learningId},${workspaceId},'{}'::jsonb,'test',${"d".repeat(64)},'ready',now()-interval '2 days')`;
-    const proposal = await proposeDecision(context(workspaceId), learningId);
+    const { workspaceId, learningId, actor } = await readyCohortLearning();
+    const sql = getTestSql();
+    const ctx = context(workspaceId, actor.userId);
+    const proposal = await proposeDecision(ctx, learningId);
+    expect(proposal).toMatchObject({ state: "proposed", version: 1 });
+    // Only a current learning can be proposed. Expire it during review.
+    await sql`UPDATE performance_learnings SET computed_at=now()-interval '2 days'
+      WHERE workspace_id=${workspaceId} AND id=${learningId}`;
+    await expect(proposeDecision(ctx, learningId)).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
     await expect(
-      transitionDecision(
-        context(workspaceId),
-        String(proposal.id),
-        1,
-        "accepted",
-      ),
-    ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
-    const dismissed = await transitionDecision(
-      context(workspaceId),
-      String(proposal.id),
-      1,
-      "dismissed",
-    );
-    expect(dismissed.state).toBe("dismissed");
+      transitionDecision(ctx, String(proposal.id), 1, "accepted"),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+      message: "Learning evidence is stale",
+    });
+    expect(
+      await transitionDecision(ctx, String(proposal.id), 1, "dismissed"),
+    ).toMatchObject({
+      state: "dismissed",
+      version: 2,
+      planningCampaignId: null,
+    });
+    expect(
+      await sql`SELECT id FROM performance_handoff_outbox WHERE workspace_id=${workspaceId}`,
+    ).toHaveLength(0);
   });
 
-  it("writes and replays the real Planning receipt inside the Identity AppTx", async () => {
-    const workspaceId = randomUUID();
-    const userId = randomUUID();
-    const sourceId = randomUUID();
-    const metricId = randomUUID();
-    const learningId = randomUUID();
+  async function readyCohortLearning() {
+    if (!fixture) throw new Error("Missing Performance fixture");
+    const { owner, workspaceId } = await fixture.ownerFixture({
+      includePlanning: true,
+    });
+    const { actor } = owner;
     const sql = getTestSql();
-    workspaces.push(workspaceId);
-    identityWorkspaces.push({ workspaceId, userId });
-    await sql`INSERT INTO users(id,clerk_user_id,email)
-      VALUES(${userId},${`planning-owner-${userId}`},${`planning-${userId}@example.test`})`;
-    await sql`INSERT INTO identity_workspaces(id,name,owner_user_id)
-      VALUES(${workspaceId},'Performance Planning test',${userId})`;
-    await sql`INSERT INTO identity_memberships(workspace_id,user_id)
-      VALUES(${workspaceId},${userId})`;
-    const from = new Date("2026-03-01T00:00:00.000Z");
-    const to = new Date("2026-03-02T00:00:00.000Z");
-    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,capabilities)
-      VALUES(${sourceId},${workspaceId},'planning-evidence-source','youtube','active',${sql.json({ metrics: ["impressions"] })})`;
-    await sql`INSERT INTO performance_metric_revisions
-      (id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,
-       interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
-      VALUES(${metricId},${workspaceId},${sourceId},'youtube:planning:impressions','revision-1',1,${"a".repeat(64)},'impressions','impressions-v1',
-        ${from},${to},'interval',1200,NULL,NULL,'{}'::jsonb,now())`;
-    await sql`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
-      VALUES(${workspaceId},${sourceId},'youtube:planning:impressions',${metricId},1)`;
-    const dimensionsHash = createHash("sha256").update("{}").digest("hex");
-    await sql`INSERT INTO performance_coverage_segments
-      (workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available)
-      VALUES(${workspaceId},${sourceId},'impressions','impressions-v1',${dimensionsHash},${from},${to},1,now(),true,false)`;
-    await sql`INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,numerator,denominator,status)
-      VALUES(${learningId},${workspaceId},${sql.json({ from: from.toISOString(), to: to.toISOString(), platform: "youtube", dimension: "campaignId", winner: "segment-a" })},'test',
-        ${sql.array([metricId])}::uuid[],${"b".repeat(64)},20,1200,'ready')`;
+    const accountId = randomUUID();
+    const scopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    // Bind a local publishing account through the same source checks used at
+    // acceptance. No provider calls are needed for these synthetic observations.
+    const key = Buffer.alloc(32, 19);
+    const keyId = "metrics-v1";
+    const stored = await fixture.db.transaction((tx) =>
+      createCredentialVault(
+        { getKey: async () => key },
+        { activeKeyId: keyId },
+      ).withAuthorizedTransaction(
+        tx,
+        actor,
+        workspaceId,
+        "owner",
+        ({ vault }) =>
+          vault.store(
+            {
+              provider: "youtube",
+              purpose: "publishing",
+              subjectRef: `private-${accountId}`,
+            },
+            {
+              accessToken: "controlled-metrics-token",
+              refreshToken: null,
+              scopes,
+              expiresAt: null,
+            },
+          ),
+      ),
+    );
+    await sql`INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,granted_scopes,credential_id)
+      VALUES(${accountId},${workspaceId},'youtube',${`UC${accountId.replaceAll("-", "").slice(0, 22)}`},'Controlled account','connected',${scopes},${stored.credentialRef})`;
+    const oldId = process.env.PUBLISHING_KEYRING_ACTIVE_ID;
+    const oldKeys = process.env.PUBLISHING_KEYRING_KEYS;
+    vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", keyId);
+    vi.stubEnv(
+      "PUBLISHING_KEYRING_KEYS",
+      JSON.stringify({ [keyId]: key.toString("base64") }),
+    );
+    let store: ReturnType<typeof createDefaultMetricsRuntime>["store"];
+    try {
+      store = createDefaultMetricsRuntime().store;
+    } finally {
+      vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", oldId);
+      vi.stubEnv("PUBLISHING_KEYRING_KEYS", oldKeys);
+    }
+    const { sourceId } = await withWorkspaceMutation(
+      actor,
+      workspaceId,
+      "owner",
+      (transaction, workspaceContext) =>
+        store.create(
+          {
+            ...context(workspaceId, actor.userId),
+            transaction,
+            workspaceContext,
+          },
+          { provider: "youtube", upstreamAccountId: accountId },
+          randomUUID(),
+        ),
+    );
+    const from = "2026-03-01T00:00:00.000Z";
+    const to = "2026-03-02T00:00:00.000Z";
+    const ctx = context(workspaceId, actor.userId);
+    await queueSync(ctx, sourceId, new Date(from), new Date(to), randomUUID());
+    const [run] = await claimSyncBatch(1, 60, undefined, workspaceId);
+    const winner = randomUUID();
+    const other = randomUUID();
+    const observations = [
+      [winner, "impressions", 2000],
+      [winner, "likes", 90],
+      [winner, "comments", 10],
+      [other, "impressions", 2000],
+      [other, "likes", 35],
+      [other, "comments", 5],
+      [null, "views", 1350],
+      [null, "likes", 125],
+      [null, "comments", 15],
+    ] as const;
+    const rows = observations.map(([campaignId, metric, value]) => {
+      const dimensions: Record<string, string> = campaignId
+        ? { campaignId }
+        : {};
+      const normalized = {
+        logicalKey: `${metric}:${campaignId ?? "channel"}:${from}`,
+        metric,
+        definitionVersion: `${metric}-controlled-cohort-v1`,
+        intervalStart: from,
+        intervalEnd: to,
+        kind: "interval" as const,
+        value: String(value),
+        amountMinor: null,
+        currency: null,
+        dimensions,
+      };
+      return {
+        ...normalized,
+        revisionKey: String(run.fetch_generation),
+        revisionOrder: Number(run.fetch_generation),
+        payloadHash: createHash("sha256")
+          .update(JSON.stringify(normalized))
+          .digest("hex"),
+        providerAsOf: new Date().toISOString(),
+      };
+    });
+    const committed = await persistProviderPage({
+      workspaceId,
+      sourceId,
+      runId: String(run.id),
+      fence: Number(run.lease_fence),
+      page: {
+        observations: rows,
+        coverage: rows.map(({ metric, definitionVersion, dimensions }) => ({
+          metric,
+          definitionVersion,
+          dimensions,
+          start: from,
+          end: to,
+          complete: true,
+          baselineAvailable: true,
+        })),
+        cursor: null,
+        rangeComplete: true,
+        completeThrough: to,
+      },
+    });
+    expect(committed.status).toBe("succeeded");
+    const learning = await computeLearning(ctx, {
+      from: new Date(from),
+      to: new Date(to),
+      platform: "youtube",
+      dimension: "campaignId",
+    });
+    expect(learning).toMatchObject({
+      status: "ready",
+      evidence: { candidateCount: 2, winner },
+      numerator: "100",
+      denominator: "2000",
+    });
+    const [saved] =
+      await sql`SELECT id,evidence_hash,cardinality(evidence_revision_ids) AS revisions
+      FROM performance_learnings WHERE workspace_id=${workspaceId}`;
+    expect(saved.revisions).toBe(6);
+    return {
+      actor,
+      workspaceId,
+      learningId: String(saved.id),
+      evidenceHash: saved.evidence_hash,
+    };
+  }
 
-    const actor = {
-      userId,
-      clerkUserId: `planning-owner-${userId}`,
-      sessionId: `planning-session-${userId}`,
-    } as unknown as Actor;
+  it("writes and replays the real Planning receipt inside the Identity AppTx", async () => {
+    const { actor, workspaceId, learningId, evidenceHash } =
+      await readyCohortLearning();
+    const sql = getTestSql();
+    const userId = actor.userId;
     const result = await withWorkspaceMutation(
       actor,
       workspaceId,
@@ -585,10 +775,15 @@ integration("performance Postgres repository integration", () => {
         expect(handedOff.state).toBe("handed_off");
         expect(handedOff.replayed).toBe(false);
         const [outbox] = await transaction.execute(
-          drizzleSql`SELECT request_key,payload,evidence_hash,authorization_version,acknowledgment_id
+          drizzleSql`SELECT request_key,payload,evidence_hash,authorization_version,acknowledgment_id,status
             FROM performance_handoff_outbox WHERE workspace_id=${workspaceId} AND decision_id=${proposal.id}`,
         );
-        expect(outbox).toBeTruthy();
+        expect(outbox).toMatchObject({
+          status: "acknowledged",
+          request_key: proposal.id,
+          evidence_hash: evidenceHash,
+          acknowledgment_id: handedOff.acknowledgmentId,
+        });
         const replay = await performancePlanningHandoff.acceptRecommendation({
           transaction,
           context: workspaceContext,
@@ -613,16 +808,25 @@ integration("performance Postgres repository integration", () => {
     );
     expect(result.replay.acknowledgmentId).toBe(result.expectedAck);
     expect(result.replay.replayed).toBe(true);
-    const [receipts] =
-      await sql`SELECT count(*)::int AS count FROM planning_recommendation_receipts
+    const receipts =
+      await sql`SELECT id,campaign_id,source_version FROM planning_recommendation_receipts
       WHERE workspace_id=${workspaceId} AND request_key=${result.decisionId}`;
-    expect(receipts.count).toBe(1);
+    expect([...receipts]).toEqual([
+      {
+        id: result.expectedAck,
+        campaign_id: result.planningCampaignId,
+        source_version: evidenceHash,
+      },
+    ]);
+    expect(result.planningCampaignId).not.toBe(result.expectedAck);
+    const drafts =
+      await sql`SELECT id FROM planning_campaigns WHERE workspace_id=${workspaceId}`;
+    expect([...drafts]).toEqual([{ id: result.planningCampaignId }]);
   });
 
   it("claims attribution work once and persists disabled-consent evidence against the current conversion head", async () => {
     const workspaceId = randomUUID();
     const sourceId = randomUUID();
-    workspaces.push(workspaceId);
     await getTestSql()`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
       VALUES(${sourceId},${workspaceId},'attribution-source','meta','active')`;
     await insertConversionBatch({
@@ -671,7 +875,6 @@ integration("performance Postgres repository integration", () => {
     const workspaceId = randomUUID();
     const sourceId = randomUUID();
     const namespaceId = randomUUID();
-    workspaces.push(workspaceId);
     const sql = getTestSql();
     const oldLinkageKey = process.env.PERFORMANCE_LINKAGE_HMAC_KEY;
     process.env.PERFORMANCE_LINKAGE_HMAC_KEY =
@@ -747,7 +950,7 @@ integration("performance Postgres repository integration", () => {
         new Date(Date.now() + 1),
       );
       expect(afterClickRetention[0].attribution_state).toBe("unknown_history");
-      await sql`UPDATE performance_conversion_revisions SET occurred_at=${occurredAt}
+      await sql`UPDATE performance_conversion_revisions SET occurred_at=${occurredAt.toISOString()}
         WHERE workspace_id=${workspaceId} AND source_id=${sourceId}
           AND source_event_id='coverage-fence-event'`;
 
@@ -776,7 +979,6 @@ integration("performance Postgres repository integration", () => {
   it("erases all workspace-owned Performance facts in the caller's transaction", async () => {
     const workspaceId = randomUUID();
     const sourceId = randomUUID();
-    workspaces.push(workspaceId);
     await getTestSql()`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
       VALUES(${sourceId},${workspaceId},'erase-source','youtube','active')`;
     await insertConversionBatch({
@@ -817,7 +1019,6 @@ integration("performance Postgres repository integration", () => {
     const decisionId = randomUUID();
     const namespaceId = randomUUID();
     const staleTokenHash = "b".repeat(64);
-    workspaces.push(workspaceId);
     const sql = getTestSql();
     await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
       VALUES(${sourceId},${workspaceId},'retention-source','meta','active')`;
@@ -860,12 +1061,15 @@ integration("performance Postgres repository integration", () => {
   });
 
   it("fails closed when a browser owner has no signed source import grant", async () => {
-    const workspaceId = randomUUID();
+    if (!fixture) throw new Error("Performance database setup did not run");
+    const { workspaceId, actor } = await fixture.ownerFixture();
     const sourceId = randomUUID();
-    workspaces.push(workspaceId);
+    const sql = getTestSql();
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state)
+      VALUES(${sourceId},${workspaceId},'owner-import-source','meta','active')`;
     const handlers = createPerformanceHandlers();
     const request = new Request(
-      "https://example.test/api/performance/conversions/import",
+      `https://example.test/api/workspaces/${workspaceId}/performance/conversions/import`,
       {
         method: "POST",
         headers: {
@@ -887,35 +1091,36 @@ integration("performance Postgres repository integration", () => {
       },
     );
     await expect(
-      getDb().transaction((transaction) =>
-        runPerformanceHandlerInTransaction(
-          request,
-          transaction,
-          { ...context(workspaceId), transaction },
-          (scopedRequest) => handlers.importConversions(scopedRequest),
-        ),
+      withWorkspaceMutation(
+        actor as Actor,
+        workspaceId,
+        "owner",
+        (transaction) =>
+          runPerformanceHandlerInTransaction(
+            request,
+            transaction,
+            { ...context(workspaceId, actor.userId), transaction },
+            (scopedRequest) => handlers.importConversions(scopedRequest),
+          ),
       ),
-    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", status: 503 });
+    ).rejects.toMatchObject({
+      code: "PROVIDER_UNAVAILABLE",
+      status: 503,
+      message: "Verified source import scope is unavailable",
+    });
     const [stored] =
-      await getTestSql()`SELECT token_hash,token_namespace_id FROM performance_conversion_revisions
+      await sql`SELECT token_hash,token_namespace_id FROM performance_conversion_revisions
       WHERE workspace_id=${workspaceId} AND source_id=${sourceId} AND source_event_id='owner-import-event'`;
     expect(stored).toBeUndefined();
   });
 
   it("accepts a source-signed import once and replays only identical nonce content", async () => {
-    const workspaceId = randomUUID();
-    const userId = randomUUID();
+    if (!fixture) throw new Error("Performance database setup did not run");
+    const { workspaceId, actor } = await fixture.ownerFixture();
+    const userId = actor.userId;
     const sourceId = randomUUID();
     const namespaceId = randomUUID();
-    workspaces.push(workspaceId);
-    identityWorkspaces.push({ workspaceId, userId });
     const sql = getTestSql();
-    await sql`INSERT INTO users(id,clerk_user_id,email)
-      VALUES(${userId},${`perf-owner-${userId}`},${`perf-${userId}@example.test`})`;
-    await sql`INSERT INTO identity_workspaces(id,name,owner_user_id)
-      VALUES(${workspaceId},'Performance import test',${userId})`;
-    await sql`INSERT INTO identity_memberships(workspace_id,user_id)
-      VALUES(${workspaceId},${userId})`;
     await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
       VALUES(${sourceId},${workspaceId},'signed-import-source','meta','active',${namespaceId})`;
 
@@ -923,9 +1128,11 @@ integration("performance Postgres repository integration", () => {
       token: process.env.INTERNAL_JOB_TOKEN,
       scopes: process.env.INTERNAL_JOB_SCOPES,
       grants: process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS,
+      linkage: process.env.PERFORMANCE_LINKAGE_HMAC_KEY,
     };
     const serviceToken = "test-performance-service-token-000000000000";
     const secret = Buffer.alloc(32, 17);
+    process.env.PERFORMANCE_LINKAGE_HMAC_KEY = "test-linkage-key".repeat(3);
     process.env.INTERNAL_JOB_TOKEN = serviceToken;
     process.env.INTERNAL_JOB_SCOPES = "performance.jobs.run";
     process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS = JSON.stringify([
@@ -954,49 +1161,65 @@ integration("performance Postgres repository integration", () => {
       sourceId,
       items: signedItems,
     });
-    const timestamp = String(Date.now());
     const nonce = "0123456789abcdef_SIGNEDIMPORT";
     const idempotencyKey = "signed-source-import-0001";
-    const requestHash = createHash("sha256").update(body).digest("hex");
-    const signature = signSourceImport(secret, {
-      sourceId,
-      method: "POST",
-      pathname,
-      timestamp,
-      nonce,
-      requestHash,
-      idempotencyKey,
-    });
-    const makeRequest = (payload = body, signatureValue = signature) =>
-      new Request(url, {
+    const makeRequest = (
+      payload = body,
+      requestNonce = nonce,
+      key = idempotencyKey,
+    ) => {
+      const timestamp = String(Date.now());
+      const signature = signSourceImport(secret, {
+        sourceId,
+        method: "POST",
+        pathname,
+        timestamp,
+        nonce: requestNonce,
+        requestHash: createHash("sha256").update(payload).digest("hex"),
+        idempotencyKey: key,
+      });
+      return new Request(url, {
         method: "POST",
         headers: {
           authorization: `Bearer ${serviceToken}`,
           "content-type": "application/json",
-          "idempotency-key": idempotencyKey,
+          "content-length": String(Buffer.byteLength(payload)),
+          "idempotency-key": key,
           "x-performance-source-id": sourceId,
           "x-performance-timestamp": timestamp,
-          "x-performance-nonce": nonce,
-          "x-performance-signature": signatureValue,
+          "x-performance-nonce": requestNonce,
+          "x-performance-signature": signature,
         },
         body: payload,
       });
+    };
     const route = performanceSignedImportRoute(
       createPerformanceHandlers().importConversions,
       "conversions",
-      async () => ({
-        decision: "allowed",
-        reason: "approved",
-        policyVersion: "test-policy-v1",
-        effectiveAt: "2026-01-01T00:00:00.000Z",
-      }),
     );
     const routeContext = { params: Promise.resolve({ workspaceId }) };
 
     try {
+      // The signed route allows larger batches than ordinary browser JSON.
+      expect(Buffer.byteLength(body)).toBeGreaterThan(16_384);
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(1_048_576);
+      const unsigned = makeRequest();
+      unsigned.headers.delete("x-performance-signature");
+      expect((await route(unsigned, routeContext)).status).toBe(401);
+      expect(
+        await sql`SELECT nonce FROM performance_source_import_nonces
+          WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`,
+      ).toHaveLength(0);
       const first = await route(makeRequest(), routeContext);
       expect(first.status).toBe(200);
       const firstBody = await first.json();
+      expect(firstBody.data).toEqual({
+        accepted: 100,
+        outcomes: signedItems.map(({ sourceEventId }) => ({
+          sourceEventId,
+          status: "current",
+        })),
+      });
       const duplicate = await route(makeRequest(), routeContext);
       expect(duplicate.status).toBe(200);
       expect(await duplicate.json()).toEqual(
@@ -1004,29 +1227,14 @@ integration("performance Postgres repository integration", () => {
       );
       const alteredBody = JSON.stringify({
         sourceId,
-        items: [
-          {
-            sourceEventId: "signed-event-altered",
-            revision: 1,
-            type: "signup",
-            occurredAt: new Date().toISOString(),
-          },
-        ],
+        items: [{ ...signedItems[0], sourceEventId: "signed-event-altered" }],
       });
-      const alteredSignature = signSourceImport(secret, {
-        sourceId,
-        method: "POST",
-        pathname,
-        timestamp,
-        nonce,
-        requestHash: createHash("sha256").update(alteredBody).digest("hex"),
-        idempotencyKey,
-      });
-      const altered = await route(
-        makeRequest(alteredBody, alteredSignature),
-        routeContext,
-      );
+      const altered = await route(makeRequest(alteredBody), routeContext);
       expect(altered.status).toBe(409);
+      expect((await altered.json()).error).toMatchObject({
+        code: "CONFLICT",
+        message: "Source nonce was already used for different content",
+      });
       const [stored] =
         await sql`SELECT count(*)::int AS count FROM performance_conversion_revisions
         WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`;
@@ -1036,79 +1244,67 @@ integration("performance Postgres repository integration", () => {
       expect(stored.count).toBe(100);
       expect(nonces.count).toBe(1);
 
-      const userActor = {
-        userId,
-        clerkUserId: `perf-owner-${userId}`,
-        sessionId: `perf-session-${userId}`,
-      } as unknown as Actor;
-      await withWorkspaceMutation(userActor, workspaceId, "owner", (tx) =>
-        updateConsent(
-          {
-            ...context(workspaceId, userId),
-            permissions: new Set(["performance:read", "performance:write"]),
-            transaction: tx,
-          },
-          true,
-        ),
-      );
-      const raceEvent = {
-        sourceId,
-        items: [
-          {
-            sourceEventId: "consent-race-event",
-            revision: 1,
-            type: "signup",
-            occurredAt: new Date().toISOString(),
-            token: "consent-race-token",
-          },
-        ],
-      };
-      const raceBody = JSON.stringify(raceEvent);
-      const raceTimestamp = String(Date.now());
-      const raceNonce = "0123456789abcdef_CONSENTRACE";
-      const raceKey = "signed-consent-race-import-0001";
-      const raceSignature = signSourceImport(secret, {
-        sourceId,
-        method: "POST",
-        pathname,
-        timestamp: raceTimestamp,
-        nonce: raceNonce,
-        requestHash: createHash("sha256").update(raceBody).digest("hex"),
-        idempotencyKey: raceKey,
-      });
-      const raceRequest = new Request(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${serviceToken}`,
-          "content-type": "application/json",
-          "idempotency-key": raceKey,
-          "x-performance-source-id": sourceId,
-          "x-performance-timestamp": raceTimestamp,
-          "x-performance-nonce": raceNonce,
-          "x-performance-signature": raceSignature,
-        },
-        body: raceBody,
-      });
-      const [raceResponse] = await Promise.all([
-        route(raceRequest, routeContext),
-        withWorkspaceMutation(userActor, workspaceId, "owner", (tx) =>
+      const setConsent = (enabled: boolean) =>
+        withWorkspaceMutation(actor as Actor, workspaceId, "owner", (tx) =>
           updateConsent(
             {
               ...context(workspaceId, userId),
               permissions: new Set(["performance:read", "performance:write"]),
               transaction: tx,
             },
-            false,
+            enabled,
           ),
-        ),
+        );
+      const linkedRequest = (sourceEventId: string) =>
+        makeRequest(
+          JSON.stringify({
+            sourceId,
+            items: [
+              {
+                sourceEventId,
+                revision: 1,
+                type: "signup",
+                occurredAt: new Date().toISOString(),
+                token: "consent-race-token",
+              },
+            ],
+          }),
+          randomUUID(),
+          randomUUID(),
+        );
+      await setConsent(true);
+      const linked = await route(
+        linkedRequest("consented-event"),
+        routeContext,
+      );
+      expect(linked.status).toBe(200);
+      const [beforeWithdrawal] =
+        await sql`SELECT token_hash,token_namespace_id FROM performance_conversion_revisions
+          WHERE workspace_id=${workspaceId} AND source_id=${sourceId}
+            AND source_event_id='consented-event'`;
+      expect(beforeWithdrawal).toMatchObject({
+        token_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        token_namespace_id: namespaceId,
+      });
+      const [raceResponse] = await Promise.all([
+        route(linkedRequest("consent-race-event"), routeContext),
+        setConsent(false),
       ]);
       expect(raceResponse.status).toBe(200);
-      const [raceStored] =
-        await sql`SELECT token_hash FROM performance_conversion_revisions
-        WHERE workspace_id=${workspaceId} AND source_id=${sourceId}
-          AND source_event_id='consent-race-event' AND revision=1`;
-      expect(raceStored.token_hash).toBeNull();
+      const afterWithdrawal =
+        await sql`SELECT source_event_id,token_hash,token_namespace_id FROM performance_conversion_revisions
+          WHERE workspace_id=${workspaceId} AND source_id=${sourceId}
+            AND source_event_id IN ('consent-race-event','consented-event') AND revision=1`;
+      expect(afterWithdrawal).toHaveLength(2);
+      for (const event of afterWithdrawal)
+        expect(event).toMatchObject({
+          token_hash: null,
+          token_namespace_id: null,
+        });
     } finally {
+      if (oldEnv.linkage === undefined)
+        delete process.env.PERFORMANCE_LINKAGE_HMAC_KEY;
+      else process.env.PERFORMANCE_LINKAGE_HMAC_KEY = oldEnv.linkage;
       if (oldEnv.token === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = oldEnv.token;
       if (oldEnv.scopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;

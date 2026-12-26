@@ -545,6 +545,45 @@ export class BrandRefreshJobs {
     if (!updated) throw conflictError("Refresh job is already terminal.");
   }
 
+  /** One aggregate under a short, transaction-local budget. Include abandoned
+   * jobs in active, but only count work eligible for the scheduler as runnable. */
+  async queueMetrics() {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`set local statement_timeout = '500ms'`);
+      const jobs = brandRefreshJobs;
+      const runnable = sql`${identityMemberships.userId} is not null and (
+        (${jobs.status} = 'queued' and ${jobs.attemptCount} < 2) or
+        (${jobs.status} = 'running' and ${jobs.leaseExpiresAt} < statement_timestamp())
+      )`;
+      const [metrics] = await tx
+        .select({
+          active: sql<number>`count(*)`.mapWith(Number),
+          runnable: sql<number>`count(*) filter (where ${runnable})`.mapWith(
+            Number,
+          ),
+          delayed:
+            sql<number>`count(*) filter (where ${runnable} and ${jobs.createdAt} < statement_timestamp() - interval '5 minutes')`.mapWith(
+              Number,
+            ),
+          oldestRunnableMs:
+            sql<number>`greatest(0, floor(extract(epoch from (statement_timestamp() - min(${jobs.createdAt}) filter (where ${runnable}))) * 1000))`.mapWith(
+              Number,
+            ),
+        })
+        .from(jobs)
+        .leftJoin(
+          identityMemberships,
+          and(
+            eq(identityMemberships.workspaceId, jobs.workspaceId),
+            eq(identityMemberships.userId, jobs.initiatedBy),
+          ),
+        )
+        .where(activeRefreshStatuses);
+      if (!metrics) throw new Error("Refresh queue metrics unavailable.");
+      return metrics;
+    });
+  }
+
   async candidates(
     limit: number,
   ): Promise<

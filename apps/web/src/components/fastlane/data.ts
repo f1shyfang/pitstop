@@ -235,14 +235,14 @@ const raw: [string, string, string, string?, number?][] = [
   [
     "Images",
     "ai?tab=images",
-    "Generate a still from a prompt or a reference",
+    "Generate a still image from a text prompt",
     undefined,
     2,
   ],
   [
     "Videos",
     "ai?tab=videos",
-    "Animate a still into a short clip",
+    "Generate a short video from a text prompt",
     undefined,
     48,
   ],

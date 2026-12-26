@@ -36,6 +36,7 @@ import {
   recordAdvertisingStepResult,
   reserveAdvertisingStep,
 } from "./operations-repository";
+import { createAdvertisingCampaignWithPilotInTransaction } from "./pilot-campaign-lifecycle";
 import {
   beginRemoteStopObservationInTransaction,
   beginRemoteStopOwnerObservationInTransaction,
@@ -177,10 +178,9 @@ describe.skipIf(!url)(
         remoteCampaign = BigInt(
           "0x" + randomUUID().replaceAll("-", ""),
         ).toString();
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         connection = randomUUID(),
         account = randomUUID(),
-        campaign = randomUUID(),
         review = randomUUID(),
         operation = randomUUID();
       const credentialBinding = {
@@ -207,7 +207,15 @@ describe.skipIf(!url)(
       );
       await h.client`INSERT INTO advertising_connections(id,workspace_id,provider,provider_connection_subject,secret_ref,state) VALUES(${connection},${f.workspaceId},'meta',${randomUUID()},${credential.credentialRef},'connected')`;
       await h.client`INSERT INTO advertising_accounts(id,workspace_id,connection_id,provider,external_account_id,name,currency,minor_unit_exponent,provider_timezone,state,verified_at) VALUES(${account},${f.workspaceId},${connection},'meta',${"act_" + remoteAccount},'Controlled stop account','USD',2,'UTC','connected',clock_timestamp())`;
-      await h.client`INSERT INTO advertising_campaigns(id,workspace_id,account_id,name,lifecycle) VALUES(${campaign},${f.workspaceId},${account},'Controlled historical command','submitting')`;
+      const { id: campaign } = await ownerTx(f, (tx, current) =>
+        createAdvertisingCampaignWithPilotInTransaction(
+          tx,
+          current,
+          randomUUID(),
+          { name: "Controlled campaign", accountId: account },
+        ),
+      );
+      await h.client`UPDATE advertising_campaigns SET lifecycle='submitting' WHERE workspace_id=${f.workspaceId} AND id=${campaign}`;
       const request: ProviderDispatchStep = {
         ordinal: 0,
         kind: "campaign",
@@ -794,7 +802,7 @@ describe.skipIf(!url)(
     });
     it("member and removedowner cannot create/replay; genuine successor can explicitly supersede using the persisted originalprivate reference", async () => {
       const f = await fixture("error"),
-        successor = await h.ownerFixture(),
+        successor = await h.ownerFixture({ includeAdvertising: true }),
         r = await review(f),
         key = randomUUID(),
         first = await confirm(f, r, key);
@@ -1420,7 +1428,7 @@ describe.skipIf(!url)(
     });
     it("real production runner repository retains only its original late response after actual owner and vault authority loss", async () => {
       const f = await fixture(),
-        replacement = await h.ownerFixture(),
+        replacement = await h.ownerFixture({ includeAdvertising: true }),
         operation = randomUUID(),
         reviewId = randomUUID();
       const request: ProviderDispatchStep = {

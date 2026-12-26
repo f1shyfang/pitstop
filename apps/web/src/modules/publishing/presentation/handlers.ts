@@ -292,6 +292,7 @@ export async function policiesHandler(request: Request) {
       .object({
         accountId: z.string().uuid(),
         mode: z.enum(publishingModes),
+        expectedRevision: z.number().int().min(0).max(2_147_483_646).default(0),
         automationEnabled: z.boolean(),
         dailyLimit: z.number().int().min(1).max(10),
         timeZone: z.string().min(1).max(64),
