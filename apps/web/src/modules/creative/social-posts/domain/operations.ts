@@ -1166,7 +1166,12 @@ export function createSocialTextRunner(services: Services) {
   }
 
   async function claim(tx: AppTx, key: Locator) {
-    if (!receipts) interactive(key);
+    if (!receipts)
+      await requireWorkspaceInTransaction(
+        tx,
+        interactive(key).actor,
+        key.workspaceId,
+      );
     const job = await read(tx, key);
     if (!job) throw new SocialPostError("NOT_FOUND", 404);
     const current = job.state;
@@ -1379,6 +1384,12 @@ export function createSocialTextRunner(services: Services) {
     query?: string,
   ) {
     return db.transaction(async (tx) => {
+      if (!receipts)
+        await requireWorkspaceInTransaction(
+          tx,
+          interactive(key).actor,
+          key.workspaceId,
+        );
       const job = await read(tx, key);
       if (!job) throw new SocialPostError("NOT_FOUND", 404);
       const state = job.state;
