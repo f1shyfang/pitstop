@@ -1105,14 +1105,17 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         backendPid: () => backendPid,
       };
     };
-    const waitForBlocker = async (blockerPid: number) => {
+    const waitForBlocker = async (blockerPid: number, previousStart = "") => {
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
-        const blocked = await admin<{ pid: number; blockers: number[] }[]>`
-          SELECT pid::int,pg_blocking_pids(pid) AS blockers
+        const blocked = await admin<
+          { pid: number; blockers: number[]; attempt: string }[]
+        >`
+          SELECT pid::int,pg_blocking_pids(pid) AS blockers, xact_start::text AS attempt
           FROM pg_stat_activity
           WHERE datname=current_database() AND pid<>pg_backend_pid()
             AND state='active' AND wait_event_type='Lock'
+            AND application_name=${fixture?.namespace ?? ""} AND xact_start::text <> ${previousStart}
             AND pg_blocking_pids(pid) @> ARRAY[${blockerPid}]::int[]
         `;
         if (blocked[0]) return blocked[0];
@@ -1138,7 +1141,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       );
 
     try {
-      for (const operationMode of ["same", "different"] as const) {
+      for (const operationMode of ["same", "different", "retry"] as const) {
         const created = await createStorageOnlyWorkspace(
           `Barrier recovery ${operationMode}`,
         );
@@ -1154,20 +1157,37 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         );
         const firstOperationId = randomUUID();
         const secondOperationId =
-          operationMode === "same" ? firstOperationId : randomUUID();
+          operationMode === "different" ? randomUUID() : firstOperationId;
         const pending: Promise<unknown>[] = [];
         let firstResponse: Response;
         let secondResponse: Response;
+        const transaction = db.transaction.bind(db);
+        const attempts = vi.spyOn(db, "transaction");
         try {
           const firstResponsePromise = submit(workspace.id, firstOperationId);
           pending.push(firstResponsePromise);
           await pause.waitUntilEntered();
           const firstPid = pause.backendPid();
           expect(firstPid).toBeGreaterThan(0);
+          if (operationMode === "retry") {
+            // Expire only the waiting transaction. The new transaction must
+            // independently acquire the lock and authorize before replay.
+            attempts.mockImplementationOnce((run) =>
+              transaction(async (tx) => {
+                await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
+                return run(tx);
+              }),
+            );
+          }
           const secondResponsePromise = submit(workspace.id, secondOperationId);
           pending.push(secondResponsePromise);
           const blockedSecond = await waitForBlocker(firstPid);
           expect(blockedSecond.blockers).toContain(firstPid);
+          if (operationMode === "retry") {
+            const retry = await waitForBlocker(firstPid, blockedSecond.attempt);
+            expect(retry.attempt).not.toBe(blockedSecond.attempt);
+            expect(attempts).toHaveBeenCalledTimes(3);
+          }
           pause.release();
           [firstResponse, secondResponse] = await Promise.all([
             firstResponsePromise,
@@ -1176,17 +1196,18 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         } finally {
           pause.release();
           await Promise.allSettled(pending);
+          attempts.mockRestore();
           composition.pilot = originalPilot;
         }
         expect(firstResponse.status).toBe(200);
         expect(secondResponse.status).toBe(
-          operationMode === "same" ? 200 : 409,
+          operationMode === "different" ? 409 : 200,
         );
         const firstBody = (await firstResponse.json()) as {
           data: { delivery: string };
         };
         expect(firstBody.data.delivery).toBe("accepted");
-        if (operationMode === "same") {
+        if (operationMode !== "different") {
           const secondBody = (await secondResponse.json()) as {
             data: { delivery: string };
           };
