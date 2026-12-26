@@ -58,15 +58,14 @@ export function sameRef(a: Ref, b: Ref): boolean {
   return canonical(a) === canonical(b);
 }
 
-// Internal pure constructor. The caller must authorize owner exports in AppTx;
-// this function cannot establish membership, rights or factual truth by itself.
-export function confirmedContext(raw: ContextInput): Context {
-  const input = contextInputSchema.parse(raw);
-  const { brief, examples, facts, rules } = input;
+export function assertBrandContext(
+  subject: ContextInput["brief"]["subject"],
+  facts: ContextInput["facts"],
+  rules: ContextInput["rules"],
+): void {
   if (
     !uniqueIds(facts.map((f) => f.ref.id)) ||
-    !uniqueIds(rules.map((r) => r.ref.id)) ||
-    !uniqueIds(examples.map((e) => e.ref.id))
+    !uniqueIds(rules.map((r) => r.ref.id))
   )
     throw new SocialPostError("DUPLICATE_CONTEXT_ID", 422);
   if (
@@ -77,14 +76,46 @@ export function confirmedContext(raw: ContextInput): Context {
   if (
     facts.some(
       (f) =>
-        f.subject.brandId !== brief.subject.brandId ||
+        f.subject.brandId !== subject.brandId ||
         (f.subject.productId !== null &&
-          f.subject.productId !== brief.subject.productId) ||
+          f.subject.productId !== subject.productId) ||
         (f.subject.speakerId !== null &&
-          f.subject.speakerId !== brief.subject.speakerId),
+          f.subject.speakerId !== subject.speakerId),
     )
   )
     throw new SocialPostError("FACT_SCOPE_MISMATCH", 422);
+  for (const rule of rules) {
+    if (
+      rule.mandatory &&
+      (rule.enforcement === "semantic" ? !rule.externalText : !rule.literal)
+    )
+      throw new SocialPostError("MANDATORY_RULE_UNAVAILABLE", 503);
+  }
+}
+
+export function assertFactValidity(
+  facts: ContextInput["facts"],
+  now: number,
+): void {
+  if (!Number.isFinite(now)) throw new SocialPostError("INVALID_CLOCK", 500);
+  if (
+    facts.some(
+      (f) =>
+        (f.validUntil !== null && Date.parse(f.validUntil) <= now) ||
+        (f.validFrom !== null && Date.parse(f.validFrom) > now),
+    )
+  )
+    throw new SocialPostError("FACT_EXPIRED", 422);
+}
+
+// Internal pure constructor. The caller must authorize owner exports in AppTx;
+// this function cannot establish membership, rights or factual truth by itself.
+export function confirmedContext(raw: ContextInput): Context {
+  const input = contextInputSchema.parse(raw);
+  const { brief, examples, facts, rules } = input;
+  assertBrandContext(brief.subject, facts, rules);
+  if (!uniqueIds(examples.map((e) => e.ref.id)))
+    throw new SocialPostError("DUPLICATE_CONTEXT_ID", 422);
   if (
     input.use === "generation"
       ? input.target !== null || input.generationAdmissionUntil === null
@@ -117,13 +148,6 @@ export function confirmedContext(raw: ContextInput): Context {
     [...authors.values()].some((n) => n > 2)
   )
     throw new SocialPostError("EXAMPLE_DIVERSITY_REQUIRED", 422);
-  for (const rule of rules) {
-    if (
-      rule.mandatory &&
-      (rule.enforcement === "semantic" ? !rule.externalText : !rule.literal)
-    )
-      throw new SocialPostError("MANDATORY_RULE_UNAVAILABLE", 503);
-  }
   return freeze({ ...input, signature: hash(input) });
 }
 
@@ -147,10 +171,13 @@ export function assertLive(
     [context.rules.map((r) => r.ref), live.rules, false],
     [context.examples.map((e) => e.ref), live.examples, true],
   ] as const) {
+    if (!uniqueIds(current.map((state) => state.ref.id)))
+      throw new SocialPostError("SOURCE_QUARANTINED");
     for (const ref of refs) {
       const state = current.find((x) => x.ref.id === ref.id);
-      if (!state?.permitted) throw new SocialPostError("SOURCE_QUARANTINED");
-      if (!state.eligible || !sameRef(ref, state.ref))
+      if (state?.permitted !== true)
+        throw new SocialPostError("SOURCE_QUARANTINED");
+      if (state.eligible !== true || !sameRef(ref, state.ref))
         throw new SocialPostError(
           inspiration ? "SOURCE_QUARANTINED" : "CONTEXT_STALE",
         );
@@ -162,15 +189,7 @@ export function assertLive(
     live.requiredPolicyVersion !== context.policyVersion
   )
     throw new SocialPostError("CONTEXT_STALE");
-  if (!Number.isFinite(now)) throw new SocialPostError("INVALID_CLOCK", 500);
-  if (
-    context.facts.some(
-      (f) =>
-        (f.validUntil !== null && Date.parse(f.validUntil) <= now) ||
-        (f.validFrom !== null && Date.parse(f.validFrom) > now),
-    )
-  )
-    throw new SocialPostError("FACT_EXPIRED", 422);
+  assertFactValidity(context.facts, now);
   if (generation) {
     if (context.use !== "generation")
       throw new SocialPostError("CONTEXT_USE_MISMATCH");

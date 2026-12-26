@@ -1,12 +1,30 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import {
   requireWorkspaceInTransaction,
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import {
+  assertBrandContext,
+  assertFactValidity,
+  canonical,
+  hash,
+  sameRef,
+} from "@/modules/creative/social-posts/domain/context";
+import {
+  contextInputSchema,
+  factSchema,
+  platformSchema,
+  type Ref,
+  refSchema,
+  ruleSchema,
+  SocialPostError,
+  subjectSchema,
+} from "@/modules/creative/social-posts/domain/contracts";
 import type {
   BrandConsumerSnapshotV2,
   BrandSnapshotMediaReference,
@@ -20,7 +38,12 @@ import type {
   BrandAssetInspection,
   BrandReadyAssociationPort,
 } from "./brand-media-service";
-import type { BrandService } from "./brand-service";
+import type {
+  BrandService,
+  SocialBrand,
+  SocialBrandRequest,
+  SocialBrandScope,
+} from "./brand-service";
 
 export const BRAND_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
 const MEDIA_PAGE_SIZE = 50;
@@ -449,4 +472,225 @@ function canonicalJson(value: unknown): string {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
   return `{${entries.join(",")}}`;
+}
+
+// Existing free-text fields, extraction provenance and pronunciation receipts
+// do not attest to either social purpose. Only the Brand owner can supply these
+// records, including the current source ref independently of the attested ref.
+const key = z.string().max(200).regex(/\S/);
+const permission = z.enum(["allowed", "denied", "unknown", "revoked"]);
+const grant = z.strictObject({
+  workspaceId: key,
+  current: refSchema.refine((ref) =>
+    Object.values(ref).every((value) => value.trim() !== ""),
+  ),
+  status: z.enum(["confirmed", "unconfirmed", "revoked"]),
+  processing: permission,
+  publicOutput: permission,
+});
+const binding = z.strictObject({
+  operationId: key,
+  purpose: z.enum([
+    "prepare",
+    "recovery_prepare",
+    "full",
+    "refine",
+    "validate",
+  ]),
+  inputHash: key,
+  contextId: key,
+  use: contextInputSchema.shape.use,
+  target: contextInputSchema.shape.target,
+});
+const evidenceSchema = z.strictObject({
+  workspaceId: key,
+  actorId: key,
+  subject: subjectSchema,
+  platform: platformSchema,
+  modes: z.array(contextInputSchema.shape.mode).min(1).max(2),
+  binding: binding.nullable(),
+  facts: z
+    .array(grant.extend({ fact: factSchema }))
+    .min(2)
+    .max(30),
+  rulePolicyVersion: key,
+  rules: z
+    .array(
+      grant.extend({
+        rule: ruleSchema,
+        validFrom: factSchema.shape.validFrom,
+        validUntil: factSchema.shape.validUntil,
+      }),
+    )
+    .max(100),
+});
+
+export type SocialBrandEvidence = z.infer<typeof evidenceSchema>;
+
+function checkGrant(
+  record: z.infer<typeof grant>,
+  ref: Ref,
+  workspaceId: string,
+) {
+  if (record.workspaceId !== workspaceId) throw notFound();
+  if (
+    record.status !== "confirmed" ||
+    record.processing !== "allowed" ||
+    record.publicOutput !== "allowed"
+  )
+    throw new SocialPostError("SOURCE_QUARANTINED");
+  if (!sameRef(record.current, ref)) throw new SocialPostError("CONTEXT_STALE");
+}
+
+function requestBinding(request: SocialBrandRequest) {
+  const { operationId, purpose, inputHash, contextId, use, target } = request;
+  const parsed = binding.safeParse({
+    operationId,
+    purpose,
+    inputHash,
+    contextId,
+    use,
+    target,
+  });
+  if (
+    !parsed.success ||
+    (use === "generation"
+      ? target !== null || purpose === "recovery_prepare"
+      : target === null ||
+        (purpose !== "recovery_prepare" && purpose !== "validate"))
+  )
+    throw new SocialPostError("CONTEXT_USE_MISMATCH", 422);
+  return parsed.data;
+}
+
+/**
+ * Bind a server-only Brand reader. It must load the selected attestations and
+ * complete applicable mandatory set (including an empty set) in tx. For a
+ * request, read the stored binding under owner guards, never echo the key.
+ * The server input hash binds the original brief, mode and lineage on recovery.
+ * A null request is a read-only readiness probe and grants no dispatch rights.
+ */
+export function createSocialBrand(
+  readCurrent: (
+    tx: AppTx,
+    scope: SocialBrandScope,
+    request: SocialBrandRequest | null,
+  ) => Promise<SocialBrandEvidence | null>,
+  now: () => number = Date.now,
+): SocialBrand {
+  async function resolve(
+    tx: AppTx,
+    { actor, workspaceId }: SocialBrandScope,
+    request: SocialBrandRequest | null,
+  ) {
+    if (!actor.userId || !workspaceId) throw notFound();
+    const expected = request && requestBinding(request);
+    if (request) {
+      const current = await requireWorkspaceInTransaction(
+        tx,
+        actor,
+        workspaceId,
+        "member",
+      );
+      if (
+        current.workspaceId !== workspaceId ||
+        current.actor.userId !== actor.userId
+      )
+        throw notFound();
+    }
+    // Brand mutations lock this aggregate before replacing even an empty rule
+    // set. Do not take dispatch locks in a read-only capabilities transaction.
+    const rows = await tx.execute(sql`
+      select p.id as "brandId", p.workspace_id as "workspaceId"
+        from identity_memberships m
+        join brand_profiles p on p.workspace_id = m.workspace_id
+       where m.workspace_id = ${workspaceId} and m.user_id = ${actor.userId}
+       ${request ? sql`for share of m, p` : sql``}
+    `);
+    const profile = resultRows(rows)[0];
+    if (
+      !profile ||
+      typeof profile !== "object" ||
+      !("workspaceId" in profile) ||
+      profile.workspaceId !== workspaceId ||
+      !("brandId" in profile)
+    )
+      throw new SocialPostError("BRAND_CONTEXT_REQUIRED", 422);
+
+    const result = evidenceSchema.safeParse(
+      await readCurrent(tx, { actor, workspaceId }, request),
+    );
+    if (!result.success) throw new SocialPostError("SOURCE_QUARANTINED");
+    const data = result.data;
+    if (
+      data.workspaceId !== workspaceId ||
+      data.actorId !== actor.userId ||
+      data.subject.brandId !== profile.brandId
+    )
+      throw notFound();
+    if (canonical(data.binding) !== canonical(expected))
+      throw new SocialPostError("CONTEXT_USE_MISMATCH");
+
+    const instant = now();
+    const facts = data.facts.map((record) => {
+      checkGrant(record, record.fact.ref, workspaceId);
+      if (!record.fact.confirmedBy.trim() || !record.fact.statement.trim())
+        throw new SocialPostError("SOURCE_QUARANTINED");
+      return record.fact;
+    });
+    const rules = data.rules
+      .map((record) => {
+        checkGrant(record, record.rule.ref, workspaceId);
+        if (
+          !record.rule.mandatory ||
+          (record.validFrom !== null &&
+            Date.parse(record.validFrom) > instant) ||
+          (record.validUntil !== null &&
+            Date.parse(record.validUntil) <= instant)
+        )
+          throw new SocialPostError("MANDATORY_RULE_UNAVAILABLE", 503);
+        return record.rule;
+      })
+      .sort((a, b) => (a.ref.id < b.ref.id ? -1 : a.ref.id > b.ref.id ? 1 : 0));
+    assertBrandContext(data.subject, facts, rules);
+    assertFactValidity(facts, instant);
+    const state = ({ current }: z.infer<typeof grant>) => ({
+      ref: current,
+      permitted: true,
+      eligible: true,
+    });
+    return {
+      modes: [...new Set(data.modes)],
+      export: {
+        facts,
+        rules,
+        live: {
+          workspaceId,
+          facts: data.facts.map(state),
+          rules: data.rules.map(state),
+          mandatoryRuleFingerprint: hash({
+            workspaceId,
+            subject: data.subject,
+            platform: data.platform,
+            policy: data.rulePolicyVersion,
+            rules,
+          }),
+        },
+      },
+    };
+  }
+
+  return {
+    async brand_confirmed_purposes(tx, scope) {
+      try {
+        return (await resolve(tx, scope, null)).modes;
+      } catch (error) {
+        if (error instanceof SocialPostError) return [];
+        throw error;
+      }
+    },
+    async authorize(tx, request) {
+      return (await resolve(tx, request, request)).export;
+    },
+  };
 }

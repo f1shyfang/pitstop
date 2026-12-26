@@ -1,4 +1,11 @@
 import { z } from "zod";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
+import type {
+  ContextInput,
+  LiveContext,
+} from "@/modules/creative/social-posts/domain/contracts";
+import type { Operation } from "@/modules/creative/social-posts/domain/operations";
 import {
   conflictError,
   notFoundError,
@@ -28,6 +35,39 @@ import type {
   CommandContext,
 } from "./brand-repository";
 import { productSubmissionSchema } from "./product-command";
+
+export {
+  createSocialBrand,
+  type SocialBrandEvidence,
+} from "./brand-consumer-snapshot";
+
+export type SocialBrandScope = { actor: Actor; workspaceId: string };
+export type SocialBrandRequest = SocialBrandScope & {
+  operationId: string;
+  purpose: Operation["purpose"];
+  inputHash: string;
+  contextId: string;
+  use: ContextInput["use"];
+  target: ContextInput["target"];
+};
+
+export interface SocialBrand {
+  brand_confirmed_purposes(
+    tx: AppTx,
+    scope: SocialBrandScope,
+  ): Promise<readonly ContextInput["mode"][]>;
+  authorize(
+    tx: AppTx,
+    key: SocialBrandRequest,
+  ): Promise<{
+    facts: ContextInput["facts"];
+    rules: ContextInput["rules"];
+    live: Pick<
+      LiveContext,
+      "workspaceId" | "facts" | "rules" | "mandatoryRuleFingerprint"
+    >;
+  }>;
+}
 
 const patchShape = Object.fromEntries(
   brandFieldKeys.map((key) => [

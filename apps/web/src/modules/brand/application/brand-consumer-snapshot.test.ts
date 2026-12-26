@@ -1,9 +1,21 @@
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
 import {
   requireWorkspaceInTransaction,
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import {
+  assertLive,
+  confirmedContext,
+} from "@/modules/creative/social-posts/domain/context";
+import {
+  contextInput,
+  live,
+  now,
+  ref,
+} from "@/modules/creative/social-posts/testing/fixtures";
 import { type BrandProfile, createEmptyProfile } from "../domain/model";
 import {
   BRAND_SNAPSHOT_MAX_BYTES,
@@ -11,6 +23,12 @@ import {
   BrandSnapshotCaptureError,
   captureBrandSnapshot,
 } from "./brand-consumer-snapshot";
+
+import {
+  createSocialBrand,
+  type SocialBrandEvidence,
+  type SocialBrandRequest,
+} from "./brand-service";
 
 vi.mock("@/lib/auth/workspace", () => ({
   requireWorkspaceInTransaction: vi.fn(
@@ -471,5 +489,261 @@ describe("captureBrandSnapshot", () => {
         services(profile()),
       ),
     ).rejects.toBeInstanceOf(BrandSnapshotCaptureError);
+  });
+});
+
+describe("SocialBrand", () => {
+  const binding = {
+    operationId: "op-1",
+    purpose: "full",
+    inputHash: "envelope-hash",
+    contextId: "context-1",
+    use: "generation",
+    target: null,
+  } as const;
+  const request: SocialBrandRequest = { ...authorizedWorkspace, ...binding };
+  function setup() {
+    const input = contextInput();
+    input.brief.workspaceId = workspaceId;
+    const grant = {
+      workspaceId,
+      status: "confirmed",
+      processing: "allowed",
+      publicOutput: "allowed",
+    } as const;
+    const evidence: SocialBrandEvidence = {
+      workspaceId,
+      actorId,
+      subject: input.brief.subject,
+      platform: input.brief.platform,
+      modes: ["brand_only", "rag"],
+      binding,
+      facts: input.facts.map((fact) => ({
+        ...grant,
+        fact,
+        current: { ...fact.ref },
+      })),
+      rulePolicyVersion: "policy-1",
+      rules: [
+        {
+          ...grant,
+          current: ref("rule-1"),
+          validFrom: null,
+          validUntil: null,
+          rule: {
+            ref: ref("rule-1"),
+            mandatory: true,
+            enforcement: "semantic",
+            externalText: "Be accurate",
+            literal: null,
+          },
+        },
+      ],
+    };
+    const execute = vi.fn().mockResolvedValue({
+      rows: [{ workspaceId, brandId: input.brief.subject.brandId }],
+    });
+    const tx = { execute } as unknown as AppTx;
+    const read = vi.fn<Parameters<typeof createSocialBrand>[0]>(
+      async (_tx, _scope, key) =>
+        key ? evidence : { ...evidence, binding: null },
+    );
+    const port = createSocialBrand(read, () => now);
+    const provider = vi.fn();
+    const dispatch = async (key = request) => {
+      const { facts, rules, live: current } = await port.authorize(tx, key);
+      const context = confirmedContext({
+        ...input,
+        facts,
+        rules,
+        mandatoryRuleFingerprint: current.mandatoryRuleFingerprint,
+      });
+      assertLive(context, { ...live(context), ...current }, now, true);
+      provider(context);
+      return context;
+    };
+    return { tx, evidence, read, port, provider, dispatch };
+  }
+
+  it("probes without dispatch and re-reads the confirmed facts and mandatory rules in the authorized transaction", async () => {
+    const { tx, read, port, dispatch, provider } = setup();
+    await expect(
+      port.brand_confirmed_purposes(tx, authorizedWorkspace),
+    ).resolves.toEqual(["brand_only", "rag"]);
+    expect(provider).not.toHaveBeenCalled();
+    const context = await dispatch();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenLastCalledWith(
+      tx,
+      { workspaceId, actor: request.actor },
+      request,
+    );
+    expect(requireWorkspaceInTransaction).toHaveBeenCalledWith(
+      tx,
+      request.actor,
+      workspaceId,
+      "member",
+    );
+    expect(context.facts).toEqual(contextInput().facts);
+    expect(context.rules.map((rule) => rule.ref.id)).toEqual(["rule-1"]);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it("never infers social permission from ordinary Brand data", async () => {
+    const { port, tx, read, dispatch, provider } = setup();
+    read.mockResolvedValue(null);
+    await expect(
+      port.brand_confirmed_purposes(tx, authorizedWorkspace),
+    ).resolves.toEqual([]);
+    await expect(dispatch()).rejects.toThrow("SOURCE_QUARANTINED");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unconfirmed", { status: "unconfirmed" }],
+    ["revoked", { status: "revoked" }],
+    ["unknown processing", { processing: "unknown" }],
+    ["revoked public output", { publicOutput: "revoked" }],
+  ] as const)(
+    "rejects %s even when a saved fact still says allowed",
+    async (_, change) => {
+      const { port, tx, evidence, dispatch, provider } = setup();
+      Object.assign(evidence.facts[0], change);
+      await expect(
+        port.brand_confirmed_purposes(tx, authorizedWorkspace),
+      ).resolves.toEqual([]);
+      await expect(dispatch()).rejects.toThrow("SOURCE_QUARANTINED");
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
+
+  it("honors revocation between readiness and dispatch, including mandatory rule rights", async () => {
+    const { port, tx, evidence, dispatch, provider } = setup();
+    expect(
+      await port.brand_confirmed_purposes(tx, authorizedWorkspace),
+    ).toContain("rag");
+    evidence.rules[0].processing = "revoked";
+    await expect(dispatch()).rejects.toThrow("SOURCE_QUARANTINED");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it.each(["workspace", "fact", "rule", "actor"] as const)(
+    "denies mismatched %s scope before dispatch",
+    async (source) => {
+      const { evidence, dispatch, provider } = setup();
+      if (source === "workspace") evidence.workspaceId = "foreign";
+      if (source === "fact") evidence.facts[1].workspaceId = "foreign";
+      if (source === "rule") evidence.rules[0].workspaceId = "foreign";
+      if (source === "actor") evidence.actorId = "foreign";
+      await expect(dispatch()).rejects.toMatchObject({ status: 404 });
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks membership in a read-only probe and again at dispatch after revocation", async () => {
+    const { port, read } = setup();
+    const pg = new PGlite();
+    try {
+      await pg.exec(`
+        create table identity_memberships (workspace_id uuid, user_id uuid);
+        create table brand_profiles (workspace_id uuid, id text);
+      `);
+      await pg.query("insert into identity_memberships values ($1, $2)", [
+        workspaceId,
+        actorId,
+      ]);
+      await pg.query("insert into brand_profiles values ($1, $2)", [
+        workspaceId,
+        "brand-1",
+      ]);
+      const db = drizzle(pg);
+      const probe = () =>
+        db.transaction(
+          (tx) =>
+            port.brand_confirmed_purposes(
+              tx as unknown as AppTx,
+              authorizedWorkspace,
+            ),
+          { accessMode: "read only" },
+        );
+      const authorize = () =>
+        db.transaction((tx) => port.authorize(tx as unknown as AppTx, request));
+      await expect(probe()).resolves.toEqual(["brand_only", "rag"]);
+      await expect(authorize()).resolves.toHaveProperty("facts");
+      await pg.query("update identity_memberships set workspace_id = $1", [
+        actorId,
+      ]);
+      read.mockClear();
+      await expect(probe()).resolves.toEqual([]);
+      await expect(authorize()).rejects.toThrow("BRAND_CONTEXT_REQUIRED");
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      await pg.close();
+    }
+  }, 15000);
+
+  it.each(["revision", "permissionVersion", "contentHash"] as const)(
+    "rechecks the live %s against the attestation",
+    async (field) => {
+      const { evidence, dispatch, provider } = setup();
+      evidence.facts[0].current[field] = "changed";
+      await expect(dispatch()).rejects.toThrow("CONTEXT_STALE");
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks effective times and scoped mandatory rule additions against an older context", async () => {
+    const { port, tx, evidence, dispatch, provider } = setup();
+    evidence.facts[0].fact.validUntil = new Date(now).toISOString();
+    await expect(dispatch()).rejects.toThrow("FACT_EXPIRED");
+    evidence.facts[0].fact.validUntil = null;
+    evidence.rules[0].validFrom = new Date(now + 1).toISOString();
+    await expect(dispatch()).rejects.toThrow("MANDATORY_RULE_UNAVAILABLE");
+    expect(provider).not.toHaveBeenCalled();
+    const [rule] = evidence.rules.splice(0);
+    const context = await dispatch();
+    evidence.rules.push({ ...rule, validFrom: new Date(now).toISOString() });
+    const current = await port.authorize(tx, request);
+    expect(() =>
+      assertLive(context, { ...live(context), ...current.live }, now, true),
+    ).toThrow("CONTEXT_STALE");
+  });
+
+  it("rejects conflicting live permissions for the same source", async () => {
+    const { dispatch } = setup();
+    const context = await dispatch();
+    const current = live(context);
+    current.facts.push({ ...current.facts[0], permitted: false });
+    expect(() => assertLive(context, current, now, true)).toThrow(
+      "SOURCE_QUARANTINED",
+    );
+  });
+
+  it("binds recovery to its original envelope and exact target, never to generation", async () => {
+    const { tx, evidence, port, dispatch, provider } = setup();
+    const recovery = {
+      ...binding,
+      use: "revision_recovery",
+      purpose: "recovery_prepare",
+      target: {
+        variantId: "v",
+        revisionId: "r",
+        textHash: "hash",
+        selectionVersion: 2,
+      },
+    } as const;
+    evidence.binding = recovery;
+    const key = { ...request, ...recovery };
+    await expect(port.authorize(tx, key)).resolves.toHaveProperty("facts");
+    await expect(dispatch({ ...key, purpose: "full" })).rejects.toThrow(
+      "CONTEXT_USE_MISMATCH",
+    );
+    await expect(dispatch({ ...key, inputHash: "other" })).rejects.toThrow(
+      "CONTEXT_USE_MISMATCH",
+    );
+    await expect(
+      dispatch({ ...key, target: { ...key.target, selectionVersion: 3 } }),
+    ).rejects.toThrow("CONTEXT_USE_MISMATCH");
+    expect(provider).not.toHaveBeenCalled();
   });
 });
