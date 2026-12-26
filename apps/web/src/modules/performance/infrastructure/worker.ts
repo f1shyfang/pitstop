@@ -5,6 +5,7 @@ import { performanceBillingEntitlement } from "./billing-entitlement";
 import { remainingConsentJobBudget } from "./consent-job-budget";
 import type { ConsentJobLocator } from "./consent-jobs";
 import { performanceDate } from "./database";
+import { reconcilePlanningReceipt } from "./planning-receipt-recovery";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
 import {
@@ -58,6 +59,13 @@ export interface PerformanceJobCapabilityPort {
     limit: number,
     deadline?: number,
   ): Promise<{ id: string; workspaceId: string; initiatorUserId: string }[]>;
+  listPlanningReceiptRepairs?(
+    capability: unknown,
+    limit: number,
+    deadline: number,
+  ): Promise<
+    { workspaceId: string; initiatorUserId: string; decisionId: string }[]
+  >;
   listRetentionScopes(
     capability: unknown,
     limit: number,
@@ -469,6 +477,45 @@ export async function runPerformanceJobsWithCapability(input: {
           status: "failed",
           error: sanitizedCode(error),
         });
+      }
+    }
+  }
+  if (
+    !input.jobIds &&
+    !input.signal?.aborted &&
+    Date.now() < deadline &&
+    input.authority.listPlanningReceiptRepairs
+  ) {
+    let repairs: Awaited<
+      ReturnType<typeof input.authority.listPlanningReceiptRepairs>
+    > = [];
+    try {
+      repairs = await input.authority.listPlanningReceiptRepairs(
+        input.capability,
+        Math.min(5, limit),
+        deadline,
+      );
+    } catch (error) {
+      // Preserve completed outcomes even if discovery runs out of time.
+      outcomes.push({
+        runId: "handoff:discovery",
+        status: "failed",
+        error: sanitizedCode(error),
+      });
+    }
+    for (const repair of repairs) {
+      if (input.signal?.aborted || Date.now() >= deadline) break;
+      const runId = `handoff:${repair.decisionId}`;
+      try {
+        const status = await withWorkspace(
+          input.capability,
+          repair,
+          (transaction, context) =>
+            reconcilePlanningReceipt(transaction, context, repair.decisionId),
+        );
+        outcomes.push({ runId, status });
+      } catch (error) {
+        outcomes.push({ runId, status: "failed", error: sanitizedCode(error) });
       }
     }
   }
