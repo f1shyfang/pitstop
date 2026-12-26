@@ -28,8 +28,9 @@ vi.mock("@clerk/nextjs", () => ({
     sessionId: "checked-session",
   }),
 }));
+const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.query),
 }));
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
@@ -88,6 +89,7 @@ vi.mock("@/components/fastlane/ui", () => ({
 }));
 afterEach(() => {
   cleanup();
+  search.query = "";
   uploadState.upload.mockReset();
   uploadState.onFiles = null;
 });
@@ -763,5 +765,67 @@ it.each([
           name: "Select media visible-upload version 2",
         }),
       ).toBeNull();
+  },
+);
+
+it.each([true, false])(
+  "opens the Videos draft with its own name and controls when available=%s",
+  async (available) => {
+    search.query = "tab=videos";
+    request.mockReset();
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          capabilities: [
+            {
+              formatKey: "ai",
+              modeKey: "ai:image",
+              available: true,
+              models: [{ id: "image", operation: "image" }],
+            },
+            {
+              formatKey: "ai",
+              modeKey: "ai:video",
+              available,
+              ...(available
+                ? {
+                    models: [
+                      {
+                        id: "replicate-video",
+                        operation: "video",
+                        label: "Configured video",
+                      },
+                    ],
+                    options: ["durationSeconds", "language"],
+                  }
+                : { reason: "Video generation is not configured." }),
+            },
+          ],
+        };
+      if (path.includes("/creative/media?")) return { media: [] };
+      if (path.includes("/creative/sets?")) return { sets: [] };
+      throw new Error("Unexpected builder request");
+    });
+    render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+    if (available) {
+      await screen.findByText("Configured video");
+      expect(screen.getByLabelText("Duration")).toBeTruthy();
+      expect(screen.getByLabelText("Language")).toBeTruthy();
+      expect(screen.queryByText("Aspect ratio")).toBeNull();
+      expect(screen.queryByLabelText("Caption style")).toBeNull();
+    } else {
+      await screen.findByText("Video generation is not configured.");
+      expect(screen.queryByLabelText("Duration")).toBeNull();
+    }
+    expect(
+      (screen.getByLabelText("Draft title") as HTMLInputElement).value,
+    ).toBe("Videos draft");
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Get current quote",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   },
 );

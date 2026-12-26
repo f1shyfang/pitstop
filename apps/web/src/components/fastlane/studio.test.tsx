@@ -196,6 +196,33 @@ describe("Studio catalog AI mode availability", () => {
   });
 
   it.each([
+    ["ai:image", "Images"],
+    ["ai:video", "Videos"],
+  ])(
+    "restores the %s mode name on saved drafts and details",
+    async (modeKey, name) => {
+      const saved = { ...creative, formatKey: "ai", modeKey };
+      request.mockImplementation(async (path) => {
+        if (path.includes("/creative/creatives?"))
+          return { creatives: [saved], nextCursor: null };
+        if (path.includes("/creative/media?")) return { media: [] };
+        if (path.includes("/creative/sets?")) return { sets: [] };
+        if (path.endsWith("/creative/creatives/creative-1"))
+          return { creative: saved };
+        if (path.endsWith("/creative/creatives/creative-1/variants"))
+          return { variants: [] };
+        throw new Error("Unexpected draft request");
+      });
+      render(<Studio path="/studio/library" notify={vi.fn()} />);
+      const button = await screen.findByRole("button", { name: /Saved draft/ });
+      const label = `${name} · Saved draft`;
+      expect(button.textContent).toContain(label);
+      fireEvent.click(button);
+      await screen.findByRole("dialog", { name: label });
+    },
+  );
+
+  it.each([
     { enabledMode: "ai:image", enabledName: "Images", blockedName: "Videos" },
     { enabledMode: "ai:video", enabledName: "Videos", blockedName: "Images" },
   ])(
