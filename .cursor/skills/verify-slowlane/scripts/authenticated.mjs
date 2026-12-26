@@ -32,7 +32,10 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: playwrightExpect } = require("@playwright/test");
+// Cold next dev route compilation can exceed Playwright's default 5 seconds.
+const browserTimeout = 45_000;
+const expect = playwrightExpect.configure({ timeout: browserTimeout });
 try {
   process.loadEnvFile(path.join(root, "apps/web/.env.local"));
 } catch (e) {
@@ -239,7 +242,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page = await context.newPage();
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(browserTimeout);
   page.on("pageerror", (e) => browserErrors.push(e.message));
   page.on("response", (r) => {
     const u = new URL(r.url());
