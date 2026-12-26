@@ -65,7 +65,20 @@ const socialEligibleSql =
    WHERE se.workspace_id=p.workspace_id AND se.post_id=p.id
      AND (sr.cancelled OR sr.generation <> se.generation OR se.generation<1 OR sr.permission_version<1)
  )`;
-const excludedPosts = z.array(z.string().min(1).max(200)).max(100).default([]);
+// PostgreSQL renders UUIDs in lowercase. Keep other source keys opaque.
+const postId = z.uuid();
+const excludedPosts = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(200)
+      .transform((value) =>
+        postId.safeParse(value).success ? value.toLowerCase() : value,
+      ),
+  )
+  .max(100)
+  .default([]);
 const socialIndex = scopeSchema.extend({
   exclusions: excludedPosts,
   embeddingModel: z.string().trim().min(1).max(200),
