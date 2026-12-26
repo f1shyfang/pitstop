@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -191,7 +192,9 @@ it("ignores a malformed non-boolean theme and keeps controls usable with blocked
   fireEvent.click(theme());
   expectDark(true);
   fireEvent.click(button("Alpha"));
-  fireEvent.click(button("Beta"));
+  await act(async () => {
+    fireEvent.click(button("Beta"));
+  });
   await screen.findByText("Switched to Beta");
   expectDark(true);
   fireEvent.click(screen.getByRole("button", { name: /Ari/ }));
@@ -265,4 +268,60 @@ it("opens each advertised section, starts over on return and dismisses the tour 
   expect(screen.queryByRole("dialog")).toBeNull();
   await screen.findByRole("heading", { name: "Sign in to continue" });
   expect(changes).toEqual([]);
+});
+
+it("keeps Support drafts scoped through switch, reload and sign-out without sending feedback", async () => {
+  fixture.path = "/support";
+  const first = render(shell());
+  const editor = await screen.findByLabelText("Feedback draft");
+  expect(
+    screen
+      .getByRole("link", { name: "Open support Discord" })
+      .getAttribute("href"),
+  ).toBe("https://discord.gg/aaAQ9VzQ6j");
+  expect(
+    screen.getByRole("link", { name: "Draft an email" }).getAttribute("href"),
+  ).toBe("mailto:hello@usefastlane.ai");
+  fireEvent.click(button("Question"));
+  fireEvent.change(editor, { target: { value: "Private Alpha question" } });
+  fireEvent.click(button("Save draft"));
+  expect(await screen.findByText("Private Alpha question")).toBeTruthy();
+  fireEvent.click(button("Changelog"));
+  const summary = screen.getByText("Read details");
+  fireEvent.click(summary);
+  expect(summary.closest("details")?.open).toBe(true);
+  expect(fixture.path).toBe("/support");
+  first.unmount();
+  const second = render(shell());
+  const restored = await screen.findByText("Private Alpha question");
+  expect(
+    restored.closest("article")?.querySelector("strong")?.textContent,
+  ).toBe("Question");
+  fireEvent.click(button("Alpha"));
+  await act(async () => {
+    fireEvent.click(button("Beta"));
+  });
+  await screen.findByText("Switched to Beta");
+  expect(await screen.findByLabelText("Feedback draft")).toBeTruthy();
+  expect(screen.queryByText("Private Alpha question")).toBeNull();
+  fireEvent.click(button("Beta"));
+  await act(async () => {
+    fireEvent.click(button("Alpha"));
+  });
+  expect(await screen.findByText("Private Alpha question")).toBeTruthy();
+  expect(changes).toEqual([
+    "/api/identity/me/preferences",
+    "/api/identity/me/preferences",
+  ]);
+  fixture.auth.isSignedIn = false;
+  second.rerender(shell());
+  await waitFor(() =>
+    expect(screen.queryByText("Private Alpha question")).toBeNull(),
+  );
+  await screen.findByRole("heading", { name: "Sign in to continue" });
+  expect(screen.queryByLabelText("Feedback draft")).toBeNull();
+  expect(
+    screen.queryByRole("link", { name: "Open support Discord" }),
+  ).toBeNull();
+  expect(screen.queryByRole("link", { name: "Draft an email" })).toBeNull();
 });
