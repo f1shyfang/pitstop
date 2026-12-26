@@ -414,63 +414,6 @@ try {
       await expect(page.locator(".home-header")).toContainText(goal);
     });
   }
-  if (process.env.VERIFY_FOCUS?.split(",").includes("rename")) {
-    await test("rename-two-tab-conflict", async () => {
-      const draft = `Reviewed ${runId}`;
-      const competing = `Other tab ${runId}`;
-      await page.goto(`${state.url}/settings/workspaces`);
-      await expect(page.locator(".workspace-select")).toContainText(renamed);
-      await button("Rename").click();
-      await textbox("Workspace name").fill(draft);
-      const other = await context.newPage();
-      try {
-        await other.goto(`${state.url}/settings/workspaces`);
-        await expect(other.locator(".workspace-select")).toContainText(renamed);
-        await other
-          .getByRole("button", { name: "Rename", exact: true })
-          .click();
-        await other
-          .getByRole("textbox", { name: "Workspace name" })
-          .fill(competing);
-        await action("Save a competing workspace name", () =>
-          other.getByRole("button", { name: "Save name" }).click(),
-        );
-        await expect(other.locator(".workspace-select")).toContainText(
-          competing,
-        );
-      } finally {
-        await other.close();
-      }
-      await expect(textbox("Workspace name")).toHaveValue(draft);
-      if (await button("Save name").isEnabled()) {
-        await action("Submit the stale workspace name", () =>
-          button("Save name").click(),
-        );
-      }
-      await expect(button("Save name")).toBeDisabled();
-      await button("Reload current workspace name").click();
-      await expect(
-        page.getByText(`Current saved name: ${competing}.`, { exact: false }),
-      ).toBeVisible();
-      await expect(textbox("Workspace name")).toHaveValue(draft);
-      await capture("rename-before-review");
-      await button("Use current version for this draft").click();
-      await action("Save the reviewed draft", () =>
-        button("Save name").click(),
-      );
-      await expect(page.locator(".workspace-select")).toContainText(draft);
-      await page.reload();
-      await expect(page.locator(".workspace-select")).toContainText(draft);
-      const saved = (await api("/api/identity/workspaces")).items.find(
-        (w) => w.id === workspaceId,
-      );
-      expect(saved.name).toBe(draft);
-      await saveRead("rename-after-conflict", {
-        workspaceId,
-        name: saved.name,
-      });
-    });
-  }
   if (state.producer_fixtures) {
     await test("workspace-producer-baseline", async () => {
       if (!workspaceId) throw Error("UI workspace creation failed");
@@ -1350,6 +1293,64 @@ try {
     await expect(textbox("Message Relay")).toHaveValue("");
     await capture("relay-header-new-chat-entry");
   });
+  // This changes the primary workspace name used by other journeys. Run it last.
+  if (process.env.VERIFY_FOCUS?.split(",").includes("rename")) {
+    await test("rename-two-tab-conflict", async () => {
+      const draft = `Reviewed ${runId}`;
+      const competing = `Other tab ${runId}`;
+      await page.goto(`${state.url}/settings/workspaces`);
+      await expect(page.locator(".workspace-select")).toContainText(renamed);
+      await button("Rename").click();
+      await textbox("Workspace name").fill(draft);
+      const other = await context.newPage();
+      try {
+        await other.goto(`${state.url}/settings/workspaces`);
+        await expect(other.locator(".workspace-select")).toContainText(renamed);
+        await other
+          .getByRole("button", { name: "Rename", exact: true })
+          .click();
+        await other
+          .getByRole("textbox", { name: "Workspace name" })
+          .fill(competing);
+        await action("Save a competing workspace name", () =>
+          other.getByRole("button", { name: "Save name" }).click(),
+        );
+        await expect(other.locator(".workspace-select")).toContainText(
+          competing,
+        );
+      } finally {
+        await other.close();
+      }
+      await expect(textbox("Workspace name")).toHaveValue(draft);
+      if (await button("Save name").isEnabled()) {
+        await action("Submit the stale workspace name", () =>
+          button("Save name").click(),
+        );
+      }
+      await expect(button("Save name")).toBeDisabled();
+      await button("Reload current workspace name").click();
+      await expect(
+        page.getByText(`Current saved name: ${competing}.`, { exact: false }),
+      ).toBeVisible();
+      await expect(textbox("Workspace name")).toHaveValue(draft);
+      await capture("rename-before-review");
+      await button("Use current version for this draft").click();
+      await action("Save the reviewed draft", () =>
+        button("Save name").click(),
+      );
+      await expect(page.locator(".workspace-select")).toContainText(draft);
+      await page.reload();
+      await expect(page.locator(".workspace-select")).toContainText(draft);
+      const saved = (await api("/api/identity/workspaces")).items.find(
+        (w) => w.id === workspaceId,
+      );
+      expect(saved.name).toBe(draft);
+      await saveRead("rename-after-conflict", {
+        workspaceId,
+        name: saved.name,
+      });
+    });
+  }
 } catch (e) {
   if (page) await capture("authentication-failure").catch(() => {});
   results.push({

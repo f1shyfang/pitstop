@@ -13,7 +13,9 @@ The runner creates both workspaces through the UI; it never seeds consent.
 zero, a real owner enable to persist generation one after reload, and a real
 withdrawal to persist disabled generation two after reload. The second workspace
 must remain disabled at generation zero. Switching back must preserve the first
-workspace's generation and clear messages from earlier operations. It retains
+workspace's generation. The pending erasure notice must persist on the first
+workspace and prevent re-enabling attribution. The second must have no pending
+erasure or stale operation messages. No erasure worker runs in this profile. It retains
 screenshots, ARIA snapshots, scoped read-only API records and exact-owned cleanup.
 
 No subscription, commercial account, consent row or grant is seeded by this

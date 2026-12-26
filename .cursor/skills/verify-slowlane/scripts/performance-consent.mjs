@@ -22,7 +22,12 @@ export async function verifyPerformanceConsent({
     timeout: 30_000,
   });
   const initial = await api(path);
-  expect(initial).toEqual({ enabled: false, generation: "0", changedAt: null });
+  expect(initial).toEqual({
+    enabled: false,
+    generation: "0",
+    changedAt: null,
+    purgeStatus: "none",
+  });
   await page.reload();
   await expect(section.getByText("Disabled", { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -40,13 +45,17 @@ export async function verifyPerformanceConsent({
   const enabledResponse = await response;
   expect(enabledResponse.status()).toBe(200);
   expect(await enabledResponse.json()).toMatchObject({
-    data: { enabled: true, generation: "1" },
+    data: { enabled: true, generation: "1", purgeStatus: "none" },
   });
   await expect(section.getByText("Enabled", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
   const enabled = await api(path);
-  expect(enabled).toMatchObject({ enabled: true, generation: "1" });
+  expect(enabled).toMatchObject({
+    enabled: true,
+    generation: "1",
+    purgeStatus: "none",
+  });
   await page.reload();
   await expect(section.getByText("Enabled", { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -67,12 +76,17 @@ export async function verifyPerformanceConsent({
     timeout: 30_000,
   });
   const disabled = await api(path);
-  expect(disabled).toMatchObject({ enabled: false, generation: "2" });
+  expect(disabled).toMatchObject({
+    enabled: false,
+    generation: "2",
+    purgeStatus: "pending",
+  });
   await page.reload();
   await expect(section.getByText("Disabled", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
   expect(await api(path)).toEqual(disabled);
+  await expectPendingErasure();
   await capture("performance-consent-disabled-reloaded");
   await saveRead("performance-consent-pilot-lifecycle", {
     initial,
@@ -107,6 +121,15 @@ export async function verifyPerformanceConsent({
   await expect(section.getByText("Disabled", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(section.getByRole("status")).toHaveCount(0);
+  await expectPendingErasure();
   expect(await api(path)).toEqual(disabled);
+
+  async function expectPendingErasure() {
+    await expect(section.getByRole("status")).toHaveText(
+      "Linkage erasure is pending. Attribution cannot be re-enabled yet.",
+    );
+    await expect(
+      section.getByRole("button", { name: "Enable attribution", exact: true }),
+    ).toBeDisabled();
+  }
 }
