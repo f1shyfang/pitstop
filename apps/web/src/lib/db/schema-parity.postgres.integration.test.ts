@@ -179,9 +179,9 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
         // objects they can reference. Preserve raw DDL and the adjustment in the
         // report; the final modeled catalog is unchanged by creating indexes first.
         const reorder = process.env.SCHEMA_PARITY_RAW_GENERATION !== "true";
-        const ordered = reorder
+        const { ordered, capacityTableOrderRestored } = reorder
           ? orderParityModel(statements, modelAllocation.version)
-          : statements;
+          : { ordered: statements, capacityTableOrderRestored: false };
         const failedStatements: Array<{
           statement: string;
           code: unknown;
@@ -320,6 +320,7 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
           executionAdjustment: reorder
             ? "Diagnostic only: CREATE INDEX statements precede ALTER TABLE FK statements, and PG18 uses 0035 capacity table order; raw generator order is retained in parity-generated.sql and is not certified executable."
             : null,
+          capacityTableOrderRestored,
           canonicalSql,
           applied,
           differences,

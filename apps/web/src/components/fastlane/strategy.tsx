@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { BrandProfile } from "@/modules/brand/domain/model";
 import {
@@ -15,6 +16,10 @@ import {
   type ResearchReadiness,
 } from "@/modules/planning/presentation/campaign-research-panel";
 import { CalendarClient } from "@/modules/publishing/client/calendar-client";
+import {
+  type CampaignAccountRef,
+  useCampaignAccounts,
+} from "./campaign-accounts";
 import { checkedGoal, GoalRecovery } from "./goal-recovery";
 import {
   Button,
@@ -41,11 +46,7 @@ type Campaign = {
   currentStep: number;
   reviewBriefId: string | null;
   angleIds?: string[];
-  accountRefs?: Array<{
-    kind: "organic" | "paid";
-    id: string;
-    sourceVersion?: string;
-  }>;
+  accountRefs?: CampaignAccountRef[];
 };
 type PlanningAngle = {
   id: string;
@@ -157,6 +158,8 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
+  const readAudiences = usePlanningFetch("resource-denied");
+  const canManageAudiences = useWorkspace().selectedWorkspace?.role === "owner";
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const loadSequenceRef = useRef(0);
@@ -172,6 +175,8 @@ export function Strategy({
   const [audienceLoadError, setAudienceLoadError] = useState("");
   const [campaignLoadError, setCampaignLoadError] = useState("");
   const [goalLoadError, setGoalLoadError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startIntent = useRef<{ audienceId: string; key: string } | null>(null);
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
     const requestGeneration = generation;
@@ -186,7 +191,7 @@ export function Strategy({
       planningFetch<unknown>("/api/planning/objective").then((value) =>
         checkedGoal(value, workspaceId),
       ),
-      planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+      readAudiences<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
     if (
@@ -208,7 +213,7 @@ export function Strategy({
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [generation, workspaceId, isCurrent, planningFetch]);
+  }, [generation, workspaceId, isCurrent, planningFetch, readAudiences]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
@@ -222,6 +227,8 @@ export function Strategy({
     setGoalLoadError("");
   }, [generation]);
   useEffect(() => {
+    setStarting(false);
+    startIntent.current = null;
     if (path === "/strategy" || path === "/strategy/new") void load();
   }, [path, load]);
   useEffect(
@@ -260,18 +267,52 @@ export function Strategy({
     }
   };
 
-  const startCampaign = async (audienceId?: string) => {
+  const archiveAudience = async (audience: Audience) => {
+    const requestGeneration = generation;
+    try {
+      await planningFetch(`/api/planning/audiences/${audience.id}/archive`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey() },
+        body: JSON.stringify({ expectedVersion: audience.version }),
+      });
+      if (!isCurrent(requestGeneration)) return;
+      audienceWriteEpochRef.current += 1;
+      setAudiencesList((current) =>
+        current.map((item) =>
+          item.id === audience.id ? { ...item, active: false } : item,
+        ),
+      );
+    } catch (cause) {
+      if (!isCurrent(requestGeneration)) return;
+      notify(
+        cause instanceof Error
+          ? cause.message
+          : "Audience could not be archived.",
+      );
+    }
+  };
+
+  const startCampaign = async (audienceId: string) => {
+    if (starting) return;
+    setStarting(true);
+    // Retry a lost response with the same key until the user leaves this entry.
+    if (startIntent.current?.audienceId !== audienceId)
+      startIntent.current = { audienceId, key: idempotencyKey() };
+    const intent = startIntent.current;
     try {
       const campaign = await planningFetch<Campaign>(
         "/api/planning/campaigns",
         {
           method: "POST",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ ...(audienceId ? { audienceId } : {}) }),
+          headers: { "Idempotency-Key": intent.key },
+          body: JSON.stringify({ audienceId }),
         },
       );
-      router.push(`/strategy/campaign/${campaign.id}`);
+      if (isCurrent(generation) && startIntent.current === intent)
+        router.push(`/strategy/campaign/${campaign.id}`);
     } catch (cause) {
+      if (!isCurrent(generation) || startIntent.current !== intent) return;
+      setStarting(false);
       notify(
         cause instanceof Error ? cause.message : "Campaign could not start.",
       );
@@ -281,7 +322,7 @@ export function Strategy({
   if (path.startsWith("/strategy/campaign/"))
     return (
       <Planner
-        key={`${path}:${generation}`}
+        key={`${path}:${workspaceId}:${generation}`}
         campaignId={path.split("/")[3] ?? ""}
         notify={notify}
       />
@@ -291,8 +332,35 @@ export function Strategy({
       <AudienceCampaignStart
         audienceId={path.split("/")[2] ?? ""}
         start={startCampaign}
+        starting={starting}
       />
     );
+  const audienceEditor = canManageAudiences ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addAudience();
+      }}
+    >
+      <label>
+        New audience
+        <input
+          value={newAudience}
+          disabled={loading}
+          onChange={(event) => setNewAudience(event.target.value)}
+          required
+          maxLength={120}
+        />
+      </label>
+      <Button type="submit" disabled={loading}>
+        Add audience
+      </Button>
+    </form>
+  ) : !loading &&
+    !audienceLoadError &&
+    !audiencesList.some((audience) => audience.active) ? (
+    <p>Ask the workspace owner to add an audience.</p>
+  ) : null;
   if (path === "/strategy/new")
     return (
       <>
@@ -313,32 +381,16 @@ export function Strategy({
               .map((audience) => (
                 <div className="info-row" key={audience.id}>
                   <strong>{audience.label}</strong>
-                  <Button onClick={() => void startCampaign(audience.id)}>
+                  <Button
+                    disabled={starting}
+                    onClick={() => void startCampaign(audience.id)}
+                  >
                     Plan for this audience
                   </Button>
                 </div>
               ))
           )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </section>
       </>
     );
@@ -442,64 +494,25 @@ export function Strategy({
             Audiences are managed by Intelligence and linked to campaign drafts
             by stable ID.
           </p>
+          {audienceLoadError && <p role="alert">{audienceLoadError}</p>}
           {audiencesList.map((audience) => (
             <div className="info-row" key={audience.id}>
               <strong>{audience.label}</strong>
               {audience.active && (
-                <Button
-                  onClick={async () => {
-                    try {
-                      await planningFetch(
-                        `/api/planning/audiences/${audience.id}/archive`,
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: JSON.stringify({
-                            expectedVersion: audience.version,
-                          }),
-                        },
-                      );
-                      setAudiencesList(
-                        audiencesList.map((item) =>
-                          item.id === audience.id
-                            ? { ...item, active: false }
-                            : item,
-                        ),
-                      );
-                    } catch (cause) {
-                      notify(
-                        cause instanceof Error
-                          ? cause.message
-                          : "Audience could not be archived.",
-                      );
-                    }
-                  }}
-                >
-                  Archive
-                </Button>
+                <div className="inline">
+                  <Button href={`/strategy/${audience.id}/plan`}>
+                    Start campaign
+                  </Button>
+                  {canManageAudiences && (
+                    <Button onClick={() => void archiveAudience(audience)}>
+                      Archive
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           ))}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </Modal>
       )}
     </>
@@ -509,15 +522,21 @@ export function Strategy({
 function AudienceCampaignStart({
   audienceId,
   start,
+  starting,
 }: {
   audienceId: string;
-  start: (id?: string) => Promise<void>;
+  start: (id: string) => Promise<void>;
+  starting: boolean;
 }) {
   return (
     <section className="surface section-space">
       <h2>Start a campaign</h2>
       <p>Start with this audience and save a draft as you plan.</p>
-      <Button className="dark" onClick={() => void start(audienceId)}>
+      <Button
+        className="dark"
+        disabled={starting}
+        onClick={() => void start(audienceId)}
+      >
         Open planner
       </Button>
     </section>
@@ -534,6 +553,9 @@ function Planner({
   campaignId: string;
   notify: (s: string) => void;
 }) {
+  // A switched workspace or an archived audience can make an individual
+  // resource unavailable. Recheck membership without remounting that route.
+  const readResource = usePlanningFetch("resource-denied");
   const planningFetch = usePlanningFetch();
   const { request: workspaceRequest } = useWorkspaceApi();
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
@@ -583,30 +605,21 @@ function Planner({
   const [briefLoadError, setBriefLoadError] = useState("");
   const [briefLoading, setBriefLoading] = useState(false);
   anglesRef.current = angles;
-  const [accounts, setAccounts] = useState<
-    Array<{
-      id: string;
-      label: string;
-      connected: boolean;
-      usable: boolean;
-      version: string;
-      kind: "organic" | "paid";
-    }>
-  >([]);
+  const accounts = useCampaignAccounts(campaign?.state === "draft");
+  const {
+    channel,
+    references: accountRefs,
+    restore: restoreAccounts,
+  } = accounts;
   const [objective, setObjective] = useState("");
   const [step, setStep] = useState(1);
   const [angleName, setAngleName] = useState("");
   const [angleDescription, setAngleDescription] = useState("");
-  const [channel, setChannel] = useState("");
   const [format, setFormat] = useState("");
   const [pace, setPace] = useState("");
   const [captions, setCaptions] = useState<boolean | null>(null);
   const [audienceId, setAudienceId] = useState("");
   const [angleIds, setAngleIds] = useState<string[]>([]);
-  const [accountIds, setAccountIds] = useState<Record<string, string[]>>({
-    organic: [],
-    paid: [],
-  });
   const [busy, setBusy] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const transitionPending = useRef(false);
@@ -623,12 +636,8 @@ function Planner({
       source.audienceId ?? "",
       source.objectiveText ?? "",
       source.angleIds ?? [],
-      ["organic", "paid"].map(
-        (kind) =>
-          source.accountRefs
-            ?.filter((ref) => ref.kind === kind)
-            .map((ref) => ref.id) ?? [],
-      ),
+      source.accountRefs?.map((ref) => [ref.kind, ref.id, ref.sourceVersion]) ??
+        [],
       source.channel ?? "",
       source.format ?? "",
       source.pace ?? "",
@@ -649,9 +658,7 @@ function Planner({
           audienceId,
           objectiveText: objective,
           angleIds,
-          accountRefs: (
-            Object.entries(accountIds) as Array<["organic" | "paid", string[]]>
-          ).flatMap(([kind, ids]) => ids.map((id) => ({ kind, id }))),
+          accountRefs,
           channel,
           format,
           pace,
@@ -674,57 +681,60 @@ function Planner({
       setObjective(loaded.objectiveText ?? fallbackObjective);
       setAudienceId(loaded.audienceId ?? "");
       setAngleIds(loaded.angleIds ?? []);
-      setChannel(loaded.channel ?? "");
+      restoreAccounts(loaded.channel ?? "", loaded.accountRefs ?? []);
       setFormat(loaded.format ?? "");
       setPace(loaded.pace ?? "");
       setCaptions(loaded.spokenCaptions);
-      setAccountIds({
-        organic:
-          loaded.accountRefs
-            ?.filter((ref) => ref.kind === "organic")
-            .map((ref) => ref.id) ?? [],
-        paid:
-          loaded.accountRefs
-            ?.filter((ref) => ref.kind === "paid")
-            .map((ref) => ref.id) ?? [],
-      });
     },
-    [],
+    [restoreAccounts],
   );
+  const detailRevision = useRef(0);
   const load = useCallback(async () => {
+    const revision = ++detailRevision.current;
+    const current = () =>
+      detailRevision.current === revision && isCurrent(generation);
     setBusy(true);
     setError("");
     try {
       const [campaignResult, audienceResult, goalResult] =
         await Promise.allSettled([
-          planningFetch<Campaign>(`/api/planning/campaigns/${campaignId}`),
-          planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+          readResource<Campaign>(`/api/planning/campaigns/${campaignId}`),
+          readResource<{ items: Audience[] }>("/api/planning/audiences"),
           planningFetch<{ text: string } | null>("/api/planning/objective"),
         ]);
+      if (!current()) return;
       if (campaignResult.status === "rejected") {
         throw campaignResult.reason;
       }
       const loaded = campaignResult.value;
       if (audienceResult.status === "fulfilled")
         setAudiencesList(audienceResult.value.items);
-      else
-        setError("Campaign saved. Audience details are unavailable right now.");
+      else setError("Audience details are unavailable right now.");
       applyCampaign(
         loaded,
         goalResult.status === "fulfilled" ? (goalResult.value?.text ?? "") : "",
       );
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Campaign could not load.",
-      );
+      if (current())
+        setError(
+          cause instanceof Error ? cause.message : "Campaign could not load.",
+        );
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
-  }, [campaignId, planningFetch, applyCampaign]);
+  }, [
+    campaignId,
+    planningFetch,
+    readResource,
+    applyCampaign,
+    generation,
+    isCurrent,
+  ]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      detailRevision.current += 1;
       briefRequestRevisionRef.current += 1;
       angleRequestRevisionRef.current += 1;
     };
@@ -782,7 +792,7 @@ function Planner({
       const query = new URLSearchParams({ audienceId });
       if (cursor !== null) query.set("cursor", cursor);
       try {
-        const result = await planningFetch<{
+        const result = await readResource<{
           items: PlanningAngle[];
           nextCursor: string | null;
         }>(`/api/planning/angles?${query.toString()}`);
@@ -826,7 +836,7 @@ function Planner({
       generation,
       isAngleRequestCurrent,
       isAngleScopeCurrent,
-      planningFetch,
+      readResource,
       workspaceId,
     ],
   );
@@ -866,7 +876,6 @@ function Planner({
     setAnglesLoading(false);
     setAngleLoadError("");
     setFailedAngleRequest(null);
-    setAccounts([]);
     setObjective("");
     setError("");
     angleMutationRevisionRef.current += 1;
@@ -1026,41 +1035,23 @@ function Planner({
       briefRequestRevisionRef.current += 1;
     };
   }, [campaign, fetchBriefSnapshot]);
-  useEffect(() => {
-    const kinds =
-      channel === "both" ? ["organic", "paid"] : channel ? [channel] : [];
-    if (!kinds.length) {
-      setAccounts([]);
-      return;
-    }
-    void Promise.all(
-      kinds.map((kind) =>
-        planningFetch<{ items: typeof accounts }>(
-          `/api/planning/accounts?kind=${kind}`,
-        ).then((result) =>
-          result.items.map((item) => ({
-            ...item,
-            kind: kind as "organic" | "paid",
-          })),
-        ),
-      ),
-    ).then(
-      (parts) => setAccounts(parts.flat()),
-      (cause: unknown) =>
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Connected accounts could not load.",
-        ),
-    );
-  }, [channel, planningFetch]);
-
+  const retainPaid = accountRefs.some((ref) => ref.kind === "paid");
+  const changedWithPaid =
+    retainPaid && !accounts.sameSelection(campaign?.accountRefs ?? []);
   const save = async (
     nextStep = step,
     readAfterSave?: ResearchReadiness["readAfterSave"],
   ) => {
+    const current = () =>
+      mountedRef.current &&
+      isCurrent(generation) &&
+      activeScopeRef.current.workspaceId === workspaceId &&
+      activeScopeRef.current.campaignId === campaignId;
     if (
       !campaign ||
+      !current() ||
+      changedWithPaid ||
+      busy ||
       researchLockRef.current ||
       (transitionPending.current && !readAfterSave)
     )
@@ -1068,15 +1059,6 @@ function Planner({
     setBusy(true);
     setError("");
     try {
-      const accountRefs = (
-        Object.entries(accountIds) as Array<["organic" | "paid", string[]]>
-      ).flatMap(([kind, ids]) =>
-        ids.map((id) => ({
-          kind,
-          id,
-          sourceVersion: accounts.find((item) => item.id === id)?.version ?? "",
-        })),
-      );
       const saved = await planningFetch<Campaign>(
         `/api/planning/campaigns/${campaign.id}`,
         {
@@ -1087,7 +1069,9 @@ function Planner({
             audienceId: audienceId || null,
             objectiveText: objective || null,
             angleIds,
-            accountRefs,
+            // A legacy paid reference can be retained by omission. Planning
+            // cannot validate a new paid binding.
+            accountRefs: retainPaid ? undefined : accountRefs,
             channel: channel || null,
             format: format || null,
             pace: pace || null,
@@ -1096,6 +1080,7 @@ function Planner({
           }),
         },
       );
+      if (!current()) return null;
       const savedCampaign = {
         ...campaign,
         ...saved,
@@ -1123,16 +1108,18 @@ function Planner({
       notify("Draft saved.");
       return { campaign: savedCampaign, research };
     } catch (cause) {
+      if (!current()) return null;
       setError(
         cause instanceof Error ? cause.message : "Draft could not save.",
       );
       return null;
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
   const readyForReview = Boolean(
     campaign &&
+      (campaign.state !== "draft" || !accounts.needsReview) &&
       readiness &&
       readiness.campaignId === campaign.id &&
       readiness.version === campaign.version &&
@@ -1859,8 +1846,8 @@ function Planner({
       ) : (
         <div
           className="planner-layout"
-          inert={researchLocked}
-          aria-busy={researchLocked}
+          inert={researchLocked || busy || transitioning}
+          aria-busy={researchLocked || busy || transitioning}
         >
           <section
             className="surface planner-step"
@@ -1870,6 +1857,15 @@ function Planner({
             <h2 className="label">
               {labels[step - 1]} · {step} of 5
             </h2>
+            {changedWithPaid && (
+              <div className="inline-notice" role="alert">
+                Remove the saved paid accounts before changing this selection.
+                Planning cannot verify paid accounts yet.
+                <Button onClick={accounts.removePaid}>
+                  Remove saved paid accounts
+                </Button>
+              </div>
+            )}
             {step === 1 && (
               <>
                 <h2>Choose an audience and five distinct angles</h2>
@@ -2297,51 +2293,19 @@ function Planner({
                 <Pills
                   items={["organic", "paid", "both"]}
                   value={channel}
-                  onChange={setChannel}
+                  onChange={accounts.changeChannel}
                 />
+                <p>
+                  Switching channels removes accounts outside your new
+                  selection.
+                </p>
+                {accounts.notices}
               </>
             )}
             {step === 3 && (
               <>
                 <h2>Choose real connected accounts</h2>
-                {accounts.length ? (
-                  accounts.map((account) => (
-                    <label
-                      className="checkbox-row"
-                      key={`${account.kind}:${account.id}`}
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={!account.connected || !account.usable}
-                        checked={(accountIds[account.kind] ?? []).includes(
-                          account.id,
-                        )}
-                        onChange={(event) =>
-                          setAccountIds({
-                            ...accountIds,
-                            [account.kind]: event.target.checked
-                              ? [
-                                  ...(accountIds[account.kind] ?? []),
-                                  account.id,
-                                ]
-                              : (accountIds[account.kind] ?? []).filter(
-                                  (id) => id !== account.id,
-                                ),
-                          })
-                        }
-                      />
-                      {account.label} · {account.kind}
-                      {!account.connected || !account.usable
-                        ? " · unavailable"
-                        : ""}
-                    </label>
-                  ))
-                ) : (
-                  <p>
-                    Accounts load from Publishing. A missing account does not
-                    prevent saving this draft, but it prevents review.
-                  </p>
-                )}
+                {accounts.choices}
                 <Button href="/settings/integrations">
                   Connect an account
                 </Button>
@@ -2385,14 +2349,7 @@ function Planner({
                   <dt>Where</dt>
                   <dd>{channel || "Not set"}</dd>
                   <dt>Accounts</dt>
-                  <dd>
-                    {accounts
-                      .filter((item) =>
-                        accountIds[item.kind]?.includes(item.id),
-                      )
-                      .map((item) => item.label)
-                      .join(", ") || "Not set"}
-                  </dd>
+                  <dd>{accounts.summary}</dd>
                   <dt>Format</dt>
                   <dd>{format || "Not set"}</dd>
                   <dt>Pace</dt>
@@ -2402,6 +2359,12 @@ function Planner({
                     {captions === null ? "Not set" : captions ? "On" : "Off"}
                   </dd>
                 </dl>
+                {accounts.notices}
+                {accounts.needsReview && (
+                  <p>
+                    Review your account choices in step 3 before submitting.
+                  </p>
+                )}
                 {angleDetailsError}
                 {angleDetailsButton}
                 <p>
@@ -2409,7 +2372,12 @@ function Planner({
                   activation.
                 </p>
                 <div className="inline">
-                  <Button onClick={() => void save(5)}>Save draft</Button>
+                  <Button
+                    disabled={busy || transitioning}
+                    onClick={() => void save(5)}
+                  >
+                    Save draft
+                  </Button>
                   <Button
                     className="dark"
                     disabled={!readyForReview}
@@ -2422,7 +2390,12 @@ function Planner({
             )}
             <div className="modal-actions">
               <Button
-                disabled={step === 1 || busy || pendingAngleId !== null}
+                disabled={
+                  step === 1 ||
+                  busy ||
+                  changedWithPaid ||
+                  pendingAngleId !== null
+                }
                 onClick={() => void save(step - 1)}
               >
                 Back
@@ -2432,6 +2405,7 @@ function Planner({
                   className="dark"
                   disabled={
                     busy ||
+                    changedWithPaid ||
                     pendingAngleId !== null ||
                     (step === 1 && angleIds.length < 5)
                   }
@@ -2448,7 +2422,7 @@ function Planner({
                 type="button"
                 className={step === index + 1 ? "active" : ""}
                 key={label}
-                disabled={busy || pendingAngleId !== null}
+                disabled={busy || changedWithPaid || pendingAngleId !== null}
                 onClick={() => void save(index + 1)}
               >
                 <span>{index + 1}</span>

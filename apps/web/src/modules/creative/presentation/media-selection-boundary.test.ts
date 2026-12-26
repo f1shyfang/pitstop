@@ -4,7 +4,7 @@ import { IdentityError } from "@/lib/api/errors";
 import { createCreativeVariantHandler } from "./creative-handlers";
 import { createGenerationHandlers } from "./generation-handlers";
 
-it.each(["variant", "quote", "retry"])(
+it.each(["initial", "variant", "quote", "retry"])(
   "allows bounded full media selections through %s parsing and keeps the membership gate",
   async (operation) => {
     const denied = vi.fn(async () => {
@@ -34,14 +34,26 @@ it.each(["variant", "quote", "retry"])(
       sets,
     };
     const valid =
-      operation === "variant"
-        ? { input, script: prompt }
-        : { ...input, operation: "video", model: "test" };
+      operation === "initial"
+        ? {
+            creative: {
+              title: "Initial",
+              formatKey: "slideshow",
+              modeKey: "slideshow",
+            },
+            input,
+            script: prompt,
+          }
+        : operation === "variant"
+          ? { input, script: prompt }
+          : { ...input, operation: "video", model: "test" };
     const send = (body: string) => {
       const request = new Request("https://test.invalid/creative", {
         method: "POST",
         body,
       });
+      if (operation === "initial")
+        return createCreativeVariantHandler(services).POST(request);
       if (operation === "variant")
         return createCreativeVariantHandler(services).POST(request, {
           params: Promise.resolve({ creativeId }),

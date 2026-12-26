@@ -13,12 +13,14 @@ export function orderParityModel(statements: string[], serverVersion: string) {
   // table names truncate to the same prefix for created_transaction_id.
   // Replay 0035's creation order so the native suffixes match on both sides.
   // Never remove or rename constraints in the catalog comparison.
+  let capacityTableOrderRestored = false;
   if (/^18\d{4}$/u.test(serverVersion)) {
     const position = (table: string) =>
       tables.findIndex((sql) => sql.startsWith(`CREATE TABLE "${table}" (`));
     const receipts = position("advertising_campaign_capacity_receipts");
     const requests = position("advertising_campaign_capacity_requests");
     if (receipts >= 0 && requests > receipts) {
+      capacityTableOrderRestored = true;
       [tables[receipts], tables[requests]] = [
         tables[requests],
         tables[receipts],
@@ -31,5 +33,6 @@ export function orderParityModel(statements: string[], serverVersion: string) {
     ...statements.filter((s) => /^ALTER TABLE/u.test(s)),
   ];
   assert.equal(ordered.length, statements.length);
-  return ordered;
+  assert.deepEqual([...ordered].sort(), [...statements].sort());
+  return { ordered, capacityTableOrderRestored };
 }

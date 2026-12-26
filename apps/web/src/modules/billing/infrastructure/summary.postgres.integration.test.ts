@@ -1,7 +1,14 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { assertCreativeDeletionTestTarget } from "@/test/creative-deletion-native-target";
 
 const clerkBoundary = vi.hoisted(() => ({ auth: vi.fn() }));
 vi.mock("@clerk/nextjs/server", () => ({
@@ -9,7 +16,21 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: vi.fn(),
 }));
 
-const connectionString = process.env.BILLING_SUMMARY_TEST_DATABASE_URL;
+const canonicalUrl = process.env.BILLING_SUMMARY_CANONICAL_URL;
+if (canonicalUrl !== undefined) {
+  assertCreativeDeletionTestTarget(canonicalUrl);
+  for (const key of [
+    "BILLING_SUMMARY_TEST_DATABASE_URL",
+    "TEST_DATABASE_URL",
+    "TEST_DATABASE_URL_UNPOOLED",
+  ])
+    assert(
+      process.env[key] === undefined,
+      "Billing summary requires one dedicated allocation",
+    );
+}
+const connectionString =
+  canonicalUrl ?? process.env.BILLING_SUMMARY_TEST_DATABASE_URL;
 const TEST_DATABASE = "slowlane_test_summary_20261026";
 type NativeSummaryData = {
   availability?: { state: string; reason?: string };
@@ -24,10 +45,12 @@ describe.skipIf(!connectionString)(
   "Billing summary on isolated native PostgreSQL through the default route",
   () => {
     let admin: ReturnType<typeof postgres>;
+    let createdLegacySchema = false;
     let db: ReturnType<typeof postgres>;
     let observer: ReturnType<typeof postgres>;
     let holder: ReturnType<typeof postgres>;
-    const schema = `billing_summary_${randomUUID().replaceAll("-", "")}`;
+    let fixture: ResearchFixture | undefined;
+    let schema = `billing_summary_${randomUUID().replaceAll("-", "")}`;
     const appName = `billing-summary-${schema.slice(-16)}`;
     const allowedCapabilities = [
       "creative.dispatch",
@@ -40,26 +63,32 @@ describe.skipIf(!connectionString)(
     beforeAll(async () => {
       if (!connectionString)
         throw new Error(
-          "Native Billing summary tests require TEST_DATABASE_URL_UNPOOLED.",
+          "Native Billing summary tests require a dedicated test URL.",
         );
-      const url = new URL(connectionString);
-      if (
-        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-        url.pathname !== `/${TEST_DATABASE}` ||
-        /neon\.tech$/i.test(url.hostname) ||
-        /production|prod/i.test(url.pathname)
-      )
-        throw new Error(
-          `Native Billing summary tests require the approved local ${TEST_DATABASE} database.`,
-        );
-      admin = postgres(connectionString, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: { application_name: appName },
-        onnotice: () => {},
-      });
-      await admin.unsafe(`create schema "${schema}"`);
+      if (canonicalUrl) {
+        fixture = await openResearchFixture(canonicalUrl);
+        schema = fixture.namespace;
+      } else {
+        const url = new URL(connectionString);
+        if (
+          !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+          url.pathname !== `/${TEST_DATABASE}` ||
+          /neon\.tech$/i.test(url.hostname) ||
+          /production|prod/i.test(url.pathname)
+        )
+          throw new Error(
+            `Native Billing summary tests require the approved local ${TEST_DATABASE} database.`,
+          );
+        admin = postgres(connectionString, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: { application_name: appName },
+          onnotice: () => {},
+        });
+        await admin.unsafe(`create schema "${schema}"`);
+        createdLegacySchema = true;
+      }
       const testOptions = {
         max: 6,
         prepare: false,
@@ -91,6 +120,10 @@ describe.skipIf(!connectionString)(
         },
         onnotice: () => {},
       });
+      const [session] =
+        await db`SELECT current_schema() AS namespace,current_setting('application_name') AS app`;
+      expect(session).toEqual({ namespace: schema, app: appName });
+      if (fixture) return;
       for (let version = 0; version <= 12; version++) {
         const name =
           version === 0
@@ -120,7 +153,7 @@ describe.skipIf(!connectionString)(
           migration = migration.replaceAll('"public".', `"${schema}".`);
         await runMigration(migration);
       }
-    }, 30_000);
+    }, 120_000);
 
     async function runMigration(sqlText: string) {
       for (const statement of sqlText
@@ -131,12 +164,22 @@ describe.skipIf(!connectionString)(
     }
 
     afterAll(async () => {
-      await closeClient(holder);
-      await closeClient(observer);
-      await closeClient(db);
-      if (admin) {
-        await admin.unsafe(`drop schema if exists "${schema}" cascade`);
-        await admin.end({ timeout: 5 });
+      try {
+        await Promise.all([
+          closeClient(holder),
+          closeClient(observer),
+          closeClient(db),
+        ]);
+      } finally {
+        await fixture?.close();
+        if (admin) {
+          try {
+            if (createdLegacySchema)
+              await admin.unsafe(`drop schema "${schema}" cascade`);
+          } finally {
+            await admin.end({ timeout: 5 });
+          }
+        }
       }
     }, 30_000);
 
@@ -193,11 +236,16 @@ describe.skipIf(!connectionString)(
         APP_ORIGIN: process.env.APP_ORIGIN,
       };
       process.env.DATABASE_URL = appDatabaseUrl();
-      process.env.DATABASE_URL_UNPOOLED = connectionString;
-      process.env.TEST_DATABASE_URL_UNPOOLED = connectionString;
+      process.env.DATABASE_URL_UNPOOLED = appDatabaseUrl();
+      delete process.env.TEST_DATABASE_URL_UNPOOLED;
       process.env.APP_ORIGIN = "https://app.test";
       clerkBoundary.auth.mockClear();
       try {
+        const { getDb } = await import("@/lib/db");
+        const [session] = await getDb().execute(
+          sql`SELECT current_schema() AS namespace,current_setting('application_name') AS app`,
+        );
+        expect(session).toEqual({ namespace: schema, app: appName });
         const route = await import(
           "@/app/api/billing/workspaces/[workspaceId]/summary/route"
         );

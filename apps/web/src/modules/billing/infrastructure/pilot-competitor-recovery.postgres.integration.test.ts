@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { eq, sql } from "drizzle-orm";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import { type AppTx, closeDb, getDb } from "@/lib/db";
+import { type AppTx, getDb } from "@/lib/db";
 import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { PilotCompetitorRecoverySource } from "@/modules/billing/application/pilot-ports";
 import {
@@ -27,6 +25,11 @@ import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "@/modules/identity
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
 import { pilotCompetitorRecoveryError } from "@/modules/identity/infrastructure/pilot-recovery";
 import {
+  capacityUrl,
+  openPilotCapacityFixture,
+  type PilotCapacityFixture,
+} from "./pilot-capacity-native.test-fixture";
+import {
   grantPilotWorkspaceInTransaction,
   installPilotPolicyInTransaction,
 } from "./pilot-repository";
@@ -43,19 +46,18 @@ const actorState = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/actor", () => ({ requireActor: async () => actorState }));
 
-const databaseUrl = process.env.PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL;
+const databaseUrl =
+  capacityUrl ?? process.env.PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL;
 const nativeSuite = databaseUrl ? describe : describe.skip;
 
 nativeSuite("native existing-grant competitor recovery baseline", () => {
-  const schema = `pilot_recovery_${randomUUID().replaceAll("-", "")}`;
   const ownerId = randomUUID();
   const workspaceId = randomUUID();
   const enrollmentOperationId = randomUUID();
   const activeLegacyCompetitorId = randomUUID();
   const archivedLegacyCompetitorId = randomUUID();
-  let bootstrap: ReturnType<typeof postgres>;
+  let fixture: PilotCapacityFixture | undefined;
   let admin: ReturnType<typeof postgres>;
-  let schemaCreated = false;
   let competitorPost: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/route").POST;
   let competitorPatch: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]/route").PATCH;
   let competitorDelete: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]/route").DELETE;
@@ -64,73 +66,13 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
   beforeAll(async () => {
     if (!databaseUrl)
       throw new Error("PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL_required");
-    const target = new URL(databaseUrl);
-    if (
-      target.hostname !== "127.0.0.1" ||
-      target.port !== "55484" ||
-      target.pathname !== "/test_identitycanonical_20261105"
-    )
-      throw new Error("refusing_unapproved_pilot_recovery_fixture");
-    bootstrap = postgres(databaseUrl, {
-      max: 5,
-      prepare: false,
-      onnotice: () => {},
-    });
-    const identity = await bootstrap<
-      { db: string; role: string; address: string; port: number; oid: number }[]
-    >`SELECT current_database() AS db,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::int FROM pg_database WHERE datname=current_database()) AS oid`;
-    expect(identity).toEqual([
-      {
-        db: "test_identitycanonical_20261105",
-        role: "backend_test",
-        address: "127.0.0.1",
-        port: 55484,
-        oid: 126576,
-      },
-    ]);
-    const extensions = await bootstrap<
-      { vector: boolean; pgcrypto: boolean }[]
-    >`SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AS vector,EXISTS(SELECT 1 FROM pg_extension WHERE extname='pgcrypto') AS pgcrypto`;
-    expect(extensions[0]).toEqual({ vector: true, pgcrypto: true });
-
-    await bootstrap.unsafe(`CREATE SCHEMA "${schema}"`);
-    schemaCreated = true;
-    const scoped = new URL(databaseUrl);
-    scoped.searchParams.set(
-      "options",
-      `-c search_path=${schema},public -c statement_timeout=30000`,
-    );
-    admin = postgres(scoped.toString(), {
-      max: 5,
-      prepare: false,
-      connection: { search_path: `"${schema}",public` },
-      onnotice: () => {},
-    });
-    vi.stubEnv("DATABASE_URL", scoped.toString());
+    fixture = await openPilotCapacityFixture(databaseUrl);
+    admin = fixture.client;
     vi.stubEnv("APP_ORIGIN", "https://local.test");
     vi.stubEnv(
       "INTELLIGENCE_IDEMPOTENCY_HMAC_KEY",
       "native-recovery-idempotency-hmac-key-32-bytes",
     );
-
-    const migrationsDirectory = fileURLToPath(
-      new URL("../../../../drizzle/", import.meta.url),
-    );
-    const journal = JSON.parse(
-      await readFile(`${migrationsDirectory}meta/_journal.json`, "utf8"),
-    ) as { entries: { tag: string }[] };
-    for (const entry of journal.entries) {
-      const migration = (
-        await readFile(`${migrationsDirectory}${entry.tag}.sql`, "utf8")
-      )
-        .replace(
-          /^CREATE EXTENSION IF NOT EXISTS (?:vector|pgcrypto);\s*/gimu,
-          "",
-        )
-        .replaceAll("public.", `"${schema}".`)
-        .replaceAll('"public".', `"${schema}".`);
-      await admin.unsafe(migration);
-    }
 
     await admin`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${`pilot-recovery-owner-${ownerId}`})`;
     await admin.begin(async (tx) => {
@@ -201,16 +143,9 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
   }, 120000);
 
   afterAll(async () => {
-    await closeDb();
-    if (admin) {
-      await admin.end();
-    }
-    if (bootstrap && schemaCreated) {
-      await bootstrap.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
-    }
-    if (bootstrap) await bootstrap.end();
+    await fixture?.close();
     vi.unstubAllEnvs();
-  }, 120000);
+  }, 30000);
 
   it("captures the old enrollment-replay failure without altering the grant", async () => {
     const before = await admin<
@@ -226,6 +161,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       }[]
     >`SELECT g.id::text AS grant_id,g.source_operation_id::text,u.used::text,u.unavailable_reason AS reason,u.opening_header_id::text,u.opening_meter_sequence::text,(SELECT count(*)::int FROM billing_pilot_actor_slots s WHERE s.workspace_id=${workspaceId}) AS slot_count,(SELECT count(*)::int FROM billing_pilot_opening_headers h WHERE h.workspace_id=${workspaceId}) AS header_count FROM billing_pilot_grants g JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.meter='intelligence.competitors' WHERE g.workspace_id=${workspaceId}`;
     expect(before).toHaveLength(1);
+    if (!before[0]) throw new Error("Missing original competitor opening");
     expect(before[0]).toMatchObject({
       source_operation_id: enrollmentOperationId,
       used: null,
@@ -276,11 +212,11 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       }[]
     >`SELECT g.id::text AS grant_id,g.source_operation_id::text,u.used::text,u.unavailable_reason AS reason,u.opening_header_id::text,u.opening_meter_sequence::text,(SELECT count(*)::int FROM billing_pilot_actor_slots s WHERE s.workspace_id=${workspaceId}) AS slot_count,(SELECT count(*)::int FROM billing_pilot_opening_headers h WHERE h.workspace_id=${workspaceId}) AS header_count,(SELECT count(*)::int FROM intelligence_competitors c WHERE c.workspace_id=${workspaceId}) AS competitor_count FROM billing_pilot_grants g JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.meter='intelligence.competitors' WHERE g.workspace_id=${workspaceId}`;
     expect(after[0]).toMatchObject({
-      grant_id: before[0]!.grant_id,
+      grant_id: before[0].grant_id,
       source_operation_id: enrollmentOperationId,
       used: null,
       reason: "missing_source_binding",
-      opening_header_id: before[0]!.opening_header_id,
+      opening_header_id: before[0].opening_header_id,
       opening_meter_sequence: "1",
       slot_count: 1,
       header_count: 1,
@@ -744,6 +680,8 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     const limitedWorkspaceId = randomUUID();
     const enrollmentOperationId = randomUUID();
     const activeIds = Array.from({ length: 11 }, () => randomUUID());
+    if (!activeIds[0] || !activeIds[1])
+      throw new Error("Missing opening inventory");
     const archivedId = randomUUID();
     await admin.begin(async (tx) => {
       await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${limitedWorkspaceId},'Over-limit legacy recovery',${ownerId})`;
@@ -849,7 +787,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       {
         params: Promise.resolve({
           workspaceId: limitedWorkspaceId,
-          competitorId: activeIds[0]!,
+          competitorId: activeIds[0],
         }),
       },
     );
@@ -893,7 +831,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       {
         params: Promise.resolve({
           workspaceId: limitedWorkspaceId,
-          competitorId: activeIds[1]!,
+          competitorId: activeIds[1],
         }),
       },
     );
@@ -1167,17 +1105,20 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         backendPid: () => backendPid,
       };
     };
-    const waitForBlocker = async (blockerPid: number) => {
+    const waitForBlocker = async (blockerPid: number, previousStart = "") => {
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
-        const blocked = await admin<{ pid: number; blockers: number[] }[]>`
-          SELECT pid::int,pg_blocking_pids(pid) AS blockers
+        const blocked = await admin<
+          { pid: number; blockers: number[]; attempt: string }[]
+        >`
+          SELECT pid::int,pg_blocking_pids(pid) AS blockers, xact_start::text AS attempt
           FROM pg_stat_activity
           WHERE datname=current_database() AND pid<>pg_backend_pid()
             AND state='active' AND wait_event_type='Lock'
+            AND application_name=${fixture?.namespace ?? ""} AND xact_start::text <> ${previousStart}
             AND pg_blocking_pids(pid) @> ARRAY[${blockerPid}]::int[]
         `;
-        if (blocked.length) return blocked[0]!;
+        if (blocked[0]) return blocked[0];
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
       throw new Error(`workspace_lock_blocker_not_observed:${blockerPid}`);
@@ -1200,7 +1141,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       );
 
     try {
-      for (const operationMode of ["same", "different"] as const) {
+      for (const operationMode of ["same", "different", "retry"] as const) {
         const created = await createStorageOnlyWorkspace(
           `Barrier recovery ${operationMode}`,
         );
@@ -1216,20 +1157,37 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         );
         const firstOperationId = randomUUID();
         const secondOperationId =
-          operationMode === "same" ? firstOperationId : randomUUID();
+          operationMode === "different" ? randomUUID() : firstOperationId;
         const pending: Promise<unknown>[] = [];
         let firstResponse: Response;
         let secondResponse: Response;
+        const transaction = db.transaction.bind(db);
+        const attempts = vi.spyOn(db, "transaction");
         try {
           const firstResponsePromise = submit(workspace.id, firstOperationId);
           pending.push(firstResponsePromise);
           await pause.waitUntilEntered();
           const firstPid = pause.backendPid();
           expect(firstPid).toBeGreaterThan(0);
+          if (operationMode === "retry") {
+            // Expire only the waiting transaction. The new transaction must
+            // independently acquire the lock and authorize before replay.
+            attempts.mockImplementationOnce((run) =>
+              transaction(async (tx) => {
+                await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
+                return run(tx);
+              }),
+            );
+          }
           const secondResponsePromise = submit(workspace.id, secondOperationId);
           pending.push(secondResponsePromise);
           const blockedSecond = await waitForBlocker(firstPid);
           expect(blockedSecond.blockers).toContain(firstPid);
+          if (operationMode === "retry") {
+            const retry = await waitForBlocker(firstPid, blockedSecond.attempt);
+            expect(retry.attempt).not.toBe(blockedSecond.attempt);
+            expect(attempts).toHaveBeenCalledTimes(3);
+          }
           pause.release();
           [firstResponse, secondResponse] = await Promise.all([
             firstResponsePromise,
@@ -1238,17 +1196,18 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         } finally {
           pause.release();
           await Promise.allSettled(pending);
+          attempts.mockRestore();
           composition.pilot = originalPilot;
         }
         expect(firstResponse.status).toBe(200);
         expect(secondResponse.status).toBe(
-          operationMode === "same" ? 200 : 409,
+          operationMode === "different" ? 409 : 200,
         );
         const firstBody = (await firstResponse.json()) as {
           data: { delivery: string };
         };
         expect(firstBody.data.delivery).toBe("accepted");
-        if (operationMode === "same") {
+        if (operationMode !== "different") {
           const secondBody = (await secondResponse.json()) as {
             data: { delivery: string };
           };

@@ -385,66 +385,81 @@ describe("pilot storage panel", () => {
     ).toBeNull();
   });
 
-  it("retains an uncertain recovery key and presents the historical receipt separately from current status", async () => {
-    const operationId = "1b7622db-6739-4fa3-8333-58be0152e154";
-    setCryptoId(operationId);
-    let postAttempts = 0;
-    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
-      if (init?.method === "POST") {
-        postAttempts += 1;
-        if (postAttempts === 1) return Promise.reject(new Error("offline"));
-        return Promise.resolve({
-          delivery: "replayed",
-          receipt: {
-            evidenceId: "evidence-a",
-            workspaceId: "workspace-a",
-            grantId: "grant-a",
-            observedAt: "2026-11-05T00:00:00.000Z",
-            activeCompetitors: "12",
-            archivedCompetitors: "3",
-          },
-        });
-      }
-      return Promise.resolve(missingCompetitorBinding);
-    });
+  it.each(["offline", "workspace busy"])(
+    "retains an uncertain recovery key after %s and presents the historical receipt separately from current status",
+    async (failure) => {
+      const operationId = "1b7622db-6739-4fa3-8333-58be0152e154";
+      setCryptoId(operationId);
+      let postAttempts = 0;
+      harness.request.mockImplementation(
+        (_path: string, init?: RequestInit) => {
+          if (init?.method === "POST") {
+            postAttempts += 1;
+            if (postAttempts === 1)
+              return Promise.reject(
+                failure === "offline"
+                  ? new Error("offline")
+                  : Object.assign(new Error("Workspace is busy."), {
+                      status: 409,
+                      code: "CONFLICT",
+                    }),
+              );
+            return Promise.resolve({
+              delivery: "replayed",
+              receipt: {
+                evidenceId: "evidence-a",
+                workspaceId: "workspace-a",
+                grantId: "grant-a",
+                observedAt: "2026-11-05T00:00:00.000Z",
+                activeCompetitors: "12",
+                archivedCompetitors: "3",
+              },
+            });
+          }
+          return Promise.resolve(missingCompetitorBinding);
+        },
+      );
 
-    render(<PilotStoragePanel />);
-    await screen.findByRole("heading", {
-      name: "Restore competitor capacity tracking",
-    });
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: /record the current competitor inventory/i,
-      }),
-    );
-    const button = screen.getByRole("button", {
-      name: "Record current inventory",
-    });
-    fireEvent.click(button);
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    fireEvent.click(button);
-    expect(
-      await screen.findByText(/original saved observation for your request/i),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/12 active and 3 archived competitors/i),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        /historical receipt; the pilot summary above shows the latest status read/i,
-      ),
-    ).toBeTruthy();
-    const posts = harness.request.mock.calls.filter(
-      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
-    );
-    expect(posts).toHaveLength(2);
-    expect(
-      posts.map(
-        ([, init]) =>
-          JSON.parse((init as RequestInit).body as string).operationId,
-      ),
-    ).toEqual([operationId, operationId]);
-  });
+      render(<PilotStoragePanel />);
+      await screen.findByRole("heading", {
+        name: "Restore competitor capacity tracking",
+      });
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /record the current competitor inventory/i,
+        }),
+      );
+      const button = screen.getByRole("button", {
+        name: "Record current inventory",
+      });
+      fireEvent.click(button);
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /retry to safely check the same request/i,
+      );
+      fireEvent.click(button);
+      expect(
+        await screen.findByText(/original saved observation for your request/i),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/12 active and 3 archived competitors/i),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          /historical receipt; the pilot summary above shows the latest status read/i,
+        ),
+      ).toBeTruthy();
+      const posts = harness.request.mock.calls.filter(
+        ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(posts).toHaveLength(2);
+      expect(
+        posts.map(
+          ([, init]) =>
+            JSON.parse((init as RequestInit).body as string).operationId,
+        ),
+      ).toEqual([operationId, operationId]);
+    },
+  );
 
   it("reuses a pending recovery intent after same-owner provider generation refresh and fences the old completion", async () => {
     const operationId = "cc002c15-93b8-4995-a6d2-774d729bda3d";

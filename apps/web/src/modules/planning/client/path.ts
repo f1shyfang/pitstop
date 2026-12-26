@@ -6,6 +6,10 @@ export function workspaceScopedPath(path: string): string {
   return `${pathname}?${otherParameters ? `${otherParameters}&` : ""}workspaceId=:workspaceId`;
 }
 
+export function planningBytesRemaining(body: string): number {
+  return 16_384 - new TextEncoder().encode(body).byteLength;
+}
+
 export function isPlanningRequestBodyTooLarge(body: string): boolean {
-  return new TextEncoder().encode(body).byteLength > 16_384;
+  return planningBytesRemaining(body) < 0;
 }

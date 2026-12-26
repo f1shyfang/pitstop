@@ -16,9 +16,20 @@ import { verifyInstagramCompatibleScheduling } from "./instagram/scheduling.mjs"
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
 import { verifyPilotUsage } from "./pilot-usage.mjs";
 import {
+  archiveApprovedBrief,
+  challengeApprovedBrief,
+  changeCalendarSchedule,
+} from "./planning-publishing-followup.mjs";
+import {
   verifyPublishingConnections,
   verifyServiceHttpAuthentication,
 } from "./publishing-connections.mjs";
+
+import {
+  signInFixture,
+  verifyGoalReadback,
+  verifySecondSession,
+} from "./workspace-sessions.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -32,7 +43,10 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: playwrightExpect } = require("@playwright/test");
+// Cold next dev route compilation can exceed Playwright's default 5 seconds.
+const browserTimeout = 45_000;
+const expect = playwrightExpect.configure({ timeout: browserTimeout });
 try {
   process.loadEnvFile(path.join(root, "apps/web/.env.local"));
 } catch (e) {
@@ -118,6 +132,8 @@ const results = [],
   browserErrors = [];
 let browser,
   context,
+  secondContext,
+  secondPage,
   page,
   workspaceId,
   audienceId,
@@ -132,17 +148,31 @@ const runId = randomUUID().slice(0, 8),
   secondName = `Second ${runId}`,
   draftTitle = `Draft ${runId}`,
   audienceName = `Audience ${runId}`;
-async function capture(id) {
-  await page.screenshot({ path: path.join(out, `${id}.png`), fullPage: true });
+async function capture(id, target = page) {
+  await target.screenshot({
+    path: path.join(out, `${id}.png`),
+    fullPage: true,
+  });
   await writeFile(
     path.join(out, `${id}.aria.txt`),
-    await page.locator("body").ariaSnapshot(),
+    await target.locator("body").ariaSnapshot(),
   );
 }
-async function action(label, fn) {
-  actions.push({ label, phase: "before", path: new URL(page.url()).pathname });
+async function action(label, fn, target = page) {
+  actions.push({
+    label,
+    phase: "before",
+    path: new URL(target.url()).pathname,
+  });
   await fn();
-  actions.push({ label, phase: "after", path: new URL(page.url()).pathname });
+  actions.push({ label, phase: "after", path: new URL(target.url()).pathname });
+}
+function requirePassed(id) {
+  if (!results.some((entry) => entry.id === id && entry.status === "passed")) {
+    const blocked = Error(`Required journey did not pass: ${id}`);
+    blocked.blocked = true;
+    throw blocked;
+  }
 }
 async function test(id, fn) {
   const focus = process.env.VERIFY_FOCUS;
@@ -180,13 +210,13 @@ async function test(id, fn) {
     JSON.stringify({ results, actions }, null, 2),
   );
 }
-async function api(url) {
+async function api(url, target = page) {
   if (url.startsWith("/api/planning/")) {
     if (!workspaceId)
       throw Error("Missing selected workspace for read-only Planning evidence");
     url += `${url.includes("?") ? "&" : "?"}workspaceId=${workspaceId}`;
   }
-  const result = await page.evaluate(async (u) => {
+  const result = await target.evaluate(async (u) => {
     const r = await fetch(u, { cache: "no-store" });
     return { status: r.status, body: await r.json() };
   }, url);
@@ -238,65 +268,31 @@ try {
   context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
-  page = await context.newPage();
-  page.setDefaultTimeout(45000);
-  page.on("pageerror", (e) => browserErrors.push(e.message));
-  page.on("response", (r) => {
-    const u = new URL(r.url());
-    if (u.origin === state.url && u.pathname.startsWith("/api/"))
-      network.push({
-        method: r.request().method(),
-        path: u.pathname,
-        status: r.status(),
-      });
-  });
-  await setupClerkTestingToken({ page });
-  await page.goto(`${state.url}/sign-in`);
-  await page.getByRole("textbox", { name: /email address/i }).fill(email);
-  await button("Continue").click();
-  await page.getByRole("textbox", { name: /password/i }).fill(password);
-  await page.getByRole("button", { name: /^(Continue|Sign in)$/i }).click();
-  const otp = page.getByRole("textbox", {
-    name: "Enter verification code",
-    exact: true,
-  });
-  await expect
-    .poll(
-      async () =>
-        !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (await otp.isVisible()) ||
-        (organization &&
-          (await page
-            .getByText(organization.name, { exact: true })
-            .isVisible())),
-      { timeout: 45_000 },
-    )
-    .toBeTruthy();
-  if (await otp.isVisible()) {
-    await page.waitForFunction(() => {
-      const v = globalThis.Clerk?.client?.signIn?.secondFactorVerification;
-      return (
-        v?.strategy === "email_code" &&
-        v.status === "unverified" &&
-        v.error === null
-      );
+  async function signIn(page, session) {
+    page.setDefaultTimeout(browserTimeout);
+    page.on("pageerror", (e) => browserErrors.push(e.message));
+    page.on("response", (r) => {
+      const u = new URL(r.url());
+      if (u.origin === state.url && u.pathname.startsWith("/api/"))
+        network.push({
+          method: r.request().method(),
+          path: u.pathname,
+          status: r.status(),
+          ...(session === "second" ? { session } : {}),
+        });
     });
-    await otp.fill("424242");
+    await signInFixture({
+      page,
+      setupClerkTestingToken,
+      state,
+      email,
+      password,
+      organization,
+      expect,
+    });
   }
-  await expect
-    .poll(
-      async () =>
-        !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (organization &&
-          (await page
-            .getByText(organization.name, { exact: true })
-            .isVisible())),
-      { timeout: 45_000 },
-    )
-    .toBeTruthy();
-  if (organization && new URL(page.url()).pathname.startsWith("/sign-in"))
-    await page.getByText(organization.name, { exact: true }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
+  page = await context.newPage();
+  await signIn(page, "first");
   await page.goto(`${state.url}/home`);
   await test("auth-bootstrap", async () => {
     await expect(link("Create a workspace")).toBeVisible();
@@ -390,7 +386,56 @@ try {
       await test(id, journey);
     }
   }
-  if (process.env.VERIFY_FOCUS?.split(",").includes("goal")) {
+  const focus = process.env.VERIFY_FOCUS?.split(",") ?? [];
+  if (
+    focus.includes("goal") ||
+    focus.includes("rename") ||
+    focus.includes("planner")
+  ) {
+    await test("auth-second-session", async () => {
+      secondContext = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+      });
+      await action(
+        "Sign in again as the same user in a fresh browser context",
+        async () => {
+          const other = await secondContext.newPage();
+          await signIn(other, "second");
+          await verifySecondSession({
+            page,
+            other,
+            state,
+            renamed,
+            userId: user.id,
+            expect,
+          });
+          await capture("second-session-workspace", other);
+          await saveRead("second-session", {
+            sameUser: true,
+            distinctSessions: true,
+            workspaceId,
+          });
+          secondPage = other;
+        },
+      );
+    });
+  }
+  if (focus.includes("goal")) {
+    const readGoal = (goal, kind) =>
+      verifyGoalReadback({
+        page,
+        secondPage,
+        state,
+        expect,
+        api,
+        capture,
+        saveRead,
+        workspaceId,
+        renamed,
+        goal,
+        kind,
+      });
+    let freeTextVersion;
     await test("goal-strategy-home-persistence", async () => {
       const goal = `Reach first-time marketers with launch advice ${runId}`;
       await page.goto(`${state.url}/strategy`);
@@ -401,17 +446,33 @@ try {
       await action("Save free-text workspace goal", () =>
         button("Save goal").click(),
       );
-      await expect(textbox("Goal")).not.toBeVisible();
-      await expect(page.locator(".goal-summary")).toContainText(goal);
-      await page.reload();
-      await expect(page.locator(".goal-summary")).toContainText(goal);
-      const saved = await api("/api/planning/objective");
-      expect(saved.text).toBe(goal);
-      expect(saved.version).toBeGreaterThan(0);
-      await saveRead("goal-persisted", { workspaceId, version: saved.version });
-      await capture("goal-after-reload");
-      await page.goto(`${state.url}/home`);
-      await expect(page.locator(".home-header")).toContainText(goal);
+      freeTextVersion = await readGoal(goal, "goal");
+    });
+    await test("goal-brand-preset", async () => {
+      const name = `Market Studio ${runId}`;
+      const goal = `Get more leads for ${name}`;
+      await page.goto(`${state.url}/brand`);
+      await expect(page.locator(".workspace-select")).toContainText(renamed);
+      await action("Save a Brand name for the Strategy presets", async () => {
+        await page.getByRole("button", { name: /Name\s+Add name/u }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByRole("textbox", { name: "Name", exact: true })
+          .fill(name);
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      });
+      await expect(
+        page.getByText("Brand details saved.", { exact: true }),
+      ).toBeVisible();
+      await page.goto(`${state.url}/strategy`);
+      await button("Change").click();
+      await button(goal).click();
+      await expect(textbox("Goal")).toHaveValue(goal);
+      await capture("goal-preset-before-save");
+      await action("Save Brand goal preset", () => button("Save goal").click());
+      expect(await readGoal(goal, "goal-preset")).toBeGreaterThan(
+        freeTextVersion,
+      );
     });
   }
   if (state.producer_fixtures) {
@@ -736,12 +797,20 @@ try {
         "Owned controlled R2 SDK bytes and browser transport; no live R2 request.",
     });
   });
+  const goalText = "Reach first-time marketers with useful launch advice";
+  const manualAngles = Array.from({ length: 5 }, (_, index) => ({
+    name: `Angle ${runId} ${index + 1}`,
+    description: `Distinct verified proposition ${index + 1}`,
+    provenance: "manual",
+  }));
+  const campaignPath = () => new URL(campaignURL).pathname;
+  const campaignDetail = () =>
+    api(`/api/planning/campaigns/${campaignPath().split("/").pop()}`);
+  let selectedAngles, reviewTab;
   await test("planning-create-audience-campaign", async () => {
     await page.goto(`${state.url}/strategy`);
     await button("Change").click();
-    await textbox("Goal").fill(
-      "Reach first-time marketers with useful launch advice",
-    );
+    await textbox("Goal").fill(goalText);
     await button("Save goal").click();
     await expect(textbox("Goal")).not.toBeVisible();
     await link("New campaign").click();
@@ -767,15 +836,17 @@ try {
   await test("planning-five-angles-persist", async () => {
     if (!campaignURL) throw Error("campaign creation failed");
     await page.goto(campaignURL);
-    for (let i = 1; i <= 5; i++) {
-      const name = `Angle ${runId} ${i}`;
+    for (const [index, { name, description }] of manualAngles.entries()) {
+      await expect(button("Save and continue")).toBeDisabled();
       await textbox("Angle name").fill(name);
-      await textbox("What it says").fill(`Distinct verified proposition ${i}`);
-      await action(`Add angle ${i}`, () => button("Add angle").click());
+      await textbox("What it says").fill(description);
+      await action(`Add angle ${index + 1}`, () => button("Add angle").click());
       const check = page.getByRole("checkbox", { name: new RegExp(name) });
       await expect(check).toBeVisible();
-      await check.check();
+      await expect(check).toBeChecked();
+      await expect(check).toBeEnabled();
     }
+    await expect(button("Save and continue")).toBeEnabled();
     await capture("five-angles-before-save");
     await action("Save and continue", () =>
       button("Save and continue").click(),
@@ -793,19 +864,24 @@ try {
         exact: true,
       }),
     ).toBeVisible();
-    const detail = await api(
-      "/api/planning/campaigns/" +
-        new URL(campaignURL).pathname.split("/").pop(),
-    );
+    const detail = await campaignDetail();
+    const angles = await api(`/api/planning/angles?audienceId=${audienceId}`);
     await saveRead("campaign-five-angles", detail);
-    if (
-      detail.angleIds?.length !== 5 ||
-      new Set(detail.angleIds).size !== 5 ||
-      detail.audienceId !== audienceId
-    )
-      throw Error("Five distinct selected angles/audience did not persist");
+    await saveRead("manual-angles", angles);
+    expect(detail).toMatchObject({
+      audienceId,
+      currentStep: 2,
+      state: "draft",
+    });
+    expect(new Set(detail.angleIds).size).toBe(5);
+    selectedAngles = detail.angleIds.map((id) =>
+      angles.items.find((item) => item.id === id),
+    );
+    expect(selectedAngles).toMatchObject(
+      manualAngles.map((angle) => ({ ...angle, audienceId, active: true })),
+    );
   });
-  await test("planning-review-completion", async () => {
+  await test("planning-review-draft-resume", async () => {
     if (!campaignURL) throw Error("campaign missing");
     await page.goto(campaignURL);
     await button("organic").click();
@@ -842,11 +918,72 @@ try {
     await expect(
       page.getByRole("heading", { name: "Review your draft", exact: true }),
     ).toBeVisible();
-    await button("Save draft").click();
+    const choices = page.locator(".planner-step dl dd");
+    const verifyChoices = async () => {
+      await expect(choices).toHaveCount(8);
+      await expect(choices.nth(0)).toHaveText(goalText);
+      await expect(choices.nth(1)).toHaveText(audienceName);
+      await expect(choices.nth(2).getByRole("listitem")).toContainText(
+        manualAngles.map(({ name, description }) => `${name}: ${description}`),
+      );
+      await expect(choices.nth(3)).toHaveText("organic");
+      if (producer) {
+        await expect(choices.nth(4)).toContainText(
+          controlledInstagram
+            ? "Controlled browser Page"
+            : "Synthetic YouTube channel",
+        );
+      }
+      await expect(choices.nth(5)).toHaveText("mix");
+      await expect(choices.nth(6)).toHaveText("three_weekly");
+      await expect(choices.nth(7)).toHaveText("On");
+    };
+    await verifyChoices();
+    await capture("review-ordered-draft");
+    const [saved] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "PATCH" &&
+          new URL(r.url()).pathname ===
+            `/api/planning/campaigns/${campaignPath().split("/").pop()}`,
+      ),
+      action("Save draft at Review", () => button("Save draft").click()),
+    ]);
+    expect(saved.status()).toBe(200);
+    const { version } = (await saved.json()).data;
+    await page.goto(`${state.url}/strategy`);
+    const draftLink = page.locator(`a[href="${campaignPath()}"]`);
+    await expect(draftLink).toContainText(`draft · version ${version}`);
+    await capture("campaign-draft-list");
+    await action("Resume saved draft from Strategy", () => draftLink.click());
+    await page.waitForURL(campaignURL);
+    await verifyChoices();
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "Review your draft", exact: true }),
-    ).toBeVisible();
+    await verifyChoices();
+    const detail = await campaignDetail();
+    await saveRead("resumed-draft", detail);
+    expect(detail).toMatchObject({
+      state: "draft",
+      version,
+      audienceId,
+      currentStep: 5,
+      objectiveText: goalText,
+      channel: "organic",
+      format: "mix",
+      pace: "three_weekly",
+      spokenCaptions: true,
+      angleIds: selectedAngles.map((angle) => angle.id),
+    });
+    if (producer?.accountId) {
+      expect(detail.accountRefs).toMatchObject([
+        { kind: "organic", id: producer.accountId },
+      ]);
+    }
+  });
+  await test("planning-review-completion", async () => {
+    if (!campaignURL) throw Error("campaign missing");
+    await page.goto(campaignURL);
+    await expect(button("Submit brief for review")).toBeEnabled();
     const profile = await api(`/api/brand/${workspaceId}/profile`);
     await saveRead("brand-profile-before-review", profile);
     const responsePromise = page.waitForResponse(
@@ -875,32 +1012,75 @@ try {
         new URL(campaignURL).pathname.split("/").pop(),
     );
     await saveRead("planning-review-state", saved);
-    if (
-      response.status() === 503 &&
-      body.error?.code === "PROVIDER_UNAVAILABLE"
-    ) {
-      await expect(
-        page.locator("[role=alert]").filter({
-          hasText:
-            "Current audience, angle, and Publishing account validation is unavailable.",
-        }),
-      ).toBeVisible();
-      if (saved.state !== "draft")
-        throw Error("Rejected review advanced beyond draft");
-      const blocked = Error(
-        "Brand reference verified. Review remains blocked by the unbound production createVerifiedSnapshot adapter (503); draft retained.",
-      );
-      blocked.blocked = true;
-      throw blocked;
-    }
     if (response.status() !== 200)
       throw Error(
         `Brief review failed: HTTP ${response.status()} ${JSON.stringify(body.error)}`,
       );
-    if (saved.state !== "review")
-      throw Error("Review transition did not persist");
+    expect(saved.state).toBe("review");
+    expect(saved.reviewBriefId).toBeTruthy();
+    expect(saved.reviewBriefId).toBe(body.data.briefId);
+    const brief = await api(`/api/planning/briefs/${saved.reviewBriefId}`);
+    await saveRead("immutable-brief", brief);
+    expect(brief).toMatchObject({
+      id: saved.reviewBriefId,
+      campaignId: saved.id,
+      sourceCampaignVersion: submitted.expectedVersion,
+      brandKnowledgeRevision: profile.revision,
+      snapshot: {
+        audience: { id: audienceId, label: audienceName },
+        objective: { text: goalText },
+        angles: manualAngles.map((angle, i) => ({
+          ...angle,
+          id: saved.angleIds[i],
+        })),
+        accounts: saved.accountRefs,
+        channel: saved.channel,
+        format: saved.format,
+        pace: saved.pace,
+        spokenCaptions: saved.spokenCaptions,
+      },
+    });
+    await expect(
+      page.getByRole("heading", { name: "Brief submitted for review" }),
+    ).toBeVisible();
+    await expect(page.locator(".planner-step ol li strong")).toHaveText(
+      manualAngles.map((angle) => angle.name),
+    );
+    await capture("brief-before-navigation");
+    await page.goto(`${state.url}/home`);
+    await expect(
+      page.getByRole("heading", { name: "1 campaign brief to review" }),
+    ).toBeVisible();
+    await capture("home-needs-review");
+    await action("Open Strategy from Home", () =>
+      link("Open Strategy").click(),
+    );
+    await link("Calendar").click();
+    const queue = page.getByRole("region", { name: "Undated review queue" });
+    const queued = queue.locator(`a[href="${campaignPath()}"]`);
+    await expect(queued).toBeVisible();
+    await page.reload();
+    await expect(queued).toBeVisible();
+    await expect(queue).toContainText(`Revision ${brief.revision}`);
+    const queuedBriefs = await api("/api/planning/review-queue?view=calendar");
+    await saveRead("review-queue", queuedBriefs);
+    expect(queuedBriefs.items).toMatchObject([
+      { id: brief.id, campaignId: saved.id },
+    ]);
+    await capture("calendar-review-queue");
+    await action("Open queued brief", () => queued.click());
+    await page.waitForURL(campaignURL);
+    await page.reload();
+    await expect(
+      page.getByText(
+        `Immutable brief revision ${brief.revision} from campaign version ${brief.sourceCampaignVersion}`,
+        { exact: false },
+      ),
+    ).toBeVisible();
+    expect(await api(`/api/planning/briefs/${brief.id}`)).toEqual(brief);
   });
   await test("planning-approval-availability", async () => {
+    requirePassed("planning-review-completion");
     if (!campaignURL) throw Error("campaign missing");
     await page.goto(campaignURL);
     const saved = await api(
@@ -915,13 +1095,62 @@ try {
       blocked.blocked = true;
       throw blocked;
     }
-    await action("Approve brief", () => button("Approve brief").click());
+    if (state.publishing_reschedule) {
+      reviewTab = await context.newPage();
+      reviewTab.setDefaultTimeout(browserTimeout);
+      await reviewTab.goto(campaignURL);
+      await expect(
+        reviewTab.getByRole("button", { name: "Approve brief" }),
+      ).toBeEnabled();
+    }
+    const [approval] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname ===
+            `/api/planning/campaigns/${saved.id}/approve`,
+      ),
+      action("Approve brief", () => button("Approve brief").click()),
+    ]);
+    expect(approval.status()).toBe(200);
+    expect(approval.request().postDataJSON()).toMatchObject({
+      expectedVersion: saved.version,
+      briefId: saved.reviewBriefId,
+    });
+    await expect(
+      page.getByRole("heading", { name: "Brief approved" }),
+    ).toBeVisible();
     await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Brief approved" }),
+    ).toBeVisible();
     const approved = await api(`/api/planning/campaigns/${saved.id}`);
     await saveRead("approved-campaign", approved);
     expect(approved.state).toBe("approved");
     expect(approved.reviewBriefId).toBe(saved.reviewBriefId);
   });
+  // Compiling another route in next dev may reload the original review tab.
+  // Challenge the stale approval before navigating away from Planning.
+  if (state.publishing_reschedule) {
+    await test("planning-revise-reject-stale", async () => {
+      try {
+        requirePassed("planning-approval-availability");
+        if (!reviewTab) throw Error("Missing original brief review tab");
+        await challengeApprovedBrief({
+          page,
+          reviewTab,
+          expect,
+          api,
+          action,
+          capture,
+          saveRead,
+          campaignDetail,
+        });
+      } finally {
+        await reviewTab?.close();
+      }
+    });
+  }
   await test("planning-audience-entry-incomplete-calendar", async () => {
     if (!audienceId) throw Error("audience missing");
     await page.goto(`${state.url}/strategy/${audienceId}/plan`);
@@ -970,6 +1199,8 @@ try {
   });
   if (!controlledInstagram) {
     await test("publishing-review-confirm-calendar", async () => {
+      if (state.publishing_reschedule)
+        requirePassed("planning-revise-reject-stale");
       if (!producer)
         throw Error(
           "Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey",
@@ -1069,7 +1300,16 @@ try {
           .click(),
       );
       const reviewed = await (await reviewReply).json();
-      expect(reviewed.data.snapshot.campaignId).toBe(campaignId);
+      expect(reviewed.data.snapshot).toMatchObject({
+        campaignId,
+        accountId: producer.accountId,
+        mode: "youtube_shorts",
+        audience: "public",
+        disclosures: ["synthetic_media"],
+        timeZone: "UTC",
+        providerOptions: { madeForKids: false, notifySubscribers: false },
+      });
+      expect(reviewed.data.snapshot.scheduledAt.slice(0, 16)).toBe(local);
       expect(reviewed.data.snapshot.caption).toBe(
         "Edited launch announcement — approved for the selected channel",
       );
@@ -1110,6 +1350,8 @@ try {
         .getByRole("combobox", { name: "Display timezone" })
         .selectOption("UTC");
       const date = scheduledPlacement.scheduledAt.slice(0, 10);
+      if (date.slice(0, 7) !== new Date().toISOString().slice(0, 7))
+        await page.getByTitle("Next month").click();
       const day = page.getByRole("button", {
         name: new RegExp(`^${date}(, Today)?$`),
       });
@@ -1185,6 +1427,66 @@ try {
       status: "not-run",
       reason:
         "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied.",
+    });
+  }
+  if (state.publishing_reschedule) {
+    await test("publishing-calendar-reschedule-cancel", async () => {
+      requirePassed("publishing-review-confirm-calendar");
+      await changeCalendarSchedule({
+        page,
+        expect,
+        api,
+        action,
+        capture,
+        saveRead,
+        scheduledPlacement,
+        workspaceId,
+      });
+    });
+    await test("planning-archive-read-only", async () => {
+      requirePassed("planning-revise-reject-stale");
+      requirePassed("publishing-calendar-reschedule-cancel");
+      await archiveApprovedBrief({
+        page,
+        expect,
+        action,
+        saveRead,
+        campaignURL,
+        campaignDetail,
+      });
+    });
+  }
+  if (focus.includes("planner")) {
+    let planner;
+    await test("planner-audience-workspace-resume", async () => {
+      requirePassed("auth-second-session");
+      requirePassed("planning-five-angles-persist");
+      const { plannerNavigation } = await import("./planner-navigation.mjs");
+      planner = plannerNavigation({
+        page,
+        other: secondPage,
+        expect,
+        state,
+        workspaceId,
+        renamed,
+        secondName,
+        audienceName,
+        audienceId,
+        selectedAngles,
+        api,
+        action,
+        capture,
+        saveRead,
+      });
+      await planner.navigation();
+    });
+    await test("planner-format-pace-stale-save", async () => {
+      requirePassed("planner-audience-workspace-resume");
+      await planner.preferences();
+    });
+    await test("planner-ordered-older-angles", async () => {
+      requirePassed("planner-format-pace-stale-save");
+      await planner.olderAngles();
     });
   }
   await test("relay-home-send-reopen", async () => {
@@ -1294,39 +1596,49 @@ try {
     await capture("relay-header-new-chat-entry");
   });
   // This changes the primary workspace name used by other journeys. Run it last.
-  if (process.env.VERIFY_FOCUS?.split(",").includes("rename")) {
-    await test("rename-two-tab-conflict", async () => {
+  if (focus.includes("rename")) {
+    await test("rename-two-session-conflict", async () => {
+      if (!secondPage) throw Error("Second session sign-in failed");
+      const other = secondPage;
       const draft = `Reviewed ${runId}`;
-      const competing = `Other tab ${runId}`;
+      const competing = `Other session ${runId}`;
       await page.goto(`${state.url}/settings/workspaces`);
       await expect(page.locator(".workspace-select")).toContainText(renamed);
       await button("Rename").click();
       await textbox("Workspace name").fill(draft);
-      const other = await context.newPage();
-      try {
-        await other.goto(`${state.url}/settings/workspaces`);
-        await expect(other.locator(".workspace-select")).toContainText(renamed);
-        await other
-          .getByRole("button", { name: "Rename", exact: true })
-          .click();
-        await other
-          .getByRole("textbox", { name: "Workspace name" })
-          .fill(competing);
-        await action("Save a competing workspace name", () =>
-          other.getByRole("button", { name: "Save name" }).click(),
-        );
-        await expect(other.locator(".workspace-select")).toContainText(
-          competing,
-        );
-      } finally {
-        await other.close();
-      }
+      await other.goto(`${state.url}/settings/workspaces`);
+      await expect(other.locator(".workspace-select")).toContainText(renamed);
+      await other.getByRole("button", { name: "Rename", exact: true }).click();
+      await other
+        .getByRole("textbox", { name: "Workspace name" })
+        .fill(competing);
+      const submitName = async (target, label, status) => {
+        const save = target.getByRole("button", {
+          name: "Save name",
+          exact: true,
+        });
+        await expect(save).toBeEnabled();
+        const [response] = await Promise.all([
+          target.waitForResponse(
+            (r) =>
+              r.request().method() === "PATCH" &&
+              r.url() === `${state.url}/api/identity/workspaces/${workspaceId}`,
+          ),
+          action(label, () => save.click(), target),
+        ]);
+        expect(response.status()).toBe(status);
+      };
+      await submitName(other, "Save a competing workspace name", 200);
+      await expect(other.locator(".workspace-select")).toContainText(competing);
+      await capture("rename-second-session-competing", other);
       await expect(textbox("Workspace name")).toHaveValue(draft);
-      if (await button("Save name").isEnabled()) {
-        await action("Submit the stale workspace name", () =>
-          button("Save name").click(),
-        );
-      }
+      await submitName(page, "Submit the stale workspace name", 409);
+      await expect(
+        page.getByText(
+          "The workspace changed. Reload its current name before reviewing your draft.",
+          { exact: true },
+        ),
+      ).toBeVisible();
       await expect(button("Save name")).toBeDisabled();
       await button("Reload current workspace name").click();
       await expect(
@@ -1335,9 +1647,7 @@ try {
       await expect(textbox("Workspace name")).toHaveValue(draft);
       await capture("rename-before-review");
       await button("Use current version for this draft").click();
-      await action("Save the reviewed draft", () =>
-        button("Save name").click(),
-      );
+      await submitName(page, "Save the reviewed draft", 200);
       await expect(page.locator(".workspace-select")).toContainText(draft);
       await page.reload();
       await expect(page.locator(".workspace-select")).toContainText(draft);
@@ -1345,6 +1655,9 @@ try {
         (w) => w.id === workspaceId,
       );
       expect(saved.name).toBe(draft);
+      await other.reload();
+      await expect(other.locator(".workspace-select")).toContainText(draft);
+      await capture("rename-second-session-reviewed", other);
       await saveRead("rename-after-conflict", {
         workspaceId,
         name: saved.name,
@@ -1360,6 +1673,7 @@ try {
   });
   console.log(`FAIL setup: ${e.message.slice(0, 300)}`);
 } finally {
+  if (secondContext) await secondContext.close();
   if (context) await context.close();
   if (browser) await browser.close();
   await cleanupAuth();
@@ -1378,7 +1692,9 @@ try {
       storage: producer
         ? "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked"
         : "omitted",
-      publishing: "durable future job only; no worker or live social dispatch",
+      publishing: state.publishing_reschedule
+        ? "isolated future schedule, rescheduling and cancellation enabled; no worker or live social dispatch"
+        : "durable future job only; no worker or live social dispatch",
     },
     focus: process.env.VERIFY_FOCUS || "all",
     notRun: ["external media generation/publication"],

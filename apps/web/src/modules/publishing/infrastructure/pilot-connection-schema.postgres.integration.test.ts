@@ -201,7 +201,7 @@ native(
       });
     }
 
-    it("loads after the canonical eighteen migrations without creating another allowance", async () => {
+    it("loads after the canonical migration chain without creating another allowance", async () => {
       const [row] =
         await h.client`SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema=${h.namespace} AND table_name='publishing_connections_oauth' AND column_name LIKE 'pilot_%'`;
       expect(row.count).toBeGreaterThan(10);

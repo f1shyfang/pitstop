@@ -12,6 +12,25 @@ import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "../application/pil
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+class WorkspaceBusyError extends IdentityError {
+  constructor() {
+    super("CONFLICT", "Workspace is busy. Retry the same recovery request.");
+  }
+}
+
+function handleOwnerCheckFailure(error: unknown): never {
+  // Drizzle wraps the original PostgreSQL lock timeout in its query error.
+  const causes = [error, error instanceof Error ? error.cause : null];
+  if (
+    causes.some(
+      (cause) =>
+        cause instanceof Error && "code" in cause && cause.code === "55P03",
+    )
+  )
+    throw new WorkspaceBusyError();
+  throw error;
+}
+
 /** One Identity-owned transaction from current-owner fence to Billing's committed command. */
 export async function recoverPilotCompetitorCapacity(
   actor: Actor,
@@ -19,18 +38,27 @@ export async function recoverPilotCompetitorCapacity(
   operationId: string,
 ): Promise<PilotCompetitorRecoveryResult> {
   const { pilot } = getPilotStorageComposition();
-  return getDb().transaction(async (tx) => {
-    const owner = await requireWorkspaceInTransaction(
-      tx,
-      actor,
-      targetWorkspaceId,
-      "owner",
-    );
-    return pilot.recoverPilotCompetitorCapacityInTransaction(tx, owner, {
-      operationId,
-      disclosureVersion: PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+  const attempt = () =>
+    getDb().transaction(async (tx) => {
+      const owner = await requireWorkspaceInTransaction(
+        tx,
+        actor,
+        targetWorkspaceId,
+        "owner",
+      ).catch(handleOwnerCheckFailure);
+      return pilot.recoverPilotCompetitorCapacityInTransaction(tx, owner, {
+        operationId,
+        disclosureVersion: PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+      });
     });
-  });
+  try {
+    return await attempt();
+  } catch (error) {
+    // Only the owner check can raise this error, before Billing ran. Recheck
+    // ownership in a fresh transaction after rollback, at most once.
+    if (!(error instanceof WorkspaceBusyError)) throw error;
+    return attempt();
+  }
 }
 
 export function parsePilotCompetitorRecoveryRequest(value: unknown): {

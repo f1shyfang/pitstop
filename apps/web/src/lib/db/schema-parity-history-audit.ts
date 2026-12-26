@@ -209,7 +209,7 @@ export async function auditRegisteredSnapshotHistory(
           model,
           modelNamespace,
         );
-        const ordered = orderParityModel(statements, allocation.version);
+        const { ordered } = orderParityModel(statements, allocation.version);
         const failures: Array<{
           statement: string;
           code: unknown;

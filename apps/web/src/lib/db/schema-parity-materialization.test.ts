@@ -11,17 +11,23 @@ it("replays the PG18 NOT NULL collision in migration order without changing SQL"
   const raw = [receipts, other, requests, alter, index];
   const original = [...raw];
   const expected = [requests, other, receipts, index, alter];
-  expect(orderParityModel(raw, "180007")).toEqual(expected);
+  expect(orderParityModel(raw, "180007")).toEqual({
+    ordered: expected,
+    capacityTableOrderRestored: true,
+  });
   expect(raw).toEqual(original);
-  expect(orderParityModel(expected, "180007")).toEqual(expected);
-  expect(orderParityModel(raw, "170009")).toEqual([
+  expect(orderParityModel(expected, "180007")).toEqual({
+    ordered: expected,
+    capacityTableOrderRestored: false,
+  });
+  expect(orderParityModel(raw, "170009").ordered).toEqual([
     receipts,
     other,
     requests,
     index,
     alter,
   ]);
-  expect(orderParityModel([receipts, other], "180007")).toEqual([
+  expect(orderParityModel([receipts, other], "180007").ordered).toEqual([
     receipts,
     other,
   ]);

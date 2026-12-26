@@ -22,15 +22,18 @@ export function decodeCursor(
   if (raw.length > 256)
     throw new IdentityError("VALIDATION_ERROR", "Invalid cursor.");
   try {
-    const value = JSON.parse(
-      Buffer.from(raw, "base64url").toString("utf8"),
-    ) as Record<string, unknown>;
+    const bytes = Buffer.from(raw, "base64url");
+    if (bytes.toString("base64url") !== raw) throw new Error();
+    const value = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>;
     if (
       value.v !== 1 ||
       value.kind !== kind ||
       typeof value.t !== "string" ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(value.t) ||
-      !Number.isFinite(Date.parse(value.t)) ||
+      // Date.parse rolls invalid days into the next month. PostgreSQL
+      // rejects those calendar dates and has no ISO year zero.
+      value.t.startsWith("0000-") ||
+      new Date(value.t).toISOString().slice(0, 19) !== value.t.slice(0, 19) ||
       typeof value.id !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value.id,

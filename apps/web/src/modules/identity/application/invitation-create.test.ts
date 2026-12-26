@@ -27,6 +27,10 @@ import {
 } from "@/lib/db/schema";
 import { createInvitation } from "@/modules/identity/application/invitations";
 import { createBoundedClerkMemberEmailReader } from "@/modules/identity/infrastructure/clerk-member-email-reader";
+import {
+  identityNativeTarget,
+  migrateIdentitySchema,
+} from "@/modules/identity/infrastructure/identity-native.test-fixture";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -671,7 +675,9 @@ describe("createInvitation membership verification", () => {
   });
 });
 
-const nativeDatabaseUrl = process.env.SLOWLANE_IDENTITY_NOOP_DATABASE_URL;
+const canonical = identityNativeTarget();
+const nativeDatabaseUrl =
+  canonical?.raw ?? process.env.SLOWLANE_IDENTITY_NOOP_DATABASE_URL;
 
 describe.skipIf(!nativeDatabaseUrl)(
   "createInvitation on the guarded isolated native PostgreSQL database",
@@ -734,9 +740,7 @@ describe.skipIf(!nativeDatabaseUrl)(
       return { actor, memberSubject, memberUserId, workspaceId };
     }
 
-    beforeAll(async () => {
-      if (!nativeDatabaseUrl)
-        throw new Error("The guarded native database URL is required.");
+    async function connectLegacy(nativeDatabaseUrl: string) {
       const expectedOid =
         process.env.SLOWLANE_IDENTITY_NOOP_EXPECTED_DATABASE_OID;
       if (!expectedOid || !/^[1-9][0-9]*$/.test(expectedOid))
@@ -804,23 +808,8 @@ describe.skipIf(!nativeDatabaseUrl)(
         throw new Error(
           "The native target failed its database identity, owner, version, OID, or empty-database preflight.",
         );
-
-      isolatedSchema = `identity_invitation_noop_${crypto.randomUUID().replaceAll("-", "")}`;
-      await admin.unsafe(`create schema "${isolatedSchema}"`);
-      isolatedSchemaCreated = true;
-      const options = {
-        max: 1,
-        prepare: false,
-        connect_timeout: 3,
-        idle_timeout: 5,
-        connection: {
-          search_path: isolatedSchema,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-      } as const;
-      primaryClient = postgres(nativeDatabaseUrl, options);
-      barrierClient = postgres(nativeDatabaseUrl, options);
+    }
+    async function migrateLegacy(isolatedSchema: string) {
       await migrate(
         await readFile(
           new URL("../../../../drizzle/0000_create_users.sql", import.meta.url),
@@ -843,6 +832,40 @@ describe.skipIf(!nativeDatabaseUrl)(
         )
       ).replaceAll('"public".', `"${isolatedSchema}".`);
       await migrate(foundation);
+    }
+    beforeAll(async () => {
+      if (!nativeDatabaseUrl)
+        throw new Error("The guarded native database URL is required.");
+      if (canonical) {
+        admin = postgres(canonical.raw, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 3,
+          idle_timeout: 5,
+          connection: { statement_timeout: 10_000, lock_timeout: 5_000 },
+          onnotice: () => {},
+        });
+        await canonical.attest(admin);
+      } else await connectLegacy(nativeDatabaseUrl);
+      if (!admin) throw new Error("Native invitation admin unavailable");
+      isolatedSchema = `identity_invitation_noop_${crypto.randomUUID().replaceAll("-", "")}`;
+      await admin.unsafe(`create schema "${isolatedSchema}"`);
+      isolatedSchemaCreated = true;
+      const options = {
+        max: 1,
+        prepare: false,
+        connect_timeout: 3,
+        idle_timeout: 5,
+        connection: {
+          search_path: isolatedSchema,
+          statement_timeout: 10_000,
+          lock_timeout: 5_000,
+        },
+      } as const;
+      primaryClient = postgres(nativeDatabaseUrl, options);
+      barrierClient = postgres(nativeDatabaseUrl, options);
+      if (canonical) await migrateIdentitySchema(primaryClient, isolatedSchema);
+      else await migrateLegacy(isolatedSchema);
       nativeDb = drizzlePostgres(primaryClient, { schema }) as unknown as AppDb;
       mocks.getDb.mockReturnValue(nativeDb);
     }, 30_000);

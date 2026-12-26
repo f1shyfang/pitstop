@@ -23,11 +23,13 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { planningBytesRemaining } from "@/modules/planning/client/path";
+import type { MessageMedia } from "@/modules/planning/domain/message-media";
 import { Brand } from "./brand";
 import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
-
 import { Extras } from "./extras";
 import { GuidoSuggestions } from "./guido-suggestions";
+import { AttachmentPicker, AttachmentPreview } from "./message-attachments";
 import {
   type RelayRequestStatus,
   RelayRequestStatusPanel,
@@ -624,6 +626,7 @@ function Home({
       <section className="surface section-space">
         <div className="inline">
           <h2 className="label">Recent chats</h2>
+          <Button href="/home/planning/new">New workspace chat</Button>
           <Button href="/home/new">New chat</Button>
         </div>
         {threadsError ? (
@@ -759,8 +762,8 @@ export function Composer({
   threadId?: string | null;
   onAccepted?: () => void | Promise<void>;
 }) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const planningFetch = usePlanningFetch("resource-denied");
+  const { generation, isCurrent } = usePlanningWorkspace();
   const router = useRouter();
   const { selectedWorkspace } = useWorkspace();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -768,6 +771,9 @@ export function Composer({
     "general" | "campaign" | "image" | "video" | "script"
   >("general");
   const [message, setMessage] = useState("");
+  const [media, setMedia] = useState<MessageMedia[]>([]);
+  const [picker, setPicker] = useState(false);
+  const lastBody = useRef("");
   const [threadId, setThreadId] = useState(initialThreadId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -782,15 +788,28 @@ export function Composer({
       return;
     resetScope.current = { generation, threadId: initialThreadId };
     setThreadId(initialThreadId);
+    setPicker(false);
+    setMedia([]);
     setMessage("");
     setError("");
     setBusy(false);
     threadKey.current = idempotencyKey();
     messageKey.current = idempotencyKey();
   }, [initialThreadId, generation]);
+  const text = message.trim();
+  const body = JSON.stringify({
+    text,
+    intent,
+    ...(media.length ? { mediaIds: media } : {}),
+  });
+  const remaining = planningBytesRemaining(body);
+  const byteCount = Math.abs(remaining);
+  const budget = `${byteCount} ${byteCount === 1 ? "byte" : "bytes"}`;
+  const cannotSend = !text || busy || picker || remaining < 0;
   const send = async () => {
-    const text = message.trim();
-    if (!text || busy) return;
+    if (cannotSend) return;
+    if (lastBody.current !== body) messageKey.current = idempotencyKey();
+    lastBody.current = body;
     setBusy(true);
     setError("");
     try {
@@ -804,6 +823,7 @@ export function Composer({
             body: JSON.stringify({ title: "New chat" }),
           },
         );
+        if (!isCurrent(generation)) return;
         target = thread.id;
         setThreadId(target);
         threadKey.current = idempotencyKey();
@@ -811,8 +831,10 @@ export function Composer({
       await planningFetch(`/api/planning/threads/${target}/messages`, {
         method: "POST",
         headers: { "Idempotency-Key": messageKey.current },
-        body: JSON.stringify({ text, intent }),
+        body,
       });
+      if (!isCurrent(generation)) return;
+      setMedia([]);
       setMessage("");
       messageKey.current = idempotencyKey();
       await onAccepted?.();
@@ -837,6 +859,7 @@ export function Composer({
         <span className="tool-chip">
           • {intent.charAt(0).toUpperCase() + intent.slice(1)}
           <button
+            disabled={busy}
             aria-label={`Remove ${intent} intent`}
             type="button"
             onClick={() => setIntent("general")}
@@ -845,11 +868,50 @@ export function Composer({
           </button>
         </span>
       )}
+      {picker && selectedWorkspace && (
+        <AttachmentPicker
+          workspaceId={selectedWorkspace.id}
+          selected={media}
+          onClose={() => setPicker(false)}
+          onAdd={(ref) => {
+            if (!isCurrent(generation)) return;
+            setMedia((current) =>
+              current.length >= 10 ||
+              current.some((m) => m.mediaId === ref.mediaId)
+                ? current
+                : [...current, ref],
+            );
+            setPicker(false);
+          }}
+        />
+      )}
+      {selectedWorkspace && media.length > 0 && (
+        <div className="inline" style={{ overflowX: "auto" }}>
+          {media.map((ref, index) => (
+            <div key={ref.mediaId}>
+              <AttachmentPreview
+                workspaceId={selectedWorkspace.id}
+                media={ref}
+              />
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                aria-label={`Remove attachment ${index + 1}`}
+                onClick={() => setMedia(media.filter((m) => m !== ref))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="message-input">
         <textarea
           ref={input}
           aria-label="Message Guido"
           value={message}
+          disabled={busy}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -873,7 +935,7 @@ export function Composer({
           <button
             type="button"
             className="icon-button"
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             onClick={() => void send()}
             aria-label="Send"
           >
@@ -896,31 +958,42 @@ export function Composer({
         />
       )}
       <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
+        Messages and attachments save to this workspace. Guido reads text only.
+        Image, video and script generation are unavailable.
       </p>
+      {remaining < 0 ? (
+        <p role="alert" className="inline-notice">
+          {budget} over the 16 KiB limit. Shorten the message
+          {media.length ? " or remove an attachment" : ""} to send.
+        </p>
+      ) : (
+        (media.length > 0 || remaining < 1024) && (
+          <p className="muted">
+            {budget} remaining of 16 KiB, including message details.
+          </p>
+        )
+      )}
       {error && (
         <p role="alert" className="inline-notice">
           {error}
         </p>
       )}
       <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="button attach-button"
+          disabled={busy || !selectedWorkspace || media.length >= 10}
+          aria-label="Attach workspace media"
+          onClick={() => setPicker(true)}
+        >
+          <Icon name="clip" size={17} />
+        </button>
         {["Image", "Video", "Script", "Campaign"].map((name) => (
           <button
             className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}
             type="button"
             key={name}
+            disabled={busy}
             aria-pressed={intent === name.toLowerCase()}
             onClick={() => selectIntent(name)}
           >
@@ -930,7 +1003,7 @@ export function Composer({
         ))}
         {large ? (
           <button
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             className="send-label"
             type="button"
             onClick={() => void send()}
@@ -949,6 +1022,8 @@ export function Composer({
 }
 
 type ThreadMessage = {
+  media?: MessageMedia[];
+  mediaUnavailable?: boolean;
   id: string;
   sequence: number;
   role: "user" | "assistant";
@@ -1055,6 +1130,16 @@ function Thread({ threadId }: { threadId: string | null }) {
   const visibleMessages = loadedScope === threadScope ? messages : [];
   const [error, setError] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
+  const [renameError, setRenameError] = useState("");
+  const [renameConflict, setRenameConflict] = useState(false);
+  const renameCommand = useRef<{
+    scope: string;
+    body: string;
+    key: string;
+  } | null>(null);
+  const [manualLink, setManualLink] = useState("");
+  const [copying, setCopying] = useState(false);
+  const [olderRead, setOlderRead] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [nextBeforeSequence, setNextBeforeSequence] = useState<number | null>(
     null,
@@ -1186,6 +1271,8 @@ function Thread({ threadId }: { threadId: string | null }) {
   const load = useCallback(async () => {
     if (!currentThread()) return;
     const epoch = ++threadReadEpoch.current;
+    setManualLink("");
+    setOlderRead(null);
     setHistoryError(null);
     setNewMessageError("");
     setMoreNewMessages(false);
@@ -1262,6 +1349,8 @@ function Thread({ threadId }: { threadId: string | null }) {
   useEffect(() => {
     setLoadedScope("");
     setBlockedRequests(requestStatuses.current.blocked);
+    setCopying(false);
+    renameCommand.current = null;
     setError("");
     setRenameOpen(false);
     setBusy(false);
@@ -1318,32 +1407,172 @@ function Thread({ threadId }: { threadId: string | null }) {
   };
   const rename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const next = String(form.get("title") ?? "").trim();
-    if (!threadId || !next || !currentThread()) return;
+    if (!threadId || busy || renameConflict || !currentThread()) return;
+    const next = String(
+      new FormData(event.currentTarget).get("title") ?? "",
+    ).trim();
+    if (!next || [...next].length > 120) {
+      setRenameError("Enter a chat name of 1 to 120 characters.");
+      return;
+    }
     const epoch = threadReadEpoch.current;
+    const body = JSON.stringify({ title: next, expectedVersion: version });
+    const prior = renameCommand.current;
+    const retry = prior?.scope === threadScope && prior.body === body;
+    const key = retry ? prior.key : idempotencyKey();
+    renameCommand.current = { scope: threadScope, body, key };
     setBusy(true);
+    setRenameError("");
     try {
-      const updated = await planningFetch<{ title: string; version: number }>(
-        `/api/planning/threads/${threadId}`,
-        {
-          method: "PATCH",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ title: next, expectedVersion: version }),
-        },
-      );
+      const path = `/api/planning/threads/${threadId}`;
+      type Metadata = { id: string; title: string; version: number };
+      const updated = await planningFetch<Metadata>(path, {
+        method: "PATCH",
+        headers: { "Idempotency-Key": key },
+        body,
+      });
       if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      setTitle(updated.title);
-      setVersion(updated.version);
+      if (
+        updated.id !== threadId ||
+        updated.version !== version + 1 ||
+        updated.title !== next
+      )
+        throw Error("Unexpected rename receipt");
+      // A recovered receipt can predate a later edit by another member.
+      const latest = retry ? await planningFetch<Metadata>(path) : updated;
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      if (
+        latest.id !== threadId ||
+        !Number.isSafeInteger(latest.version) ||
+        latest.version < updated.version ||
+        !latest.title
+      )
+        throw Error("Chat metadata missing");
+      setTitle(latest.title);
+      setVersion(latest.version);
       setRenameOpen(false);
+      renameCommand.current = null;
     } catch (cause) {
-      if (!currentThread() || threadReadEpoch.current !== epoch) return;
-      if (withdrawOnDenial(cause)) return;
-      setError(
-        cause instanceof Error ? cause.message : "Chat could not be renamed.",
+      if (
+        !currentThread() ||
+        threadReadEpoch.current !== epoch ||
+        withdrawOnDenial(cause)
+      )
+        return;
+      const conflict = Boolean(
+        cause &&
+          typeof cause === "object" &&
+          "status" in cause &&
+          cause.status === 409,
+      );
+      setRenameConflict(conflict);
+      setRenameError(
+        conflict
+          ? "This chat changed. Reload it before renaming."
+          : "The rename could not be confirmed. Retry to check the saved name.",
       );
     } finally {
       if (currentThread()) setBusy(false);
+    }
+  };
+  const copyLink = async () => {
+    if (!threadId || copying || !currentThread()) return;
+    const epoch = threadReadEpoch.current;
+    const current = () => currentThread() && threadReadEpoch.current === epoch;
+    setCopying(true);
+    setManualLink("");
+    setError("");
+    try {
+      const verified = planningFetch<{ id: string }>(
+        `/api/planning/threads/${threadId}`,
+      ).then((thread) => {
+        if (!current() || thread.id !== threadId)
+          throw Error("Chat identity mismatch");
+        return `${window.location.origin}/home/planning/${threadId}`;
+      });
+      // WebKit requires the write to begin in the click handler. Only the
+      // authorized response can supply data to the pending clipboard item.
+      async function startCopy() {
+        const clipboard = navigator.clipboard;
+        if (
+          typeof ClipboardItem === "function" &&
+          typeof clipboard?.write === "function"
+        ) {
+          const data = verified.then((link) => {
+            if (!current()) throw Error("Chat changed");
+            return new Blob([link], { type: "text/plain" });
+          });
+          // A browser may reject the write before consuming the data promise.
+          void data.catch(() => undefined);
+          await clipboard.write([new ClipboardItem({ "text/plain": data })]);
+        } else {
+          const link = await verified;
+          if (!current()) return false;
+          await clipboard.writeText(link);
+        }
+        return true;
+      }
+      const [link, copied] = await Promise.all([
+        verified,
+        startCopy().catch(() => false),
+      ]);
+      if (!current()) return;
+      if (copied) setError("Chat link copied.");
+      else setManualLink(link);
+    } catch (cause) {
+      if (current() && !withdrawOnDenial(cause))
+        setError("Unable to verify this chat link. Try again.");
+    } finally {
+      if (currentThread()) setCopying(false);
+    }
+  };
+  const loadOlder = async () => {
+    const epoch = threadReadEpoch.current;
+    if (
+      !threadId ||
+      !nextBeforeSequence ||
+      olderRead === epoch ||
+      !currentThread()
+    )
+      return;
+    setOlderRead(epoch);
+    setError("");
+    try {
+      const page = await planningFetch<{
+        items: typeof messages;
+        nextBeforeSequence: number | null;
+      }>(
+        `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
+      );
+      if (!currentThread() || threadReadEpoch.current !== epoch) return;
+      const before = page.nextBeforeSequence;
+      if (
+        !Array.isArray(page.items) ||
+        (before != null &&
+          (!Number.isSafeInteger(before) ||
+            before < 1 ||
+            before >= nextBeforeSequence))
+      )
+        throw Error("Older messages could not be verified.");
+      setMessages((current) => {
+        const byId = new Map(
+          [...page.items, ...current].map((item) => [item.id, item]),
+        );
+        return mergeRequestStates(
+          [...byId.values()].sort((a, b) => a.sequence - b.sequence),
+        );
+      });
+      setNextBeforeSequence(before);
+    } catch (cause) {
+      if (
+        currentThread() &&
+        threadReadEpoch.current === epoch &&
+        !withdrawOnDenial(cause)
+      )
+        setError(errorMessage(cause, "Older messages could not load."));
+    } finally {
+      if (currentThread())
+        setOlderRead((active) => (active === epoch ? null : active));
     }
   };
   const historyNotice = historyError?.scope === threadScope && (
@@ -1366,21 +1595,16 @@ function Thread({ threadId }: { threadId: string | null }) {
       <PageHeader title={threadId ? title : "New chat"}>
         {threadId && (
           <div className="inline">
-            <Button onClick={() => setRenameOpen(true)}>Rename</Button>
             <Button
               onClick={() => {
-                void navigator.clipboard
-                  ?.writeText(
-                    `${window.location.origin}/home/planning/${threadId}`,
-                  )
-                  .then(
-                    () => currentThread() && setError("Chat link copied."),
-                    () =>
-                      currentThread() &&
-                      setError("Unable to copy the protected chat link."),
-                  );
+                setRenameOpen(true);
+                setRenameError("");
+                setRenameConflict(false);
               }}
             >
+              Rename
+            </Button>
+            <Button disabled={copying} onClick={() => void copyLink()}>
               Copy link
             </Button>
           </div>
@@ -1392,46 +1616,21 @@ function Thread({ threadId }: { threadId: string | null }) {
           {error}
         </div>
       )}
+      {loadedScope === threadScope && threadId && manualLink && (
+        <label>
+          Copy this protected chat link
+          <input
+            readOnly
+            value={manualLink}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+      )}
       <div className="thread-body">
         {loadedScope === threadScope && nextBeforeSequence && threadId && (
           <Button
-            onClick={() => {
-              const epoch = threadReadEpoch.current;
-              void planningFetch<{
-                items: typeof messages;
-                nextBeforeSequence: number | null;
-              }>(
-                `/api/planning/threads/${threadId}/messages?beforeSequence=${nextBeforeSequence}`,
-              ).then(
-                (page) => {
-                  if (!currentThread() || threadReadEpoch.current !== epoch)
-                    return;
-                  setMessages((current) => {
-                    const byId = new Map(
-                      [...page.items, ...current].map((item) => [
-                        item.id,
-                        item,
-                      ]),
-                    );
-                    return mergeRequestStates(
-                      [...byId.values()].sort(
-                        (a, b) => a.sequence - b.sequence,
-                      ),
-                    );
-                  });
-                  setNextBeforeSequence(page.nextBeforeSequence);
-                },
-                (cause: unknown) =>
-                  currentThread() &&
-                  threadReadEpoch.current === epoch &&
-                  !withdrawOnDenial(cause) &&
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Older messages could not load.",
-                  ),
-              );
-            }}
+            disabled={olderRead === threadReadEpoch.current}
+            onClick={() => void loadOlder()}
           >
             Load older messages
           </Button>
@@ -1492,7 +1691,18 @@ function Thread({ threadId }: { threadId: string | null }) {
               blockedRequests.has(message.requestId) ? (
                 <p>This answer is unavailable.</p>
               ) : (
-                <p>{message.text}</p>
+                <>
+                  <p>{message.text}</p>
+                  {message.mediaUnavailable && <p>Attachments unavailable</p>}
+                  {identity.selectedWorkspace &&
+                    message.media?.map((ref) => (
+                      <AttachmentPreview
+                        key={ref.mediaId}
+                        workspaceId={identity.selectedWorkspace?.id ?? ""}
+                        media={ref}
+                      />
+                    ))}
+                </>
               )}
               {message.requestId &&
                 threadId &&
@@ -1542,11 +1752,26 @@ function Thread({ threadId }: { threadId: string | null }) {
               <input
                 name="title"
                 defaultValue={title}
-                maxLength={120}
+                disabled={busy || renameConflict}
                 required
               />
             </label>
-            <Button type="submit" className="dark" disabled={busy}>
+            {renameError && <p role="alert">{renameError}</p>}
+            {renameConflict && (
+              <Button
+                onClick={() => {
+                  setRenameOpen(false);
+                  void load();
+                }}
+              >
+                Reload chat
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="dark"
+              disabled={busy || renameConflict}
+            >
               Save
             </Button>
           </form>
