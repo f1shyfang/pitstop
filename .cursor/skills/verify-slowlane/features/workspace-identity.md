@@ -30,3 +30,7 @@ Preconditions: real designated Clerk test account signed in to this isolated ins
 - A second workspace is required for selection coverage; report that entry as failed/blocked if it cannot be created.
 - Rename requires owner access and loaded workspace detail/version. Don't click through a disabled control or inject membership.
 - Do not use production account-security or invitation-delivery actions to prepare this local proof.
+
+## Focused recovery
+
+Run the authenticated helper with `VERIFY_FOCUS=settings,support,goal,rename` on a fresh default instance. The workspace chooser uses the row containing the selection button because the details panel repeats the current name. The goal check saves free text in Strategy, reloads it, verifies the persisted version and compares Home. The rename check opens a second tab in the same authenticated session, saves a competing name, requires explicit review of the retained draft and verifies the final name after reload. These checks do not cover separate sessions, goal presets or live providers.

@@ -66,13 +66,14 @@ beforeEach(() => {
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, sessionId: "session-a" }),
 }));
+const workspaceSnapshot = () => ({
+  status: "ready",
+  actor: { id: "actor-a" },
+  generation: getGeneration(),
+  selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
+});
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => ({
-    status: "ready",
-    actor: { id: "actor-a" },
-    generation: getGeneration(),
-    selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
-  }),
+  useWorkspace: () => ({ ...workspaceSnapshot(), current: workspaceSnapshot }),
 }));
 
 vi.mock("@/modules/planning/client/api", () => ({

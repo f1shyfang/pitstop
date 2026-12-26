@@ -332,22 +332,37 @@ try {
     await button("New workspace").click();
     await textbox("Name").fill(secondName);
     await button("Create workspace").click();
+    // Workspace details also displays the selected name. Only list rows
+    // have a workspace selection control.
+    const rowFor = (name) =>
+      page
+        .locator(".info-row")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .filter({
+          has: page.getByRole("button", {
+            name: /^(Switch|Current workspace)$/,
+          }),
+        });
+    const secondRow = rowFor(secondName);
+    await expect(secondRow).toBeVisible({ timeout: 15_000 });
+    const chooseSecond = secondRow.getByRole("button", {
+      name: "Switch",
+      exact: true,
+    });
+    if (await chooseSecond.isVisible()) {
+      await action("Select the confirmed second workspace", () =>
+        chooseSecond.click(),
+      );
+    }
     await expect(page.locator(".workspace-select")).toContainText(secondName);
     await page.locator(".workspace-select").click();
     await button(renamed).click();
     await expect(page.locator(".workspace-select")).toContainText(renamed);
     await page.locator(".workspace-select").click();
     await link("Manage workspaces").click();
-    const secondRow = page
-      .locator(".info-row")
-      .filter({ has: page.getByText(secondName, { exact: true }) });
-    await secondRow
-      .getByRole("button", { name: "Switch", exact: true })
-      .click();
+    await chooseSecond.click();
     await expect(page.locator(".workspace-select")).toContainText(secondName);
-    const firstRow = page
-      .locator(".info-row")
-      .filter({ has: page.getByText(renamed, { exact: true }) });
+    const firstRow = rowFor(renamed);
     await firstRow.getByRole("button", { name: "Switch", exact: true }).click();
     await expect(page.locator(".workspace-select")).toContainText(renamed);
     await page.reload();
@@ -374,6 +389,30 @@ try {
     })) {
       await test(id, journey);
     }
+  }
+  if (process.env.VERIFY_FOCUS?.split(",").includes("goal")) {
+    await test("goal-strategy-home-persistence", async () => {
+      const goal = `Reach first-time marketers with launch advice ${runId}`;
+      await page.goto(`${state.url}/strategy`);
+      await expect(page.locator(".workspace-select")).toContainText(renamed);
+      await button("Change").click();
+      await textbox("Goal").fill(goal);
+      await capture("goal-before-save");
+      await action("Save free-text workspace goal", () =>
+        button("Save goal").click(),
+      );
+      await expect(textbox("Goal")).not.toBeVisible();
+      await expect(page.locator(".goal-summary")).toContainText(goal);
+      await page.reload();
+      await expect(page.locator(".goal-summary")).toContainText(goal);
+      const saved = await api("/api/planning/objective");
+      expect(saved.text).toBe(goal);
+      expect(saved.version).toBeGreaterThan(0);
+      await saveRead("goal-persisted", { workspaceId, version: saved.version });
+      await capture("goal-after-reload");
+      await page.goto(`${state.url}/home`);
+      await expect(page.locator(".home-header")).toContainText(goal);
+    });
   }
   if (state.producer_fixtures) {
     await test("workspace-producer-baseline", async () => {
@@ -1254,6 +1293,64 @@ try {
     await expect(textbox("Message Relay")).toHaveValue("");
     await capture("relay-header-new-chat-entry");
   });
+  // This changes the primary workspace name used by other journeys. Run it last.
+  if (process.env.VERIFY_FOCUS?.split(",").includes("rename")) {
+    await test("rename-two-tab-conflict", async () => {
+      const draft = `Reviewed ${runId}`;
+      const competing = `Other tab ${runId}`;
+      await page.goto(`${state.url}/settings/workspaces`);
+      await expect(page.locator(".workspace-select")).toContainText(renamed);
+      await button("Rename").click();
+      await textbox("Workspace name").fill(draft);
+      const other = await context.newPage();
+      try {
+        await other.goto(`${state.url}/settings/workspaces`);
+        await expect(other.locator(".workspace-select")).toContainText(renamed);
+        await other
+          .getByRole("button", { name: "Rename", exact: true })
+          .click();
+        await other
+          .getByRole("textbox", { name: "Workspace name" })
+          .fill(competing);
+        await action("Save a competing workspace name", () =>
+          other.getByRole("button", { name: "Save name" }).click(),
+        );
+        await expect(other.locator(".workspace-select")).toContainText(
+          competing,
+        );
+      } finally {
+        await other.close();
+      }
+      await expect(textbox("Workspace name")).toHaveValue(draft);
+      if (await button("Save name").isEnabled()) {
+        await action("Submit the stale workspace name", () =>
+          button("Save name").click(),
+        );
+      }
+      await expect(button("Save name")).toBeDisabled();
+      await button("Reload current workspace name").click();
+      await expect(
+        page.getByText(`Current saved name: ${competing}.`, { exact: false }),
+      ).toBeVisible();
+      await expect(textbox("Workspace name")).toHaveValue(draft);
+      await capture("rename-before-review");
+      await button("Use current version for this draft").click();
+      await action("Save the reviewed draft", () =>
+        button("Save name").click(),
+      );
+      await expect(page.locator(".workspace-select")).toContainText(draft);
+      await page.reload();
+      await expect(page.locator(".workspace-select")).toContainText(draft);
+      const saved = (await api("/api/identity/workspaces")).items.find(
+        (w) => w.id === workspaceId,
+      );
+      expect(saved.name).toBe(draft);
+      await saveRead("rename-after-conflict", {
+        workspaceId,
+        name: saved.name,
+      });
+    });
+  }
 } catch (e) {
   if (page) await capture("authentication-failure").catch(() => {});
   results.push({
