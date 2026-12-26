@@ -68,7 +68,7 @@ export async function reconcilePlanningReceipt(
         AND r.request_key=d.id AND r.source_version=o.evidence_hash
       JOIN planning_campaigns c ON c.workspace_id=r.workspace_id AND c.id=r.campaign_id
       WHERE d.workspace_id=${workspaceId} AND d.id=${decisionId} AND d.actor_id=${initiatorUserId}
-        AND d.state='accepted' AND l.status='ready' AND o.evidence_hash=l.evidence_hash
+        AND d.state='accepted' AND l.status IN ('ready','stale') AND o.evidence_hash=l.evidence_hash
         AND o.request_key=d.id::text AND o.acknowledgment_id IS NULL AND o.attempts>=0
         AND ((o.status='queued' AND o.lease_until IS NULL) OR (o.status='running' AND o.attempts>0 AND o.lease_until<=clock_timestamp()))
         AND NOT EXISTS (SELECT 1 FROM planning_recommendation_receipts other

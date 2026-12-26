@@ -832,6 +832,29 @@ describe.skipIf(!url)(
       120000,
     );
 
+    it("restores the historical link after a correction without reusing stale evidence", async () => {
+      const { decision, read, resume, effects } = await pendingDecision();
+      const { workspaceId } = owner;
+      const delivered = await payload(
+        await resume((await read()).handoffRecovery.review),
+      );
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await tx`UPDATE performance_handoff_outbox SET status='queued',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+        // The correction changes freshness, preserving the original evidence
+        // hash, recommendation command and already committed Planning receipt.
+        await tx`UPDATE performance_learnings SET status='stale',evidence_epoch=evidence_epoch+1 WHERE workspace_id=${workspaceId}`;
+      });
+      expect((await read()).handoffRecovery).toBeFalsy();
+      await runPerformanceJobsCli();
+      expect(await read()).toMatchObject({
+        state: "handed_off",
+        learning_status: "stale",
+        planningCampaignId: delivered.planningCampaignId,
+      });
+      expect(await effects()).toEqual({ receipts: 1, campaigns: 1, used: "1" });
+    }, 120000);
+
     it("guards the pending handoff against lease, command, version and evidence changes", async () => {
       const { read, resume, decision, learning, effects, draft } =
         await pendingDecision();
