@@ -1,0 +1,293 @@
+{
+  "baseline": "be79ffe553aef01bff4d48b969d2f4efec3a6148",
+  "locks": {
+    "apps/web/drizzle/meta/_journal.json": "E",
+    "apps/web/drizzle/*.sql": "E",
+    "apps/web/src/modules/creative/social-posts/domain/contracts.ts": "F",
+    "pnpm-lock.yaml": "F"
+  },
+  "nodes": [
+    {
+      "id": "A",
+      "wave": 0,
+      "branch": "MichaelF/research-older-manual-citations",
+      "goal": "Triage PR 195 without changing the citation editor. Compare both merge trees and record the update plan.",
+      "depends_on": [],
+      "owned_paths": [],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "git merge-tree --write-tree be79ffe553aef01bff4d48b969d2f4efec3a6148 f65c9b5ef60b78f4e704831159cc709c74ae2162",
+      "artifact_path": "A.json",
+      "head": "f65c9b5ef60b78f4e704831159cc709c74ae2162",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/195",
+      "expected_tree": "ddf3e72304e507db189b678b0256b3c546346c3a"
+    },
+    {
+      "id": "freeze",
+      "wave": 0,
+      "branch": "MichaelF/social-post-contract",
+      "goal": "Freeze the transaction ports, purposes, action mapping and fail-closed capability probes.",
+      "depends_on": [
+        "A"
+      ],
+      "owned_paths": [
+        "docs/social-post-ports.md"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "medium",
+      "verify_cmd": "git diff --check be79ffe553aef01bff4d48b969d2f4efec3a6148 4f37335091ebb176ca81e991db35c784248f09ba",
+      "artifact_path": "freeze.json",
+      "head": "4f37335091ebb176ca81e991db35c784248f09ba",
+      "pr_url": "https://github.com/f1shyfang/pitstop/pull/198"
+    },
+    {
+      "id": "B",
+      "wave": 1,
+      "branch": "MichaelF/relay-library-usage",
+      "goal": "Trace X primary and LinkedIn answer usage, follow-ups, revoked citations and TimeoutNaNWarning.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/lib/chat-library.ts",
+        "apps/web/src/lib/chat-library.test.ts",
+        "apps/web/src/lib/relay-usage.ts",
+        "apps/web/src/lib/relay-usage.test.ts",
+        "apps/web/src/lib/primary-library.ts",
+        "apps/web/src/lib/primary-library.test.ts"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "medium",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/lib/chat-library.test.ts src/lib/relay-usage.test.ts src/lib/primary-library.test.ts src/components/fastlane/chat-library.test.tsx src/components/fastlane/relay-usage.test.tsx",
+      "artifact_path": "B.json"
+    },
+    {
+      "id": "C",
+      "wave": 1,
+      "branch": "MichaelF/backend-acceptance-0059",
+      "goal": "Reconcile all 112 obligations and 134 criteria with current evidence, explicit blockers and preserved historical scope.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "docs/slowlane/backend-completion-20261211/backlog.json",
+        "docs/slowlane/handoff.md",
+        "docs/issue-tracking.md"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "medium",
+      "verify_cmd": "git diff --check be79ffe553aef01bff4d48b969d2f4efec3a6148 HEAD",
+      "artifact_path": "C.json"
+    },
+    {
+      "id": "H",
+      "wave": 1,
+      "branch": "MichaelF/creative-render-inputs",
+      "goal": "Verify F03/F04 media order, captions and audio through job assembly to rendering inputs.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/creative/domain/format-input.ts",
+        "apps/web/src/modules/creative/domain/format-input.test.ts",
+        "apps/web/src/modules/creative/application/generation-jobs.ts",
+        "apps/web/src/modules/creative/application/generation-jobs.test.ts"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "medium",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/creative/domain/format-input.test.ts src/modules/creative/application/generation-jobs.test.ts",
+      "artifact_path": "H.json"
+    },
+    {
+      "id": "D",
+      "wave": 2,
+      "branch": "MichaelF/brand-social-purposes",
+      "goal": "Authorize confirmed facts and purposes in the current workspace. Recheck revocation before dispatch.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/brand/application/brand-consumer-snapshot.ts",
+        "apps/web/src/modules/brand/application/brand-consumer-snapshot.test.ts",
+        "apps/web/src/modules/brand/application/brand-service.ts",
+        "apps/web/src/modules/brand/application/brand-service.test.ts",
+        "apps/web/src/modules/creative/social-posts/domain/context.ts",
+        "apps/web/src/modules/creative/social-posts/domain/context.test.ts"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/brand/application/brand-consumer-snapshot.test.ts src/modules/brand/application/brand-service.test.ts src/modules/creative/social-posts/domain/context.test.ts src/modules/creative/social-posts/domain/policy.test.ts",
+      "artifact_path": "D.json"
+    },
+    {
+      "id": "E",
+      "wave": 2,
+      "branch": "MichaelF/social-text-runner",
+      "goal": "Persist admission, leases, recovery, dispatch and results. Prevent duplicate submissions and redact provider failures.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/creative/social-posts/domain/operations.ts",
+        "apps/web/src/modules/creative/social-posts/domain/operations.test.ts",
+        "apps/web/src/modules/creative/social-posts/domain/revisions.ts",
+        "apps/web/src/modules/creative/social-posts/domain/revisions.test.ts",
+        "apps/web/src/modules/creative/social-posts/infrastructure/ai.ts",
+        "apps/web/src/modules/creative/social-posts/infrastructure/ai.test.ts",
+        "apps/web/src/modules/creative/social-posts/domain/policy.test.ts",
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql"
+      ],
+      "forbidden_paths": [
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/creative/social-posts/domain/operations.test.ts src/modules/creative/social-posts/domain/revisions.test.ts src/modules/creative/social-posts/infrastructure/ai.test.ts src/modules/creative/social-posts/domain/policy.test.ts",
+      "artifact_path": "E.json"
+    },
+    {
+      "id": "F",
+      "wave": 2,
+      "branch": "MichaelF/social-quota-ledger",
+      "goal": "Reserve, release and settle once under pilot limits. Block exhausted quotas and reconcile uncertain outcomes.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/billing/application/consumer-contracts.ts",
+        "apps/web/src/modules/billing/application/consumer-contracts.pglite.test.ts",
+        "apps/web/src/modules/billing/application/credit-ledger.ts",
+        "apps/web/src/modules/billing/application/credit-ledger.pglite.test.ts",
+        "apps/web/src/modules/billing/application/credit-ledger.postgres.integration.test.ts",
+        "apps/web/src/modules/billing/domain/contracts.ts",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/billing/application/consumer-contracts.pglite.test.ts src/modules/billing/application/credit-ledger.pglite.test.ts src/modules/billing/application/credit-ledger.postgres.integration.test.ts",
+      "artifact_path": "F.json"
+    },
+    {
+      "id": "I",
+      "wave": 2,
+      "branch": "MichaelF/persona-training-recovery",
+      "goal": "Exercise restart, one reservation, no duplicate submission and readiness-gated training.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/creative/application/persona-training-dataset.ts",
+        "apps/web/src/modules/creative/application/persona-training-dataset.test.ts",
+        "apps/web/src/modules/creative/infrastructure/providers/replicate-training-provider.ts",
+        "apps/web/src/modules/creative/infrastructure/providers/replicate-training-provider.test.ts",
+        "apps/web/src/modules/creative/presentation/persona-workspace.tsx",
+        "apps/web/src/modules/creative/presentation/persona-workspace.test.tsx"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "medium",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/creative/application/persona-training-dataset.test.ts src/modules/creative/infrastructure/providers/replicate-training-provider.test.ts src/modules/creative/presentation/persona-workspace.test.tsx",
+      "artifact_path": "I.json"
+    },
+    {
+      "id": "J",
+      "wave": 3,
+      "branch": "MichaelF/social-capabilities",
+      "goal": "Compose verified owners with Identity. Preserve rejection and unavailable responses and return only supported modes.",
+      "depends_on": [
+        "D",
+        "E",
+        "F"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/creative/social-posts/presentation/capabilities.ts",
+        "apps/web/src/modules/creative/social-posts/presentation/capabilities.test.ts",
+        "apps/web/src/app/api/creative/social-posts/capabilities/route.ts",
+        "docs/social-post-generation-implementation.md"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/creative/social-posts/presentation/capabilities.test.ts src/modules/creative/social-posts/domain/policy.test.ts src/modules/creative/social-posts/infrastructure/ai.test.ts",
+      "artifact_path": "J.json"
+    },
+    {
+      "id": "G",
+      "wave": 3,
+      "branch": "MichaelF/meta-native-acceptance",
+      "goal": "Replace all seven native TODOs with approved fixture-backed race, rollback, session, protocol, replay and deadline tests.",
+      "depends_on": [
+        "freeze"
+      ],
+      "owned_paths": [
+        "apps/web/src/modules/advertising/infrastructure/meta-connections.postgres.integration.test.ts",
+        "apps/web/src/modules/advertising/infrastructure/meta-oauth-store.ts",
+        "apps/web/src/modules/advertising/infrastructure/meta-oauth.ts",
+        "apps/web/src/modules/advertising/infrastructure/meta-credentials.ts"
+      ],
+      "forbidden_paths": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/*.sql",
+        "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+        "pnpm-lock.yaml"
+      ],
+      "model_hint": "codex",
+      "reasoning_effort": "high",
+      "verify_cmd": "pnpm --dir apps/web exec next typegen && pnpm --dir apps/web exec tsc --noEmit --incremental false && pnpm --dir apps/web exec vitest run --no-passWithNoTests src/modules/advertising/infrastructure/meta-connections.postgres.integration.test.ts",
+      "artifact_path": "G.json"
+    }
+  ]
+}
