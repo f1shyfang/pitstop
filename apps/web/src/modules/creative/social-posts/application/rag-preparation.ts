@@ -186,8 +186,26 @@ export function createSocialRetrieval(
         unavailable();
       // Reject a known-impossible brief before consuming the last embedding.
       const { brief, briefProcessing, facts, rules } = input;
+      // Size only. Even the shortest possible pair carries two UUIDs and
+      // three SHA-256 hex digests per post. No synthetic row may leave this
+      // bound or substitute for the exact permissioned hits after ranking.
+      const examples: Candidate[] = ["a", "b"].map((body) => ({
+        platform: brief.platform,
+        body,
+        authorId: null,
+        patternIds: [],
+        processing: "allowed",
+        publicOutput: "allowed",
+        canonicalId: body.repeat(64),
+        ref: {
+          id: body.repeat(36),
+          revision: body.repeat(36),
+          contentHash: body.repeat(64),
+          permissionVersion: body.repeat(64),
+        },
+      }));
       preflightSocialFit(
-        { brief, briefProcessing, facts, rules, examples: [] },
+        { brief, briefProcessing, facts, rules, examples },
         manifest,
       );
       const limit = datasetConfiguration().maxAiCalls;
