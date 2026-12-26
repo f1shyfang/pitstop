@@ -7,10 +7,20 @@ import { appendAudit, registerAuditActions } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { type AppDb, type AppTx, getDb } from "@/lib/db";
+import type { ServiceCapability } from "@/lib/jobs/service";
 import {
   assertServiceCapability,
   type ServiceWorkspaceContext,
 } from "@/lib/jobs/service";
+import {
+  assertSocialReconciliation,
+  type SocialReconciliation,
+} from "@/lib/jobs/social-reconciliation";
+import type {
+  SocialOperationId,
+  SocialSettlementLocator,
+} from "@/modules/creative/social-posts/application/ports";
+import { socialIdentity } from "@/modules/identity/application/social-access";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { createSubscriptionCheckoutService } from "../application/checkout";
 import type { WorkspaceOperationLookupAuthorization } from "../application/consumer-contracts";
@@ -457,8 +467,7 @@ export function createBillingIdentityRuntime(
       )[0];
       const now = Date.now();
       if (
-        !row ||
-        !row.snapshot ||
+        !row?.snapshot ||
         row.financial_hold ||
         row.catalog_version !== catalogVersion ||
         !["active", "cancel_at_end"].includes(row.status) ||
@@ -975,4 +984,55 @@ export function createBillingIdentityOperationLookupAuthorization(
 ): WorkspaceOperationLookupAuthorization {
   return createBillingIdentityRuntime(services).consumer
     .operationLookupAuthorization;
+}
+
+// Worker lookups must prove fresh dispatch authority. The alternative is a
+// transaction-bound grant restricted to settling one already incurred effect.
+// Neither path ever invokes Clerk or synthesizes an interactive session.
+export async function socialBillingIdentity(
+  tx: AppTx,
+  authority:
+    | { kind: "dispatch"; service: ServiceCapability; id: SocialOperationId }
+    | {
+        kind: "settle";
+        proof: SocialReconciliation;
+        id: SocialSettlementLocator;
+      },
+) {
+  const { id } = authority;
+  if (authority.kind === "dispatch")
+    await socialIdentity.authorizeDispatch(tx, authority.service, id);
+  else assertSocialReconciliation(tx, authority.proof, authority.id);
+  const [record] = await tx.execute<{
+    membershipId: string;
+    ownerId: string;
+  }>(sql`
+    SELECT b.membership_id AS "membershipId",w.owner_user_id AS "ownerId"
+    FROM creative_social_operation_bindings b JOIN identity_workspaces w ON w.id=b.workspace_id
+    WHERE b.workspace_id=${id.workspaceId} AND b.actor_id=${id.actorId} AND b.operation_id=${id.operationId}
+      AND b.reservation_id IS NOT NULL`);
+  if (!record)
+    throw new BillingError("FORBIDDEN", "Social reservation unavailable");
+  // Historical membership is correlation only. Never expose this context to
+  // funding or membership APIs, even when the member still exists.
+  return async (
+    current: AppTx,
+    identity: { workspaceId: string; actorId: string },
+  ): Promise<WorkspaceContext> => {
+    if (
+      current !== tx ||
+      identity.workspaceId !== id.workspaceId ||
+      identity.actorId !== id.actorId
+    )
+      throw new BillingError("FORBIDDEN", "Social operation scope changed");
+    if (authority.kind === "settle")
+      assertSocialReconciliation(current, authority.proof, authority.id);
+    else assertServiceCapability(authority.service, "creative.jobs.run");
+    return {
+      ...identity,
+      role: record.ownerId === id.actorId ? "owner" : "member",
+      membershipVersion: record.membershipId,
+      ownershipVersion: record.ownerId,
+    };
+  };
 }
