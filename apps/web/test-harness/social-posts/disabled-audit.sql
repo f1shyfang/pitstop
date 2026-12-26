@@ -18,6 +18,7 @@ SELECT
     JOIN dataset_workspaces w ON w.id=b.dataset_workspace_id AND w.enabled
     JOIN dataset_memberships d ON d.workspace_id=w.id AND d.user_id=u.clerk_user_id AND d.enabled
     WHERE m.workspace_id=t.workspace_id AND m.user_id=t.actor_id
+      AND d.role IN ('consumer', 'curator', 'administrator')
       AND p.can_read AND p.can_write AND p.can_generate
   ) AS scoped_grants,
   EXISTS (
@@ -28,5 +29,7 @@ SELECT
   (SELECT count(*)::int FROM creative_social_operation_bindings WHERE workspace_id=t.workspace_id) AS operations,
   (SELECT count(*)::int FROM creative_social_attempt_receipts WHERE workspace_id=t.workspace_id) AS attempts,
   (SELECT count(*)::int FROM billing_quotes WHERE workspace_id=t.workspace_id::text) AS quotes,
+  (SELECT count(*)::int FROM billing_operations WHERE workspace_id=t.workspace_id::text) AS billing_operations,
+  (SELECT count(*)::int FROM billing_allocations WHERE workspace_id=t.workspace_id::text) AS allocations,
   (SELECT count(*)::int FROM billing_ledger WHERE workspace_id=t.workspace_id::text) AS ledger_entries
 FROM target t;

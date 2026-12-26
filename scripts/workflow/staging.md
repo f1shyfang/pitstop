@@ -38,7 +38,7 @@ pnpm --filter web exec vitest run --no-passWithNoTests test-harness/social-posts
 ```
 
 6. Sign in through Clerk in the new browser, choose the designated workspace and open `/studio/create` within three minutes. Let the test check the active user, workspace, X subject, empty capability list, disabled Studio and insertion of a Guido suggestion into an unsent draft. Do not send or approve anything.
-7. Take the second snapshot. Require unchanged operation, attempt, quote and ledger counts, both flags still off, zero provider activity in operator telemetry, zero observed writes to the monitored APIs and a passing private `result.json`. Record each result separately. Treat skips, missing data, mismatches and unrelated activity as inconclusive. Stop here. A successful rehearsal never authorizes a paid run.
+7. Take the second snapshot. Require unchanged social operation, attempt, quote, Billing operation, allocation and ledger counts, both flags still off, zero provider activity in operator telemetry, zero observed writes to the monitored APIs and a passing private `result.json`. Record each result separately. Treat skips, missing data, mismatches and unrelated activity as inconclusive. Stop here. A successful rehearsal never authorizes a paid run.
 
 ## Before either separately authorized paid run
 

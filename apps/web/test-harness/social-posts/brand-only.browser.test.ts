@@ -3,7 +3,13 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { it } from "vitest";
 import { z } from "zod";
-import { checkScope, checkSelection, evidencePath, target } from "./pilot";
+import {
+  checkQuotedBrief,
+  checkScope,
+  checkSelection,
+  evidencePath,
+  target,
+} from "./pilot";
 
 // This journey requires an isolated, operator-approved staging deployment,
 // a real UI-created workspace and a human Clerk sign-in. No session files,
@@ -19,6 +25,7 @@ const quote = z.object({
   expiresAt: z.iso.datetime({ offset: true }),
 });
 const preview = z.object({
+  previewId: id,
   mode: z.literal(mode),
   brief: z.object({
     workspaceId: z.uuid(),
@@ -186,6 +193,7 @@ it.skipIf(!selected)(
                     .object({
                       workspaceId: z.uuid(),
                       mode: z.string().optional(),
+                      briefRevision: z.uuid().optional(),
                       quoteId: z.uuid().optional(),
                       operationId: z.uuid().optional(),
                       consent: z.boolean().optional(),
@@ -197,7 +205,10 @@ it.skipIf(!selected)(
                 new URL(response.url()).searchParams.get("workspaceId")) ===
                 workspaceId,
             );
-            return { body, json: await response.json() };
+            const resource = new URL(response.url()).pathname
+              .slice(base.length)
+              .split("/")[1];
+            return { body, resource, json: await response.json() };
           }
           async function verifyTarget() {
             const query = `?workspaceId=${workspaceId}`;
@@ -210,7 +221,8 @@ it.skipIf(!selected)(
               modes: z.tuple([z.literal(mode)]),
             }).parse(await get(`${base}capabilities${query}`));
           }
-          async function purchase(preparing: boolean) {
+          async function purchase(contextId?: string) {
+            const preparing = contextId === undefined;
             await verifyTarget();
             const result = await action(
               preparing ? "Get preparation quote" : "Get generation quote",
@@ -223,6 +235,7 @@ it.skipIf(!selected)(
               ticket.operationId === result.body?.operationId &&
                 (!preparing || result.body.mode === mode),
             );
+            if (!preparing) requireCheck(result.resource === contextId);
             const units = BigInt(ticket.units);
             requireCheck(approved + units <= maximum);
             await page
@@ -242,6 +255,19 @@ it.skipIf(!selected)(
             );
             await scope();
             await verifyTarget();
+            // Current defaults alone cannot attest to the saved brief the UI
+            // used for this quote. Verify that exact revision before consent.
+            if (preparing) {
+              const briefId = z.uuid().parse(result.resource);
+              checkQuotedBrief(
+                await get(
+                  `${base}briefs/${briefId}?workspaceId=${workspaceId}`,
+                ),
+                pin,
+                briefId,
+                z.uuid().parse(result.body?.briefRevision),
+              );
+            }
             requireCheck(Date.parse(ticket.expiresAt) > Date.now());
             approved += units;
             await consent.check();
@@ -306,7 +332,7 @@ it.skipIf(!selected)(
             Takeaway: "Lead with the main point and avoid jargon",
           }))
             await control("textbox", field).fill(text);
-          const preparation = await purchase(true);
+          const preparation = await purchase();
           await button("Review sources").waitFor({ timeout: 210000 });
           const result = await action(
             "Review sources",
@@ -327,8 +353,16 @@ it.skipIf(!selected)(
               .getByText("Examples for inspiration", { exact: true })
               .count()) === 0,
           );
-          await action("Confirm sources", /^contexts\/[^/]+\/confirm$/);
-          const run = await purchase(false);
+          const confirmed = await action(
+            "Confirm sources",
+            /^contexts\/[^/]+\/confirm$/,
+          );
+          requireCheck(confirmed.resource === review.previewId);
+          const { contextId } = z
+            .object({ contextId: z.uuid() })
+            .parse(confirmed.json);
+          requireCheck(contextId === confirmed.body?.operationId);
+          const run = await purchase(contextId);
           record("Three independently checked posts");
           await button("Select post 1").waitFor({ timeout: 510000 });
           requireCheck(

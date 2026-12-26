@@ -112,6 +112,24 @@ export function checkSelection(raw: unknown, pin: Target) {
       parsed.data.subject.speakerId === pin.subject.speakerId,
   );
 }
+export function checkQuotedBrief(
+  raw: unknown,
+  pin: Target,
+  briefId: string,
+  revision: string,
+) {
+  checkSelection(raw, pin);
+  check(
+    z
+      .object({
+        id: z.literal(briefId),
+        revision: z.literal(revision),
+        workspaceId: z.literal(pin.workspaceId),
+      })
+      .safeParse(raw).success,
+  );
+}
+
 export function checkUnavailable(status: number, raw: unknown) {
   check(
     status === 503 &&

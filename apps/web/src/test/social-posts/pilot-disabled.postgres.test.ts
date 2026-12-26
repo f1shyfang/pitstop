@@ -55,6 +55,8 @@ it.runIf(nativeEnabled)(
         operations: 0,
         attempts: 0,
         quotes: 0,
+        billing_operations: 0,
+        allocations: 0,
         ledger_entries: 0,
       });
       for (let i = 0; i < 2; i++) {

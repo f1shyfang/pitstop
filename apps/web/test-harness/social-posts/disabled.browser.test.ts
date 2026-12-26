@@ -110,10 +110,13 @@ it.skipIf(process.env.VERIFY_SOCIAL_BROWSER_MODE !== "disabled")(
           await scope("/studio/create");
           stages.push("workspace");
           const query = `?workspaceId=${pin.workspaceId}`;
-          const defaults = (await get(
-            `/api/creative/social-posts/briefs${query}`,
-          )) as { selection: unknown };
-          checkSelection(defaults.selection, pin);
+          async function verifySelection() {
+            const defaults = (await get(
+              `/api/creative/social-posts/briefs${query}`,
+            )) as { selection: unknown };
+            checkSelection(defaults.selection, pin);
+          }
+          await verifySelection();
           stages.push("x-subject");
           const path = `/api/creative/social-posts/capabilities${query}`;
           checkUnavailable(503, await get(path, 503));
@@ -142,6 +145,7 @@ it.skipIf(process.env.VERIFY_SOCIAL_BROWSER_MODE !== "disabled")(
           await button(prompt).click();
           check((await draft.inputValue()) === `${text}\n\n${prompt}`);
           await draft.fill("");
+          await verifySelection();
           await scope("/home/planning/new");
           checkUnavailable(503, await get(path, 503));
           stages.push("guido-insert-without-send");

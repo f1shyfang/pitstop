@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  checkQuotedBrief,
   checkScope,
   checkSelection,
   checkUnavailable,
@@ -66,6 +67,29 @@ describe("X pilot safety checks", () => {
           { ...defaults, subject: { ...pin.subject, [field]: randomUUID() } },
           pin,
         ),
+      ).toThrow();
+  });
+  it("binds the saved preparation brief to the quoted revision before consent", () => {
+    const pin = disabledTarget(valid());
+    const id = randomUUID();
+    const revision = randomUUID();
+    const brief = {
+      id,
+      revision,
+      workspaceId: pin.workspaceId,
+      platform: "x",
+      subject: pin.subject,
+    };
+    checkQuotedBrief(brief, pin, id, revision);
+    for (const change of [
+      { id: randomUUID() },
+      { revision: randomUUID() },
+      { workspaceId: randomUUID() },
+      { platform: "linkedin" },
+      { subject: { ...pin.subject, brandId: randomUUID() } },
+    ])
+      expect(() =>
+        checkQuotedBrief({ ...brief, ...change }, pin, id, revision),
       ).toThrow();
   });
   it("only accepts the structured unavailable response", () => {
