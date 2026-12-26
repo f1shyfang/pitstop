@@ -164,6 +164,7 @@ async function scenario(db: Sql, transport: Transport) {
     readSocialLateChallenge,
     ingestSocialLateEvidence,
     createSocialReconciler,
+    listSocialSettlementReviews,
   } = await import("./social-reconciliation");
   const { service, locator, version, id } = job;
   const authority = reviewer();
@@ -195,7 +196,20 @@ async function scenario(db: Sql, transport: Transport) {
     );
     return () => resolve(id, version);
   };
-  return { ...job, authority, approved, challenge, ingest, read, restart };
+  const reviews = (workspaceId = id.workspaceId, after?: string) =>
+    getDb().transaction((tx) =>
+      listSocialSettlementReviews(tx, service, workspaceId, after),
+    );
+  return {
+    ...job,
+    authority,
+    approved,
+    challenge,
+    ingest,
+    read,
+    restart,
+    reviews,
+  };
 }
 
 it.runIf(nativeEnabled)(
@@ -316,6 +330,8 @@ it.runIf(nativeEnabled)(
         challenge,
         ingest,
         history,
+        reviews,
+        locator,
         approved,
         restart,
         expectPending,
@@ -324,9 +340,21 @@ it.runIf(nativeEnabled)(
         credits,
         attempts,
       } = await scenario(db, transport);
+      expect(await reviews()).toEqual([
+        {
+          ...locator,
+          operationVersion: challenge.operationVersion,
+          status: "awaiting_proof",
+        },
+      ]);
+      expect(await reviews(randomUUID())).toEqual([]);
+      expect(await reviews(locator.workspaceId, locator.evidenceId)).toEqual(
+        [],
+      );
       const signed = authority.issue(challenge, absent);
       expect(await ingest(signed)).toBe("recorded");
       await expectPending();
+      expect(await reviews()).toMatchObject([{ status: "proof_received" }]);
       // Discard the pool and credentials after the ingestion transaction
       // commits. The current deployment cannot substitute for missing history.
       vi.stubEnv("SOCIAL_SETTLEMENT_HISTORY", "[]");
@@ -360,6 +388,7 @@ it.runIf(nativeEnabled)(
       ]);
       const replay = await restart();
       await expect(replay()).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(await reviews()).toEqual([]);
       expect(await hold()).toMatchObject([
         { state: "released", evidence_version: 1 },
       ]);
@@ -392,6 +421,7 @@ it.runIf(nativeEnabled).each(["response", "invalid_response"] as const)(
         restart,
         expectPending,
         attempts,
+        reviews,
         id,
       } = await scenario(db, transport);
       const signed = authority.issue(challenge, observed(status));
@@ -401,6 +431,7 @@ it.runIf(nativeEnabled).each(["response", "invalid_response"] as const)(
       const replay = await restart();
       await expect(replay()).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expectPending();
+      expect(await reviews()).toMatchObject([{ status: "policy_review" }]);
       expect(await attempts()).toEqual(
         [
           "submission_intent",
