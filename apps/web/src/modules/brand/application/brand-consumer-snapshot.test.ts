@@ -589,6 +589,14 @@ describe("SocialBrand", () => {
     expect(provider).toHaveBeenCalledOnce();
   });
 
+  it("does not accept an operation binding on a readiness probe", async () => {
+    const { read, evidence, port, tx } = setup();
+    read.mockResolvedValue(evidence);
+    await expect(
+      port.brand_confirmed_purposes(tx, authorizedWorkspace),
+    ).resolves.toEqual([]);
+  });
+
   it("never infers social permission from ordinary Brand data", async () => {
     const { port, tx, read, dispatch, provider } = setup();
     read.mockResolvedValue(null);

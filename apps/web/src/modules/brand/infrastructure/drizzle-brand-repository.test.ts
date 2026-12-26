@@ -66,7 +66,8 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
   });
 
   it("persists and reloads a profile, stable rule IDs, and tenant-scoped reads", async () => {
-    if (!service) throw new Error("Database suite requires TEST_DATABASE_URL.");
+    if (!client || !service)
+      throw new Error("Database suite requires TEST_DATABASE_URL.");
     const user1 = "00000000-0000-4000-8000-000000000211";
     const created = await service.patchProfile({
       workspaceId: workspaceA,
@@ -82,6 +83,9 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       expectedRevision: created.profile.revision,
       rule: { kind: "do", text: "Use plain words" },
     });
+    const stamp = () =>
+      client`SELECT xmin::text FROM brand_rules WHERE id=${rule.result.id}`;
+    const before = await stamp();
     await service.patchProfile({
       workspaceId: workspaceA,
       actorId: user1,
@@ -92,6 +96,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     const loaded = await service.getProfile(workspaceA);
     expect(loaded.fields.name?.value).toBe("Acme");
     expect(loaded.rules[0]?.id).toBe(rule.result.id);
+    expect(await stamp()).toEqual(before);
     expect((await service.getProfile(workspaceB)).fields).toEqual({});
   });
 
