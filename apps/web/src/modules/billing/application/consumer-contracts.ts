@@ -285,19 +285,24 @@ async function currentSubscription(
     paid_period_end: Date | string | null;
     catalog_version: string;
     snapshot: Snapshot;
+    source_hash: string;
     approved_by: string | null;
     approved_at: Date | string | null;
     enabled_at: Date | string | null;
   }>(
     await tx.execute(sql`
       select a.state as account_state,a.financial_hold,s.status,s.paid_period_start,
-        s.paid_period_end,c.version as catalog_version,c.snapshot,c.approved_by,
+        s.paid_period_end,c.version as catalog_version,c.snapshot,c.source_hash,c.approved_by,
         c.approved_at,c.enabled_at
       from billing_accounts a
-      join billing_subscriptions s on s.account_id=a.id
+      -- Choose the latest subscription before joining its catalog. An absent
+      -- catalog must never resurrect an earlier paid subscription.
+      join billing_subscriptions s on s.id=(
+        select latest.id from billing_subscriptions latest where latest.account_id=a.id
+        order by latest.updated_at desc,latest.id desc limit 1
+      )
       join billing_catalog_versions c on c.version=s.catalog_version
-      where a.id=${accountId}
-      order by s.updated_at desc,s.id desc limit 1 ${lock ? sql`for update of a,s,c` : sql``}
+      where a.id=${accountId} ${lock ? sql`for update of a,s,c` : sql``}
     `),
   )[0];
 }
@@ -959,6 +964,20 @@ const socialOutputPolicy = z.strictObject({
   outputCount: z.union([z.literal(1), z.literal(3)]),
 });
 
+function currentSocialCatalog(
+  subscription: Awaited<ReturnType<typeof currentSubscription>>,
+) {
+  const now = Date.now();
+  return (
+    isCurrentPaidSubscription(subscription, now) &&
+    !!subscription.approved_by?.trim() &&
+    !!subscription.source_hash?.trim() &&
+    !!subscription.approved_at &&
+    new Date(subscription.approved_at).getTime() <= now &&
+    plainRecord(subscription.snapshot)
+  );
+}
+
 function socialPrice(
   snapshot: Snapshot,
   action: (typeof socialActions)[keyof typeof socialActions],
@@ -1130,6 +1149,15 @@ export function createSocialBillingPort(
       context,
     );
     await deps.authorization.authorizeOperation(tx, context, scope.accountId);
+    const [link] = rows(
+      await tx.execute(sql`
+      select id from billing_workspace_links
+      where id=${scope.linkId} and workspace_id=${context.workspaceId}
+        and account_id=${scope.accountId} and state='active'
+        and ownership_version=${context.ownershipVersion}
+      for share`),
+    );
+    if (!link) unavailable("Social funding link is unavailable");
     return { scope, context };
   }
 
@@ -1142,7 +1170,7 @@ export function createSocialBillingPort(
         select link.account_id, coalesce(sum(l.available),0)::text as available
         from billing_workspace_links link
         left join billing_credit_lots l on l.account_id=link.account_id
-          and (l.expires_at is null or l.expires_at > now())
+          and (l.expires_at is null or l.expires_at > clock_timestamp())
         where link.workspace_id=${context.workspaceId} and link.state='active'
           and link.ownership_version=${context.ownershipVersion}
         group by link.account_id
@@ -1150,7 +1178,7 @@ export function createSocialBillingPort(
       );
       if (!account) return [];
       const sub = await currentSubscription(tx, account.account_id, false);
-      if (!isCurrentPaidSubscription(sub)) return [];
+      if (!currentSocialCatalog(sub)) return [];
       try {
         for (const action of new Set(Object.values(socialActions))) {
           const units = socialPrice(sub.snapshot, action);
@@ -1167,18 +1195,49 @@ export function createSocialBillingPort(
       const intent = socialIntent(key);
       const { scope, context } = await funding(tx, key);
       const sub = await currentSubscription(tx, scope.accountId);
-      if (!isCurrentPaidSubscription(sub))
+      if (!currentSocialCatalog(sub))
         unavailable("Social pricing is unavailable");
       const units = socialPrice(sub.snapshot, intent.action);
-      const quote = await persistQuote(
-        tx,
-        context,
-        scope,
-        intent.action,
-        sub.catalog_version,
-        units,
-        hash(intent.canonicalPayload),
+      // Quotes do not reserve funds. Check this action at issue time, then
+      // recheck under the ledger locks before creating a new reservation.
+      const [lot] = rows<{ available: string }>(
+        await tx.execute(sql`
+        select coalesce(sum(available),0)::text as available
+        from billing_credit_lots where account_id=${scope.accountId}
+          and (expires_at is null or expires_at > clock_timestamp())`),
       );
+      if (!lot || BigInt(lot.available) < units)
+        throw new BillingError(
+          "INSUFFICIENT_CREDITS",
+          "Not enough available credits",
+        );
+      const inputHash = hash(intent.canonicalPayload);
+      // currentSubscription locks the funding account, serializing competing
+      // issuers. Reuse only an exact, unused quote without renewing its TTL.
+      const [existing] = rows<{ id: string; expires_at: string | Date }>(
+        await tx.execute(sql`
+        select id,expires_at from billing_quotes
+        where account_id=${scope.accountId} and workspace_id=${context.workspaceId}
+          and link_id=${scope.linkId} and actor_id=${context.actorId}
+          and action=${intent.action} and input_hash=${inputHash}
+          and catalog_version=${sub.catalog_version} and units=${units.toString()}
+          and accepted_operation_id is null and expires_at > clock_timestamp()
+        order by created_at,id limit 1`),
+      );
+      const quote = existing
+        ? {
+            quoteId: existing.id,
+            expiresAt: new Date(existing.expires_at).toISOString(),
+          }
+        : await persistQuote(
+            tx,
+            context,
+            scope,
+            intent.action,
+            sub.catalog_version,
+            units,
+            inputHash,
+          );
       return {
         ...quote,
         units: units.toString(),
@@ -1208,7 +1267,7 @@ export function createSocialBillingPort(
         return { reservationId: prior.reservationId };
       }
       const sub = await currentSubscription(tx, scope.accountId);
-      if (!isCurrentPaidSubscription(sub))
+      if (!currentSocialCatalog(sub))
         unavailable("Social pricing is unavailable");
       const cost = socialPrice(sub.snapshot, intent.action);
       const reservation = await ledger.reserveInTransaction(tx, context, {
