@@ -11,6 +11,7 @@ import type {
   BrandRule,
   Product,
 } from "../domain/model";
+import { IndustryProfileEditor } from "./industry-profile";
 import type {
   BrandMediaUploadPort,
   BrandUploadProgress,
@@ -2015,6 +2016,10 @@ export function BrandProfileClient(props: ClientProps) {
           </div>
         </section>
       ))}
+      <IndustryProfileEditor
+        workspaceId={profile.workspaceId}
+        niche={profile.fields.niche?.value ?? ""}
+      />
       <section className="brand-group">
         <h2 className="label">Tone and voice</h2>
         <div className="surface">

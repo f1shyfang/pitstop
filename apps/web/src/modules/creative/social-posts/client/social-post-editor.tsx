@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon } from "@/components/fastlane/ui";
+import { useIndustryProfile } from "@/modules/brand/client/industry-profile-scope";
 import type { CreativeWorkspaceApi } from "../../client/workspace-client";
+import { LocalDraftReview, ReviewedDraft } from "./industry-draft-review";
 import {
   type BriefFields,
   failureText,
@@ -61,6 +63,7 @@ type Props = {
 
 export function SocialPostEditor(props: Props) {
   const [open, setOpen] = useState(false);
+  const session = useIndustryProfile(props.workspaceId);
   return (
     <section
       aria-label="Social posts"
@@ -89,6 +92,16 @@ export function SocialPostEditor(props: Props) {
           </Button>
         )}
       </div>
+      {session?.selection ? (
+        <LocalDraftReview
+          key={session.key}
+          profile={session.selection.profile}
+        />
+      ) : session && !open ? (
+        <div>
+          <Button href="/brand">Set up industry guidance in Brand</Button>
+        </div>
+      ) : null}
       {open && (
         <Editor
           key={props.workspaceId}
@@ -105,6 +118,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     () => socialPostApi(workspaceId, scope),
     [scope, workspaceId],
   );
+  const profile = useIndustryProfile(workspaceId)?.selection?.profile;
   const [sources, setSources] = useState<Sources>();
   const [choice, setChoice] = useState<Mode>();
   const [exclusions, setExclusions] = useState<string[]>([]);
@@ -458,6 +472,25 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     </label>
                   ))}
                 </div>
+                {profile && (
+                  <div style={{ marginTop: 12 }}>
+                    <p>Voice · {profile.voice}</p>
+                    {!brief.audience && (
+                      <Button
+                        disabled={locked}
+                        onClick={() =>
+                          setBrief((current) =>
+                            current.audience
+                              ? current
+                              : { ...current, audience: profile.audience },
+                          )
+                        }
+                      >
+                        Use suggested audience · {profile.audience}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div style={grid}>
                   {(Object.keys(fields) as (keyof BriefFields)[]).map(
                     (field) => (
@@ -709,15 +742,13 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                               : post.check}
                         </strong>
                       </div>
-                      <label>
-                        Post {post.slot}
-                        <textarea
-                          rows={6}
-                          value={text}
-                          disabled={busy || !!ticket}
-                          onChange={(e) => changeDraft(post, e.target.value)}
-                        />
-                      </label>
+                      <ReviewedDraft
+                        label={`Post ${post.slot}`}
+                        profile={profile}
+                        value={text}
+                        disabled={busy || !!ticket}
+                        onChange={(value) => changeDraft(post, value)}
+                      />
                       <small className="muted">
                         {Array.from(text).length} /{" "}
                         {sources.platform === "x" ? 280 : 3000}

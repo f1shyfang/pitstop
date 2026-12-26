@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { WorkspaceProvider } from "@/components/providers/workspace-provider";
+import { IndustryProfileScope } from "@/modules/brand/client/industry-profile-scope";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,7 +22,9 @@ export default function RootLayout({
           signInFallbackRedirectUrl="/home/new"
           signUpFallbackRedirectUrl="/home/new"
         >
-          <WorkspaceProvider>{children}</WorkspaceProvider>
+          <WorkspaceProvider>
+            <IndustryProfileScope>{children}</IndustryProfileScope>
+          </WorkspaceProvider>
         </ClerkProvider>
       </body>
     </html>
