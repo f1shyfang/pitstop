@@ -48,9 +48,14 @@ async function discover(tx: AppTx, limit: number) {
  ), ranked AS (
  SELECT *,row_number() OVER (PARTITION BY "workspaceId"
  ORDER BY expired DESC,(phase='reconciliation_pending'),deadline,"operationId") AS position FROM due
+ ), candidates AS (
+ SELECT *,row_number() OVER (PARTITION BY platform
+ ORDER BY expired DESC,(phase='reconciliation_pending'),position,deadline,"operationId") AS platform_rank
+ FROM ranked
  )
  SELECT "workspaceId","actorId","operationId",platform,version,phase,expired
- FROM ranked ORDER BY expired DESC,(phase='reconciliation_pending'),position,deadline,"operationId" LIMIT ${limit}`);
+ FROM candidates WHERE platform_rank<=${limit}
+ ORDER BY expired DESC,(phase='reconciliation_pending'),position,deadline,"operationId"`);
   return Array.from(rows);
 }
 
@@ -59,7 +64,9 @@ async function discover(tx: AppTx, limit: number) {
 async function outstanding(tx: AppTx, limit: number) {
   return Array.from(
     await tx.execute<Settlement>(sql`
- SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
+ WITH candidates AS (
+ SELECT r.created_at,row_number() OVER (PARTITION BY b.platform ORDER BY r.created_at,r.evidence_id) AS platform_rank,
+ o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
  b.platform,o.reservation_id AS "reservationId",r.evidence_id AS "evidenceId"
  FROM creative_social_text_operations o
  JOIN creative_social_operation_bindings b USING(workspace_id,actor_id,operation_id,reservation_id)
@@ -70,7 +77,9 @@ async function outstanding(tx: AppTx, limit: number) {
  AND r.operation_version=(o.state->>'version')::integer
  AND (r.outcome<>'unknown' OR f.reconciliation_reason IS NULL)
  AND o.state->>'phase' IN ('completed','expired','cancelled','failed','reconciliation_pending')
- ORDER BY r.created_at,r.evidence_id LIMIT ${limit}`),
+ )
+ SELECT "workspaceId","actorId","operationId",platform,"reservationId","evidenceId"
+ FROM candidates WHERE platform_rank<=${limit} ORDER BY created_at,"evidenceId"`),
   );
 }
 
@@ -100,24 +109,40 @@ async function heartbeat(
 ) {
   const cfg = deployment();
   await checkSocialStorage(tx);
+  const excludeFailures = failed.size
+    ? sql`AND r.workspace_id NOT IN (${sql.join(
+        [...failed].map((id) => sql`${id}::uuid`),
+        sql`,`,
+      )})`
+    : sql.empty();
   const workspaces = await tx.execute<{
     workspaceId: string;
     platform: Platform;
   }>(sql`
+ SELECT batch.* FROM (VALUES ('x'),('linkedin')) AS p(platform)
+ CROSS JOIN LATERAL (
  SELECT r.workspace_id AS "workspaceId",d.platform
  FROM creative_social_rollouts r JOIN brand_social_defaults d USING(workspace_id)
  LEFT JOIN creative_social_health h USING(workspace_id,deployment_id)
- WHERE r.deployment_id=${cfg.deploymentId} AND r.approved_at<=now() AND (r.brand_only OR r.rag)
- ORDER BY h.worker_checked_at NULLS FIRST,r.workspace_id LIMIT ${limit} FOR SHARE OF r,d`);
+ WHERE d.platform=p.platform AND r.deployment_id=${cfg.deploymentId}
+ AND r.approved_at<=now() AND (r.brand_only OR r.rag) ${excludeFailures}
+ ORDER BY h.worker_checked_at NULLS FIRST,r.workspace_id LIMIT ${limit} FOR SHARE OF r,d
+ ) AS batch`);
   for (const { workspaceId, platform } of workspaces) {
     if (failed.has(workspaceId)) continue;
-    const runtime = boot(platform);
-    if (
-      !runtime.model.available(platform, "brand_only") ||
-      typeof runtime.runner.runStep !== "function" ||
-      typeof runtime.settlement.finish !== "function"
-    )
-      throw new SocialPostError("FOUNDATION_UNAVAILABLE", 503);
+    let runtime: Runtime;
+    try {
+      runtime = boot(platform);
+      if (
+        !runtime.model.available(platform, "brand_only") ||
+        typeof runtime.runner.runStep !== "function" ||
+        typeof runtime.settlement.finish !== "function"
+      )
+        throw new SocialPostError("FOUNDATION_UNAVAILABLE", 503);
+    } catch {
+      failed.add(workspaceId);
+      continue;
+    }
     await tx.execute(sql`
  INSERT INTO creative_social_health(workspace_id,deployment_id,model_manifest_version,stage_plan_version,
  settlement_policy_version,worker_checked_at,settlement_checked_at,expires_at)
@@ -142,6 +167,9 @@ export function createSocialWorker(
     if (cleanup) await db.transaction((tx) => cleanup(tx, service, limit));
     if (!process.env.SOCIAL_DEPLOYMENT_ID) return { claimed: 0, completed: 0 };
     const deadline = performance.now() + 15000;
+    // Each query admits at most "limit" candidates per supported platform.
+    // A failed configuration must not occupy the only slot across every batch.
+    // The claim and settlement budgets remain shared across both platforms.
     const runtimes = new Map<Platform, Runtime>();
     function boot(platform: Platform) {
       assertServiceCapability(service, "creative.jobs.run");
@@ -152,10 +180,13 @@ export function createSocialWorker(
     const failed = new Set<string>();
     async function settle() {
       const receipts = await db.transaction((tx) => outstanding(tx, limit));
+      let settled = 0;
       for (const { platform, ...locator } of receipts) {
+        if (settled >= limit) break;
         try {
           const { settlement } = boot(platform);
           await db.transaction((tx) => settlement.finish(tx, service, locator));
+          settled++;
         } catch {
           failed.add(locator.workspaceId);
         }
@@ -167,9 +198,10 @@ export function createSocialWorker(
     let claimed = 0,
       completed = 0;
     for (const job of due) {
-      if (performance.now() >= deadline) break;
+      if (claimed >= limit || performance.now() >= deadline) break;
       const { workspaceId, actorId, operationId, platform } = job;
       const id = { workspaceId, actorId, operationId };
+      if (failed.has(workspaceId) && !job.expired) continue;
       try {
         const { runner } = boot(platform);
         const next =
