@@ -7,7 +7,11 @@
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
     "./server-env": "./src/server-env.ts",
-    "./datasets": "./src/datasets.ts"
+    "./datasets": "./src/datasets.ts",
+    "./social-generation": {
+      "browser": null,
+      "default": "./src/social-generation.ts"
+    }
   },
   "scripts": {
     "lint": "biome check .",
