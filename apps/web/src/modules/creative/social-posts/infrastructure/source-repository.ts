@@ -36,11 +36,22 @@ import {
 // transaction. Unlocked reads locate the guards, never authorize disclosure.
 type Scope = Pick<SocialOperationId, "actorId" | "workspaceId">;
 const key = briefSchema.shape.id;
-export const briefFieldsSchema = briefSchema
+const savedBriefFields = briefSchema
   .omit({ id: true, revision: true, headVersion: true, workspaceId: true })
   .partial();
+// A draft may be incomplete. Null explicitly removes a value, while an
+// omitted field (including undefined from an internal caller) keeps its value.
+// Persist only the original non-null brief shape for generation and replay.
+export const briefFieldsSchema = z.strictObject({
+  platform: briefSchema.shape.platform.nullish(),
+  subject: briefSchema.shape.subject.nullish(),
+  audience: briefSchema.shape.audience.nullish(),
+  topic: briefSchema.shape.topic.nullish(),
+  objective: briefSchema.shape.objective.nullish(),
+  takeaway: briefSchema.shape.takeaway.nullish(),
+});
 export type BriefFields = z.infer<typeof briefFieldsSchema>;
-const briefVersion = briefFieldsSchema.extend(
+const briefVersion = savedBriefFields.extend(
   briefSchema.pick({
     id: true,
     revision: true,
@@ -100,6 +111,7 @@ export async function saveBrief(
 ): Promise<BriefVersion> {
   const { briefId, revision, expectedHeadVersion } = input;
   const headVersion = expectedHeadVersion + 1;
+  const changes = briefFieldsSchema.parse(input.fields);
   let previous: BriefVersion | undefined;
   if (expectedHeadVersion === 0) {
     const [created] = await tx
@@ -136,9 +148,13 @@ export async function saveBrief(
     if (!prev) throw new SocialPostError("BRIEF_CONFLICT");
     previous = briefVersion.parse(prev.fields);
   }
+  const merged: Record<string, unknown> = { ...previous };
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) delete merged[name];
+    else if (value !== undefined) merged[name] = value;
+  }
   const fields = briefVersion.parse({
-    ...previous,
-    ...briefFieldsSchema.parse(input.fields),
+    ...merged,
     id: briefId,
     revision,
     workspaceId,
