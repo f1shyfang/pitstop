@@ -23,11 +23,13 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { planningBytesRemaining } from "@/modules/planning/client/path";
+import type { MessageMedia } from "@/modules/planning/domain/message-media";
 import { Brand } from "./brand";
 import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
-
 import { Extras } from "./extras";
 import { GuidoSuggestions } from "./guido-suggestions";
+import { AttachmentPicker, AttachmentPreview } from "./message-attachments";
 import {
   type RelayRequestStatus,
   RelayRequestStatusPanel,
@@ -624,6 +626,7 @@ function Home({
       <section className="surface section-space">
         <div className="inline">
           <h2 className="label">Recent chats</h2>
+          <Button href="/home/planning/new">New workspace chat</Button>
           <Button href="/home/new">New chat</Button>
         </div>
         {threadsError ? (
@@ -759,8 +762,8 @@ export function Composer({
   threadId?: string | null;
   onAccepted?: () => void | Promise<void>;
 }) {
-  const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const planningFetch = usePlanningFetch("resource-denied");
+  const { generation, isCurrent } = usePlanningWorkspace();
   const router = useRouter();
   const { selectedWorkspace } = useWorkspace();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -768,6 +771,9 @@ export function Composer({
     "general" | "campaign" | "image" | "video" | "script"
   >("general");
   const [message, setMessage] = useState("");
+  const [media, setMedia] = useState<MessageMedia[]>([]);
+  const [picker, setPicker] = useState(false);
+  const lastBody = useRef("");
   const [threadId, setThreadId] = useState(initialThreadId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -782,15 +788,28 @@ export function Composer({
       return;
     resetScope.current = { generation, threadId: initialThreadId };
     setThreadId(initialThreadId);
+    setPicker(false);
+    setMedia([]);
     setMessage("");
     setError("");
     setBusy(false);
     threadKey.current = idempotencyKey();
     messageKey.current = idempotencyKey();
   }, [initialThreadId, generation]);
+  const text = message.trim();
+  const body = JSON.stringify({
+    text,
+    intent,
+    ...(media.length ? { mediaIds: media } : {}),
+  });
+  const remaining = planningBytesRemaining(body);
+  const byteCount = Math.abs(remaining);
+  const budget = `${byteCount} ${byteCount === 1 ? "byte" : "bytes"}`;
+  const cannotSend = !text || busy || picker || remaining < 0;
   const send = async () => {
-    const text = message.trim();
-    if (!text || busy) return;
+    if (cannotSend) return;
+    if (lastBody.current !== body) messageKey.current = idempotencyKey();
+    lastBody.current = body;
     setBusy(true);
     setError("");
     try {
@@ -804,6 +823,7 @@ export function Composer({
             body: JSON.stringify({ title: "New chat" }),
           },
         );
+        if (!isCurrent(generation)) return;
         target = thread.id;
         setThreadId(target);
         threadKey.current = idempotencyKey();
@@ -811,8 +831,10 @@ export function Composer({
       await planningFetch(`/api/planning/threads/${target}/messages`, {
         method: "POST",
         headers: { "Idempotency-Key": messageKey.current },
-        body: JSON.stringify({ text, intent }),
+        body,
       });
+      if (!isCurrent(generation)) return;
+      setMedia([]);
       setMessage("");
       messageKey.current = idempotencyKey();
       await onAccepted?.();
@@ -837,6 +859,7 @@ export function Composer({
         <span className="tool-chip">
           • {intent.charAt(0).toUpperCase() + intent.slice(1)}
           <button
+            disabled={busy}
             aria-label={`Remove ${intent} intent`}
             type="button"
             onClick={() => setIntent("general")}
@@ -845,11 +868,50 @@ export function Composer({
           </button>
         </span>
       )}
+      {picker && selectedWorkspace && (
+        <AttachmentPicker
+          workspaceId={selectedWorkspace.id}
+          selected={media}
+          onClose={() => setPicker(false)}
+          onAdd={(ref) => {
+            if (!isCurrent(generation)) return;
+            setMedia((current) =>
+              current.length >= 10 ||
+              current.some((m) => m.mediaId === ref.mediaId)
+                ? current
+                : [...current, ref],
+            );
+            setPicker(false);
+          }}
+        />
+      )}
+      {selectedWorkspace && media.length > 0 && (
+        <div className="inline" style={{ overflowX: "auto" }}>
+          {media.map((ref, index) => (
+            <div key={ref.mediaId}>
+              <AttachmentPreview
+                workspaceId={selectedWorkspace.id}
+                media={ref}
+              />
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                aria-label={`Remove attachment ${index + 1}`}
+                onClick={() => setMedia(media.filter((m) => m !== ref))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="message-input">
         <textarea
           ref={input}
           aria-label="Message Guido"
           value={message}
+          disabled={busy}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -873,7 +935,7 @@ export function Composer({
           <button
             type="button"
             className="icon-button"
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             onClick={() => void send()}
             aria-label="Send"
           >
@@ -896,31 +958,42 @@ export function Composer({
         />
       )}
       <p className="muted">
-        Messages and intent save to this workspace. Image, video, script, and
-        file handoffs remain unavailable until Creative is connected.
+        Messages and attachments save to this workspace. Guido reads text only.
+        Image, video and script generation are unavailable.
       </p>
+      {remaining < 0 ? (
+        <p role="alert" className="inline-notice">
+          {budget} over the 16 KiB limit. Shorten the message
+          {media.length ? " or remove an attachment" : ""} to send.
+        </p>
+      ) : (
+        (media.length > 0 || remaining < 1024) && (
+          <p className="muted">
+            {budget} remaining of 16 KiB, including message details.
+          </p>
+        )
+      )}
       {error && (
         <p role="alert" className="inline-notice">
           {error}
         </p>
       )}
       <div className="composer-tools">
-        {!large && (
-          <button
-            type="button"
-            className="button attach-button"
-            disabled
-            title="Attachments are unavailable until Creative can verify an uploaded media reference."
-            aria-label="Attachments unavailable"
-          >
-            <Icon name="clip" size={17} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="button attach-button"
+          disabled={busy || !selectedWorkspace || media.length >= 10}
+          aria-label="Attach workspace media"
+          onClick={() => setPicker(true)}
+        >
+          <Icon name="clip" size={17} />
+        </button>
         {["Image", "Video", "Script", "Campaign"].map((name) => (
           <button
             className={`button pill ${intent === name.toLowerCase() ? "tool-selected" : ""}`}
             type="button"
             key={name}
+            disabled={busy}
             aria-pressed={intent === name.toLowerCase()}
             onClick={() => selectIntent(name)}
           >
@@ -930,7 +1003,7 @@ export function Composer({
         ))}
         {large ? (
           <button
-            disabled={!message.trim() || busy}
+            disabled={cannotSend}
             className="send-label"
             type="button"
             onClick={() => void send()}
@@ -949,6 +1022,8 @@ export function Composer({
 }
 
 type ThreadMessage = {
+  media?: MessageMedia[];
+  mediaUnavailable?: boolean;
   id: string;
   sequence: number;
   role: "user" | "assistant";
@@ -1616,7 +1691,18 @@ function Thread({ threadId }: { threadId: string | null }) {
               blockedRequests.has(message.requestId) ? (
                 <p>This answer is unavailable.</p>
               ) : (
-                <p>{message.text}</p>
+                <>
+                  <p>{message.text}</p>
+                  {message.mediaUnavailable && <p>Attachments unavailable</p>}
+                  {identity.selectedWorkspace &&
+                    message.media?.map((ref) => (
+                      <AttachmentPreview
+                        key={ref.mediaId}
+                        workspaceId={identity.selectedWorkspace?.id ?? ""}
+                        media={ref}
+                      />
+                    ))}
+                </>
               )}
               {message.requestId &&
                 threadId &&

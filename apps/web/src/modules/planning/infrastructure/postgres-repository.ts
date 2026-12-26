@@ -7,6 +7,7 @@ import {
   normalizedText,
   PlanningError,
 } from "../domain/contracts";
+import type { MessageMedia } from "../domain/message-media";
 import type {
   BriefSnapshot,
   CampaignChannel,
@@ -18,7 +19,7 @@ import type {
   PlanningCampaignAuditRecorder,
   PlanningCampaignCapacityCommand,
 } from "./audit-actions";
-
+import { authorizeMessageMedia, messageDigest } from "./message-media";
 import type { PilotRelayAdmission } from "./pilot-relay-admission";
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
@@ -1813,6 +1814,7 @@ export class PlanningPostgresRepository {
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
     executionAvailable?: boolean;
+    media?: MessageMedia[];
     pilot?: {
       datasetQuery: string | null;
       prepare(input: {
@@ -1837,11 +1839,13 @@ export class PlanningPostgresRepository {
       intent: input.intent,
       ...(datasetQuery === null ? {} : { datasetQuery }),
     };
-    const digest = hash({
-      text: input.text,
-      ...requestInput,
-      brandReference: input.brandReference ?? null,
-    });
+    const digest = messageDigest(
+      input.text,
+      input.intent,
+      datasetQuery,
+      input.brandReference ?? null,
+      input.media,
+    );
     if (input.pilot) {
       const [original] = (
         await this.connection.query<{
@@ -1940,6 +1944,15 @@ export class PlanningPostgresRepository {
           changed: false,
         };
     }
+    // Replays are scoped to the current member and the original media digest.
+    // Only a new send needs live attachment evidence. A failure rolls back
+    // the receipt claim in the same workspace transaction.
+    if (input.media)
+      await authorizeMessageMedia(
+        this.connection,
+        input.workspaceId,
+        input.media,
+      );
     const thread = await this.connection.query<{
       id: string;
       next_sequence: string;
@@ -2030,6 +2043,16 @@ export class PlanningPostgresRepository {
     );
     const messageRow = message.rows[0];
     if (!messageRow) throw new Error("MESSAGE_INSERT_FAILED");
+    if (input.media)
+      await this.connection.query(
+        `INSERT INTO planning_message_media(workspace_id,message_id,media_id,position)
+       SELECT $1,$2,value::uuid,ordinality-1 FROM jsonb_array_elements_text($3::jsonb) WITH ORDINALITY`,
+        [
+          input.workspaceId,
+          messageRow.id,
+          JSON.stringify(input.media.map((row) => row.mediaId)),
+        ],
+      );
     await this.connection.query(
       "UPDATE planning_requests SET input=input || jsonb_build_object('messageId',$3::text) WHERE workspace_id=$1 AND id=$2",
       [input.workspaceId, requestRow.id, String(messageRow.id)],

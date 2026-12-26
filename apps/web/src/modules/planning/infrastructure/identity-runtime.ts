@@ -57,6 +57,7 @@ import {
   validateAngleName,
   validateObjective,
 } from "../domain/contracts";
+import { parseMessageMedia } from "../domain/message-media";
 import {
   preferenceChoices,
   validatePreferences,
@@ -67,6 +68,7 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import { attachMessagePreviews } from "./message-media";
 import { preparePilotRelayAdmission } from "./pilot-relay-admission";
 import { createPilotRelayBudget } from "./pilot-relay-budget";
 import { pilotRelayAdmissionEnabled } from "./pilot-relay-configuration";
@@ -1634,7 +1636,16 @@ export function createPlanningIdentityPorts(
             workspaceId,
             page.items,
           );
-          return { data: { ...page, items } };
+          return {
+            data: {
+              ...page,
+              items: await attachMessagePreviews(
+                toSqlConnection(tx),
+                workspaceId,
+                items,
+              ),
+            },
+          };
         }
         if (
           path.startsWith("threads/") &&
@@ -1656,12 +1667,7 @@ export function createPlanningIdentityPorts(
               "Message must contain text.",
               422,
             );
-          if (body.mediaIds !== undefined)
-            throw new PlanningError(
-              "DEPENDENCY_UNAVAILABLE",
-              "Creative media references are not connected yet. A filename cannot be attached as uploaded media.",
-              503,
-            );
+          const media = parseMessageMedia(body.mediaIds);
           const intent = body.intent;
           if (
             !(
@@ -1704,6 +1710,7 @@ export function createPlanningIdentityPorts(
           const threadId = pilotSend ? rawThreadId.toLowerCase() : rawThreadId;
           const key = requireKey(command.idempotencyKey);
           const result = await repo.appendMessage({
+            media,
             workspaceId,
             actorId: actor.userId,
             threadId,
