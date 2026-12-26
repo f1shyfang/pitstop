@@ -33,6 +33,8 @@ Studio resolves **Workspace default at save** inside the authorized workspace tr
 
 A new script variant uses the workspace preference when the language is omitted. The server records the resolved code and its source in `draft_input.writingLanguage`, including the Identity version for a workspace default. The draft hash covers this metadata. A language-enabled AI video stores the same resolved code in `options.language`. Quotes for that variant must match it, and a later preference change leaves existing draft revisions, quotes and approved inputs intact. Changing the selection requires a fresh draft and quote.
 
+The Library's separate script revision editor starts with the selected script's language, or **Workspace default at save** when there is no script. The editor can select the workspace default or any of the four codes. The scripts endpoint saves the resolved choice with the new revision in `body.writingLanguage` and returns it alongside the plain text on exact revision reads. Appending a revision leaves earlier script references intact.
+
 The script setting labels the supplied text. It does not translate it or enable rendering. AI video only sends a language option when the configured adapter advertises it. AI image generation and Custom uploads have no language option. The separate English-only social and outbound contracts are unchanged.
 
 ## Persistence and consistency

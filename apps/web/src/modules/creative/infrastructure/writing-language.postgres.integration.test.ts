@@ -22,14 +22,17 @@ import {
   createGenerationService,
   generationRequestSchema,
 } from "../application/generation-jobs";
+import { createScriptService } from "../application/scripts";
 import {
   createCreativeCollectionHandlers,
   createCreativeVariantHandler,
 } from "../presentation/creative-handlers";
+import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createPostgresCreativeRepository } from "./postgres-creative-repository";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import { postgresScriptRepository } from "./postgres-script-repository";
 import { sharedCreativeIdentity } from "./shared-identity";
 
 const session = vi.hoisted(() => ({ userId: "", sessionId: "" }));
@@ -222,6 +225,49 @@ describe.skipIf(!target)(
       await db`DELETE FROM identity_memberships WHERE workspace_id=${workspace} AND user_id=${member}`;
       signIn(member);
       expect((await save(id, { script: "Denied" })).status).toBe(404);
+    });
+    it("stores the language of separate script revisions by exact ID and preserves earlier script bodies", async () => {
+      const id = await create();
+      const handlers = createScriptHandlers({
+        identity: sharedCreativeIdentity,
+        service: createScriptService(postgresScriptRepository),
+      });
+      const path = `${root}/${id}/scripts`;
+      const saveScript = (
+        expectedCreativeVersion: number,
+        body: string,
+        language?: string,
+      ) =>
+        handlers.POST(
+          request(path, { expectedCreativeVersion, body, language }),
+          { params: Promise.resolve({ creativeId: id }) },
+        );
+      await choose("French");
+      const first = await saveScript(1, "Texte", "workspace");
+      expect(first.status).toBe(201);
+      const { script } = (await first.json()).data;
+      expect(script).toMatchObject({
+        language: "fr",
+        body: "Texte",
+        writingLanguage: { source: "workspace", version: 2, code: "fr" },
+      });
+      await choose("Thai", 2);
+      expect((await saveScript(2, "Denied")).status).toBe(400);
+      expect((await saveScript(1, "Stale", "de")).status).toBe(409);
+      const second = await saveScript(2, "Text", "de");
+      expect(second.status).toBe(201);
+      expect((await second.json()).data.script).toMatchObject({
+        language: "de",
+        revision: 2,
+        writingLanguage: { source: "explicit", code: "de" },
+      });
+      signIn(member);
+      const exact = await handlers.GET(
+        new Request(`${origin}${path}/${script.id}`),
+        { params: Promise.resolve({ creativeId: id, scriptId: script.id }) },
+      );
+      expect(exact.status).toBe(200);
+      expect((await exact.json()).data.script).toEqual(script);
     });
     it("binds the AI video quote input to the saved language even after a preference change", async () => {
       const id = await create(true);
