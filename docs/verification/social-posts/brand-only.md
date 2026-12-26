@@ -6,8 +6,8 @@ limited to one explicitly named internal workspace with retrieval disabled.
 
 ## Local evidence
 
-The tested integration base is `340252f1`, combining readiness
-`40020132` and Studio `d9ec2e99`. The suite creates disposable native
+The tested integration base is `e87b0dad`, combining readiness
+`2ddf05f4` and Studio `cb824307`. The suite creates disposable native
 databases, applies the migrations and exercises the real server, repositories,
 scheduler and credit ledger. Only the external Clerk session and Gateway
 transport are simulated. Synthetic facts and test prices confer no approval.

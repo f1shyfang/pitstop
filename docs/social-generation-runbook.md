@@ -4,8 +4,8 @@
 
 Leave both modes off until their separate release records have named approvals.
 A successful test, a configured provider or an active subscription alone
-cannot authorize rollout. Deploy the reviewed tree including the Node
-instrumentation, worker and Studio. Do not deploy a dependency-only base branch.
+cannot authorize rollout. Deploy the reviewed tree including the retrieval
+adapter, worker, cleanup and Studio. Do not deploy a dependency-only base branch.
 
 ## Staging and startup
 
