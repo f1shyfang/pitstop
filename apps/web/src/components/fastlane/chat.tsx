@@ -6,7 +6,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { libraryReply } from "@/modules/chat/library";
+import { libraryQuestion, libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
   chatChanged,
@@ -47,17 +47,26 @@ function MessageComposer({
   const [useLibrary, setUseLibrary] = useState(initialLibrary);
   const [sending, setSending] = useState(false);
   const limit = useLibrary ? 2000 : 11980;
+  const outgoing = (value: string) =>
+    useLibrary
+      ? `/posts ${value.trim()}`
+      : tool
+        ? `${tool}: ${value.trim()}`
+        : value.trim();
+  // A library question can also come from a typed /posts command or
+  // the combined draft and suggestion. Match the server before saving.
+  const validQuestion = (value: string) => {
+    const question = libraryQuestion(outgoing(value));
+    return (
+      question === null || (question.length > 0 && question.length <= 2000)
+    );
+  };
+  const invalid = Boolean(message.trim()) && !validQuestion(message);
   const submit = async () => {
-    if (!message.trim() || busy || disabled || sending) return;
+    if (!message.trim() || invalid || busy || disabled || sending) return;
     setSending(true);
     try {
-      const sent = await onSend(
-        useLibrary
-          ? `/posts ${message.trim()}`
-          : tool
-            ? `${tool}: ${message.trim()}`
-            : message.trim(),
-      );
+      const sent = await onSend(outgoing(message));
       if (sent !== false) setMessage("");
     } finally {
       setSending(false);
@@ -101,7 +110,7 @@ function MessageComposer({
             type="submit"
             className="icon-button"
             aria-label="Send"
-            disabled={disabled || sending || !message.trim()}
+            disabled={disabled || sending || !message.trim() || invalid}
           >
             <Icon name="send" />
           </button>
@@ -144,11 +153,21 @@ function MessageComposer({
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
       </div>
+      {invalid && (
+        <p role="alert">
+          Ask the post library a question of up to 2,000 characters.
+        </p>
+      )}
       {workspace && (
         <GuidoSuggestions
           workspace={workspace}
           hasGoal={hasGoal}
-          task={useLibrary ? "library" : tool}
+          task={
+            useLibrary || (!tool && /^\/posts(?:\s|$)/i.test(message.trim()))
+              ? "library"
+              : tool
+          }
+          canInsert={validQuestion}
           message={message}
           limit={limit}
           disabled={disabled || busy || sending}

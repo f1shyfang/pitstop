@@ -326,3 +326,36 @@ it("uses goal presence and the selected tool locally, respecting the library mes
   expect(screen.getByText(/define a measurable goal/)).toBeTruthy();
   await act(async () => {});
 });
+
+it("checks the final question when switching tools or typing a library command", async () => {
+  const fetcher = vi.fn(async () => Response.json({ usage: null }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<Composer workspace="Studio" />);
+  await act(async () => {});
+  const before = fetcher.mock.calls.length;
+  const input = screen.getByRole("textbox", {
+    name: "Message Guido",
+  }) as HTMLTextAreaElement;
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const long = "x".repeat(2001);
+  fireEvent.change(input, { target: { value: long } });
+  click("Post library");
+  expect(screen.getByRole("alert").textContent).toContain("2,000");
+  expect(
+    (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input.value).toBe(long);
+  click("Post library");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(input, { target: { value: `/posts ${long.slice(1)}` } });
+  click("Suggest a prompt");
+  expect(screen.getByText(/Shorten your message/)).toBeTruthy();
+  fireEvent.change(input, { target: { value: "/posts " } });
+  click("Find examples of technical product launches and cite the sources.");
+  expect(input.value).toContain("Find examples of technical product launches");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fetcher.mock.calls).toHaveLength(before);
+});

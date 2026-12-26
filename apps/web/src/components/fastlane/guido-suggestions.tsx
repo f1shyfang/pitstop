@@ -9,6 +9,7 @@ type Props = {
   task: string;
   message: string;
   limit: number;
+  canInsert?: (message: string) => boolean;
   disabled: boolean;
   onInsert: (message: string) => void;
 };
@@ -62,7 +63,8 @@ export function GuidoSuggestions(props: Props) {
     ? prompts(props).filter(
         (prompt) =>
           !message.includes(prompt) &&
-          message.length + separator.length + prompt.length <= limit,
+          message.length + separator.length + prompt.length <= limit &&
+          (props.canInsert?.(message + separator + prompt) ?? true),
       )
     : [];
   return (
