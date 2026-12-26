@@ -13,10 +13,12 @@ import {
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
+import { creativeDeletionNativeTarget } from "@/test/creative-deletion-native-target";
 import {
   captureFixtureOutcome,
   finishFixtureOutcome,
 } from "@/test/fixture-outcome";
+import { registeredMigrations } from "@/test/registered-native-migrations";
 import { createDrizzleProvisioningRunnerStore } from "./drizzle-provisioning-repository";
 import {
   provisioningEvents,
@@ -99,6 +101,39 @@ const pinnedRootPackageHash =
   "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9";
 const pinnedRunnerSourceHash =
   "dcf8c48eaadf73e7747fbf67ee8d4acd4bd1e34e881ebf38aaa08744f27abaa7";
+
+// Formatting 84fd38ae's pinned runner with the locked Biome version produces
+// the current file byte for byte. Keep the historical rehearsal pin separate.
+const canonicalRunnerSourceHash =
+  "d2a97f4e4803b94cdea1523ae4301b4dd369238f50d1200b11b3f6d3dbe37616";
+
+function canonicalConfig(env: Readonly<Record<string, string | undefined>>) {
+  const url = env.PROVISIONING_TUPLE_CANONICAL_URL;
+  if (url === undefined) return;
+  if (
+    Object.keys(env).some(
+      (key) =>
+        (key.startsWith("SLOWLANE_PROVISIONING_ORDINARY_TUPLE_") ||
+          key === "TEST_DATABASE_URL" ||
+          key === "TEST_DATABASE_URL_UNPOOLED") &&
+        env[key] !== undefined,
+    )
+  )
+    throw new Error("Ordinary tuple requires one dedicated test allocation");
+  const postmasterStart = env.PROVISIONING_TUPLE_POSTMASTER_START;
+  if (
+    !postmasterStart ||
+    postmasterStart.length < 10 ||
+    postmasterStart.length > 64
+  )
+    throw new Error("Ordinary tuple requires the attested server start");
+  return {
+    url,
+    target: creativeDeletionNativeTarget(url, env),
+    postmasterStart,
+  };
+}
+const canonical = canonicalConfig(process.env);
 
 type NativeConfig = {
   url: string;
@@ -192,7 +227,49 @@ function parseNativeConfig(input: {
   };
 }
 
+function testTarget() {
+  return (
+    canonical ??
+    parseNativeConfig({
+      url: nativeUrl,
+      databaseOid: nativeOid,
+      optIn: nativeOptIn,
+      serverCidr: nativeServerCidr,
+      serverPort: nativeServerPort,
+      postmasterStart: nativePostmasterStart,
+    })
+  );
+}
+
 describe("ordinary provisioning native target guard", () => {
+  it("rejects mixed, unallocated or unpinned canonical targets before connecting", () => {
+    const url = "postgres://tester@127.0.0.1:55432/test_ordinary_tuple";
+    const env = {
+      PROVISIONING_TUPLE_CANONICAL_URL: url,
+      PROVISIONING_TUPLE_POSTMASTER_START: "2026-10-26 00:00:00+00",
+    };
+    for (const key of [
+      "TEST_DATABASE_URL",
+      "TEST_DATABASE_URL_UNPOOLED",
+      "SLOWLANE_PROVISIONING_ORDINARY_TUPLE_DATABASE_URL",
+      "SLOWLANE_PROVISIONING_ORDINARY_TUPLE_NATIVE_OPT_IN",
+      "SLOWLANE_PROVISIONING_ORDINARY_TUPLE_EXPECTED_DATABASE_OID",
+    ])
+      expect(() => canonicalConfig({ ...env, [key]: url })).toThrow(
+        "one dedicated test allocation",
+      );
+    expect(() => canonicalConfig({ ...env, DATABASE_URL: url })).toThrow(
+      "must differ",
+    );
+    expect(() =>
+      canonicalConfig({
+        ...env,
+        PROVISIONING_TUPLE_POSTMASTER_START: undefined,
+      }),
+    ).toThrow("attested server start");
+    expect(() => canonicalConfig(env)).toThrow("allocation manifest");
+  });
+
   it("rejects password, URL overrides, wrong target, and unpinned server identity before connecting", () => {
     const common = {
       url: `postgres://slowlane_test@127.0.0.1:55432/${nativeTargetName}`,
@@ -255,12 +332,13 @@ describe("ordinary provisioning native target guard", () => {
 });
 
 describe.skipIf(
-  !nativeUrl ||
-    !nativeOid ||
-    !nativeServerCidr ||
-    !nativeServerPort ||
-    !nativePostmasterStart ||
-    nativeOptIn !== "root-approved-local-only",
+  !canonical &&
+    (!nativeUrl ||
+      !nativeOid ||
+      !nativeServerCidr ||
+      !nativeServerPort ||
+      !nativePostmasterStart ||
+      nativeOptIn !== "root-approved-local-only"),
 )("guarded native ordinary provisioning job tuple", () => {
   let admin: ReturnType<typeof postgres> | undefined;
   let client: ReturnType<typeof postgres> | undefined;
@@ -417,14 +495,7 @@ describe.skipIf(
   }
 
   function makeOwnedClient(applicationName: string) {
-    const config = parseNativeConfig({
-      url: nativeUrl,
-      databaseOid: nativeOid,
-      optIn: nativeOptIn,
-      serverCidr: nativeServerCidr,
-      serverPort: nativeServerPort,
-      postmasterStart: nativePostmasterStart,
-    });
+    const config = testTarget();
     const handle = postgres(config.url, {
       max: 1,
       prepare: false,
@@ -441,29 +512,49 @@ describe.skipIf(
     return handle;
   }
 
+  function matchesExpectedBackend(row: postgres.Row) {
+    if (canonical) {
+      canonical.target.assertIdentity({
+        directory: row.directory,
+        version: row.version,
+        database: row.database_name,
+        role: row.current_user,
+        address: row.address,
+        port: row.server_port,
+        oid: row.database_oid,
+      });
+      return (
+        row.postmaster_start === canonical.postmasterStart &&
+        row.session_user === row.current_user &&
+        row.database_owner === row.current_user
+      );
+    }
+    return (
+      row.database_name === nativeTargetName &&
+      row.database_oid === nativeOid &&
+      row.database_owner === "slowlane_test" &&
+      row.session_user === "slowlane_test" &&
+      row.current_user === "slowlane_test" &&
+      row.server_cidr === nativeServerCidr &&
+      row.server_port === Number(nativeServerPort) &&
+      row.postmaster_start === nativePostmasterStart
+    );
+  }
+
   async function trackOwnedBackend(
     handle: ReturnType<typeof postgres>,
     name: string,
   ) {
     const [row] = await guardedSql(handle)`
-				select pg_backend_pid() as pid,backend_start::text as backend_start,
+				select case when ${!!canonical}::boolean then current_setting('data_directory') end as directory,current_setting('server_version_num') as version,
+          host(inet_server_addr()) as address,pg_backend_pid() as pid,backend_start::text as backend_start,
 					current_database() as database_name,d.oid::text as database_oid,pg_get_userbyid(d.datdba) as database_owner,
 					session_user,current_user,application_name,
 					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
 					pg_postmaster_start_time()::text as postmaster_start
 				from pg_stat_activity a cross join pg_database d where d.datname=current_database() and a.pid=pg_backend_pid()
 			`;
-    if (
-      row?.database_name !== nativeTargetName ||
-      row.database_oid !== nativeOid ||
-      row.database_owner !== "slowlane_test" ||
-      row.session_user !== "slowlane_test" ||
-      row.current_user !== "slowlane_test" ||
-      row.application_name !== name ||
-      row.server_cidr !== nativeServerCidr ||
-      row.server_port !== Number(nativeServerPort) ||
-      row.postmaster_start !== nativePostmasterStart
-    )
+    if (!row || !matchesExpectedBackend(row) || row.application_name !== name)
       throw new Error("Owned native backend identity changed");
     ownedBackendPids.set(name, {
       pid: Number(row.pid),
@@ -511,7 +602,8 @@ describe.skipIf(
     if (!expected)
       throw new Error("Native admin PID ownership was not recorded");
     const [row] = await admin`
-				select pg_backend_pid() as pid,backend_start::text as backend_start,current_database() as database_name,d.oid::text as database_oid,
+				select case when ${!!canonical}::boolean then current_setting('data_directory') end as directory,current_setting('server_version_num') as version,
+          host(inet_server_addr()) as address,pg_backend_pid() as pid,backend_start::text as backend_start,current_database() as database_name,d.oid::text as database_oid,
 					session_user,current_user,pg_get_userbyid(d.datdba) as database_owner,
 					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
 					pg_postmaster_start_time()::text as postmaster_start,application_name
@@ -520,14 +612,7 @@ describe.skipIf(
     if (
       Number(row?.pid) !== expected.pid ||
       row.backend_start !== expected.backendStart ||
-      row.database_name !== nativeTargetName ||
-      row.database_oid !== nativeOid ||
-      row.session_user !== "slowlane_test" ||
-      row.current_user !== "slowlane_test" ||
-      row.database_owner !== "slowlane_test" ||
-      row.server_cidr !== nativeServerCidr ||
-      row.server_port !== Number(nativeServerPort) ||
-      row.postmaster_start !== nativePostmasterStart ||
+      !matchesExpectedBackend(row) ||
       row.application_name !== adminApplicationName
     )
       throw new Error(
@@ -651,6 +736,15 @@ describe.skipIf(
     };
   }
 
+  async function makeRetryDue(eventId: string) {
+    // PostgreSQL records microseconds while the runner reads milliseconds.
+    // A retry scheduled for now() can still be in the future at claim time.
+    const rows =
+      await currentClient()`update provisioning_outbox set status='pending',lease_owner=null,lease_until=null,
+      next_attempt_at=now()-interval '1 second' where event_id=${eventId} returning event_id`;
+    expect(rows).toEqual([{ event_id: eventId }]);
+  }
+
   async function deferIntentionalFixtureRetry(
     job: {
       id: string;
@@ -709,6 +803,7 @@ describe.skipIf(
 
   beforeAll(async () => {
     workDeadline = Date.now() + 180_000;
+    vi.stubGlobal("fetch", outbound);
     if (process.version !== "v24.22.1")
       throw new Error(
         "Ordinary tuple native fixture requires pinned Node v24.22.1",
@@ -727,14 +822,18 @@ describe.skipIf(
     );
     remainingWork("pinned pnpm version verification");
     const pnpmVersion = execFileSync(
-      "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
+      canonical
+        ? "pnpm"
+        : "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
       ["--version"],
       {
         encoding: "utf8",
         timeout: 2_000,
         env: {
           NODE_ENV: "test",
-          PATH: "/workspace/slowlane-toolchain/node_modules/.bin:/usr/bin:/bin",
+          PATH: canonical
+            ? process.env.PATH
+            : "/workspace/slowlane-toolchain/node_modules/.bin:/usr/bin:/bin",
           HOME: process.env.HOME ?? "/tmp",
           TMPDIR: "/tmp",
           TMP: "/tmp",
@@ -752,7 +851,7 @@ describe.skipIf(
       createHash("sha256").update(workspaceLock).digest("hex") !==
         pinnedLockHash ||
       createHash("sha256").update(runnerSource).digest("hex") !==
-        pinnedRunnerSourceHash ||
+        (canonical ? canonicalRunnerSourceHash : pinnedRunnerSourceHash) ||
       JSON.parse(rootPackage.toString("utf8")).packageManager !==
         "pnpm@12.14.0" ||
       pnpmVersion !== "12.14.0"
@@ -760,14 +859,8 @@ describe.skipIf(
       throw new Error(
         "Ordinary tuple dependency or package-manager pins changed",
       );
-    const config = parseNativeConfig({
-      url: nativeUrl,
-      databaseOid: nativeOid,
-      optIn: nativeOptIn,
-      serverCidr: nativeServerCidr,
-      serverPort: nativeServerPort,
-      postmasterStart: nativePostmasterStart,
-    });
+    const config = testTarget();
+    const registered = canonical ? await registeredMigrations() : undefined;
     const migrationTexts = await Promise.all(
       migrationFiles.map(async (file) => {
         const contents = await readFile(
@@ -793,8 +886,17 @@ describe.skipIf(
     });
     ownedConnections.add(admin);
     await trackOwnedBackend(admin, adminApplicationName);
-    remainingWork("native target identity query");
-    const [target] = await admin`
+    if ("target" in config) {
+      config.target.assertExtensions(
+        await guardedSql(admin)<
+          { extname: string; extversion: string; nspname: string }[]
+        >`
+          SELECT e.extname,e.extversion,n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+          WHERE e.extname IN ('vector','pgcrypto')`,
+      );
+    } else {
+      remainingWork("native target identity query");
+      const [target] = await admin`
 				select current_database() as database_name,d.oid::text as database_oid,
 					session_user as session_user,current_user as current_user,
 					pg_get_userbyid(d.datdba) as database_owner,
@@ -803,22 +905,22 @@ describe.skipIf(
 					pg_postmaster_start_time()::text as postmaster_start
 				from pg_database d where d.datname=current_database()
 			`;
-    if (
-      target?.database_name !== nativeTargetName ||
-      target.database_oid !== config.databaseOid ||
-      target.session_user !== "slowlane_test" ||
-      target.current_user !== "slowlane_test" ||
-      target.database_owner !== "slowlane_test" ||
-      target.version_num !== 180006 ||
-      target.server_cidr !== config.serverCidr ||
-      target.server_port !== config.serverPort ||
-      target.postmaster_start !== config.postmasterStart
-    )
-      throw new Error(
-        "Native server, database, postmaster, role, or owner identity changed",
-      );
-    remainingWork("native target profile query");
-    const [profile] = await admin`
+      if (
+        target?.database_name !== nativeTargetName ||
+        target.database_oid !== config.databaseOid ||
+        target.session_user !== "slowlane_test" ||
+        target.current_user !== "slowlane_test" ||
+        target.database_owner !== "slowlane_test" ||
+        target.version_num !== 180006 ||
+        target.server_cidr !== config.serverCidr ||
+        target.server_port !== config.serverPort ||
+        target.postmaster_start !== config.postmasterStart
+      )
+        throw new Error(
+          "Native server, database, postmaster, role, or owner identity changed",
+        );
+      remainingWork("native target profile query");
+      const [profile] = await admin`
 				select
 					(select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
 					 where n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg_toast%'
@@ -831,15 +933,16 @@ describe.skipIf(
 					(select count(*)::int from pg_namespace n where n.nspname not in ('pg_catalog','information_schema','public')
 					 and n.nspname not like 'pg_toast%') as user_schema_count
 			`;
-    if (
-      profile?.user_relation_count !== 0 ||
-      profile.user_function_count !== 0 ||
-      profile.user_type_count !== 0 ||
-      profile.user_schema_count !== 0
-    )
-      throw new Error(
-        "Native target database does not have the reviewed fresh profile",
-      );
+      if (
+        profile?.user_relation_count !== 0 ||
+        profile.user_function_count !== 0 ||
+        profile.user_type_count !== 0 ||
+        profile.user_schema_count !== 0
+      )
+        throw new Error(
+          "Native target database does not have the reviewed fresh profile",
+        );
+    }
     remainingWork("owned schema creation");
     await admin.unsafe(`create schema "${testSchema}"`);
     schemaCreated = true;
@@ -888,15 +991,33 @@ describe.skipIf(
     await trackOwnedBackend(observer, observerApplicationName);
     database = drizzle(guardedSql(client), { schema });
     binding.database = database as unknown as AppDb;
-    for (const [file, canonical] of migrationTexts) {
-      let migration = canonical;
-      if (file === "0002_identity_foundation.sql")
-        migration = migration.replaceAll('"public".', `"${testSchema}".`);
-      for (const statement of migration
-        .split(/-->\s*statement-breakpoint/g)
-        .map((part) => part.trim())
-        .filter(Boolean))
-        await currentClient().unsafe(statement);
+    if (registered) {
+      // The registered chain needs the same transaction for LOCK TABLE as
+      // the migrator. Expose public only for the two verified extensions.
+      await currentClient().begin(async (tx) => {
+        await tx.unsafe(`SET LOCAL search_path TO "${testSchema}",public`);
+        for (const migration of Object.values(registered)) {
+          const adapted = migration
+            .replaceAll('"public".', `"${testSchema}".`)
+            .replaceAll(/\bpublic\./g, `"${testSchema}".`);
+          for (const statement of adapted
+            .split(/-->\s*statement-breakpoint/g)
+            .map((part) => part.trim())
+            .filter(Boolean))
+            await tx.unsafe(statement);
+        }
+      });
+    } else {
+      for (const [file, source] of migrationTexts) {
+        let migration = source;
+        if (file === "0002_identity_foundation.sql")
+          migration = migration.replaceAll('"public".', `"${testSchema}".`);
+        for (const statement of migration
+          .split(/-->\s*statement-breakpoint/g)
+          .map((part) => part.trim())
+          .filter(Boolean))
+          await currentClient().unsafe(statement);
+      }
     }
     await currentClient().begin(async (tx) => {
       await tx`insert into users (id,email,clerk_user_id) values (${ownerId},'ordinary-tuple-owner@example.invalid','ordinary-tuple-owner')`;
@@ -911,7 +1032,6 @@ describe.skipIf(
     vi.stubEnv("INTERNAL_JOB_SCOPES", "provisioning.jobs.run");
     capability = serviceCapabilityForCli("provisioning.jobs.run");
     runner = await createRunner();
-    vi.stubGlobal("fetch", outbound);
   }, 180_000);
 
   afterAll(async () => {
@@ -978,6 +1098,7 @@ describe.skipIf(
         }
       }
       if (tasksDrained && fixtureConnectionsClosed && admin && schemaCreated) {
+        const ownedAdmin = admin;
         try {
           await awaitWithin(
             () => verifyAdminStillOwned(),
@@ -985,19 +1106,27 @@ describe.skipIf(
             "native admin ownership verification",
           );
           await awaitWithin(
-            () => admin!.unsafe(`drop schema "${testSchema}" cascade`),
+            () => ownedAdmin.unsafe(`drop schema "${testSchema}" cascade`),
             cleanupDeadline,
             "owned schema drop",
           );
           schemaCreated = false;
+          const [cleanup] = await awaitWithin(
+            async () =>
+              ownedAdmin`SELECT to_regnamespace(${testSchema}) IS NULL AS absent`,
+            cleanupDeadline,
+            "owned schema absence check",
+          );
+          expect(cleanup?.absent).toBe(true);
         } catch (error) {
           cleanupErrors.push(error);
         }
       }
       if (admin) {
+        const ownedAdmin = admin;
         try {
           await awaitWithin(
-            () => admin!.end({ timeout: 5 }),
+            () => ownedAdmin.end({ timeout: 5 }),
             cleanupDeadline,
             "owned admin connection close",
           );
@@ -2177,7 +2306,7 @@ describe.skipIf(
         "ordinary capture was not claimed before lookup exclusion check",
       );
     await claimStore.recordPaymentCapture(job, { status: "unknown" });
-    await currentClient()`update provisioning_outbox set status='pending',lease_owner=null,lease_until=null,next_attempt_at=now() where event_id=${tuple.eventId}`;
+    await makeRetryDue(tuple.eventId);
     const before = {
       order: await currentDb()
         .select()
@@ -2230,7 +2359,7 @@ describe.skipIf(
     await currentClient()`update provisioning_operations set dispatch_status='unknown' where operation_id=${tuple.operationId}`;
     const claimStore = runner ?? (await createRunner());
     const claimLookup = async () => {
-      await currentClient()`update provisioning_outbox set status='pending',lease_owner=null,lease_until=null,next_attempt_at=now() where event_id=${tuple.eventId}`;
+      await makeRetryDue(tuple.eventId);
       await currentClient()`update provisioning_operations set dispatch_status='unknown',lease_owner=null,lease_until=null where operation_id=${tuple.operationId}`;
       const job = await claimStore.claimNext({
         workerId: "ordinary-supplier-control",
