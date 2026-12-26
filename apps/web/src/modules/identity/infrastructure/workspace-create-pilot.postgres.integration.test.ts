@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -6,22 +7,34 @@ import {
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
 } from "@/modules/billing/domain/pilot-policy";
+import {
+  identityNativeTarget,
+  migrateIdentitySchema,
+} from "./identity-native.test-fixture";
 
 vi.mock("@/lib/auth/actor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth/actor")>();
   return { ...actual, requireActor: vi.fn(), provisionActor: vi.fn() };
 });
 
-const connectionString = process.env.PILOT_IDENTITY_WORKSPACE_TEST_DATABASE_URL;
+const canonical = identityNativeTarget();
+const connectionString =
+  canonical?.raw ?? process.env.PILOT_IDENTITY_WORKSPACE_TEST_DATABASE_URL;
 const native = describe.skipIf(!connectionString)(
   "atomic workspace creation through the default route and pilot composition",
   () => {
+    const schema = `pilot_workspace_${randomUUID().replaceAll("-", "")}`;
     function targetConnectionString() {
       if (!connectionString)
         throw new Error("Missing explicit pilot workspace test database.");
-      return connectionString;
+      if (!canonical) return connectionString;
+      const url = new URL(connectionString);
+      url.searchParams.set("options", `-c search_path=${schema},public`);
+      url.searchParams.set("application_name", schema);
+      return url.toString();
     }
     let admin: ReturnType<typeof postgres>;
+    let schemaCreated = false;
     let post: typeof import("@/app/api/identity/workspaces/route").POST;
     let bootstrapPost: typeof import("@/app/api/identity/bootstrap/route").POST;
     let list: typeof import("@/app/api/identity/workspaces/route").GET;
@@ -39,6 +52,9 @@ const native = describe.skipIf(!connectionString)(
     let actorId: string;
 
     beforeAll(async () => {
+      originalDatabaseUrl = process.env.DATABASE_URL;
+      originalDatabaseUrlUnpooled = process.env.DATABASE_URL_UNPOOLED;
+      originalAppOrigin = process.env.APP_ORIGIN;
       if (!connectionString)
         throw new Error("Missing explicit pilot workspace test database.");
       const url = new URL(connectionString);
@@ -50,46 +66,64 @@ const native = describe.skipIf(!connectionString)(
         );
       }
 
-      admin = postgres(connectionString, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: { statement_timeout: 10_000, lock_timeout: 5_000 },
-      });
-      const [identity] = await admin<
-        {
-          database: string;
-          role: string;
-          address: string;
-          port: number;
-          oid: string;
-        }[]
-      >`
+      if (canonical) {
+        admin = postgres(connectionString, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          onnotice: () => {},
+          connection: {
+            search_path: schema,
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+          },
+        });
+        await canonical.attest(admin);
+        await admin.unsafe(`create schema "${schema}"`);
+        schemaCreated = true;
+        await migrateIdentitySchema(admin, schema);
+      } else {
+        admin = postgres(connectionString, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: { statement_timeout: 10_000, lock_timeout: 5_000 },
+        });
+        const [identity] = await admin<
+          {
+            database: string;
+            role: string;
+            address: string;
+            port: number;
+            oid: string;
+          }[]
+        >`
         select current_database() as database,
                current_user as role,
                host(inet_server_addr()) as address,
                inet_server_port() as port,
                (select oid from pg_database where datname = current_database())::text as oid
       `;
-      if (
-        identity.database !== databaseName ||
-        identity.role !== decodeURIComponent(url.username) ||
-        !["127.0.0.1", "::1"].includes(identity.address) ||
-        identity.port !== Number(url.port)
-      ) {
-        throw new Error(
-          `Connected native test database identity did not match its explicit loopback allocation: ${JSON.stringify(identity)}.`,
-        );
-      }
-      if (
-        databaseName === "test_mvp_workspace_20261105" &&
-        (identity.role !== "backend_test" ||
-          identity.port !== 55484 ||
-          identity.oid !== "121742")
-      ) {
-        throw new Error(
-          "The allocated MVP workspace test database no longer matches its recorded local identity.",
-        );
+        if (
+          identity.database !== databaseName ||
+          identity.role !== decodeURIComponent(url.username) ||
+          !["127.0.0.1", "::1"].includes(identity.address) ||
+          identity.port !== Number(url.port)
+        ) {
+          throw new Error(
+            `Connected native test database identity did not match its explicit loopback allocation: ${JSON.stringify(identity)}.`,
+          );
+        }
+        if (
+          databaseName === "test_mvp_workspace_20261105" &&
+          (identity.role !== "backend_test" ||
+            identity.port !== 55484 ||
+            identity.oid !== "121742")
+        ) {
+          throw new Error(
+            "The allocated MVP workspace test database no longer matches its recorded local identity.",
+          );
+        }
       }
       const [policy] = await admin<{ installed: number }[]>`
         select count(*)::int as installed
@@ -113,10 +147,7 @@ const native = describe.skipIf(!connectionString)(
         sessionId: `session_${randomUUID()}`,
       } as Actor;
 
-      originalDatabaseUrl = process.env.DATABASE_URL;
-      originalDatabaseUrlUnpooled = process.env.DATABASE_URL_UNPOOLED;
-      originalAppOrigin = process.env.APP_ORIGIN;
-      process.env.DATABASE_URL = connectionString;
+      process.env.DATABASE_URL = targetConnectionString();
       delete process.env.DATABASE_URL_UNPOOLED;
       process.env.APP_ORIGIN = "http://localhost:3000";
       actorModule = await import("@/lib/auth/actor");
@@ -135,6 +166,12 @@ const native = describe.skipIf(!connectionString)(
         "@/app/api/identity/bootstrap/route"
       ));
       ({ closeDb, getDb } = await import("@/lib/db"));
+      if (canonical) {
+        const [session] = await getDb().execute(
+          sql`select current_schema() as namespace, current_setting('application_name') as app`,
+        );
+        expect(session).toMatchObject({ namespace: schema, app: schema });
+      }
       ({
         transferOwnershipWithDb: transferOwnership,
         removeMemberWithDb: removeMember,
@@ -143,7 +180,14 @@ const native = describe.skipIf(!connectionString)(
 
     afterAll(async () => {
       if (closeDb) await closeDb();
-      if (admin) await admin.end({ timeout: 5 });
+      if (admin) {
+        try {
+          if (schemaCreated)
+            await admin.unsafe(`drop schema "${schema}" cascade`);
+        } finally {
+          await admin.end({ timeout: 5 });
+        }
+      }
       if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = originalDatabaseUrl;
       if (originalDatabaseUrlUnpooled === undefined)
@@ -219,17 +263,24 @@ const native = describe.skipIf(!connectionString)(
       );
     }
 
-    async function waitForActorLockWaiters(expected: number) {
+    async function waitForActorLockWaiters(
+      blockerPid: number,
+      expected: number,
+    ) {
       const deadline = Date.now() + 10_000;
       while (Date.now() < deadline) {
         const [row] = await admin<{ waiters: number }[]>`
-          select count(*)::int as waiters
-            from pg_stat_activity
-           where datname=current_database()
-             and wait_event_type='Lock'
-             and query ilike '%identity_preferences%'
+          with recursive owned(pid) as (
+            select ${blockerPid}::int
+            union
+            select a.pid from pg_stat_activity a join owned o on o.pid=any(pg_blocking_pids(a.pid))
+             where a.datname=current_database() and a.usename=current_user
+               and (${!canonical}::boolean or a.application_name=${schema})
+               and a.wait_event_type='Lock' and a.query ilike '%identity_preferences%'
+          )
+          select count(*)::int as waiters from owned where pid<>${blockerPid}
         `;
-        if (row.waiters >= expected) return;
+        if (row.waiters === expected) return;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       throw new Error(`Expected ${expected} observed actor-lock waiters.`);
@@ -432,6 +483,15 @@ const native = describe.skipIf(!connectionString)(
         );
         expect(summary.status).toBe(200);
         expect(summary.headers.get("cache-control")).toBe("private, no-store");
+        // The default composition now collects publishing connections. An empty
+        // workspace has a verified zero both in its opening snapshot and API.
+        const opening =
+          await admin`select totals_state, used::text, held::text, reason
+          from billing_pilot_opening_meter_snapshots
+          where workspace_id=${workspaceId} and meter='publishing.connections'`;
+        expect(opening).toEqual([
+          { totals_state: "verified", used: "0", held: "0", reason: null },
+        ]);
         const body = await summary.json();
         expect(body.data).toMatchObject({
           state: "active",
@@ -444,7 +504,7 @@ const native = describe.skipIf(!connectionString)(
             },
             "publishing.connections": {
               kind: "capacity",
-              totals: { state: "unavailable", used: null, held: null },
+              totals: { state: "verified", used: "0", held: "0" },
             },
           },
         });
@@ -574,48 +634,57 @@ const native = describe.skipIf(!connectionString)(
     }, 15_000);
 
     it("serializes competing final-slot create operations and create versus explicit enrollment", async () => {
+      const compete = async (
+        raceActor: Actor,
+        startFirst: () => Promise<Response>,
+        startSecond: () => Promise<Response>,
+      ) => {
+        const blocker = postgres(targetConnectionString(), {
+          max: 1,
+          prepare: false,
+          connect_timeout: 5,
+          connection: {
+            application_name: `pilot-race-blocker-${randomUUID()}`,
+            lock_timeout: 5_000,
+            statement_timeout: 10_000,
+            idle_in_transaction_session_timeout: 25_000,
+          },
+        });
+        const attempts: Promise<Response>[] = [];
+        try {
+          // The two requests must both be waiting on this transaction before
+          // the blocker commits. An observation failure releases it by rollback.
+          await blocker.begin(async (tx) => {
+            const rows =
+              await tx`select pg_backend_pid() as pid from identity_preferences where user_id=${raceActor.userId} for update`;
+            expect(rows).toHaveLength(1);
+            attempts.push(startFirst());
+            await waitForActorLockWaiters(rows[0].pid, 1);
+            attempts.push(startSecond());
+            await waitForActorLockWaiters(rows[0].pid, 2);
+          });
+          const responses = await Promise.all(attempts);
+          expect(responses.map((response) => response.status).sort()).toEqual([
+            200, 409,
+          ]);
+          const slots = await admin<{ count: number }[]>`
+            select count(*)::int as count from billing_pilot_actor_slots where actor_id=${raceActor.userId}
+          `;
+          expect(slots[0].count).toBe(2);
+        } finally {
+          await Promise.allSettled(attempts);
+          await blocker.end({ timeout: 5 });
+        }
+      };
       const runCreateCompetition = async () => {
         const raceActor = await registerActor();
         authenticateAs(raceActor);
         expect(
           (await create(`race seed ${randomUUID()}`, randomUUID())).status,
         ).toBe(200);
-        const blocker = postgres(targetConnectionString(), {
-          max: 1,
-          prepare: false,
-          connection: {
-            application_name: `pilot-create-race-blocker-${randomUUID()}`,
-          },
-        });
-        let release!: () => void;
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        let locked!: () => void;
-        const acquired = new Promise<void>((resolve) => {
-          locked = resolve;
-        });
-        const lockTransaction = blocker.begin(async (tx) => {
-          await tx`select user_id from identity_preferences where user_id=${raceActor.userId} for update`;
-          locked();
-          await held;
-        });
-        await acquired;
-        const first = create(`race candidate ${randomUUID()}`, randomUUID());
-        await waitForActorLockWaiters(1);
-        const second = create(`race candidate ${randomUUID()}`, randomUUID());
-        await waitForActorLockWaiters(2);
-        release();
-        const responses = await Promise.all([first, second]);
-        await lockTransaction;
-        await blocker.end({ timeout: 5 });
-        expect(responses.map((response) => response.status).sort()).toEqual([
-          200, 409,
-        ]);
-        const slots = await admin<{ count: number }[]>`
-          select count(*)::int as count from billing_pilot_actor_slots where actor_id=${raceActor.userId}
-        `;
-        expect(slots[0].count).toBe(2);
+        const start = () =>
+          create(`race candidate ${randomUUID()}`, randomUUID());
+        await compete(raceActor, start, start);
       };
       const runObservedRace = async (firstKind: "create" | "enroll") => {
         const raceActor = await registerActor();
@@ -626,27 +695,6 @@ const native = describe.skipIf(!connectionString)(
           raceActor,
           `legacy enrollment ${randomUUID()}`,
         );
-        const blocker = postgres(targetConnectionString(), {
-          max: 1,
-          prepare: false,
-          connection: {
-            application_name: `pilot-race-blocker-${randomUUID()}`,
-          },
-        });
-        let release!: () => void;
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        let locked!: () => void;
-        const acquired = new Promise<void>((resolve) => {
-          locked = resolve;
-        });
-        const lockTransaction = blocker.begin(async (tx) => {
-          await tx`select user_id from identity_preferences where user_id=${raceActor.userId} for update`;
-          locked();
-          await held;
-        });
-        await acquired;
         const createOne = () =>
           create(`race candidate ${randomUUID()}`, randomUUID());
         const enrollOne = () =>
@@ -655,21 +703,7 @@ const native = describe.skipIf(!connectionString)(
           });
         const startFirst = firstKind === "create" ? createOne : enrollOne;
         const startSecond = firstKind === "create" ? enrollOne : createOne;
-        const first = startFirst();
-        await waitForActorLockWaiters(1);
-        const second = startSecond();
-        await waitForActorLockWaiters(2);
-        release();
-        const responses = await Promise.all([first, second]);
-        await lockTransaction;
-        await blocker.end({ timeout: 5 });
-        expect(responses.map((response) => response.status).sort()).toEqual([
-          200, 409,
-        ]);
-        const slots = await admin<{ count: number }[]>`
-          select count(*)::int as count from billing_pilot_actor_slots where actor_id=${raceActor.userId}
-        `;
-        expect(slots[0].count).toBe(2);
+        await compete(raceActor, startFirst, startSecond);
       };
 
       await runCreateCompetition();

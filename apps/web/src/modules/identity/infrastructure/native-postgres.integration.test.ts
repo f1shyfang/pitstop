@@ -37,13 +37,17 @@ import {
   transferOwnershipWithDb,
 } from "@/modules/identity/application/workspaces";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
+import { identityNativeTarget } from "@/modules/identity/infrastructure/identity-native.test-fixture";
 import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
 
-const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
+const canonical = identityNativeTarget();
+const connectionString =
+  canonical?.raw ?? process.env.TEST_DATABASE_URL_UNPOOLED;
 const native = describe.skipIf(!connectionString)(
   "identity foundation on isolated native PostgreSQL",
   () => {
     let admin: ReturnType<typeof postgres>;
+    let schemaCreated = false;
     let db: ReturnType<typeof postgres>;
     let serviceClientOne: ReturnType<typeof postgres>;
     let serviceClientTwo: ReturnType<typeof postgres>;
@@ -79,41 +83,44 @@ const native = describe.skipIf(!connectionString)(
         prepare: false,
         connect_timeout: 10,
       });
-      const [identity] = await admin<
-        {
-          database: string;
-          role: string;
-          address: string;
-          port: number;
-          oid: string;
-        }[]
-      >`
+      if (canonical) await canonical.attest(admin);
+      else {
+        const [identity] = await admin<
+          {
+            database: string;
+            role: string;
+            address: string;
+            port: number;
+            oid: string;
+          }[]
+        >`
         select current_database() as database,
                current_user as role,
                host(inet_server_addr()) as address,
                inet_server_port() as port,
                (select oid from pg_database where datname=current_database())::text as oid
       `;
-      if (
-        identity.database !== databaseName ||
-        identity.role !== decodeURIComponent(url.username) ||
-        (githubPostgresService
-          ? !identity.address
-          : !["127.0.0.1", "::1"].includes(identity.address)) ||
-        identity.port !== Number(url.port)
-      )
-        throw new Error(
-          `Native identity test database identity did not match its explicit allocation: ${JSON.stringify(identity)}.`,
-        );
-      if (
-        databaseName === "test_identitycanonical_20261105" &&
-        (identity.role !== "backend_test" ||
-          identity.port !== 55484 ||
-          identity.oid !== "126576")
-      )
-        throw new Error(
-          "Allocated identity canonical test database no longer matches its recorded local identity.",
-        );
+        if (
+          identity.database !== databaseName ||
+          identity.role !== decodeURIComponent(url.username) ||
+          (githubPostgresService
+            ? !identity.address
+            : !["127.0.0.1", "::1"].includes(identity.address)) ||
+          identity.port !== Number(url.port)
+        )
+          throw new Error(
+            `Native identity test database identity did not match its explicit allocation: ${JSON.stringify(identity)}.`,
+          );
+        if (
+          databaseName === "test_identitycanonical_20261105" &&
+          (identity.role !== "backend_test" ||
+            identity.port !== 55484 ||
+            identity.oid !== "126576")
+        )
+          throw new Error(
+            "Allocated identity canonical test database no longer matches its recorded local identity.",
+          );
+      }
       const installedExtensions = await admin<
         {
           extname: string;
@@ -136,6 +143,7 @@ const native = describe.skipIf(!connectionString)(
           "Native identity test database must have pgcrypto and vector installed in public.",
         );
       await admin.unsafe(`create schema "${schema}"`);
+      schemaCreated = true;
       db = postgres(connectionString, {
         max: 4,
         prepare: false,
@@ -222,8 +230,12 @@ const native = describe.skipIf(!connectionString)(
       if (serviceClientTwo) await serviceClientTwo.end({ timeout: 5 });
       if (db) await db.end({ timeout: 5 });
       if (admin) {
-        await admin.unsafe(`drop schema if exists "${schema}" cascade`);
-        await admin.end({ timeout: 5 });
+        try {
+          if (schemaCreated)
+            await admin.unsafe(`drop schema if exists "${schema}" cascade`);
+        } finally {
+          await admin.end({ timeout: 5 });
+        }
       }
     });
 
