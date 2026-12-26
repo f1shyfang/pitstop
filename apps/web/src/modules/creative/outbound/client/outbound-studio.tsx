@@ -3,18 +3,15 @@
 import { useState } from "react";
 import type { Quote } from "../application/billing";
 import type { StudioActions } from "../application/service";
-import {
-  type Context,
-  type Mode,
-  type Slot,
-  slotsForMode,
-} from "../domain/model";
+import { type Context, type Slot, slotsForMode } from "../domain/model";
 import {
   capForSlot,
   codePointCount,
   structuralFindings,
 } from "../domain/policies";
 import type { StudioDraft } from "../infrastructure/drafts";
+
+import { ContextEditor, Evidence } from "./context-editor";
 
 const labels = {
   note: "Connection note",
@@ -35,23 +32,45 @@ export function OutboundStudio({ scopeKey, actions }: Props) {
 }
 
 function Session({ actions }: Pick<Props, "actions">) {
-  const [mode, setMode] = useState<Mode>("connection_request");
-  const [context, setContext] = useState<Context>();
+  const [revising, setRevising] = useState(false);
+  const [saved, setSaved] =
+    useState<Awaited<ReturnType<StudioActions["saved"]>>>();
+  const [source, setSource] = useState<Context>();
   const [view, setView] = useState<StudioDraft>();
-  const [offer, setOffer] = useState<{ quote: Quote; key: string }>();
+  const [offer, setOffer] = useState<{
+    quote: Quote;
+    key: string;
+    target?: Slot;
+  }>();
   const [pendingJob, setPendingJob] = useState<string>();
   const [status, setStatus] = useState<string>();
   const [edit, setEdit] = useState<{ slot: Slot; text: string }>();
   const [output, setOutput] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState(false);
+  if (lost)
+    return (
+      <p role="alert">
+        Access to this draft is no longer available. Reopen the workspace.
+      </p>
+    );
   async function run(task: () => Promise<void>) {
     setBusy(true);
     setFailed(false);
     setOutput(undefined);
     try {
       await task();
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        ["NOT_FOUND", "UNAUTHENTICATED", "FORBIDDEN"].includes(
+          String(error.code),
+        )
+      ) {
+        setLost(true);
+      }
       setFailed(true);
     } finally {
       setBusy(false);
@@ -59,29 +78,62 @@ function Session({ actions }: Pick<Props, "actions">) {
   }
   function replace(next: StudioDraft) {
     setView(next);
+    setSource(undefined);
+    setSaved(undefined);
+    setRevising(false);
     setEdit(undefined);
     setOffer(undefined);
   }
-  async function refresh(jobId: string, draftId: string) {
-    const state = await actions.status(jobId);
-    if (["succeeded", "failed", "cancelled", "blocked"].includes(state)) {
-      replace(await actions.read(draftId));
-      setPendingJob(undefined);
-    }
-    setStatus(state);
+  async function resume(id: string) {
+    const { view, job } = await actions.resume(id);
+    replace(view);
+    setPendingJob(
+      job && ["queued", "running", "settling"].includes(job.state)
+        ? job.id
+        : undefined,
+    );
+    setStatus(job?.state);
   }
-  function editor({ draft, checks, choices }: StudioDraft) {
+  function editor({
+    draft,
+    checks,
+    choices,
+    context,
+    generatedIds,
+  }: StudioDraft) {
+    const blocked = context.status !== "clear";
+    const otherMode =
+      draft.mode === "connection_request"
+        ? "existing_connection"
+        : "connection_request";
+    const quote = (target?: Slot) =>
+      run(async () =>
+        setOffer({
+          quote: await actions.quote(draft.id, draft.version, target),
+          target,
+          key: crypto.randomUUID(),
+        }),
+      );
     const { id, version } = draft;
     const slots = slotsForMode(draft.mode);
     return (
       <>
+        <h3>
+          {context.prospectSnapshot.name} —{" "}
+          {draft.mode === "connection_request"
+            ? "Connection request"
+            : "Existing connection"}
+        </h3>
+        {blocked && (
+          <p role="alert">
+            Conflicting context. Resolve the statements before generation or
+            acceptance.
+          </p>
+        )}
         {status && <p role="status">Generation {status}</p>}
         {pendingJob ? (
           <>
-            <button
-              type="button"
-              onClick={() => run(() => refresh(pendingJob, id))}
-            >
+            <button type="button" onClick={() => run(() => resume(id))}>
               Check progress
             </button>
             <button
@@ -89,7 +141,7 @@ function Session({ actions }: Pick<Props, "actions">) {
               onClick={() =>
                 run(async () => {
                   await actions.cancel(pendingJob);
-                  await refresh(pendingJob, id);
+                  await resume(id);
                 })
               }
             >
@@ -101,26 +153,65 @@ function Session({ actions }: Pick<Props, "actions">) {
             <button
               type="button"
               disabled={!!edit}
-              onClick={() => run(async () => replace(await actions.read(id)))}
+              onClick={() => run(() => resume(id))}
             >
               Reload draft
             </button>
             <button
               type="button"
-              disabled={!!edit}
+              disabled={!!edit || blocked}
               onClick={() =>
-                run(async () =>
-                  setOffer({
-                    quote: await actions.quote(id, version),
-                    key: crypto.randomUUID(),
-                  }),
-                )
+                run(async () => {
+                  replace(
+                    await actions.confirm(
+                      context.id,
+                      context.reviewVersion,
+                      otherMode,
+                    ),
+                  );
+                  setStatus(undefined);
+                })
               }
+            >
+              Start separate{" "}
+              {otherMode === "existing_connection"
+                ? "existing connection"
+                : "connection request"}{" "}
+              draft
+            </button>
+            <button
+              type="button"
+              disabled={!!edit}
+              onClick={() => {
+                setSaved(undefined);
+                setRevising(true);
+                setOutput(undefined);
+                setOffer(undefined);
+              }}
+            >
+              Revise context
+            </button>
+            <button
+              type="button"
+              disabled={!!edit || blocked}
+              onClick={() => quote()}
             >
               Get generation quote
             </button>
+            {source && (
+              <aside>
+                <h4>Original generation context</h4>
+                <Evidence context={source} />
+                <button type="button" onClick={() => setSource(undefined)}>
+                  Close evidence
+                </button>
+              </aside>
+            )}
             {offer && (
               <p>
+                {offer.target
+                  ? `One alternative for ${labels[offer.target]}. `
+                  : "Full set. "}
                 Quote expires {offer.quote.expiresAt}.{" "}
                 <button
                   type="button"
@@ -133,7 +224,9 @@ function Session({ actions }: Pick<Props, "actions">) {
                         offer.quote,
                         offer.key,
                         true,
+                        offer.target,
                       );
+                      setSaved(undefined);
                       setPendingJob(job);
                       setOffer(undefined);
                       setStatus("queued");
@@ -162,6 +255,30 @@ function Session({ actions }: Pick<Props, "actions">) {
                 <fieldset key={slot} disabled={!ready || (!!edit && !editing)}>
                   <legend>{labels[slot]}</legend>
                   {!ready && <p>Accept earlier steps first.</p>}
+                  {current && i > 0 && !accepted && !check && (
+                    <p>Review after earlier message changed.</p>
+                  )}
+                  {choices.some((c) => c.slot === slot) && (
+                    <button
+                      type="button"
+                      disabled={!!edit || blocked}
+                      onClick={() => quote(slot)}
+                    >
+                      Quote one alternative for {labels[slot]}
+                    </button>
+                  )}
+                  {current && generatedIds.includes(current.id) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        run(async () =>
+                          setSource(await actions.source(id, current.id)),
+                        )
+                      }
+                    >
+                      Inspect generation context
+                    </button>
+                  )}
                   {choices
                     .filter((c) => c.slot === slot && c.id !== current?.id)
                     .map((c) => (
@@ -210,6 +327,8 @@ function Session({ actions }: Pick<Props, "actions">) {
                         Discard changes
                       </button>
                     </>
+                  ) : blocked ? (
+                    <p>Resolve context first.</p>
                   ) : accepted ? (
                     <p>Accepted</p>
                   ) : check ? (
@@ -261,7 +380,9 @@ function Session({ actions }: Pick<Props, "actions">) {
             })}
             <button
               type="button"
-              disabled={!!edit || !slots.every((s) => draft.acceptances[s])}
+              disabled={
+                blocked || !!edit || !slots.every((s) => draft.acceptances[s])
+              }
               onClick={() =>
                 run(async () => setOutput(await actions.export(id, version)))
               }
@@ -281,7 +402,7 @@ function Session({ actions }: Pick<Props, "actions">) {
     );
   }
   return (
-    <section>
+    <section aria-busy={busy}>
       <h2>LinkedIn draft rehearsal</h2>
       <p>Use fictional details only. No message is sent.</p>
       {failed && (
@@ -291,120 +412,73 @@ function Session({ actions }: Pick<Props, "actions">) {
         </p>
       )}
       <fieldset disabled={busy}>
-        {view ? (
+        {!revising && !pendingJob && (
+          <button
+            type="button"
+            disabled={!!edit}
+            onClick={() => run(async () => setSaved(await actions.saved()))}
+          >
+            Saved drafts
+          </button>
+        )}
+        {saved && (
+          <section>
+            <h3>Saved drafts</h3>
+            {!saved.items.length && <p>No saved drafts</p>}
+            {saved.items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                disabled={!!edit}
+                onClick={() => run(() => resume(item.id))}
+              >
+                Open {item.recipient} —{" "}
+                {item.mode === "connection_request"
+                  ? "Connection request"
+                  : "Existing connection"}
+              </button>
+            ))}
+            {saved.offset > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  run(async () =>
+                    setSaved(
+                      await actions.saved(Math.max(0, saved.offset - 25)),
+                    ),
+                  )
+                }
+              >
+                Previous drafts
+              </button>
+            )}
+            {saved.more && (
+              <button
+                type="button"
+                onClick={() =>
+                  run(async () =>
+                    setSaved(await actions.saved(saved.offset + 25)),
+                  )
+                }
+              >
+                More drafts
+              </button>
+            )}
+            <button type="button" onClick={() => setSaved(undefined)}>
+              Close list
+            </button>
+          </section>
+        )}
+        {view && !revising ? (
           editor(view)
         ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              const field = (key: string) => String(data.get(key) ?? "").trim();
-              void run(async () =>
-                setContext(
-                  await actions.prepare(
-                    {
-                      sender: field("sender"),
-                      offer: field("offer"),
-                      cta: field("cta"),
-                      audience: field("audience"),
-                      tone: "conversational",
-                      language: "en",
-                      facts: [],
-                    },
-                    {
-                      name: field("name"),
-                      role: field("role"),
-                      company: field("company"),
-                      facts: [],
-                    },
-                  ),
-                ),
-              );
-            }}
-          >
-            <fieldset disabled={!!context}>
-              <label>
-                Sender
-                <input name="sender" required maxLength={200} />
-              </label>
-              <label>
-                Offer
-                <input name="offer" required maxLength={1000} />
-              </label>
-              <label>
-                Audience
-                <input name="audience" maxLength={1000} />
-              </label>
-              <label>
-                Call to action
-                <input name="cta" required maxLength={1000} />
-              </label>
-              <label>
-                Recipient
-                <input name="name" required maxLength={200} />
-              </label>
-              <label>
-                Role
-                <input name="role" maxLength={200} />
-              </label>
-              <label>
-                Company
-                <input name="company" maxLength={200} />
-              </label>
-              <p>Provide a role or company.</p>
-              <label>
-                Format
-                <select
-                  value={mode}
-                  onChange={(event) =>
-                    setMode(
-                      event.target.value === "existing_connection"
-                        ? "existing_connection"
-                        : "connection_request",
-                    )
-                  }
-                >
-                  <option value="connection_request">Connection request</option>
-                  <option value="existing_connection">
-                    Existing connection
-                  </option>
-                </select>
-              </label>
-              <button type="submit">Review context</button>
-            </fieldset>
-            {context && (
-              <>
-                <p>Review result — {context.status}</p>
-                {context.conflicts.map((c) => (
-                  <p key={c.id}>{c.reason}</p>
-                ))}
-                {context.reviewFindings?.map((f) => (
-                  <p key={f.id}>{f.message}</p>
-                ))}
-                <button type="button" onClick={() => setContext(undefined)}>
-                  Revise details
-                </button>
-                {context.status === "clear" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(async () =>
-                        replace(
-                          await actions.confirm(
-                            context.id,
-                            context.reviewVersion,
-                            mode,
-                          ),
-                        ),
-                      )
-                    }
-                  >
-                    Confirm context
-                  </button>
-                )}
-              </>
-            )}
-          </form>
+          <ContextEditor
+            actions={actions}
+            current={view}
+            run={run}
+            complete={replace}
+            cancel={() => setRevising(false)}
+          />
         )}
       </fieldset>
     </section>

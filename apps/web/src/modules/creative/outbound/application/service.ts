@@ -10,14 +10,17 @@ import { identityMemberships } from "@/lib/db/schema";
 import { decideAdmission } from "../domain/execution";
 import {
   type Brief,
+  type Context,
   type Mode,
   type Prospect,
+  type Resolution,
   type Slot,
   slotsForMode,
   type TextRevision,
 } from "../domain/model";
 import {
   acceptRevision,
+  adoptContext,
   affectedSlots,
   assertReviewReferences,
   canonicalGenerationFingerprint,
@@ -27,6 +30,7 @@ import {
   generationFingerprint,
   precedingRevisions,
   providerContext,
+  resolveContext,
   reviewContext,
   structuralFindings,
   validationIdentity,
@@ -36,6 +40,7 @@ import {
   contextSchema,
   modeSchema,
   prospectSchema,
+  resolutionSchema,
   savedTextSchema,
   semanticReviewSchema,
   slotSchema,
@@ -43,13 +48,16 @@ import {
 } from "../domain/schemas";
 import {
   advanceDraft,
+  blockContext,
   createContext,
   digest,
   insertRevision,
+  latestGeneration,
   readContext,
   readDraft,
   type Scope,
   type StudioDraft,
+  savedDrafts,
 } from "../infrastructure/drafts";
 import {
   outboundAcceptances as acceptances,
@@ -182,9 +190,21 @@ export function createOutboundStudio(
     if (view.draft.version !== expectedVersion) throw conflict();
     return view;
   }
-  async function generation(tx: AppTx, id: string, version: number) {
-    const { context, draft } = await current(tx, id, version);
+  async function generation(
+    tx: AppTx,
+    id: string,
+    version: number,
+    target?: Slot,
+  ) {
+    const { context, draft, choices } = await current(tx, id, version);
     providerContext(context);
+    if (target !== undefined) {
+      slotSchema.parse(target);
+      if (!choices.some((c) => c.slot === target))
+        throw conflict(
+          "Generate or save the step before requesting an alternative.",
+        );
+    }
     const [membership] = await tx
       .select({ id: identityMemberships.id })
       .from(identityMemberships)
@@ -199,13 +219,16 @@ export function createOutboundStudio(
       draft,
       context,
       fixture.version,
-      slotsForMode(draft.mode),
+      target ? [target] : slotsForMode(draft.mode),
     );
     const payload = JSON.stringify([
       actor.userId,
       workspaceId,
       membership.id,
       version,
+      // A complete connection-request set and one new note have identical
+      // slot lists. Bind the scope separately to avoid a quote substitution.
+      target ?? null,
       canonicalGenerationFingerprint(fingerprint),
     ]);
     return { draft, fingerprint, payload, membershipId: membership.id };
@@ -243,57 +266,216 @@ export function createOutboundStudio(
     return load(tx, draft.id);
   }
 
+  async function reviewAndSave(tx: AppTx, initial: Context) {
+    let context = initial;
+    if (initial.status === "pending") {
+      const { result, blocked } = await localReview(
+        tx,
+        scope,
+        reviewContext(initial),
+        fixture,
+      );
+      assertReviewReferences(initial, result);
+      context = contextSchema.parse({
+        ...initial,
+        status: blocked ? "blocked" : "clear",
+        conflicts: result.conflicts,
+        reviewFindings: result.findings,
+      });
+    }
+    await tx.insert(contexts).values({
+      ...scope,
+      id: context.id,
+      prospectId: context.prospectId,
+      briefRevisionId: context.briefRevisionId,
+      prospectRevisionId: context.prospectRevisionId,
+      snapshot: context,
+      digest: digest(JSON.stringify(context)),
+      status: context.status,
+    });
+    return context;
+  }
+  async function confirmSaved(
+    tx: AppTx,
+    contextId: string,
+    reviewVersion: number,
+  ) {
+    const context = await readContext(tx, workspaceId, contextId);
+    if (context.reviewerVersion !== fixture.version) throw conflict();
+    const confirmed = confirmContext(context, reviewVersion);
+    await tx
+      .update(contexts)
+      .set({
+        snapshot: confirmed,
+        confirmedReviewVersion: reviewVersion,
+        digest: digest(JSON.stringify(confirmed)),
+      })
+      .where(
+        and(eq(contexts.workspaceId, workspaceId), eq(contexts.id, contextId)),
+      );
+    return confirmed;
+  }
+  async function propose(
+    tx: AppTx,
+    brief: Brief,
+    prospect: Prospect,
+    parent?: Context,
+  ) {
+    const initial = await createContext(
+      tx,
+      scope,
+      briefSchema.parse(brief),
+      prospectSchema.parse(prospect),
+      fixture.version,
+      parent,
+    );
+    return reviewAndSave(tx, initial);
+  }
+
+  async function assertSuccessor(
+    tx: AppTx,
+    current: Context,
+    candidate: Context,
+  ) {
+    // Permit a chain of clarifications and edits, never a proposal from
+    // another branch or one that bypasses a newly discovered contradiction.
+    let child = candidate;
+    const visited = new Set<string>();
+    while (child.id !== current.id) {
+      if (
+        !child.parentContextId ||
+        visited.has(child.id) ||
+        child.prospectId !== current.prospectId
+      )
+        throw conflict();
+      visited.add(child.id);
+      const parent =
+        child.parentContextId === current.id
+          ? current
+          : await readContext(tx, workspaceId, child.parentContextId);
+      if (
+        parent.conflicts.some(
+          (c) => !child.resolutions?.some((r) => r.conflictId === c.id),
+        )
+      )
+        throw conflict("Resolve conflicting statements first.");
+      child = parent;
+    }
+  }
+
   return {
-    prepare: (brief: Brief, prospect: Prospect) =>
+    saved: (offset = 0) =>
+      run((tx) =>
+        savedDrafts(tx, workspaceId, z.int().nonnegative().parse(offset)),
+      ),
+    resume: (id: string) =>
+      run(async (tx) => ({
+        view: await load(tx, id),
+        job: await latestGeneration(tx, scope, id),
+      })),
+    source: (id: string, revisionId: string) =>
       run(async (tx) => {
-        const initial = await createContext(
-          tx,
-          scope,
-          briefSchema.parse(brief),
-          prospectSchema.parse(prospect),
-          fixture.version,
-        );
-        let context = initial;
-        if (!initial.conflicts.length) {
-          const { result, blocked } = await localReview(
-            tx,
-            scope,
-            reviewContext(initial),
-            fixture,
+        const view = await load(tx, id);
+        if (!view.choices.some((c) => c.id === revisionId)) throw notFound();
+        const [link] = await tx
+          .select({ id: receipts.resourceId })
+          .from(receipts)
+          .where(
+            and(
+              eq(receipts.workspaceId, workspaceId),
+              eq(receipts.operation, "candidate_context"),
+              eq(receipts.requestKey, revisionId),
+              eq(receipts.resourceKind, "context"),
+            ),
           );
-          assertReviewReferences(initial, result);
-          context = contextSchema.parse({
-            ...initial,
-            status: blocked ? "blocked" : "clear",
-            conflicts: result.conflicts,
-            reviewFindings: result.findings,
-          });
-        }
-        await tx.insert(contexts).values({
-          ...scope,
-          id: context.id,
-          prospectId: context.prospectId,
-          briefRevisionId: context.briefRevisionId,
-          prospectRevisionId: context.prospectRevisionId,
-          snapshot: context,
-          digest: digest(JSON.stringify(context)),
-          status: context.status,
-        });
-        return context;
+        if (!link) throw notFound();
+        const source = await readContext(tx, workspaceId, link.id);
+        if (source.prospectId !== view.draft.prospectId) throw notFound();
+        return source;
+      }),
+    prepare: (brief: Brief, prospect: Prospect) =>
+      run((tx) => propose(tx, brief, prospect)),
+    revise: (
+      id: string,
+      version: number,
+      brief: Brief,
+      prospect: Prospect,
+      proposalId?: string,
+    ) =>
+      run(async (tx) => {
+        const { context } = await current(tx, id, version);
+        const source =
+          proposalId && proposalId !== context.id
+            ? await readContext(tx, workspaceId, proposalId)
+            : context;
+        await assertSuccessor(tx, context, source);
+        if (source.conflicts.length)
+          throw conflict("Resolve conflicting statements first.");
+        return propose(tx, brief, prospect, source);
+      }),
+    resolve: (
+      contextId: string,
+      reviewVersion: number,
+      decisions: readonly Resolution[],
+    ) =>
+      run(async (tx) => {
+        const source = await readContext(tx, workspaceId, contextId);
+        if (
+          source.reviewerVersion !== fixture.version ||
+          source.reviewVersion !== reviewVersion ||
+          !source.conflicts.length
+        )
+          throw conflict();
+        const resolved = resolveContext(
+          source,
+          z.array(resolutionSchema).max(20).parse(decisions),
+          randomUUID(),
+        );
+        return reviewAndSave(tx, contextSchema.parse(resolved));
+      }),
+    adopt: (
+      id: string,
+      version: number,
+      contextId: string,
+      reviewVersion: number,
+    ) =>
+      run(async (tx) => {
+        const { draft, context } = await current(tx, id, version);
+        if (context.id === contextId) throw conflict();
+        const reviewed = await confirmSaved(tx, contextId, reviewVersion);
+        await assertSuccessor(tx, context, reviewed);
+        const next = adoptContext(draft, reviewed, version);
+        const [updated] = await tx
+          .update(drafts)
+          .set({
+            contextId,
+            contextEpoch: next.contextEpoch,
+            version: next.version,
+          })
+          .where(
+            and(
+              eq(drafts.workspaceId, workspaceId),
+              eq(drafts.id, id),
+              eq(drafts.version, version),
+            ),
+          )
+          .returning();
+        if (!updated) throw conflict();
+        await tx
+          .update(acceptances)
+          .set({ active: false, invalidatedAt: new Date() })
+          .where(
+            and(
+              eq(acceptances.workspaceId, workspaceId),
+              eq(acceptances.draftId, id),
+              eq(acceptances.active, true),
+            ),
+          );
+        return load(tx, id);
       }),
     confirm: (contextId: string, reviewVersion: number, mode: Mode) =>
       run(async (tx) => {
-        const context = await readContext(tx, workspaceId, contextId);
-        if (context.reviewerVersion !== fixture.version) throw conflict();
-        const confirmed = confirmContext(context, reviewVersion);
-        await tx
-          .update(contexts)
-          .set({
-            snapshot: confirmed,
-            confirmedReviewVersion: reviewVersion,
-            digest: digest(JSON.stringify(confirmed)),
-          })
-          .where(eq(contexts.id, contextId));
+        const context = await confirmSaved(tx, contextId, reviewVersion);
         const [draft] = await tx
           .insert(drafts)
           .values({
@@ -349,9 +531,13 @@ export function createOutboundStudio(
           );
       }),
     read: (id: string) => run((tx) => load(tx, id)),
-    quote: (id: string, version: number) =>
+    quote: (id: string, version: number, target?: Slot) =>
       run(async (tx) =>
-        billing.quote(tx, scope, (await generation(tx, id, version)).payload),
+        billing.quote(
+          tx,
+          scope,
+          (await generation(tx, id, version, target)).payload,
+        ),
       ),
     submit: (
       id: string,
@@ -359,14 +545,17 @@ export function createOutboundStudio(
       quote: Quote,
       key: string,
       consent: boolean,
+      target?: Slot,
     ) =>
       run(async (tx) => {
         if (consent !== true) throw conflict("Confirm the displayed quote.");
         z.uuid().parse(key);
+        slotSchema.optional().parse(target);
         const bodyDigest = digest(
           JSON.stringify([
             id,
             version,
+            target ?? null,
             quote.id,
             quote.units,
             quote.catalog,
@@ -393,6 +582,7 @@ export function createOutboundStudio(
           tx,
           id,
           version,
+          target,
         );
         await capacity(tx, workspaceId, "generation", key);
         const [job] = await tx
@@ -414,7 +604,7 @@ export function createOutboundStudio(
           contextId: draft.contextId,
           jobId: job.id,
           fingerprint,
-          payload: { membershipId, version },
+          payload: { membershipId, version, target },
         });
         await tx
           .insert(usage)
@@ -493,6 +683,7 @@ export function createOutboundStudio(
       run(async (tx) => {
         slotSchema.parse(slot);
         const { draft, context, checks } = await current(tx, id, version);
+        providerContext(context);
         if (checks[slot]) return checks[slot];
         const identity = validationIdentity(
           draft,
@@ -514,6 +705,7 @@ export function createOutboundStudio(
           preceding: precedingRevisions(draft, slot).map((r) => r.text),
         });
         assertReviewReferences(context, result);
+        await blockContext(tx, scope, context, result.conflicts);
         const check = validationResultSchema.parse({
           id: validationId,
           identity,

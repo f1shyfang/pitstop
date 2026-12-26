@@ -134,7 +134,9 @@ export async function settle(
         ? "succeeded"
         : disposition === "failed"
           ? "failed"
-          : "cancelled",
+          : disposition === "blocked"
+            ? "blocked"
+            : "cancelled",
       disposition,
       leaseToken: null,
       leaseUntil: null,

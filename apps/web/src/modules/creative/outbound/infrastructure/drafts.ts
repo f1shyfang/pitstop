@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { conflict, notFound } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
 import type {
   Brief,
+  Conflict,
   Context,
   Draft,
   Fact,
@@ -30,8 +31,10 @@ import {
   outboundBriefRevisions as briefRevisions,
   outboundBriefs as briefs,
   outboundCandidates as candidates,
+  outboundContextConflicts as conflictsFound,
   outboundContexts as contexts,
   outboundDrafts as drafts,
+  outboundJobs as jobs,
   outboundProspectRevisions as prospectRevisions,
   outboundProspects as prospects,
   outboundTextRevisions as revisions,
@@ -49,16 +52,58 @@ export async function createContext(
   brief: Brief,
   prospect: Prospect,
   reviewerVersion: string,
+  previous?: Context,
 ) {
-  const [b] = await tx.insert(briefs).values(scope).returning();
-  const [p] = await tx.insert(prospects).values(scope).returning();
+  // The workspace lock serializes revisions. Each proposal records immutable
+  // inputs without changing the context selected by an existing draft.
+  const [b] = previous
+    ? await tx
+        .update(briefs)
+        .set({ version: sql`${briefs.version}+1` })
+        .where(
+          and(
+            eq(briefs.workspaceId, scope.workspaceId),
+            inArray(
+              briefs.id,
+              tx
+                .select({ id: briefRevisions.briefId })
+                .from(briefRevisions)
+                .where(
+                  and(
+                    eq(briefRevisions.workspaceId, scope.workspaceId),
+                    eq(briefRevisions.id, previous.briefRevisionId),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .returning()
+    : await tx.insert(briefs).values(scope).returning();
+  const [p] = previous
+    ? await tx
+        .update(prospects)
+        .set({ version: sql`${prospects.version}+1` })
+        .where(
+          and(
+            eq(prospects.workspaceId, scope.workspaceId),
+            eq(prospects.id, previous.prospectId),
+          ),
+        )
+        .returning()
+    : await tx.insert(prospects).values(scope).returning();
+  if (!b || !p) throw notFound();
   const [br] = await tx
     .insert(briefRevisions)
-    .values({ ...scope, briefId: b.id, snapshot: brief })
+    .values({ ...scope, briefId: b.id, version: b.version, snapshot: brief })
     .returning();
   const [pr] = await tx
     .insert(prospectRevisions)
-    .values({ ...scope, prospectId: p.id, snapshot: prospect })
+    .values({
+      ...scope,
+      prospectId: p.id,
+      version: p.version,
+      snapshot: prospect,
+    })
     .returning();
   const fields = {
     sender: brief.sender,
@@ -85,6 +130,7 @@ export async function createContext(
     id: randomUUID(),
     workspaceId: scope.workspaceId,
     prospectId: p.id,
+    parentContextId: previous?.id,
     briefRevisionId: br.id,
     prospectRevisionId: pr.id,
     briefSnapshot: brief,
@@ -122,7 +168,114 @@ export async function readContext(
     value.status !== row.status
   )
     throw conflict("Context changed.");
-  return value;
+  // A late contradiction blocks the original context without rewriting
+  // the confirmed snapshot used for previous generations.
+  const late = await tx
+    .select({
+      id: conflictsFound.id,
+      factIds: conflictsFound.factIds,
+      reason: conflictsFound.reason,
+    })
+    .from(conflictsFound)
+    .where(
+      and(
+        eq(conflictsFound.workspaceId, workspaceId),
+        eq(conflictsFound.contextId, id),
+      ),
+    )
+    .orderBy(conflictsFound.id);
+  return late.length
+    ? contextSchema.parse({
+        ...value,
+        status: "blocked",
+        confirmedReviewVersion: null,
+        conflicts: late,
+      })
+    : value;
+}
+
+export async function blockContext(
+  tx: AppTx,
+  scope: Scope,
+  context: Context,
+  conflicts: readonly Conflict[],
+) {
+  if (!conflicts.length) return;
+  await tx.insert(conflictsFound).values(
+    conflicts.map((c) => ({
+      ...scope,
+      contextId: context.id,
+      reviewVersion: context.reviewVersion,
+      prospectId: context.prospectId,
+      factIds: [...c.factIds],
+      reason: c.reason,
+    })),
+  );
+  await tx
+    .update(acceptances)
+    .set({ active: false, invalidatedAt: new Date() })
+    .where(
+      and(
+        eq(acceptances.workspaceId, scope.workspaceId),
+        eq(acceptances.contextId, context.id),
+        eq(acceptances.active, true),
+      ),
+    );
+}
+
+export async function savedDrafts(
+  tx: AppTx,
+  workspaceId: string,
+  offset: number,
+) {
+  const rows = await tx
+    .select({ id: drafts.id, mode: drafts.mode, snapshot: contexts.snapshot })
+    .from(drafts)
+    .innerJoin(
+      contexts,
+      and(
+        eq(contexts.workspaceId, drafts.workspaceId),
+        eq(contexts.id, drafts.contextId),
+      ),
+    )
+    .where(eq(drafts.workspaceId, workspaceId))
+    .orderBy(desc(drafts.createdAt), desc(drafts.id))
+    .limit(26)
+    .offset(offset);
+  return {
+    offset,
+    more: rows.length > 25,
+    items: rows.slice(0, 25).map(({ id, mode, snapshot }) => ({
+      id,
+      mode,
+      recipient: snapshot.prospectSnapshot.name,
+    })),
+  };
+}
+
+export async function latestGeneration(
+  tx: AppTx,
+  scope: Scope,
+  draftId: string,
+) {
+  const [job] = await tx
+    .select({ id: jobs.id, state: jobs.state })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.workspaceId, scope.workspaceId),
+        eq(jobs.actorId, scope.actorId),
+        eq(jobs.draftId, draftId),
+        eq(jobs.kind, "generation"),
+      ),
+    )
+    .orderBy(
+      desc(inArray(jobs.state, ["queued", "running", "settling"])),
+      desc(jobs.createdAt),
+      desc(jobs.id),
+    )
+    .limit(1);
+  return job;
 }
 
 // The caller holds the workspace lock. Read selection, acceptance and the
@@ -151,6 +304,9 @@ export async function readDraft(
   const choices = history.map(({ id, candidateId, draftId, slot, text }) =>
     textRevisionSchema.parse({ id, candidateId, draftId, slot, text }),
   );
+  const generatedIds = history
+    .filter((r) => r.provenance === "generated")
+    .map((r) => r.id);
   const selected: Partial<Record<Slot, TextRevision>> = {};
   for (const s of await tx
     .select()
@@ -198,6 +354,8 @@ export async function readDraft(
     ),
   });
   const checks: Partial<Record<Slot, ValidationResult>> = {};
+  if (context.status !== "clear")
+    return { draft, context, choices, checks, generatedIds };
   for (const revision of Object.values(selected)) {
     const slot = revision.slot;
     if (
@@ -228,7 +386,7 @@ export async function readDraft(
       checks[slot] = result;
     }
   }
-  return { draft, context, choices, checks };
+  return { draft, context, choices, checks, generatedIds };
 }
 export type StudioDraft = Awaited<ReturnType<typeof readDraft>>;
 

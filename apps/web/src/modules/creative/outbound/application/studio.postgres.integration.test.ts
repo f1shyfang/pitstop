@@ -47,14 +47,18 @@ const prospect: Prospect = {
 };
 const fixture: OutboundFixture = {
   version: "fixture-1",
-  generate: async ({ mode }) => ({
+  generate: async ({ mode, selective }) => ({
     conflicts: [],
-    candidates: (mode === "connection_request"
-      ? ["note", "note", "note"]
-      : ["initial", "follow_up_1", "follow_up_2"]
+    candidates: (selective
+      ? [selective.slot]
+      : mode === "connection_request"
+        ? ["note", "note", "note"]
+        : ["initial", "follow_up_1", "follow_up_2"]
     ).map((slot, i) => ({
       slot,
-      text: `Compare notes about release ${i + 1}?`,
+      text: selective
+        ? "A different opening?"
+        : `Compare notes about release ${i + 1}?`,
       factIds: [],
     })),
   }),
@@ -479,6 +483,18 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
+  const click = async (name: string | RegExp) => {
+    const button = await screen.findByRole("button", { name });
+    await waitFor(() => expect(button.matches(":disabled")).toBe(false));
+    fireEvent.click(button);
+    // Native database actions can outlive Testing Library's one-second
+    // lookup window on a loaded CI host. Wait for the actual UI transition.
+    await waitFor(
+      () => expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
+      { timeout: 5000 },
+    );
+  };
+
   it("walks the Studio from review through explicit spend, warning acknowledgement, manual copy, and a scope change", async () => {
     const { studio, worker, credits } = await tenant({
       review: ({ message }) => ({
@@ -499,13 +515,8 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
     const submit = vi.spyOn(studio, "submit");
     const ui = (scopeKey: string) =>
       createElement(OutboundStudio, { scopeKey, actions: studio });
-    const { rerender } = render(ui("one"));
+    const firstLoad = render(ui("one"));
     try {
-      const click = async (name: string | RegExp) => {
-        const button = await screen.findByRole("button", { name });
-        await waitFor(() => expect(button.matches(":disabled")).toBe(false));
-        fireEvent.click(button);
-      };
       for (const [name, value] of Object.entries({
         Sender: brief.sender,
         Offer: brief.offer,
@@ -520,6 +531,12 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
       await click("Get generation quote");
       expect(submit).not.toHaveBeenCalled();
       await click("Generate for 2 test credits");
+      await screen.findByText("Generation queued");
+      expect(submit).toHaveBeenCalledTimes(1);
+      firstLoad.unmount();
+      const { rerender } = render(ui("one"));
+      await click("Saved drafts");
+      await click(/Open Riley/);
       await screen.findByText("Generation queued");
       expect(submit).toHaveBeenCalledTimes(1);
       await worker(await submit.mock.results[0].value);
@@ -660,5 +677,432 @@ describe.skipIf(!control)("outbound Studio on disposable PostgreSQL", () => {
     });
     expect(await studio.validate(id, edited.version, "note")).toEqual(check);
     expect(review).toHaveBeenCalledTimes(10);
+  });
+
+  it.each(["connection_request", "existing_connection"] as const)(
+    "binds the quote to a single replacement and preserves accepted text for %s",
+    async (mode) => {
+      const generate = vi.fn(fixture.generate);
+      const { studio, worker, draft, credits } = await tenant({ generate });
+      const { id, version } = await draft(mode);
+      const target = mode === "connection_request" ? "note" : "follow_up_1";
+      await expect(studio.quote(id, version, target)).rejects.toThrow();
+      await worker(
+        await studio.submit(
+          id,
+          version,
+          await studio.quote(id, version),
+          randomUUID(),
+          true,
+        ),
+      );
+      let view = await studio.read(id);
+      const ordered =
+        mode === "connection_request"
+          ? (["note"] as const)
+          : (["initial", "follow_up_1", "follow_up_2"] as const);
+      for (const slot of ordered) {
+        view = await studio.edit(
+          id,
+          view.draft.version,
+          slot,
+          `Reviewed ${slot}`,
+        );
+        const check = await studio.validate(id, view.draft.version, slot);
+        view = await studio.accept(id, view.draft.version, slot, check.id, []);
+      }
+      const old = view.draft.version;
+      const before = await studio.export(id, old);
+      const quote = await studio.quote(id, old, target);
+      const key = randomUUID();
+      await expect(studio.submit(id, old, quote, key, true)).rejects.toThrow();
+      const job = await studio.submit(id, old, quote, key, true, target);
+      await expect(studio.submit(id, old, quote, key, true)).rejects.toThrow();
+      expect((await studio.resume(id)).job).toEqual({
+        id: job,
+        state: "queued",
+      });
+      await worker(job);
+      expect(generate.mock.calls.at(-1)?.[0].selective).toEqual({
+        slot: target,
+        current: `Reviewed ${target}`,
+        preceding: mode === "connection_request" ? [] : ["Reviewed initial"],
+      });
+      const refreshed = await studio.resume(id);
+      expect(refreshed.job).toEqual({ id: job, state: "succeeded" });
+      expect(refreshed.view.choices).toHaveLength(view.choices.length + 1);
+      expect(refreshed.view.draft.acceptances).toEqual(view.draft.acceptances);
+      expect(await studio.export(id, refreshed.view.draft.version)).toBe(
+        before,
+      );
+      expect(await credits()).toEqual({
+        available: 96,
+        reserved: 0,
+        captured: 4,
+      });
+      const replacement = refreshed.view.choices.find(
+        (c) => c.text === "A different opening?",
+      );
+      if (!replacement) throw new Error("Missing replacement");
+      expect(replacement.slot).toBe(target);
+      const selected = await studio.select(
+        id,
+        refreshed.view.draft.version,
+        replacement.id,
+      );
+      expect(selected.draft.acceptances[target]).toBeUndefined();
+      if (mode === "existing_connection") {
+        expect(selected.draft.acceptances.initial).toEqual(
+          view.draft.acceptances.initial,
+        );
+        expect(selected.draft.acceptances.follow_up_2).toBeUndefined();
+        expect(selected.draft.selected.follow_up_2).toEqual(
+          view.draft.selected.follow_up_2,
+        );
+      }
+      await expect(studio.export(id, selected.draft.version)).rejects.toThrow();
+    },
+  );
+
+  it("rejects a full set returned for one replacement and releases the hold", async () => {
+    const { studio, draft, worker, credits } = await tenant({
+      generate: (input) => fixture.generate({ ...input, selective: undefined }),
+    });
+    const { id, version } = await draft();
+    const { draft: edited } = await studio.edit(
+      id,
+      version,
+      "note",
+      "Keep this",
+    );
+    const v = edited.version;
+    const job = await studio.submit(
+      id,
+      v,
+      await studio.quote(id, v, "note"),
+      randomUUID(),
+      true,
+      "note",
+    );
+    await worker(job);
+    expect(await studio.status(job)).toBe("failed");
+    expect((await studio.read(id)).choices).toHaveLength(1);
+    expect(await credits()).toEqual({
+      available: 100,
+      reserved: 0,
+      captured: 0,
+    });
+  });
+
+  it("adopts a reviewed revision explicitly, invalidates old checks and preserves the original generation context", async () => {
+    const started = Promise.withResolvers<void>();
+    const deliver = Promise.withResolvers<void>();
+    const { studio, draft, worker, credits } = await tenant({
+      generate: async (input) => {
+        if (input.selective) {
+          started.resolve();
+          await deliver.promise;
+        }
+        return fixture.generate(input);
+      },
+    });
+    const other = await tenant();
+    const { id, version } = await draft();
+    await worker(
+      await studio.submit(
+        id,
+        version,
+        await studio.quote(id, version),
+        randomUUID(),
+        true,
+      ),
+    );
+    const initial = await studio.read(id);
+    const revision = initial.choices[0].id;
+    const { draft: choice } = await studio.select(
+      id,
+      initial.draft.version,
+      revision,
+    );
+    const check = await studio.validate(id, choice.version, "note");
+    const { draft: accepted } = await studio.accept(
+      id,
+      choice.version,
+      "note",
+      check.id,
+      [],
+    );
+    const v = accepted.version;
+    const fresh = await studio.revise(
+      id,
+      v,
+      { ...brief, offer: "A revised offer" },
+      { ...prospect, company: "Another company" },
+    );
+    expect(fresh.parentContextId).toBe(initial.context.id);
+    expect(fresh.prospectId).toBe(initial.context.prospectId);
+    expect(fresh.prospectRevisionId).not.toBe(
+      initial.context.prospectRevisionId,
+    );
+    expect(await studio.export(id, v)).toBe(initial.choices[0].text);
+    await expect(studio.adopt(id, v, fresh.id, 2)).rejects.toThrow();
+    await expect(other.studio.adopt(id, v, fresh.id, 1)).rejects.toThrow();
+    const job = await studio.submit(
+      id,
+      v,
+      await studio.quote(id, v, "note"),
+      randomUUID(),
+      true,
+      "note",
+    );
+    const running = worker(job);
+    await Promise.race([running, started.promise]);
+    try {
+      const updated = await studio.adopt(id, v, fresh.id, 1);
+      expect(updated.draft.contextEpoch).toBe(accepted.contextEpoch + 1);
+      expect(updated.draft.selected).toEqual(accepted.selected);
+      expect(updated.draft.acceptances).toEqual({});
+      expect(updated.checks).toEqual({});
+      expect(updated.context.briefSnapshot.offer).toBe("A revised offer");
+      await expect(studio.export(id, updated.draft.version)).rejects.toThrow();
+      await expect(
+        studio.accept(id, updated.draft.version, "note", check.id, []),
+      ).rejects.toThrow();
+      expect((await studio.source(id, revision)).briefSnapshot).toEqual(brief);
+      await expect(other.studio.source(id, revision)).rejects.toThrow();
+    } finally {
+      deliver.resolve();
+      await running;
+    }
+    expect(await studio.status(job)).toBe("cancelled");
+    expect(await credits()).toMatchObject({ captured: 2, reserved: 0 });
+    expect((await studio.read(id)).choices).toHaveLength(3);
+  });
+
+  it.each(["validation", "generation"] as const)(
+    "blocks a late conflict from %s until explicit review and resolution",
+    async (kind) => {
+      const facts = ["Sydney", "Tokyo"].map((text, i) => ({
+        id: randomUUID(),
+        subject: "recipient",
+        attribute: `city_${i}`,
+        text,
+        classification: "confirmed" as const,
+      }));
+      const conflicts = [
+        {
+          id: "city",
+          reason: "Which office?",
+          factIds: facts.map((f) => f.id),
+        },
+      ];
+      const { studio, worker, credits } = await tenant({
+        generate: async () => ({ conflicts, candidates: [] }),
+        review: ({ message }) => ({
+          conflicts: message ? conflicts : [],
+          findings: [],
+          mappings: [],
+        }),
+      });
+      const initial = await studio.prepare(brief, { ...prospect, facts });
+      const {
+        draft: { id, version },
+      } = await studio.confirm(initial.id, 1, "connection_request");
+      const {
+        draft: { version: v },
+      } = await studio.edit(id, version, "note", "Meet in Sydney?");
+      if (kind === "validation") {
+        expect((await studio.validate(id, v, "note")).status).toBe("block");
+      } else {
+        const job = await studio.submit(
+          id,
+          v,
+          await studio.quote(id, v),
+          randomUUID(),
+          true,
+        );
+        await worker(job);
+        expect(await studio.status(job)).toBe("blocked");
+      }
+      const { context } = await studio.read(id);
+      expect(context.status).toBe("blocked");
+      await expect(studio.quote(id, v)).rejects.toThrow();
+      await expect(studio.validate(id, v, "note")).rejects.toThrow();
+      await expect(studio.resolve(context.id, 1, [])).rejects.toThrow();
+      const resolved = await studio.resolve(context.id, 1, [
+        {
+          conflictId: context.conflicts[0].id,
+          choice: "select",
+          selectedFactId: facts[0].id,
+        },
+      ]);
+      expect(resolved.status).toBe("clear");
+      expect(
+        resolved.facts.find((f) => f.id === facts[1].id)?.classification,
+      ).toBe("excluded");
+      const updated = await studio.adopt(id, v, resolved.id, 1);
+      expect(updated.context.resolutions).toHaveLength(1);
+      expect(updated.draft.selected.note?.text).toBe("Meet in Sydney?");
+      expect(await credits()).toEqual({
+        available: 100,
+        reserved: 0,
+        captured: 0,
+      });
+    },
+  );
+  it("opens a saved draft, regenerates one alternative, adopts a new context, and hides the editor after losing access", async () => {
+    const { studio, draft, worker, revoke } = await tenant();
+    const { id, version } = await draft();
+    const { draft: edited } = await studio.edit(
+      id,
+      version,
+      "note",
+      "Original accepted text.",
+    );
+    const check = await studio.validate(id, edited.version, "note");
+    await studio.accept(id, edited.version, "note", check.id, []);
+    const other = await tenant();
+    expect((await other.studio.saved()).items).toHaveLength(0);
+    await expect(other.studio.resume(id)).rejects.toThrow();
+    const submit = vi.spyOn(studio, "submit");
+    render(
+      createElement(OutboundStudio, { scopeKey: "revision", actions: studio }),
+    );
+    try {
+      await click("Saved drafts");
+      await click(/Open Riley/);
+      await click("Quote one alternative for Connection note");
+      await screen.findByText(/One alternative for Connection note/);
+      await click("Generate for 2 test credits");
+      await screen.findByText("Generation queued");
+      expect(submit.mock.calls[0][5]).toBe("note");
+      await worker(await submit.mock.results[0].value);
+      await click("Check progress");
+      await screen.findByRole("button", { name: /Use .*different opening/ });
+      await click("Prepare manual copy");
+      expect(
+        await screen.findByLabelText("Accepted text for manual copy"),
+      ).toMatchObject({ value: "Original accepted text." });
+      await click("Revise context");
+      expect(screen.getByLabelText("Offer")).toMatchObject({
+        value: brief.offer,
+      });
+      fireEvent.change(screen.getByLabelText("Offer"), {
+        target: { value: "A revised offer" },
+      });
+      await click("Review context");
+      await screen.findByText(/A revised offer/);
+      await click("Adopt context and reset acceptance");
+      expect(await screen.findByLabelText("Connection note")).toMatchObject({
+        value: "Original accepted text.",
+      });
+      expect(screen.getByText("Prepare manual copy").matches(":disabled")).toBe(
+        true,
+      );
+      await click("Start separate existing connection draft");
+      await screen.findByLabelText("Opening message");
+      const { items } = await studio.saved();
+      expect(items).toHaveLength(2);
+      expect((await studio.read(items[0].id)).context.briefSnapshot.offer).toBe(
+        "A revised offer",
+      );
+      expect((await studio.read(id)).draft.selected.note?.text).toBe(
+        "Original accepted text.",
+      );
+      await revoke();
+      await click("Reload draft");
+      await screen.findByText(/Access to this draft/);
+      expect(screen.queryByLabelText("Opening message")).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("restores normalized over-limit text and blocked reviews without auto-validation on resume", async () => {
+    const review = vi.fn(fixture.review);
+    const { studio, draft } = await tenant({ review });
+    const { id, version } = await draft();
+    const body = `  Keep exact spacing.\r\n${"🌱".repeat(201)}`;
+    const { draft: long } = await studio.edit(id, version, "note", body);
+    expect((await studio.resume(id)).view.draft.selected.note?.text).toBe(
+      body.replace("\r\n", "\n"),
+    );
+    await expect(studio.validate(id, long.version, "note")).rejects.toThrow();
+    const { draft: short } = await studio.edit(
+      id,
+      long.version,
+      "note",
+      "Guaranteed sales",
+    );
+    const blocked = await studio.validate(id, short.version, "note");
+    expect(blocked.status).toBe("block");
+    const { view } = await studio.resume(id);
+    expect(view.checks.note).toEqual(blocked);
+    await expect(studio.export(id, short.version)).rejects.toThrow();
+    expect(review).toHaveBeenCalledTimes(2);
+  });
+  it("requires explicit conflict resolution in Studio and rejects a proposal predating a late contradiction", async () => {
+    const facts = ["Sydney", "Tokyo"].map((text, i) => ({
+      id: randomUUID(),
+      subject: "recipient",
+      attribute: `office_${i}`,
+      text,
+      sourceLabel: "Manual notes",
+      classification: "confirmed" as const,
+    }));
+    const { studio, worker } = await tenant({
+      generate: async () => ({
+        conflicts: [
+          {
+            id: "office",
+            reason: "Which office?",
+            factIds: facts.map((f) => f.id),
+          },
+        ],
+        candidates: [],
+      }),
+    });
+    const original = await studio.prepare(brief, { ...prospect, facts });
+    const {
+      draft: { id, version },
+    } = await studio.confirm(original.id, 1, "connection_request");
+    const earlier = await studio.revise(id, version, brief, prospect);
+    await worker(
+      await studio.submit(
+        id,
+        version,
+        await studio.quote(id, version),
+        randomUUID(),
+        true,
+      ),
+    );
+    await expect(studio.adopt(id, version, earlier.id, 1)).rejects.toThrow();
+    render(
+      createElement(OutboundStudio, { scopeKey: "conflicts", actions: studio }),
+    );
+    try {
+      await click("Saved drafts");
+      await click(/Open Riley/);
+      expect(
+        screen.getByText("Get generation quote").matches(":disabled"),
+      ).toBe(true);
+      await click("Revise context");
+      expect(screen.getByText("Which office?")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("radio", { name: /Confirm Sydney Manual notes/ }),
+      );
+      await click("Review resolved context");
+      await click("Adopt context and reset acceptance");
+      const { context } = await studio.read(id);
+      expect(context.status).toBe("clear");
+      expect(
+        context.facts.find((f) => f.text === "Tokyo")?.classification,
+      ).toBe("excluded");
+      expect(
+        context.facts.find((f) => f.text === "Sydney")?.classification,
+      ).toBe("confirmed");
+    } finally {
+      cleanup();
+    }
   });
 });

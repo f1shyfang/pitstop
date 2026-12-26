@@ -50,6 +50,27 @@ control database is left intact. A killed process can leave an orphan test
 database. Confirm its identity and ownership on the disposable server before
 cleanup.
 
+## Studio path
+
+Use **Saved drafts** after a reload. Reopening a draft rechecks membership,
+loads persisted text and checks, then shows the requesting actor's active
+generation first. **Check progress** reads state without reissuing the job.
+No prospect details, quotes or pending operations are stored in browser
+storage. Unsaved text and unconfirmed proposals are outside this resume path.
+
+A full set and a single alternative have different quote and receipt inputs,
+even for a connection request. A selective follow-up uses the ordered earlier
+messages. Generated candidates retain a reference to the confirmed context
+used to produce them. A new alternative preserves selection and acceptance
+until explicitly chosen. Starting the other mode creates a separate draft.
+
+**Revise context** saves fresh brief and prospect revisions. The selected
+context changes only on adoption, which invalidates previous acceptance and
+validation eligibility without replacing selected text. A late contradiction
+also blocks generation, acceptance and export against the disputed context.
+Resolve every conflict and review the new context. The old assertions and
+explicit resolution remain in the prospect's history until deletion.
+
 ## Boundaries and recovery
 
 - The host supplies a trusted actor. Every Studio action rechecks workspace
@@ -79,7 +100,7 @@ cleanup.
 
 No route, signed-in Studio mount, shared worker scheduler, live provider,
 production price, network review, LinkedIn connection, scraping or sending
-is enabled. Production wiring, external delivery reconciliation, resume after
-browser reload, selective regeneration, context revision workflows and the
-independent live evaluation remain open. Both Social modes stay off. See the
+is enabled. Production wiring, external delivery reconciliation, real-browser
+accessibility and responsive checks, durable network validation retries and
+the independent live evaluation remain open. Both Social modes stay off. See the
 [recovery checklist](../../../../../../docs/linkedin-outbound-recovery.md).

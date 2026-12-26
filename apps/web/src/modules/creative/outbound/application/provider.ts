@@ -9,6 +9,9 @@ export interface OutboundFixture {
     context: ReturnType<typeof providerContext>;
     mode: Mode;
     attemptKey: string;
+    // One explicitly requested replacement. The current selection remains
+    // untouched until the user chooses a new revision.
+    selective?: { slot: Slot; current?: string; preceding: string[] };
   }): Promise<unknown>;
   review(input: {
     context: ReturnType<typeof reviewContext>;

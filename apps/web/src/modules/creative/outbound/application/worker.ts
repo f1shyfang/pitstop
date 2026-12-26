@@ -8,32 +8,48 @@ import { identityMemberships } from "@/lib/db/schema";
 import { decideAttempt } from "../domain/execution";
 import { slotsForMode } from "../domain/model";
 import {
+  assertReviewReferences,
   canonicalGenerationFingerprint,
   checkGenerationShape,
   generationFingerprint,
+  precedingRevisions,
   providerContext,
 } from "../domain/policies";
 import {
+  conflictSchema,
   generationFingerprintSchema,
   generationOutputSchema,
+  slotSchema,
 } from "../domain/schemas";
 import {
   advanceDraft,
+  blockContext,
+  digest,
   insertRevision,
   readDraft,
 } from "../infrastructure/drafts";
 import {
   outboundAttempts as attempts,
   outboundJobs as jobs,
+  outboundReceipts as receipts,
   outboundStaging as staging,
 } from "../infrastructure/schema";
 import { type OutboundBilling, settle } from "./billing";
 import type { OutboundFixture } from "./provider";
 
+// A contradiction can stop a provider before any candidate is produced.
+const outcomeSchema = z.union([
+  generationOutputSchema,
+  z.strictObject({
+    conflicts: z.array(conflictSchema).min(1).max(20),
+    candidates: z.array(z.never()).length(0),
+  }),
+]);
 type Job = typeof jobs.$inferSelect;
 const binding = z.strictObject({
   membershipId: z.uuid(),
   version: z.int().positive(),
+  target: slotSchema.optional(),
 });
 
 async function dependencies(tx: AppTx, job: Job, version: string) {
@@ -70,20 +86,21 @@ async function dependencies(tx: AppTx, job: Job, version: string) {
     job.draftId,
     version,
   );
+  if (context.status !== "clear") return "blocked";
+  if (stage.contextId !== context.id) return "discard_obsolete_context";
+  if (draft.version !== saved.version) return "discard_obsolete_text";
   const current = generationFingerprint(
     draft,
     context,
     version,
-    slotsForMode(draft.mode),
+    saved.target ? [saved.target] : slotsForMode(draft.mode),
   );
   if (
-    draft.version !== saved.version ||
-    stage.contextId !== context.id ||
     canonicalGenerationFingerprint(current) !==
-      canonicalGenerationFingerprint(captured)
+    canonicalGenerationFingerprint(captured)
   )
     return "discard_obsolete_text";
-  return { draft, context };
+  return { draft, context, target: saved.target };
 }
 
 export async function finish(
@@ -211,6 +228,15 @@ export function createOutboundWorker(
         input: {
           context: providerContext(work.context),
           mode: work.draft.mode,
+          selective: work.target
+            ? {
+                slot: work.target,
+                current: work.draft.selected[work.target]?.text,
+                preceding: precedingRevisions(work.draft, work.target).map(
+                  (r) => r.text,
+                ),
+              }
+            : undefined,
           attemptKey,
         },
       };
@@ -243,21 +269,33 @@ export function createOutboundWorker(
         return discard("expired");
       const work = await dependencies(tx, job, fixture.version);
       if (typeof work === "string") return discard(work);
-      const result = generationOutputSchema.safeParse(outcome);
-      if (!result.success || result.data.conflicts.length)
-        return discard("failed");
+      const result = outcomeSchema.safeParse(outcome);
+      if (!result.success) return discard("failed");
+      const scope = { workspaceId: job.workspaceId, actorId: job.actorId };
+      if (result.data.conflicts.length) {
+        try {
+          assertReviewReferences(work.context, {
+            conflicts: result.data.conflicts,
+            mappings: [],
+          });
+        } catch {
+          return discard("failed");
+        }
+        await blockContext(tx, scope, work.context, result.data.conflicts);
+        return discard("blocked");
+      }
       try {
         checkGenerationShape(
           work.draft.mode,
           result.data.candidates,
           work.context,
+          work.target,
         );
       } catch {
         return discard("failed");
       }
-      const scope = { workspaceId: job.workspaceId, actorId: job.actorId };
-      for (const candidate of result.data.candidates)
-        await insertRevision(
+      for (const candidate of result.data.candidates) {
+        const revisionId = await insertRevision(
           tx,
           scope,
           work.draft.id,
@@ -265,6 +303,19 @@ export function createOutboundWorker(
           candidate.text,
           "generated",
         );
+        // Keep a content-free link to the confirmed source snapshot after
+        // staging is cleared. Reads require the live revision and workspace.
+        await tx.insert(receipts).values({
+          ...scope,
+          operation: "candidate_context",
+          requestKey: revisionId,
+          resourceKind: "context",
+          resourceId: work.context.id,
+          bodyDigest: digest(
+            JSON.stringify([job.id, revisionId, work.context.id]),
+          ),
+        });
+      }
       await advanceDraft(tx, work.draft);
       await finish(tx, billing, job, "publish");
     });
