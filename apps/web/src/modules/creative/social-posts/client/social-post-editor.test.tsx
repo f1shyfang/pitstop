@@ -280,3 +280,44 @@ it("prices a refinement of the exact selected revision and preserves both siblin
   expect(screen.getByDisplayValue("Draft number 3.")).toBeTruthy();
   expect(button("Copy post").disabled).toBe(true);
 }, 12000);
+
+it("clears running validation after cancellation without unlocking acceptance", async () => {
+  fixture();
+  await generate();
+  await click("Get validation quote");
+  await approve("Validate revision");
+  await click("Cancel run");
+  expect(await screen.findByText("Run cancelled")).toBeTruthy();
+  expect(screen.queryByText("running")).toBeNull();
+  expect(screen.getByText("unavailable")).toBeTruthy();
+  expect(button("Accept revision").disabled).toBe(true);
+}, 12000);
+
+it("retries the status read after a completed enqueue without offering a second generation", async () => {
+  const { server, calls } = fixture();
+  await fill();
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await click("Confirm sources");
+  await click("Get generation quote");
+  server
+    .mockImplementationOnce(async (_url, init) =>
+      Response.json({
+        operationId: JSON.parse(String(init.body)).operationId,
+        purpose: "full",
+        phase: "completed",
+        version: 5,
+        checks: {},
+      }),
+    )
+    .mockRejectedValueOnce(new Error("offline"));
+  await approve("Generate 3 posts");
+  await screen.findByRole("alert", {}, { timeout: 3500 });
+  expect(button("Get generation quote").disabled).toBe(true);
+  await click("Refresh status");
+  await click("Select post 1");
+  expect(
+    calls.filter((path) => path.endsWith("/generation-quote")),
+  ).toHaveLength(1);
+}, 12000);
