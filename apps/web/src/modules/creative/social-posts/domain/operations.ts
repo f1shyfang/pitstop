@@ -448,9 +448,59 @@ async function read(tx: AppTx, key: RequestKey) {
     throw new SocialPostError("IDEMPOTENCY_CONFLICT");
   return job;
 }
+function fence(
+  job: Pick<Job, "workspaceId" | "actorId" | "operationId" | "state">,
+) {
+  return and(
+    eq(jobs.workspaceId, job.workspaceId),
+    eq(jobs.actorId, job.actorId),
+    eq(jobs.operationId, job.operationId),
+    sql`${jobs.state}->>'version' = ${String(job.state.version)}`,
+    sql`${jobs.state}->>'lease' = ${job.state.lease}`,
+  );
+}
+
+// The new caller has already locked the workspace and authorized this set.
+// Expire its overdue job even if its original actor has since left. Never
+// reload that actor's inputs, return their result, or infer settlement.
+async function expireDraftLock(
+  tx: AppTx,
+  workspaceId: string,
+  setId: string,
+  now: number,
+) {
+  const [prior] = await tx
+    .select({
+      workspaceId: jobs.workspaceId,
+      actorId: jobs.actorId,
+      operationId: jobs.operationId,
+      state: jobs.state,
+    })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.workspaceId, workspaceId),
+        eq(jobs.setId, setId),
+        sql`${jobs.state}->>'phase' in ('queued','generating','validating','reconciliation_pending')`,
+      ),
+    )
+    .for("update");
+  if (!prior) return;
+  if (now < prior.state.deadline)
+    throw new SocialPostError("OPERATION_CONFLICT");
+  const [expired] = await tx
+    .update(jobs)
+    .set({
+      state: stop(prior.state, "expire", now),
+      leaseUntil: null,
+    })
+    .where(fence(prior))
+    .returning({ id: jobs.operationId });
+  if (!expired) throw new SocialPostError("STALE_OPERATION");
+}
+
 async function save(
   tx: AppTx,
-  key: RequestKey,
   job: Job,
   state: Operation,
   leaseUntil: number | null = null,
@@ -463,13 +513,7 @@ async function save(
       result: job.result,
       observations: job.observations,
     })
-    .where(
-      and(
-        identity(key),
-        sql`${jobs.state}->>'version' = ${String(job.state.version)}`,
-        sql`${jobs.state}->>'lease' = ${job.state.lease}`,
-      ),
-    )
+    .where(fence(job))
     .returning({ state: jobs.state });
   if (!updated) throw new SocialPostError("STALE_OPERATION");
   return updated.state;
@@ -600,7 +644,7 @@ function applyOutcome(
             c.factIds.some((id) => !context.facts.some((f) => f.ref.id === id)),
           )
         )
-          throw new SocialPostError("INVALID_FACT_REFERENCE");
+          throw new SocialPostError("INVALID_FACT_REFERENCE", 422);
         job.result = { preparation };
       }
     } catch (error) {
@@ -683,18 +727,39 @@ async function dispatch(
     );
   if (step.revisionId)
     return model.validate(context, step.body, "allowed", signal);
-  return model.prepare(
-    {
-      brief: context.brief,
-      briefProcessing: context.briefProcessing,
-      facts: context.facts,
-      rules: context.rules,
-      examples: context.examples.map(
-        ({ relevant: _relevant, ...example }) => example,
-      ),
-    },
-    signal,
-  );
+  return model.prepare(preparationInput(context), signal);
+}
+
+function preparationInput(context: Context) {
+  return {
+    brief: context.brief,
+    briefProcessing: context.briefProcessing,
+    facts: context.facts,
+    rules: context.rules,
+    examples: context.examples.map(
+      ({ relevant: _relevant, ...example }) => example,
+    ),
+  };
+}
+
+// A blocked local validation still produces its normal findings, without a
+// model request. Generated text is checked separately once the body exists.
+function preflightInput(model: Model, context: Context, work: Work) {
+  switch (work.purpose) {
+    case "full":
+    case "refine":
+      model.preflight.generate(
+        context,
+        work.purpose === "refine" ? work.refinement : undefined,
+      );
+      return;
+    case "validate":
+      if (!localChecks(context, work.text).length)
+        model.preflight.validate(context, work.text, work.processing);
+      return;
+    default:
+      model.preflight.prepare(preparationInput(context));
+  }
 }
 
 function uncertain(state: Operation): Operation {
@@ -804,7 +869,10 @@ export function createSocialTextRunner(services: Services) {
     if (context.signature !== authorized.signature)
       throw new SocialPostError("IDEMPOTENCY_CONFLICT");
     if (existing) return existing.state;
+    preflightInput(model, authorized, work);
     const setId = "setId" in work ? work.setId : null;
+    if (setId !== null)
+      await expireDraftLock(tx, key.workspaceId, setId, clock());
     const hold =
       typeof funding === "string"
         ? await billing.reserve(tx, key, funding)
@@ -851,12 +919,12 @@ export function createSocialTextRunner(services: Services) {
     if (!active(current)) return { state: current };
     if (clock() >= current.deadline)
       return {
-        state: await save(tx, key, job, stop(current, "expire", clock())),
+        state: await save(tx, job, stop(current, "expire", clock())),
       };
     if (job.leaseUntil !== null) {
       if (clock() < job.leaseUntil) return { state: current };
       // A dead worker may have sent the request even if no receipt arrived.
-      return { state: await save(tx, key, job, uncertain(current)) };
+      return { state: await save(tx, job, uncertain(current)) };
     }
     if (current.phase === "reconciliation_pending") return { state: current };
     const first = current.phase === "queued";
@@ -870,7 +938,7 @@ export function createSocialTextRunner(services: Services) {
     await held(tx, key, job.reservationId);
     const now = clock();
     if (now >= current.deadline)
-      return { state: await save(tx, key, job, stop(current, "expire", now)) };
+      return { state: await save(tx, job, stop(current, "expire", now)) };
     const state: Operation = first
       ? {
           ...current,
@@ -891,12 +959,37 @@ export function createSocialTextRunner(services: Services) {
         return {
           state: await save(
             tx,
-            key,
             job,
             checked(state, step.revisionId, "blocked", now),
           ),
         };
       }
+    }
+    // Check the actual rendered candidate before recording submission intent.
+    // A rejected checker cannot invalidate the other generated variants.
+    try {
+      if (step.revisionId)
+        model.preflight.validate(source.context, step.body, "allowed");
+      else preflightInput(model, source.context, source.work);
+    } catch (error) {
+      if (!(error instanceof SocialPostError && error.status === 422))
+        throw error;
+      if (step.revisionId && generating(state.purpose))
+        return {
+          state: await save(
+            tx,
+            job,
+            checked(state, step.revisionId, "unavailable", now),
+          ),
+        };
+      return {
+        state: await save(tx, job, {
+          ...state,
+          version: state.version + 1,
+          phase: "failed",
+          checks: step.revisionId ? { [step.revisionId]: "unavailable" } : {},
+        }),
+      };
     }
     const [capacity] = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -919,7 +1012,7 @@ export function createSocialTextRunner(services: Services) {
       claimed.checks = { ...claimed.checks, [step.revisionId]: "running" };
     claimed.lease = randomUUID();
     const leaseUntil = Math.min(now + 90_000, claimed.deadline);
-    await save(tx, key, job, claimed, leaseUntil);
+    await save(tx, job, claimed, leaseUntil);
     return { state: claimed, dispatch: { source, step, leaseUntil } };
   }
 
@@ -947,7 +1040,6 @@ export function createSocialTextRunner(services: Services) {
       )
         return save(
           tx,
-          key,
           job,
           clock() >= state.deadline
             ? stop(state, "expire", clock())
@@ -956,9 +1048,9 @@ export function createSocialTextRunner(services: Services) {
       const source = await load(tx, key, false);
       const now = clock();
       if (now >= state.deadline)
-        return save(tx, key, job, stop(state, "expire", now));
+        return save(tx, job, stop(state, "expire", now));
       if (!recovering && now >= (job.leaseUntil ?? 0))
-        return save(tx, key, job, uncertain(state));
+        return save(tx, job, uncertain(state));
       if (recovering) {
         // Resume only this exact unresolved attempt with verified evidence.
         job.state = {
@@ -972,7 +1064,7 @@ export function createSocialTextRunner(services: Services) {
         };
       }
       const step = nextStep(job.state, source, job.result);
-      return save(tx, key, job, applyOutcome(job, source, step, outcome, now));
+      return save(tx, job, applyOutcome(job, source, step, outcome, now));
     });
   }
 
@@ -1030,7 +1122,7 @@ export function createSocialTextRunner(services: Services) {
         if (!active(job.state)) return job.state;
         if (version !== job.state.version)
           throw new SocialPostError("STALE_OPERATION");
-        return save(tx, key, job, stop(job.state, "cancel", clock()));
+        return save(tx, job, stop(job.state, "cancel", clock()));
       }),
     runStep: (key: RequestKey) =>
       safe(async () => {
