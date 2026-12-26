@@ -37,6 +37,11 @@ import {
 } from "@/modules/intelligence/infrastructure/drizzle-repository";
 import { readIntelligencePilotCapacityEvidenceInTransaction } from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
 import {
+  capacityUrl,
+  openPilotCapacityFixture,
+  type PilotCapacityFixture,
+} from "./pilot-capacity-native.test-fixture";
+import {
   grantPilotWorkspaceInTransaction,
   installPilotPolicyInTransaction,
 } from "./pilot-repository";
@@ -48,7 +53,8 @@ const actorState = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/actor", () => ({ requireActor: async () => actorState }));
 
-const databaseUrl = process.env.PILOT_INTELLIGENCE_OWNER_TEST_DATABASE_URL;
+const databaseUrl =
+  capacityUrl ?? process.env.PILOT_INTELLIGENCE_OWNER_TEST_DATABASE_URL;
 const expectedPremigrationFailure =
   process.env.PILOT_EXPECT_PREMIGRATION_ARCHIVE_REJECTION === "1";
 const suite = databaseUrl ? describe : describe.skip;
@@ -58,6 +64,7 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
   const outsiderId = randomUUID();
   const workspaceId = randomUUID();
   const enrollmentOperation = randomUUID();
+  let fixture: PilotCapacityFixture | undefined;
   let admin: ReturnType<typeof postgres>;
   let postCompetitors: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/route").POST;
   let patchCompetitor: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]/route").PATCH;
@@ -66,28 +73,33 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
   beforeAll(async () => {
     if (!databaseUrl)
       throw new Error("PILOT_INTELLIGENCE_OWNER_TEST_DATABASE_URL_required");
-    const target = new URL(databaseUrl);
-    if (
-      target.hostname !== "127.0.0.1" ||
-      target.pathname !== "/test_mvp_capacity_20261105"
-    )
-      throw new Error("refusing_unapproved_pilot_fixture");
-    vi.stubEnv("DATABASE_URL", databaseUrl);
+    if (capacityUrl) {
+      fixture = await openPilotCapacityFixture(databaseUrl);
+      admin = fixture.client;
+    } else {
+      const target = new URL(databaseUrl);
+      if (
+        target.hostname !== "127.0.0.1" ||
+        target.pathname !== "/test_mvp_capacity_20261105"
+      )
+        throw new Error("refusing_unapproved_pilot_fixture");
+      vi.stubEnv("DATABASE_URL", databaseUrl);
+      admin = postgres(databaseUrl, {
+        max: 3,
+        prepare: false,
+        onnotice: () => {},
+      });
+      const identity =
+        await admin`SELECT current_database() AS db,current_user AS role`;
+      expect(identity).toEqual([
+        { db: "test_mvp_capacity_20261105", role: "backend_test" },
+      ]);
+    }
     vi.stubEnv("APP_ORIGIN", "https://local.test");
     vi.stubEnv(
       "INTELLIGENCE_IDEMPOTENCY_HMAC_KEY",
       "native-first-owner-hmac-key-with-32-bytes",
     );
-    admin = postgres(databaseUrl, {
-      max: 3,
-      prepare: false,
-      onnotice: () => {},
-    });
-    const identity =
-      await admin`SELECT current_database() AS db,current_user AS role`;
-    expect(identity).toEqual([
-      { db: "test_mvp_capacity_20261105", role: "backend_test" },
-    ]);
     const manifestPath = resolve(
       process.cwd(),
       "src/modules/intelligence/infrastructure/pilot-capacity-source.json",
@@ -141,8 +153,11 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
   }, 60000);
 
   afterAll(async () => {
-    await closeDb();
-    if (admin) await admin.end();
+    if (fixture) await fixture.close();
+    else {
+      await closeDb();
+      if (admin) await admin.end();
+    }
     vi.unstubAllEnvs();
   });
 
@@ -587,9 +602,10 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       enrollment.meters["intelligence.competitors"].mutationBindingReady,
     ).toBe(true);
     const key = `expired-raw-${randomUUID()}`;
+    const originalId = randomUUID();
     await admin`
       INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
-      VALUES(${receiptWorkspaceId},${ownerId},'competitor.create',${key},${"a".repeat(64)},'committed',${admin.json({ id: randomUUID(), version: 1, outcome: "created" })},now()-interval '1 minute')
+      VALUES(${receiptWorkspaceId},${ownerId},'competitor.create',${key},${"a".repeat(64)},'committed',jsonb_build_object('id',${originalId}::text,'version',1,'outcome','created'),now()-interval '1 minute')
     `;
     const response = await postCompetitors(
       new Request(
@@ -608,6 +624,11 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       { params: Promise.resolve({ workspaceId: receiptWorkspaceId }) },
     );
     expect(response.status, await response.clone().text()).toBe(503);
+    expect(
+      await admin`SELECT state,result->>'id' as id,expires_at < clock_timestamp() as expired
+        FROM intelligence_mutation_receipts
+        WHERE workspace_id=${receiptWorkspaceId} AND actor_id=${ownerId} AND operation='competitor.create' AND key=${key}`,
+    ).toEqual([{ state: "committed", id: originalId, expired: true }]);
     expect(
       await admin`SELECT count(*)::int AS count FROM intelligence_competitors WHERE workspace_id=${receiptWorkspaceId}`,
     ).toEqual([{ count: 0 }]);
@@ -802,6 +823,7 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
           SELECT pid,query FROM pg_stat_activity
           WHERE datname=current_database() AND usename=current_user
             AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%'
+            AND (${!fixture}::boolean OR application_name=${fixture?.namespace ?? ""})
             AND pid<>pg_backend_pid()
           ORDER BY pid
         `;
@@ -920,6 +942,7 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
           SELECT pid,query FROM pg_stat_activity
           WHERE datname=current_database() AND usename=current_user
             AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%'
+            AND (${!fixture}::boolean OR application_name=${fixture?.namespace ?? ""})
             AND pid<>pg_backend_pid()
           ORDER BY pid
         `;

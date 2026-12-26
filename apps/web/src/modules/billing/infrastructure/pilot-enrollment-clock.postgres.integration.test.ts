@@ -3,6 +3,7 @@ import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { PILOT_METERS } from "../domain/pilot-policy";
 
 const url = process.env.PILOT_ENROLLMENT_TEST_DATABASE_URL;
 if (process.env.PILOT_ENROLLMENT_NATIVE_REQUIRED === "true" && !url)
@@ -33,7 +34,7 @@ describe.skipIf(!url)(
         vi.useRealTimers();
       }
       const [grant] = await h.client`
-      SELECT g.state, count(*)::int AS meters,
+      SELECT g.state, array_agg(u.meter::text ORDER BY u.meter) AS meters,
         bool_and(u.version >= 1) AS versioned,
         bool_and(u.updated_at > g.created_at) AS database_clock_preserved
       FROM billing_pilot_grants g
@@ -46,7 +47,7 @@ describe.skipIf(!url)(
         versioned: true,
         database_clock_preserved: true,
       });
-      expect(grant.meters).toBeGreaterThan(0);
+      expect(grant.meters).toEqual([...PILOT_METERS].sort());
     });
   },
 );
