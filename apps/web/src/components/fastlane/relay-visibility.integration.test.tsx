@@ -104,6 +104,163 @@ function mount() {
     </WorkspaceProvider>,
   );
 }
+it("reviews current audience and ordered angle names and blocks stale selections until refreshed", async () => {
+  const draft = {
+    audienceId: threadId,
+    angleIds: [
+      "40000000-0000-4000-8000-000000000001",
+      "50000000-0000-4000-8000-000000000001",
+    ],
+  };
+  let proposalSelection: {
+    audienceName: string | null;
+    angleNames: (string | null)[];
+  } = {
+    audienceName: "New listeners",
+    angleNames: ["Launch episode", "Meet the host"],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (
+        path === `/api/planning/requests/${requestId}?workspaceId=${owner.id}`
+      )
+        return success({
+          id: requestId,
+          version: 4,
+          state: "succeeded",
+          canCancel: false,
+          errorCode: null,
+          proposal: {
+            id: "20000000-0000-4000-8000-000000000001",
+            state: "proposed",
+            version: 1,
+            acceptedCampaignId: null,
+            draft,
+          },
+          proposalSelection,
+        });
+      throw Error(path);
+    }),
+  );
+  mount();
+  await screen.findByText("New listeners");
+  expect(
+    screen.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual(["Launch episode", "Meet the host"]);
+  const accept = screen.getByRole("button", { name: "Accept as draft" });
+  const refresh = screen.getByRole("button", {
+    name: "Refresh request status",
+  });
+  expect(accept.hasAttribute("disabled")).toBe(false);
+  proposalSelection = {
+    audienceName: "Returning listeners",
+    angleNames: [null, "Updated introduction"],
+  };
+  fireEvent.click(refresh);
+  await screen.findByText("Returning listeners");
+  expect(screen.getByText("Angle unavailable")).toBeTruthy();
+  expect(screen.queryByText("Launch episode")).toBeNull();
+  expect(accept.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Reject proposal" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+  proposalSelection = { audienceName: null, angleNames: [null, null] };
+  fireEvent.click(refresh);
+  await screen.findByText("Audience unavailable");
+  expect(screen.queryByText("Updated introduction")).toBeNull();
+});
+
+it.each(["accept", "reject", "denied", "conflict", "retry"])(
+  "rechecks a campaign proposal after %s and displays only an authorized draft link",
+  async (action) => {
+    const id = "20000000-0000-4000-8000-000000000001";
+    const campaignId = "30000000-0000-4000-8000-000000000001";
+    const writes: RequestInit[] = [];
+    let decided = false;
+    const decision = action === "reject" ? "reject" : "accept";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path === "/api/identity/bootstrap") return bootstrap();
+        if (
+          path === `/api/planning/requests/${requestId}?workspaceId=${owner.id}`
+        )
+          return success({
+            id: requestId,
+            version: decided ? 5 : 4,
+            state: "succeeded",
+            canCancel: false,
+            errorCode: null,
+            proposal: {
+              id,
+              state: decided
+                ? decision === "accept"
+                  ? "accepted"
+                  : "rejected"
+                : "proposed",
+              version: decided ? 2 : 1,
+              acceptedCampaignId:
+                decided && decision === "accept" ? campaignId : null,
+              draft: { objectiveText: "Launch a weekly show" },
+            },
+          });
+        if (
+          path ===
+          `/api/planning/proposals/${id}/${decision}?workspaceId=${owner.id}`
+        ) {
+          writes.push(init);
+          if (action === "denied") return failure(404);
+          if (action === "conflict") return failure(409);
+          if (action === "retry" && writes.length === 1)
+            throw Error("Connection lost");
+          decided = true;
+          return success({});
+        }
+        throw Error(path);
+      }),
+    );
+    mount();
+    await screen.findByText("Launch a weekly show");
+    expect(screen.queryByText("Open campaign draft")).toBeNull();
+    const button = screen.getByRole("button", {
+      name: decision === "accept" ? "Accept as draft" : "Reject proposal",
+    });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0].method).toBe("POST");
+    expect(JSON.parse(String(writes[0].body))).toEqual({ expectedVersion: 1 });
+    expect(new Headers(writes[0].headers).get("Idempotency-Key")).toBeTruthy();
+    if (action === "retry") {
+      await screen.findByText(/decision could not be confirmed/);
+      fireEvent.click(button);
+      await waitFor(() => expect(writes).toHaveLength(2));
+      expect(new Headers(writes[1].headers).get("Idempotency-Key")).toBe(
+        new Headers(writes[0].headers).get("Idempotency-Key"),
+      );
+    }
+    if (action === "accept" || action === "retry") {
+      expect(
+        (
+          await screen.findByRole("link", { name: "Open campaign draft" })
+        ).getAttribute("href"),
+      ).toBe(`/strategy/campaign/${campaignId}`);
+    } else if (action === "reject") {
+      await screen.findByText("Proposal rejected.");
+    } else {
+      await waitFor(() =>
+        expect(screen.queryByText("Launch a weekly show")).toBeNull(),
+      );
+    }
+    expect(screen.queryByText("Accept as draft")).toBeNull();
+    expect(screen.queryByText("Reject proposal")).toBeNull();
+  },
+);
+
 it.each([403, 404])(
   "rechecks access once on %i and lets the user retry a restricted request",
   async (status) => {
