@@ -18,8 +18,13 @@ it("requires configured Creative worker authority for partial cleanup and caps e
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
   vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
   vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
-  await expect(
-    purgeSocialPartials(tx, serviceCapabilityForCli("creative.jobs.run"), 501),
-  ).rejects.toThrow("INVALID_LIMIT");
+  for (const limit of [501, 0, -1, NaN, 1.5])
+    await expect(
+      purgeSocialPartials(
+        tx,
+        serviceCapabilityForCli("creative.jobs.run"),
+        limit,
+      ),
+    ).rejects.toThrow("INVALID_LIMIT");
   expect(execute).not.toHaveBeenCalled();
 });
