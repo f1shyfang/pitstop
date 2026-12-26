@@ -65,6 +65,10 @@ export function editDistance(gold: string, prediction: string) {
 export function evaluate(
   goldInput: AnnotatedPost[],
   predictionInput: AnnotatedPost[],
+  onReadableBody?: (
+    goldId: string,
+    score: ReturnType<typeof editDistance>,
+  ) => void,
 ) {
   const gold = [...goldInput].sort((a, b) => a.id.localeCompare(b.id)),
     pred = [...predictionInput].sort((a, b) => a.id.localeCompare(b.id));
@@ -141,6 +145,7 @@ export function evaluate(
       );
       errors += score.errors;
       characters += score.characters;
+      onReadableBody?.(gold[i].id, score);
     }
   return {
     truePositives: matches.size,

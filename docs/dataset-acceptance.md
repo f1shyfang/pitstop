@@ -35,10 +35,64 @@ pnpm --filter @repo/datasets exec vitest run src/evaluation.test.ts
 pnpm --filter @repo/web --silent dataset:evaluate "$ANNOTATIONS" > "$RESULTS"
 ```
 
-4. Sum per-platform counts before dividing. Precision is matched / predicted and recall is matched / gold. Compute `max(0, 1 − total character errors / total gold characters)` after NFC and CRLF normalization. Missed readable bodies count as deletions. Leave empty denominators unscored. Bootstrap whole recordings within platform, documenting interval level, seed and replicates. Report line-break errors, false completeness, unsupported fields, canonical duplicates and per-post scores separately. The CLI alone cannot produce these or the intervals.
+4. Sum per-platform counts before dividing. Precision is matched / predicted and recall is matched / gold. Compute `max(0, 1 − total character errors / total gold characters)` after NFC and CRLF normalization. Missed readable bodies count as deletions. Leave empty denominators unscored. Bootstrap whole recordings within platform, documenting interval level, seed and replicates. Report line-break errors, false completeness, unsupported fields, canonical duplicates and per-post scores separately. The row-level CLI alone cannot produce these or the intervals. The aggregate scorecard below handles annotated identities, duplicate counts and recording intervals.
 5. Reconcile each platform's vision, classification and embedding receipts, retries, unresolved attempts, worker runtime, storage and transfer against approved dated prices and invoices. Separate query costs. Record source minutes, cost per source minute and per approved canonical post, processing latency and reviewer correction time. Keep unresolved charges visible. Never infer a bill from an attempt count.
 
 **Offline check at this revision.** Four evaluator tests passed. A synthetic CLI check used one recording per platform with three gold occurrences (two readable four-character bodies and one unreadable), one matching prediction with a substitution and one spurious prediction. Each yielded one match, one extra, two misses and five errors across eight characters. Empty cross-platform rows returned null rates. This checks scoring arithmetic only.
+
+## Generate a private aggregate scorecard
+
+Use the [scorecard](../packages/datasets/src/scorecard.ts) after annotating the frozen recordings. It reads a single local JSON document, performs no network or database operations and prints only aggregate metrics. It never grants permission or releases a platform. Keep both files outside Git and set `MANIFEST` and `REPORT` to separate absolute paths.
+
+```sh
+pnpm --filter @repo/datasets exec vitest run src/evaluation.test.ts src/scorecard.test.ts
+pnpm --filter @repo/web --silent exec tsx scripts/dataset-scorecard.ts "$MANIFEST" > "$REPORT"
+```
+
+This input extends the recording annotations above with identity, visibility, review and receipt data. It has a separate schema from the row-level evaluator. The following synthetic example shows one recording. Include all recordings in one document, with unique recording IDs and one platform per recording.
+
+```json
+{
+  "schemaVersion": 1,
+  "recordings": [
+    {
+      "recordingId": "example-1",
+      "platform": "x",
+      "durationMs": 60000,
+      "status": "processed",
+      "gold": [
+        {
+          "id": "a", "canonicalId": "post-1", "frameId": "frame-1",
+          "box": { "x": 0, "y": 0, "width": 1, "height": 1 },
+          "ranges": [{ "start": 50, "end": 500 }],
+          "text": "Demo", "body": "readable", "layout": "standard", "scroll": "rapid"
+        }
+      ],
+      "predictions": [
+        {
+          "id": "b", "canonicalId": "group-1", "frameId": "frame-1",
+          "box": { "x": 0, "y": 0, "width": 1, "height": 1 },
+          "ranges": [{ "start": 50, "end": 500 }],
+          "text": "Demi", "adjudicatedId": "post-1", "unsupported": false, "falseComplete": null
+        }
+      ],
+      "receipt": { "currency": "USD", "knownMicros": 2500, "unresolvedAttempts": 0 }
+    }
+  ]
+}
+```
+
+- Supply up to 1,000 recordings and up to 500 occurrences per side per recording. Use `x` or `linkedin`. Keep gold annotations on `failed` and `truncated` recordings as well as `processed` ones. Times are integer milliseconds within the recording. Occurrence IDs must be unique on each side within a recording.
+- Give each canonical group a stable ID across recordings within its platform. Gold `canonicalId` values reflect human grouping. Prediction `canonicalId` values reflect the system's grouping. On each prediction, supply the independently adjudicated gold canonical ID in `adjudicatedId`, or `null` for unassigned predictions. Unassigned predictions count as extras. Matching requires the annotated identity in addition to the frame and overlap rules.
+- Use `readable` only for fully visible, nonempty transcriptions. Other body labels are `empty`, `partial`, `collapsed`, `unreadable` and `unsupported`. Text may be null for these or for missing prediction text. Layouts are `standard`, `quote`, `thread`, `article` and `other`. Scroll speeds are `slow`, `rapid` and `other`.
+- A reviewer marks a prediction with `unsupported` if any field lacks evidence and `falseComplete` if missing text is presented as complete. Use `null` for unchecked decisions. The report separates observed defects and unchecked predictions.
+- Supply a receipt summary for each recording, or `null` if unavailable. Use nonnegative integer millionths of one currency per platform, including retries and allocated infrastructure charges. Count unresolved attempts separately. The known subtotal and unresolved count reflect supplied receipts only. Missing receipts or unresolved attempts suppress final cost and cost per source minute. A zero amount requires evidence of zero cost.
+
+Read `scores` as pooled counts and rates. For each canonical post, the scorer combines the errors and character counts across all readable appearances. It reports the number of posts below 95% accuracy and the 10th, 50th and 90th percentiles. Percentiles use the lower order statistic at index `floor(q × (n − 1))`. The 95% percentile intervals for precision, recall and character accuracy resample recordings with replacement 2,000 times using seed 2501. A metric needs two recordings contributing to its denominator. Replicates with empty denominators are omitted and the valid count accompanies each interval.
+
+Duplicate precision and recall count unordered occurrence pairs grouped together. A true pair requires both occurrences matched and grouped together on both sides. Extras remain in the predicted denominator and misses in the gold denominator. Splits count matched gold groups assigned to multiple predicted groups. Merges count the reverse. Empty denominators produce null rates.
+
+**Synthetic CLI check.** Two one-minute recordings per platform, including a failed recording, gave one match and one miss per platform. One substitution and four deleted characters yielded five errors across eight characters. Two synthetic X receipts totaled 5,000 USD millionths. Missing LinkedIn receipts yielded null costs. Both decisions stayed on hold. These figures check arithmetic only. Line-break attribution, timestamp evidence, costs per approved post, latency, reviewer time, rights and signoff still require independent evidence.
 
 ## Rights confirmation and signoff
 
