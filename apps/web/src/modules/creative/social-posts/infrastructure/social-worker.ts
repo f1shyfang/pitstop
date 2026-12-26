@@ -167,8 +167,19 @@ export function createSocialWorker(
     assertServiceCapability(service, "creative.jobs.run");
     if (!Number.isInteger(limit) || limit < 1 || limit > 20)
       throw new SocialPostError("INVALID_LIMIT", 400);
-    await db.transaction((tx) => purgeSocialPartials(tx, service, limit));
-    if (!process.env.SOCIAL_DEPLOYMENT_ID) return { claimed: 0, completed: 0 };
+    const configured = Boolean(process.env.SOCIAL_DEPLOYMENT_ID);
+    await db.transaction(async (tx) => {
+      // The shared Creative runner also runs during upgrades from before 0060.
+      // A stopped deployment still needs cleanup once the table exists.
+      if (!configured) {
+        const [storage] = await tx.execute<{ installed: boolean }>(
+          sql`SELECT to_regclass('creative_social_text_operations') IS NOT NULL AS installed`,
+        );
+        if (!storage.installed) return;
+      }
+      await purgeSocialPartials(tx, service, limit);
+    });
+    if (!configured) return { claimed: 0, completed: 0 };
     const deadline = performance.now() + 15000;
     // Each query admits at most "limit" candidates per supported platform.
     // A failed configuration must not occupy the only slot across every batch.
