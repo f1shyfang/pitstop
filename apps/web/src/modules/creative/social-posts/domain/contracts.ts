@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Actor } from "@/lib/auth/actor";
+import type { Operation } from "./operations";
 
 const key = z.string().min(1).max(200);
 const instant = z.iso.datetime();
@@ -88,6 +90,23 @@ export const contextInputSchema = z.strictObject({
   generationAdmissionUntil: instant.nullable(),
 });
 export type ContextInput = z.infer<typeof contextInputSchema>;
+// Internal owner ports only. Identity supplies the actor and Creative hashes the envelope.
+export type SocialScope = { actor: Actor; workspaceId: string };
+export type SocialRequestKey = SocialScope & {
+  operationId: string;
+  purpose: Operation["purpose"];
+  inputHash: string;
+  contextId: string;
+  use: ContextInput["use"];
+  target: ContextInput["target"];
+};
+export type SocialHold = { reservationId: string };
+export type SocialSettlement =
+  | "held"
+  | "settled"
+  | "released"
+  | "reconciliation_pending";
+
 export type Context = ContextInput & { signature: string };
 export type DependencyState = {
   ref: Ref;

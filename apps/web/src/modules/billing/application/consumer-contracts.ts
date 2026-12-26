@@ -1,10 +1,22 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { AppTx } from "@/lib/db";
+import {
+  type ContextInput,
+  contextInputSchema,
+  type SocialHold,
+  type SocialRequestKey,
+  type SocialScope,
+  type SocialSettlement,
+} from "@/modules/creative/social-posts/domain/contracts";
 import type { WorkspaceContext } from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
-import type {
-  BillingAuthorizationPort,
-  BillingTransaction,
+import {
+  type BillingAuthorizationPort,
+  type BillingTransaction,
+  createTransactionCreditLedger,
+  lockSettlementScopeInTransaction,
 } from "./credit-ledger";
 
 const MAX_UNITS = BigInt("9000000000000000");
@@ -69,6 +81,7 @@ function validateConfiguredInputSchema(
   input: Record<string, unknown>,
   rawSchema: unknown,
   rawOutputPolicy: unknown,
+  outputCount = 1,
 ): Record<string, unknown> {
   if (
     !plainRecord(rawSchema) ||
@@ -84,7 +97,7 @@ function validateConfiguredInputSchema(
     !Array.isArray(rawSchema.required) ||
     !plainRecord(rawOutputPolicy) ||
     rawOutputPolicy.mode !== "fixed" ||
-    rawOutputPolicy.outputCount !== 1 ||
+    rawOutputPolicy.outputCount !== outputCount ||
     Object.keys(rawOutputPolicy).some(
       (key) => key !== "mode" && key !== "outputCount",
     )
@@ -260,7 +273,11 @@ function unavailable(message: string): never {
   throw new BillingError("CONFIGURATION_UNAVAILABLE", message, true);
 }
 
-async function currentSubscription(tx: BillingTransaction, accountId: string) {
+async function currentSubscription(
+  tx: BillingTransaction,
+  accountId: string,
+  lock = true,
+) {
   return rows<{
     account_state: string;
     financial_hold: boolean;
@@ -281,7 +298,7 @@ async function currentSubscription(tx: BillingTransaction, accountId: string) {
       join billing_subscriptions s on s.account_id=a.id
       join billing_catalog_versions c on c.version=s.catalog_version
       where a.id=${accountId}
-      order by s.updated_at desc limit 1 for update of a,s,c
+      order by s.updated_at desc limit 1 ${lock ? sql`for update of a,s,c` : sql``}
     `),
   )[0];
 }
@@ -384,10 +401,46 @@ export async function issueConfiguredActionQuoteInTransaction<
       "A current approved paid subscription is required to quote generation",
     );
 
+  const units = approvedPrice(
+    subscription.snapshot,
+    input.action,
+    input.inputs,
+  );
+  const canonicalInputs = canonicalize(input.inputs);
+  if (Buffer.byteLength(canonicalInputs, "utf8") > 32 * 1024)
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Generation inputs exceed the supported size",
+    );
+  const inputHash = hash(canonicalInputs);
+  return {
+    ...(await persistQuote(
+      tx,
+      context,
+      scope,
+      input.action,
+      subscription.catalog_version,
+      units,
+      inputHash,
+    )),
+    action: input.action,
+    canonicalInputs,
+    canonicalPayload: canonicalInputs,
+    inputHash,
+    units: units.toString(),
+    catalogVersion: subscription.catalog_version,
+  };
+}
+
+function approvedPrice(
+  snapshot: Snapshot,
+  actionName: string,
+  inputs: Record<string, unknown>,
+) {
   const action =
-    subscription.snapshot.pricedActions?.[input.action] ??
-    (input.action === "creative.static" || input.action === "creative.video"
-      ? subscription.snapshot.generationActions?.[input.action]
+    snapshot.pricedActions?.[actionName] ??
+    (actionName === "creative.static" || actionName === "creative.video"
+      ? snapshot.generationActions?.[actionName]
       : undefined);
   if (!action || typeof action !== "object" || Array.isArray(action))
     unavailable("No approved generation price is configured for this action");
@@ -408,7 +461,7 @@ export async function issueConfiguredActionQuoteInTransaction<
   const units = BigInt(rawUnits as string);
   if (units <= BigInt(0) || units > MAX_UNITS)
     unavailable("The approved generation price is outside the supported range");
-  const featureEnabled = subscription.snapshot.features?.[feature];
+  const featureEnabled = snapshot.features?.[feature];
   if (typeof featureEnabled !== "boolean")
     unavailable("The approved generation feature mapping is unavailable");
   if (!featureEnabled)
@@ -417,40 +470,35 @@ export async function issueConfiguredActionQuoteInTransaction<
       "The configured action is not included in the approved plan",
     );
 
-  const normalizedInputs = validateConfiguredInputSchema(
-    input.inputs,
+  validateConfiguredInputSchema(
+    inputs,
     price.inputSchema,
     price.outputPolicy,
+    actionName === "creative.social.generate" ? 3 : 1,
   );
-  const canonicalInputs = canonicalize(normalizedInputs);
-  const canonicalPayload = canonicalInputs;
-  if (Buffer.byteLength(canonicalPayload, "utf8") > 32 * 1024)
-    throw new BillingError(
-      "INVALID_INPUT",
-      "Generation inputs exceed the supported size",
-    );
-  const inputHash = hash(canonicalPayload);
+  return units;
+}
 
+async function persistQuote(
+  tx: BillingTransaction,
+  context: WorkspaceContext,
+  scope: { accountId: string; linkId: string },
+  action: string,
+  catalogVersion: string,
+  units: bigint,
+  inputHash: string,
+) {
   const expiresAt = new Date(Date.now() + QUOTE_TTL_MS);
   const inserted = rows<{ id: string }>(
     await tx.execute(sql`
       insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at)
-      values(${scope.accountId},${context.workspaceId},${scope.linkId},${context.actorId},${input.action},${inputHash},
-        ${subscription.catalog_version},${units.toString()},${expiresAt.toISOString()}::timestamptz)
+      values(${scope.accountId},${context.workspaceId},${scope.linkId},${context.actorId},${action},${inputHash},
+        ${catalogVersion},${units.toString()},${expiresAt.toISOString()}::timestamptz)
       returning id
     `),
   )[0];
   if (!inserted) unavailable("Generation quote could not be persisted");
-  return {
-    quoteId: inserted.id,
-    action: input.action,
-    canonicalInputs,
-    canonicalPayload,
-    inputHash,
-    units: units.toString(),
-    catalogVersion: subscription.catalog_version,
-    expiresAt: expiresAt.toISOString(),
-  };
+  return { quoteId: inserted.id, expiresAt: expiresAt.toISOString() };
 }
 
 export type ResearchUsageRequest = {
@@ -890,4 +938,323 @@ function policyVersion(
   subscription: NonNullable<Awaited<ReturnType<typeof currentSubscription>>>,
 ): string {
   return `${subscription.catalog_version}@${new Date(subscription.paid_period_start as Date | string).toISOString()}/${new Date(subscription.paid_period_end as Date | string).toISOString()}`;
+}
+
+// Social actions are server-only. Registering these in the generic HTTP quote
+// registry would let a caller choose the envelope and the idempotency key.
+const socialActions = {
+  prepare: "creative.social.prepare",
+  recovery_prepare: "creative.social.prepare",
+  full: "creative.social.generate",
+  refine: "creative.social.refine",
+  validate: "creative.social.validate",
+} as const satisfies Record<SocialRequestKey["purpose"], string>;
+
+export interface SocialBilling {
+  billing_social_actions(
+    tx: AppTx,
+    scope: SocialScope,
+  ): Promise<readonly ContextInput["mode"][]>;
+  reserve(
+    tx: AppTx,
+    key: SocialRequestKey,
+    quoteId: string,
+  ): Promise<SocialHold>;
+  finish(
+    tx: AppTx,
+    key: SocialRequestKey,
+    hold: SocialHold,
+    evidenceId: string,
+  ): Promise<SocialSettlement>;
+  lookup(
+    tx: AppTx,
+    key: SocialRequestKey,
+  ): Promise<(SocialHold & { state: SocialSettlement }) | null>;
+}
+
+export type SocialBillingEvidence = {
+  evidenceId: string;
+  reservationId: string;
+  requestHash: string;
+  outcome: "delivered" | "confirmed_failure" | "unknown";
+};
+
+export type SocialBillingDependencies = {
+  authorization: BillingAuthorizationPort;
+  /** Recheck current membership without changing state or requiring a funding link. */
+  resolveLookupContext(
+    tx: AppTx,
+    identity: { workspaceId: string; actorId: string },
+  ): Promise<WorkspaceContext>;
+  /** Reload and verify durable Creative receipts under owner guards in this tx.
+   * The binding must come from the stored job, never the caller's evidence ID. */
+  resolveEvidence(
+    tx: AppTx,
+    evidenceId: string,
+  ): Promise<SocialBillingEvidence | null>;
+};
+
+function socialIntent(key: SocialRequestKey) {
+  const recovery = key.use === "revision_recovery";
+  if (
+    !Object.hasOwn(socialActions, key.purpose) ||
+    !contextInputSchema.shape.id.safeParse(key.operationId).success ||
+    !contextInputSchema.shape.id.safeParse(key.contextId).success ||
+    !/^[a-f0-9]{64}$/.test(key.inputHash) ||
+    !contextInputSchema.shape.use.safeParse(key.use).success ||
+    !contextInputSchema.shape.target.safeParse(key.target).success ||
+    recovery !== (key.target !== null) ||
+    (recovery
+      ? key.purpose !== "recovery_prepare" && key.purpose !== "validate"
+      : key.purpose === "recovery_prepare")
+  )
+    throw new BillingError("INVALID_INPUT", "Invalid social request binding");
+  const scope = {
+    actorId: key.actor.userId,
+    workspaceId: key.workspaceId,
+    operationId: key.operationId,
+  };
+  const requestHash = hash(
+    canonicalize({
+      ...scope,
+      purpose: key.purpose,
+      contextId: key.contextId,
+      inputHash: key.inputHash,
+      use: key.use,
+      target: key.target,
+    }),
+  );
+  return {
+    action: socialActions[key.purpose],
+    idempotencyKey: `social:${hash(canonicalize(scope))}`,
+    inputs: { requestHash },
+    canonicalPayload: canonicalize({ requestHash }),
+  };
+}
+
+async function socialOperation(
+  tx: AppTx,
+  key: SocialRequestKey,
+  intent: ReturnType<typeof socialIntent>,
+) {
+  const [op] = rows<{
+    id: string;
+    action: string;
+    payload_hash: string;
+    state: string;
+    quote_id: string;
+    reconciliation_reason: string | null;
+  }>(
+    await tx.execute(sql`
+    select id,action,payload_hash,state,quote_id,reconciliation_reason
+    from billing_operations
+    where workspace_id=${key.workspaceId} and actor_id=${key.actor.userId}
+      and idempotency_key=${intent.idempotencyKey} and action like 'creative.social.%'
+  `),
+  );
+  if (!op) return null;
+  if (
+    op.action !== intent.action ||
+    op.payload_hash !== hash(intent.canonicalPayload)
+  )
+    throw new BillingError(
+      "IDEMPOTENCY_CONFLICT",
+      "Social operation is bound to another request",
+    );
+  let state: SocialSettlement = "reconciliation_pending";
+  if (op.state === "captured") state = "settled";
+  if (op.state === "released") state = "released";
+  if (op.state === "reserved" && !op.reconciliation_reason) state = "held";
+  return { reservationId: op.id, quoteId: op.quote_id, state };
+}
+
+// The frozen pilot policy has no social generation meter. Only an approved
+// paid action can fund a hold; never borrow static/video or publishing quota.
+export function createSocialBillingPort(
+  deps: SocialBillingDependencies,
+): SocialBilling & {
+  quote(
+    tx: AppTx,
+    key: SocialRequestKey,
+  ): Promise<{
+    quoteId: string;
+    expiresAt: string;
+    units: string;
+    requestHash: string;
+  }>;
+} {
+  const ledger = createTransactionCreditLedger(deps.authorization);
+  const uuid = z.uuid();
+
+  async function contextFor(tx: AppTx, scope: SocialScope) {
+    const context = await deps.resolveLookupContext(tx, {
+      actorId: scope.actor.userId,
+      workspaceId: scope.workspaceId,
+    });
+    if (
+      context.actorId !== scope.actor.userId ||
+      context.workspaceId !== scope.workspaceId
+    )
+      throw new BillingError("FORBIDDEN", "Social billing scope changed");
+    return context;
+  }
+
+  async function funding(tx: AppTx, key: SocialRequestKey) {
+    const context = await contextFor(tx, key);
+    const scope = await deps.authorization.lockAuthorizedBillingScope(
+      tx,
+      context,
+    );
+    await deps.authorization.authorizeOperation(tx, context, scope.accountId);
+    return { scope, context };
+  }
+
+  return {
+    async billing_social_actions(tx, scope) {
+      if (typeof deps.resolveEvidence !== "function") return [];
+      const context = await contextFor(tx, scope);
+      const [account] = rows<{ account_id: string; available: string }>(
+        await tx.execute(sql`
+        select link.account_id, coalesce(sum(l.available),0)::text as available
+        from billing_workspace_links link
+        left join billing_credit_lots l on l.account_id=link.account_id
+          and (l.expires_at is null or l.expires_at > now())
+        where link.workspace_id=${context.workspaceId} and link.state='active'
+          and link.ownership_version=${context.ownershipVersion}
+        group by link.account_id
+      `),
+      );
+      if (!account) return [];
+      const sub = await currentSubscription(tx, account.account_id, false);
+      if (!isCurrentPaidSubscription(sub)) return [];
+      try {
+        for (const action of new Set(Object.values(socialActions))) {
+          const units = approvedPrice(sub.snapshot, action, {
+            requestHash: "0".repeat(64),
+          });
+          if (units > BigInt(account.available)) return [];
+        }
+      } catch (error) {
+        if (error instanceof BillingError) return [];
+        throw error;
+      }
+      return ["brand_only", "rag"];
+    },
+
+    async quote(tx, key) {
+      const intent = socialIntent(key);
+      const { scope, context } = await funding(tx, key);
+      const sub = await currentSubscription(tx, scope.accountId);
+      if (!isCurrentPaidSubscription(sub))
+        unavailable("Social pricing is unavailable");
+      const units = approvedPrice(sub.snapshot, intent.action, intent.inputs);
+      const quote = await persistQuote(
+        tx,
+        context,
+        scope,
+        intent.action,
+        sub.catalog_version,
+        units,
+        hash(intent.canonicalPayload),
+      );
+      return {
+        ...quote,
+        units: units.toString(),
+        requestHash: intent.inputs.requestHash,
+      };
+    },
+
+    async reserve(tx, key, quoteId) {
+      if (!uuid.safeParse(quoteId).success)
+        throw new BillingError(
+          "INVALID_INPUT",
+          "Social quote identifier is invalid",
+        );
+      const intent = socialIntent(key);
+      const { scope, context } = await funding(tx, key);
+      // Serialize across purposes before the ledger's action-scoped replay check.
+      await tx.execute(
+        sql`select id from billing_accounts where id=${scope.accountId} for update`,
+      );
+      const prior = await socialOperation(tx, key, intent);
+      if (prior) {
+        if (prior.quoteId !== quoteId)
+          throw new BillingError(
+            "IDEMPOTENCY_CONFLICT",
+            "Social operation already has a quote",
+          );
+        return { reservationId: prior.reservationId };
+      }
+      const sub = await currentSubscription(tx, scope.accountId);
+      if (!isCurrentPaidSubscription(sub))
+        unavailable("Social pricing is unavailable");
+      const cost = approvedPrice(sub.snapshot, intent.action, intent.inputs);
+      const reservation = await ledger.reserveInTransaction(tx, context, {
+        action: intent.action,
+        idempotencyKey: intent.idempotencyKey,
+        canonicalPayload: intent.canonicalPayload,
+        catalogVersion: sub.catalog_version,
+        quoteId,
+        cost,
+      });
+      return { reservationId: reservation.operationId };
+    },
+
+    async lookup(tx, key) {
+      await contextFor(tx, key);
+      const op = await socialOperation(tx, key, socialIntent(key));
+      return op && { reservationId: op.reservationId, state: op.state };
+    },
+
+    async finish(tx, key, hold, evidenceId) {
+      if (!uuid.safeParse(hold.reservationId).success)
+        throw new BillingError(
+          "INVALID_INPUT",
+          "Social reservation identifier is invalid",
+        );
+      const context = await contextFor(tx, key);
+      const intent = socialIntent(key);
+      const locked = await lockSettlementScopeInTransaction(
+        tx,
+        hold.reservationId,
+        context,
+      );
+      const op = await socialOperation(tx, key, intent);
+      if (!op || op.reservationId !== hold.reservationId)
+        throw new BillingError(
+          "FORBIDDEN",
+          "Social hold does not match the request",
+        );
+      if (op.state === "settled" || op.state === "released") return op.state;
+
+      const proof = evidenceId
+        ? await deps.resolveEvidence(tx, evidenceId)
+        : null;
+      if (
+        !proof ||
+        proof.evidenceId !== evidenceId ||
+        proof.reservationId !== hold.reservationId ||
+        proof.requestHash !== intent.inputs.requestHash ||
+        (proof.outcome !== "delivered" && proof.outcome !== "confirmed_failure")
+      ) {
+        await tx.execute(sql`
+          update billing_operations set reconciliation_reason='social_evidence_pending',updated_at=now()
+          where id=${op.reservationId} and state='reserved' and reconciliation_reason is null
+        `);
+        return "reconciliation_pending";
+      }
+      const delivered = proof.outcome === "delivered";
+      await ledger.settleInTransaction(
+        tx,
+        op.reservationId,
+        delivered ? "captured" : "released",
+        {
+          authority: "creative.social",
+          evidenceId: `social:${op.reservationId}:${hash(evidenceId)}`,
+        },
+        locked,
+      );
+      return delivered ? "settled" : "released";
+    },
+  };
 }

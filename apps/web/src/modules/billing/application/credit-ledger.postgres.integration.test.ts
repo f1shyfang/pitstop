@@ -2,11 +2,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import type { SocialRequestKey } from "@/modules/creative/social-posts/domain/contracts";
 import { createBillingConsumerRuntime } from "../infrastructure/consumer-runtime";
 import type { BillingIdentityConsumerBoundary } from "../infrastructure/identity-runtime";
+import {
+  createSocialBillingPort,
+  type SocialBillingEvidence,
+} from "./consumer-contracts";
 import type { BillingDatabase } from "./credit-ledger";
 import { createCreditLedger } from "./credit-ledger";
 
@@ -159,6 +165,177 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
       }),
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
   });
+
+  it.each([
+    ["delivered", "settled", "captured"],
+    ["confirmed_failure", "released", "released"],
+  ] as const)(
+    "serializes social retries, quota exhaustion and competing %s receipts",
+    async (outcome, state, event) => {
+      const accountId = randomUUID();
+      const linkId = randomUUID();
+      const workspaceId = randomUUID();
+      const actorId = randomUUID();
+      const catalog = randomUUID();
+      const key: SocialRequestKey = {
+        actor: { userId: actorId } as SocialRequestKey["actor"],
+        workspaceId,
+        operationId: randomUUID(),
+        purpose: "full",
+        inputHash: "a".repeat(64),
+        contextId: randomUUID(),
+        use: "generation",
+        target: null,
+      };
+      const price = {
+        feature: "social",
+        units: "7",
+        inputSchema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["requestHash"],
+          properties: {
+            requestHash: { type: "string", minLength: 64, maxLength: 64 },
+          },
+        },
+        outputPolicy: { mode: "fixed", outputCount: 3 },
+      };
+      const snapshot = {
+        features: { social: true },
+        pricedActions: { "creative.social.generate": price },
+      };
+      await dbA.execute(
+        sql`insert into billing_accounts(id,owner_actor_id) values(${accountId},${actorId})`,
+      );
+      await dbA.execute(sql`insert into billing_workspace_links(id,account_id,workspace_id,ownership_version,state)
+      values(${linkId},${accountId},${workspaceId},'1','active')`);
+      await dbA.execute(sql`insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+      values(${catalog},${JSON.stringify(snapshot)}::jsonb,'hash','reviewer',now(),now())`);
+      await dbA.execute(sql`insert into billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end)
+      values(${accountId},'test','active',${catalog},now()-interval '1 day',now()+interval '1 day')`);
+      await dbA.execute(sql`insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available)
+      values(${accountId},'subscription','social','period',7,7)`);
+      await dbA.execute(sql`create table if not exists social_receipts (
+      id uuid primary key, reservation_id uuid not null, request_hash text not null, outcome text not null
+    )`);
+      const port = createSocialBillingPort({
+        resolveLookupContext: async () => ({
+          ...context,
+          workspaceId,
+          actorId,
+        }),
+        authorization: {
+          lockAuthorizedBillingScope: async () => ({
+            accountId,
+            linkId,
+            linkVersion: "1",
+          }),
+          authorizeOperation: async () => {},
+          assertEntitled: async () => {},
+          authorizeSettlement: async () => {
+            throw new Error("Expected locked owner evidence");
+          },
+        },
+        resolveEvidence: async (tx, id) => {
+          const [receipt] = await tx.execute<SocialBillingEvidence>(sql`
+          select id as "evidenceId",reservation_id as "reservationId",request_hash as "requestHash",outcome
+          from social_receipts where id=${id} for update
+        `);
+          return receipt ?? null;
+        },
+      });
+      const sessions = [dbA, dbB];
+      const run = <T>(db: typeof dbA, work: (tx: AppTx) => Promise<T>) =>
+        db.transaction((tx) => work(tx as unknown as AppTx));
+      // A partial catalog must not advertise support or write a quote.
+      await run(dbA, async (tx) => {
+        await tx.execute(sql`set transaction read only`);
+        expect(await port.billing_social_actions(tx, key)).toEqual([]);
+      });
+      const quote = await run(dbA, (tx) => port.quote(tx, key));
+      const second = { ...key, operationId: randomUUID() };
+      const otherQuote = await run(dbB, (tx) => port.quote(tx, second));
+      const holds = await Promise.all(
+        sessions.map((db) =>
+          run(db, (tx) => port.reserve(tx, key, quote.quoteId)),
+        ),
+      );
+      const [hold] = holds;
+      expect(holds[1]).toEqual(hold);
+      const dispatch = vi.fn();
+      await expect(
+        run(dbB, (tx) => port.reserve(tx, second, otherQuote.quoteId)).then(
+          dispatch,
+        ),
+      ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(
+        await dbA.execute(
+          sql`select available::int,reserved::int from billing_credit_lots where account_id=${accountId}`,
+        ),
+      ).toEqual([{ available: 0, reserved: 7 }]);
+
+      const evidenceId = randomUUID();
+      await dbA.execute(
+        sql`insert into social_receipts values(${evidenceId},${hold.reservationId},${quote.requestHash},${outcome})`,
+      );
+      const results = await Promise.all(
+        sessions.map((db) =>
+          run(db, (tx) => port.finish(tx, key, hold, evidenceId)),
+        ),
+      );
+      expect(results).toEqual([state, state]);
+      expect(await run(dbB, (tx) => port.lookup(tx, key))).toEqual({
+        ...hold,
+        state,
+      });
+      expect(
+        await dbA.execute(
+          sql`select state,evidence_version from billing_operations where account_id=${accountId}`,
+        ),
+      ).toEqual([{ state: event, evidence_version: 1 }]);
+      expect(
+        await dbB.execute(
+          sql`select event_kind,units::int from billing_ledger where account_id=${accountId} order by event_kind`,
+        ),
+      ).toEqual([
+        { event_kind: event, units: 7 },
+        { event_kind: "reserve", units: 7 },
+      ]);
+      expect(
+        await dbA.execute(
+          sql`select available::int,reserved::int,captured::int from billing_credit_lots where account_id=${accountId}`,
+        ),
+      ).toEqual([
+        {
+          available: state === "released" ? 7 : 0,
+          reserved: 0,
+          captured: state === "settled" ? 7 : 0,
+        },
+      ]);
+
+      // Two different jobs compete for the same returned credits. Only a
+      // committed admission can reach dispatch.
+      if (state === "released") {
+        const third = { ...key, operationId: randomUUID() };
+        const thirdQuote = await run(dbA, (tx) => port.quote(tx, third));
+        const race = await Promise.allSettled([
+          run(dbA, (tx) => port.reserve(tx, second, otherQuote.quoteId)).then(
+            dispatch,
+          ),
+          run(dbB, (tx) => port.reserve(tx, third, thirdQuote.quoteId)).then(
+            dispatch,
+          ),
+        ]);
+        expect(dispatch).toHaveBeenCalledTimes(1);
+        expect(
+          race.find((result) => result.status === "rejected"),
+        ).toMatchObject({
+          reason: { code: "INSUFFICIENT_CREDITS" },
+        });
+      }
+    },
+  );
 
   it("keeps replay and terminal settlement in account-before-operation lock order across sessions", async () => {
     const uniqueAccountId = randomUUID();
