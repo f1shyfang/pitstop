@@ -128,8 +128,13 @@ export async function executeSocialCommand(
       const input = commands[action].parse(data);
       const briefId = action === "create" ? input.operationId : id;
       const mutation = identity(input.operationId);
-      if (!(await claimReplay(tx, mutation, hash({ action, briefId, input }))))
+      if (
+        !(await claimReplay(tx, mutation, hash({ action, briefId, input })))
+      ) {
+        // The current head may contain another member's later edits.
+        await socialIdentity.authorize(tx, scope, "read");
         return loadBrief(tx, workspaceId, briefId);
+      }
       return saveBrief(tx, mutation, {
         briefId,
         revision: input.operationId,
@@ -256,6 +261,7 @@ export async function executeSocialCommand(
           throw new SocialPostError("STALE_SELECTION");
         work = {
           purpose: "refine",
+          expectedSelectionVersion: refine.expectedSelectionVersion,
           setId: revision.setId,
           variantId: revision.variantId,
           revisionId: revision.id,
