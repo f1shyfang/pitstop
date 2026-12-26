@@ -15,6 +15,7 @@ import {
   type OpportunityReadiness,
   type OpportunityReference,
 } from "../application/audience-opportunities";
+import { canonicalAudienceRows } from "../application/audience-set";
 import {
   addPreparedCompetitor,
   type CompetitorInput,
@@ -1347,6 +1348,7 @@ export function createIntelligenceHandlers(
               "intelligence_composition_incomplete",
             );
           const key = idempotencyKey(request);
+          const items = canonicalAudienceRows(body.items);
           const receiptStore = createReceiptStore(repo, tx);
           return executeIdempotently({
             store: receiptStore,
@@ -1356,14 +1358,14 @@ export function createIntelligenceHandlers(
               operation: "audiences.replace",
               key,
             },
-            body,
+            body: { ...body, items },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
               const saved = await repo.replaceAudiences(
                 innerTx,
                 ctx.workspaceId,
                 body.expectedSetVersion,
-                body.items,
+                items,
               );
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
