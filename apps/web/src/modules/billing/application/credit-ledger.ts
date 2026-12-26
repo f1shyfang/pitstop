@@ -51,6 +51,7 @@ export type ReserveCommand = {
   canonicalPayload: string;
   quoteId: string;
   cost: bigint;
+  catalogVersion?: string;
 };
 
 function rows<T>(result: unknown): T[] {
@@ -215,7 +216,12 @@ export function createTransactionCreditLedger(
         "RECONCILIATION_PENDING",
         "Quote is expired, mismatched, or already used",
       );
-    if (!quote.enabled_at || BigInt(quote.units) !== command.cost)
+    if (
+      !quote.enabled_at ||
+      (command.catalogVersion !== undefined &&
+        quote.catalog_version !== command.catalogVersion) ||
+      BigInt(quote.units) !== command.cost
+    )
       throw new BillingError(
         "CONFIGURATION_UNAVAILABLE",
         "Quote does not map to an enabled catalog offer",
@@ -273,35 +279,6 @@ export function createTransactionCreditLedger(
       units: trustedCost.toString(),
       replay: false,
     };
-  }
-
-  return { reserveInTransaction };
-}
-
-export function createCreditLedger(
-  db: BillingDatabase,
-  authorization: BillingAuthorizationPort,
-) {
-  async function reserve(context: WorkspaceContext, command: ReserveCommand) {
-    if (
-      !/^[a-zA-Z0-9:_-]{16,128}$/.test(command.idempotencyKey) ||
-      command.cost <= BigInt(0) ||
-      command.cost > BigInt("9000000000000000")
-    )
-      throw new BillingError("INVALID_INPUT", "Reservation request is invalid");
-    return db.transaction((tx) => reserveInTransaction(tx, context, command));
-  }
-
-  const { reserveInTransaction } = createTransactionCreditLedger(authorization);
-
-  async function settle(
-    operationId: string,
-    target: "captured" | "released",
-    evidence: { evidenceId: string; authority: string },
-  ) {
-    return db.transaction((tx) =>
-      settleInTransaction(tx, operationId, target, evidence),
-    );
   }
 
   async function settleInTransaction(
@@ -373,6 +350,16 @@ export function createCreditLedger(
         select a.lot_id, a.units::text, l.expires_at from billing_allocations a join billing_credit_lots l on l.id=a.lot_id
         where a.operation_id=${operationId} and a.state='reserved' order by l.expires_at asc nulls last, l.id asc for update of l`),
     );
+    if (
+      allocations.reduce(
+        (sum, entry) => sum + BigInt(entry.units),
+        BigInt(0),
+      ) !== BigInt(op.units)
+    )
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Reserved allocations do not match the operation",
+      );
     for (const allocation of allocations) {
       const units = BigInt(allocation.units).toString();
       if (target === "captured") {
@@ -406,9 +393,39 @@ export function createCreditLedger(
       );
     }
     await tx.execute(
-      sql`update billing_operations set state=${target}, evidence_version=evidence_version+1, updated_at=now() where id=${operationId}`,
+      sql`update billing_operations set state=${target}, reconciliation_reason=null, evidence_version=evidence_version+1, updated_at=now() where id=${operationId}`,
     );
     return { operationId, state: target, replay: false };
+  }
+
+  return { reserveInTransaction, settleInTransaction };
+}
+
+export function createCreditLedger(
+  db: BillingDatabase,
+  authorization: BillingAuthorizationPort,
+) {
+  async function reserve(context: WorkspaceContext, command: ReserveCommand) {
+    if (
+      !/^[a-zA-Z0-9:_-]{16,128}$/.test(command.idempotencyKey) ||
+      command.cost <= BigInt(0) ||
+      command.cost > BigInt("9000000000000000")
+    )
+      throw new BillingError("INVALID_INPUT", "Reservation request is invalid");
+    return db.transaction((tx) => reserveInTransaction(tx, context, command));
+  }
+
+  const { reserveInTransaction, settleInTransaction } =
+    createTransactionCreditLedger(authorization);
+
+  async function settle(
+    operationId: string,
+    target: "captured" | "released",
+    evidence: { evidenceId: string; authority: string },
+  ) {
+    return db.transaction((tx) =>
+      settleInTransaction(tx, operationId, target, evidence),
+    );
   }
 
   return {

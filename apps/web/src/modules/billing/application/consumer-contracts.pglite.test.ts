@@ -1,15 +1,20 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppTx } from "@/lib/db";
+import type { SocialRequestKey } from "@/modules/creative/social-posts/domain/contracts";
 import { BillingError } from "../domain/contracts";
 import {
   createResearchUsageBillingPort,
+  createSocialBillingPort,
   issueConfiguredActionQuoteInTransaction,
   issueGenerationQuoteInTransaction,
   lookupGenerationReservationInTransaction,
   resolveAnalyticsEntitlementInTransaction,
+  type SocialBillingEvidence,
 } from "./consumer-contracts";
 import type { BillingDatabase } from "./credit-ledger";
 
@@ -517,6 +522,325 @@ describe("transactional consumer billing contracts", () => {
       decision: "unavailable",
       reason: "approved_analytics_mapping_missing",
       policyVersion: expect.stringMatching(/^consumer-contract-approved@/),
+    });
+  });
+  describe("social generation accounting", () => {
+    const run = <T>(work: (tx: AppTx) => Promise<T>) =>
+      rawDb.transaction((tx) => work(tx as unknown as AppTx));
+
+    beforeAll(async () => {
+      await client.exec(`create table social_receipts (
+        id text primary key, reservation_id uuid not null, request_hash text not null, outcome text not null
+      )`);
+      const pricedActions = Object.fromEntries(
+        ["prepare", "generate", "refine", "validate"].map((action) => [
+          `creative.social.${action}`,
+          {
+            feature: "social",
+            units: "5",
+            inputSchema: {
+              type: "object",
+              additionalProperties: false,
+              required: ["requestHash"],
+              properties: {
+                requestHash: { type: "string", minLength: 64, maxLength: 64 },
+              },
+            },
+            outputPolicy: {
+              mode: "fixed",
+              outputCount: action === "generate" ? 3 : 1,
+            },
+          },
+        ]),
+      );
+      await rawDb.execute(sql`
+        insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+        values ('social-test',${JSON.stringify({ features: { social: true }, pricedActions })}::jsonb,'hash','reviewer',now(),now())
+      `);
+    });
+
+    async function fixture() {
+      const accountId = randomUUID();
+      const workspaceId = randomUUID();
+      const linkId = randomUUID();
+      const key: SocialRequestKey = {
+        actor: { userId: actorId } as SocialRequestKey["actor"],
+        workspaceId,
+        operationId: randomUUID(),
+        purpose: "full",
+        inputHash: "a".repeat(64),
+        contextId: randomUUID(),
+        use: "generation",
+        target: null,
+      };
+      await rawDb.execute(
+        sql`insert into billing_accounts(id,owner_actor_id) values(${accountId},${actorId})`,
+      );
+      await rawDb.execute(sql`
+        insert into billing_workspace_links(id,account_id,workspace_id,ownership_version,state)
+        values(${linkId},${accountId},${workspaceId},${context.ownershipVersion},'active')`);
+      await rawDb.execute(sql`
+        insert into billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end)
+        values(${accountId},'test','active','social-test',now()-interval '1 day',now()+interval '1 day')`);
+      await rawDb.execute(sql`
+        insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available)
+        values(${accountId},'plan','social','period',5,5)`);
+      const port = createSocialBillingPort({
+        resolveLookupContext: async () => ({ ...context, workspaceId }),
+        authorization: {
+          lockAuthorizedBillingScope: async () => ({
+            accountId,
+            linkId,
+            linkVersion: context.ownershipVersion,
+          }),
+          authorizeOperation: async () => {},
+          assertEntitled: async () => {},
+          authorizeSettlement: async () => {
+            throw new Error("Expected locked owner evidence");
+          },
+        },
+        resolveEvidence: async (tx, id) =>
+          rows<SocialBillingEvidence>(
+            await tx.execute(sql`
+          select id as "evidenceId",reservation_id as "reservationId",request_hash as "requestHash",outcome
+          from social_receipts where id=${id} for update
+        `),
+          )[0] ?? null,
+      });
+      async function receipt(
+        reservationId: string,
+        requestHash: string,
+        outcome: SocialBillingEvidence["outcome"],
+      ) {
+        const id = randomUUID();
+        await rawDb.execute(
+          sql`insert into social_receipts values(${id},${reservationId},${requestHash},${outcome})`,
+        );
+        return id;
+      }
+      async function balance() {
+        return rows(
+          await rawDb.execute(sql`
+          select available::int,reserved::int,captured::int from billing_credit_lots where account_id=${accountId}
+        `),
+        )[0];
+      }
+      return { accountId, key, port, receipt, balance };
+    }
+
+    it.each([
+      ["confirmed_failure", "released", "released"],
+      ["delivered", "settled", "captured"],
+    ] as const)(
+      "reserves once and applies %s exactly once",
+      async (outcome, state, event) => {
+        const { key, port, receipt, balance } = await fixture();
+        const quote = await run((tx) => port.quote(tx, key));
+        const reserve = () => run((tx) => port.reserve(tx, key, quote.quoteId));
+        const hold = await reserve();
+        expect(await reserve()).toEqual(hold);
+        expect(await balance()).toEqual({
+          available: 0,
+          reserved: 5,
+          captured: 0,
+        });
+        expect(await run((tx) => port.lookup(tx, key))).toEqual({
+          ...hold,
+          state: "held",
+        });
+        const evidenceId = await receipt(
+          hold.reservationId,
+          quote.requestHash,
+          outcome,
+        );
+        const finish = () =>
+          run((tx) => port.finish(tx, key, hold, evidenceId));
+        expect(await finish()).toBe(state);
+        expect(await finish()).toBe(state);
+        expect(await reserve()).toEqual(hold);
+        expect(await run((tx) => port.lookup(tx, key))).toEqual({
+          ...hold,
+          state,
+        });
+        expect(await balance()).toEqual({
+          available: state === "released" ? 5 : 0,
+          reserved: 0,
+          captured: state === "settled" ? 5 : 0,
+        });
+        expect(
+          rows(
+            await rawDb.execute(sql`
+        select event_kind, units::int from billing_ledger where operation_id=${hold.reservationId} order by event_kind
+      `),
+          ),
+        ).toEqual([
+          { event_kind: event, units: 5 },
+          { event_kind: "reserve", units: 5 },
+        ]);
+      },
+    );
+
+    it("rejects expired quotes but preserves existing holds after quote expiry", async () => {
+      const { key, port } = await fixture();
+      const first = await run((tx) => port.quote(tx, key));
+      const second = await run((tx) => port.quote(tx, key));
+      const hold = await run((tx) => port.reserve(tx, key, first.quoteId));
+      const other = { ...key, operationId: randomUUID() };
+      const unused = await run((tx) => port.quote(tx, other));
+      await rawDb.execute(sql`
+        update billing_quotes set expires_at=now()-interval '1 minute'
+        where id in (${first.quoteId},${unused.quoteId})
+      `);
+      expect(await run((tx) => port.reserve(tx, key, first.quoteId))).toEqual(
+        hold,
+      );
+      await expect(
+        run((tx) => port.reserve(tx, key, second.quoteId)),
+      ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+      await expect(
+        run((tx) => port.reserve(tx, other, unused.quoteId)),
+      ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    });
+
+    it("keeps missing, mismatched and uncertain receipts pending until verified delivery", async () => {
+      const { key, port, receipt, balance } = await fixture();
+      const quote = await run((tx) => port.quote(tx, key));
+      const hold = await run((tx) => port.reserve(tx, key, quote.quoteId));
+      const finish = (id: string) =>
+        run((tx) => port.finish(tx, key, hold, id));
+      for (const id of [
+        "delivered",
+        await receipt(randomUUID(), quote.requestHash, "confirmed_failure"),
+        await receipt(hold.reservationId, "b".repeat(64), "delivered"),
+        await receipt(hold.reservationId, quote.requestHash, "unknown"),
+      ]) {
+        expect(await finish(id)).toBe("reconciliation_pending");
+        expect(await run((tx) => port.lookup(tx, key))).toEqual({
+          ...hold,
+          state: "reconciliation_pending",
+        });
+        expect(await balance()).toEqual({
+          available: 0,
+          reserved: 5,
+          captured: 0,
+        });
+      }
+      expect(
+        await finish(
+          await receipt(hold.reservationId, quote.requestHash, "delivered"),
+        ),
+      ).toBe("settled");
+      expect(
+        await finish(
+          await receipt(
+            hold.reservationId,
+            quote.requestHash,
+            "confirmed_failure",
+          ),
+        ),
+      ).toBe("settled");
+      expect(await balance()).toEqual({
+        available: 0,
+        reserved: 0,
+        captured: 5,
+      });
+    });
+
+    it("probes without quoting and blocks exhausted or unconfigured actions before dispatch", async () => {
+      const { accountId, key, port } = await fixture();
+      const probe = () => run((tx) => port.billing_social_actions(tx, key));
+      expect(await probe()).toEqual(["brand_only", "rag"]);
+      expect(
+        rows(
+          await rawDb.execute(
+            sql`select id from billing_quotes where account_id=${accountId}`,
+          ),
+        ),
+      ).toHaveLength(0);
+      const second = { ...key, operationId: randomUUID() };
+      const quote = await run((tx) => port.quote(tx, second));
+      await run(async (tx) =>
+        port.reserve(tx, key, (await port.quote(tx, key)).quoteId),
+      );
+      expect(await probe()).toEqual([]);
+      const dispatch = vi.fn();
+      const execute = () =>
+        run((tx) => port.reserve(tx, second, quote.quoteId)).then(dispatch);
+      await expect(execute()).rejects.toMatchObject({
+        code: "INSUFFICIENT_CREDITS",
+      });
+      await rawDb.execute(
+        sql`update billing_subscriptions set catalog_version='consumer-contract-approved' where account_id=${accountId}`,
+      );
+      await expect(execute()).rejects.toMatchObject({
+        code: "CONFIGURATION_UNAVAILABLE",
+      });
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(await run((tx) => port.lookup(tx, second))).toBeNull();
+    });
+
+    it("binds every purpose, refuses recovery reuse and rolls back a failed enqueue", async () => {
+      const { accountId, key, port, balance } = await fixture();
+      const recovery = {
+        ...key,
+        purpose: "recovery_prepare" as const,
+        use: "revision_recovery" as const,
+        target: {
+          variantId: randomUUID(),
+          revisionId: randomUUID(),
+          textHash: "c".repeat(64),
+          selectionVersion: 1,
+        },
+      };
+      for (const purpose of ["prepare", "full", "refine", "validate"] as const)
+        await run((tx) => port.quote(tx, { ...key, purpose }));
+      const quote = await run((tx) => port.quote(tx, recovery));
+      expect(
+        rows(
+          await rawDb.execute(
+            sql`select action from billing_quotes where account_id=${accountId} order by action`,
+          ),
+        ),
+      ).toEqual(
+        ["generate", "prepare", "prepare", "refine", "validate"].map(
+          (action) => ({ action: `creative.social.${action}` }),
+        ),
+      );
+      await expect(
+        run((tx) => port.quote(tx, { ...recovery, purpose: "full" })),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      await expect(
+        run((tx) =>
+          port.reserve(tx, { ...key, purpose: "prepare" }, quote.quoteId),
+        ),
+      ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+      await expect(
+        run(async (tx) => {
+          await port.reserve(tx, recovery, quote.quoteId);
+          throw new Error("enqueue failed");
+        }),
+      ).rejects.toThrow("enqueue failed");
+      expect(await balance()).toEqual({
+        available: 5,
+        reserved: 0,
+        captured: 0,
+      });
+      expect(await run((tx) => port.lookup(tx, recovery))).toBeNull();
+      await run((tx) => port.reserve(tx, recovery, quote.quoteId));
+      for (const changed of [
+        key,
+        { ...recovery, inputHash: "b".repeat(64) },
+        { ...recovery, contextId: randomUUID() },
+        { ...recovery, target: { ...recovery.target, selectionVersion: 2 } },
+      ])
+        await expect(
+          run((tx) => port.reserve(tx, changed, quote.quoteId)),
+        ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+      await expect(
+        run((tx) =>
+          port.lookup(tx, { ...key, workspaceId: foreignWorkspaceId }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
   });
 });
