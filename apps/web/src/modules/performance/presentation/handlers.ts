@@ -26,6 +26,7 @@ import {
   performanceIdentityPort,
 } from "../infrastructure/identity-runtime";
 import { performanceImportAuthority } from "../infrastructure/import-authority";
+import { performancePlacementAuthority } from "../infrastructure/placement-authority";
 import { performancePlanningHandoff } from "../infrastructure/planning-adapter";
 import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
@@ -368,10 +369,13 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
             "Placement authority is not configured",
             503,
           );
-        await Promise.all(
-          body.items.map((item) =>
-            placements.assertPlacement(grant.context, item.placementId),
-          ),
+        await placements.assertPlacements(
+          grant.context,
+          grant.sourceId,
+          body.items.map(({ placementId, clickedAt }) => ({
+            placementId,
+            clickedAt,
+          })),
         );
         const result = await insertTouchpointBatch({
           context: grant.context,
@@ -507,4 +511,5 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
 
 export const performanceHandlers = createPerformanceHandlers({
   identity: performanceIdentityPort,
+  placements: performancePlacementAuthority,
 });
