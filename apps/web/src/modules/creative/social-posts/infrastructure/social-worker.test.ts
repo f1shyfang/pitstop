@@ -19,8 +19,9 @@ import { createSocialTextRunner, socialTextKey } from "../domain/operations";
 import { context, contextInput, live } from "../testing/fixtures";
 import type { ModelOutcome } from "./ai";
 import { socialHealth } from "./readiness";
+import { purgeSocialPartials } from "./social-cleanup";
 import { createSocialReceipts } from "./social-receipts";
-import { createSocialWorker, registerSocialCleanup } from "./social-worker";
+import { createSocialWorker } from "./social-worker";
 import {
   loadOperationSource,
   type PreparationInput,
@@ -28,6 +29,10 @@ import {
   saveOperationSource,
   savePreparation,
 } from "./source-repository";
+
+vi.mock("./social-cleanup", () => ({
+  purgeSocialPartials: vi.fn(async () => 0),
+}));
 
 const deploymentId = randomUUID();
 const url = process.env.TEST_DATABASE_URL_UNPOOLED;
@@ -70,13 +75,11 @@ it("does not open a database for an invalid service scope", async () => {
 it("maintains cleanup during rollout stop", async () => {
   const service = serviceCapabilityForCli("creative.jobs.run");
   vi.stubEnv("SOCIAL_DEPLOYMENT_ID", undefined);
-  const cleanup = vi.fn(async () => 0);
-  registerSocialCleanup(cleanup);
   const transaction = vi.fn(async (run) => run({}));
   await expect(
     createSocialWorker({ transaction }, vi.fn())(service, 4),
   ).resolves.toEqual({ claimed: 0, completed: 0 });
-  expect(cleanup).toHaveBeenCalledWith({}, service, 4);
+  expect(purgeSocialPartials).toHaveBeenCalledWith({}, service, 4);
 });
 
 async function seed(

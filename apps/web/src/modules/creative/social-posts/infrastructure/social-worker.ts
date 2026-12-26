@@ -12,18 +12,8 @@ import type {
 import { type Platform, SocialPostError } from "../domain/contracts";
 import { checkSocialStorage, deployment } from "./readiness";
 import { socialWorkerRuntime } from "./runtime";
+import { purgeSocialPartials } from "./social-cleanup";
 
-type Cleanup = (
-  tx: AppTx,
-  service: ServiceCapability,
-  limit?: number,
-) => Promise<number>;
-const hook = Symbol.for("slowlane.social.cleanup.v1");
-const registry = globalThis as typeof globalThis & { [hook]?: Cleanup };
-export function registerSocialCleanup(cleanup: Cleanup) {
-  if (!registry[hook])
-    Object.defineProperty(registry, hook, { value: cleanup });
-}
 type Job = SocialOperationId & {
   platform: Platform;
   version: number;
@@ -163,8 +153,7 @@ export function createSocialWorker(
     assertServiceCapability(service, "creative.jobs.run");
     if (!Number.isInteger(limit) || limit < 1 || limit > 20)
       throw new SocialPostError("INVALID_LIMIT", 400);
-    const cleanup = registry[hook];
-    if (cleanup) await db.transaction((tx) => cleanup(tx, service, limit));
+    await db.transaction((tx) => purgeSocialPartials(tx, service, limit));
     if (!process.env.SOCIAL_DEPLOYMENT_ID) return { claimed: 0, completed: 0 };
     const deadline = performance.now() + 15000;
     // Each query admits at most "limit" candidates per supported platform.
