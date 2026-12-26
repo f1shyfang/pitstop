@@ -7,6 +7,7 @@ import {
 } from "@/lib/jobs/service";
 import { appendBrandSystemAudit } from "../presentation/audit";
 import type { BrandRefreshRunnerPort } from "../presentation/runtime";
+import { emitBrandEvent } from "../presentation/telemetry";
 import type { BrandRefreshJobs } from "./refresh-jobs";
 import type { WebsiteExtraction } from "./safe-website-extractor";
 
@@ -59,7 +60,26 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
     const result = { claimed: 0, succeeded: 0, failed: 0, fenced: 0 };
     const startedAt = this.now();
 
-    const candidates = await this.jobs.candidates(maxJobs);
+    try {
+      emitBrandEvent({
+        event: "refresh_queue",
+        ...(await this.jobs.queueMetrics()),
+      });
+    } catch {
+      emitBrandEvent({ event: "refresh_queue_unavailable" });
+    }
+    let candidates: Awaited<ReturnType<BrandRefreshJobs["candidates"]>>;
+    try {
+      candidates = await this.jobs.candidates(maxJobs);
+    } catch (error) {
+      emitBrandEvent({
+        event: "refresh_sweep",
+        outcome: "unavailable",
+        ...result,
+      });
+      throw error;
+    }
+    let offeredSuggestionCount: number | undefined;
     for (const candidate of candidates) {
       if (this.now() - startedAt >= BATCH_BUDGET_MS) break;
       let claimed: Awaited<ReturnType<BrandRefreshJobs["claimInTransaction"]>>;
@@ -157,11 +177,18 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
           },
         );
         result[completed ? "succeeded" : "fenced"]++;
+        if (completed) offeredSuggestionCount = extracted.suggestions.length;
       } catch {
         result.fenced++;
       }
       break;
     }
+    emitBrandEvent({
+      event: "refresh_sweep",
+      outcome: "completed",
+      ...result,
+      offeredSuggestionCount,
+    });
     return result;
   }
 }

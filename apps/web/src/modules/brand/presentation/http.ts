@@ -6,6 +6,7 @@ import {
   type BrandComposition,
   getBrandComposition,
 } from "./runtime";
+import { type CommittedMutation, reportBrandMutation } from "./telemetry";
 
 export const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -114,6 +115,20 @@ export async function runBrandRoute<T>(
     composition: BrandComposition,
   ) => Promise<T>,
 ): Promise<Response> {
+  const started = performance.now();
+  const auditAction = intent === "write" ? brandAuditAction(request) : null;
+  let committed: CommittedMutation | undefined;
+  function finish(response: Response) {
+    if (auditAction)
+      reportBrandMutation(
+        auditAction,
+        request,
+        response,
+        Math.round(performance.now() - started),
+        committed,
+      );
+    return response;
+  }
   try {
     const composition = getBrandComposition();
     let retryAfterHeader: string | null = null;
@@ -132,6 +147,7 @@ export async function runBrandRoute<T>(
               maxBytes: MAX_JSON_BODY_BYTES,
             });
           // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
+          let pending: CommittedMutation | undefined;
           const result =
             intent === "read"
               ? await composition.identity.withAuthorizedRead(
@@ -146,7 +162,6 @@ export async function runBrandRoute<T>(
                   workspaceId,
                   "member",
                   async (transaction, context) => {
-                    const auditAction = brandAuditAction(incomingRequest);
                     if (!auditAction)
                       throw new Error(
                         "Brand mutation has no registered audit action.",
@@ -166,7 +181,10 @@ export async function runBrandRoute<T>(
                         action: "refresh.admission_cleanup",
                         metadata: { reason: reason.toLowerCase() },
                       });
-                    if (outcome?.failure) return outcome;
+                    if (outcome?.failure) {
+                      pending = undefined;
+                      return outcome;
+                    }
                     const value = outcome ? outcome.value : result;
                     const replayed = Boolean(
                       value &&
@@ -180,9 +198,16 @@ export async function runBrandRoute<T>(
                         actorId: context.actor.userId,
                         action: auditAction,
                       });
+                    pending = {
+                      actorId: context.actor.userId,
+                      workspaceId: context.workspaceId,
+                      value,
+                    };
                     return outcome ?? value;
                   },
                 );
+          // Only a resolved outer transaction confirms the audit and command.
+          committed = pending;
           if (isBrandRouteTransactionOutcome<T>(result)) {
             if (result.failure) {
               if (result.failure.retryAfterSeconds !== undefined)
@@ -223,13 +248,15 @@ export async function runBrandRoute<T>(
     if (retryAfterHeader && response.status === 429) {
       const headers = new Headers(response.headers);
       headers.set("Retry-After", retryAfterHeader);
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      });
+      return finish(
+        new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        }),
+      );
     }
-    return response;
+    return finish(response);
   } catch (error) {
     const requestId = crypto.randomUUID();
     const brandError = isBrandError(error) ? error : undefined;
@@ -240,9 +267,11 @@ export async function runBrandRoute<T>(
         : "PROVIDER_UNAVAILABLE";
     const message =
       brandError?.message ?? "Brand backend composition is unavailable.";
-    return Response.json(
-      { error: { code, message, requestId } },
-      { status, headers: PRIVATE_HEADERS },
+    return finish(
+      Response.json(
+        { error: { code, message, requestId } },
+        { status, headers: PRIVATE_HEADERS },
+      ),
     );
   }
 }
