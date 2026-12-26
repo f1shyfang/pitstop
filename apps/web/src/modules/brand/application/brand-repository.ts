@@ -57,6 +57,7 @@ export type BrandContext = {
   schemaVersion: 1;
   revision: number;
   observedAt: string;
+  promotionExpiresAt: string | null;
   timezone: string;
   timezoneSource: "workspace" | "utc-fallback";
   fields: BrandProfile["fields"];

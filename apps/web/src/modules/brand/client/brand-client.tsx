@@ -49,6 +49,8 @@ type MutationResult = {
   replayed: boolean;
 };
 type BrandContextView = {
+  observedAt: string;
+  promotionExpiresAt: string | null;
   revision: number;
   timezone: string;
   timezoneSource: "workspace" | "utc-fallback";
@@ -445,6 +447,28 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   }, [load, workspace.id, workspace.status, workspaceKey]);
 
   const profile = record?.key === workspaceKey ? record.profile : null;
+  const context =
+    contextRecord?.key === workspaceKey &&
+    contextRead.key === workspaceKey &&
+    !contextRead.loading &&
+    !contextRead.error &&
+    contextRecord.context.revision === profile?.revision
+      ? contextRecord.context
+      : null;
+  useEffect(() => {
+    if (!context?.promotion || !context.promotionExpiresAt) return;
+    // Use the server clock for the delay. Fetch fresh context at expiry
+    // without replacing the saved profile or any in-progress edits.
+    const delay =
+      Date.parse(context.promotionExpiresAt) - Date.parse(context.observedAt);
+    if (!Number.isFinite(delay) || delay <= 0) return;
+    // Longer timers overflow the browser's signed 32-bit delay.
+    const timer = window.setTimeout(
+      () => void reloadContext(),
+      Math.min(delay, 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [context, reloadContext]);
   const command = async <T,>(
     path: string,
     method: string,
@@ -559,14 +583,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
 
   return {
     profile,
-    context:
-      contextRecord?.key === workspaceKey &&
-      contextRead.key === workspaceKey &&
-      !contextRead.loading &&
-      !contextRead.error &&
-      contextRecord.context.revision === profile?.revision
-        ? contextRecord.context
-        : null,
+    context,
     contextProfileMismatch:
       !loading &&
       contextRecord?.key === workspaceKey &&
