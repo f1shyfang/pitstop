@@ -1,15 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
-import type {
-  MediaProbePort,
-  PrivateObjectStoragePort,
-} from "../../application/media-service";
-import { runBoundedDecoderChild } from "./decoded-media-child";
-import { inspectDecodedMediaPolicy } from "./decoded-media-policy";
+import type { PrivateObjectStoragePort } from "../../application/media-service";
 
 const storageOrigin = "https://storage.test.invalid";
 export const sha = (bytes: Uint8Array | string) =>
@@ -121,71 +115,4 @@ export function privateFileStorage(root: string) {
     return new Response(null, { headers: { ETag: sha(bytes) } });
   });
   return storage;
-}
-
-const generated = new Set<string>();
-// This is a controlled adapter for synthetic inputs. Run the production
-// allowlist and full decode without requiring a deployment-specific sandbox.
-// Never pass bytes from a caller or a downloaded sample to these processes.
-export function fixtureProbe(root: string): MediaProbePort {
-  return {
-    async inspect(bytes, mime) {
-      if (!generated.has(sha(bytes)))
-        throw new Error("Only generated fixtures may be decoded");
-      const file = join(root, randomUUID());
-      await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
-      try {
-        return await inspectDecodedMediaPolicy(
-          bytes.length,
-          mime,
-          (program, args) =>
-            runBoundedDecoderChild(
-              program,
-              args.map((arg) => arg.replace("/input/media", file)),
-              {
-                cwd: root,
-                env: {
-                  NODE_ENV: "test",
-                  PATH: "/usr/bin:/bin",
-                  LANG: "C",
-                  LC_ALL: "C",
-                  MAGICK_THREAD_LIMIT: "1",
-                },
-              },
-            ),
-        );
-      } finally {
-        await rm(file);
-      }
-    },
-  };
-}
-export function sample(
-  root: string,
-  name: string,
-  source: string,
-  output: string[],
-  type: string,
-) {
-  const dest = join(root, randomUUID());
-  execFileSync(
-    "ffmpeg",
-    [
-      "-nostdin",
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      source,
-      "-threads",
-      "1",
-      ...output,
-      dest,
-    ],
-    { timeout: 10000 },
-  );
-  const bytes = readFileSync(dest);
-  generated.add(sha(bytes));
-  return new File([new Uint8Array(bytes)], name, { type });
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -36,19 +37,87 @@ import {
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import { capturePlanningCampaignBrandSnapshot } from "@/modules/planning/infrastructure/brand-snapshot-runtime";
+import type { MediaProbePort } from "../../application/media-service";
 import { createMediaHandlers } from "../../presentation/media-handlers";
 import { captureCreativeBrandSnapshot } from "../brand-consumer";
 import { providerBrandContext } from "../providers/brand-context";
 import { sharedCreativeIdentity } from "../shared-identity";
 import {
-  fixtureProbe,
   privateFileStorage,
-  sample,
   sha,
   unused,
 } from "./brand-private-files.test-fixture";
+import { runBoundedDecoderChild } from "./decoded-media-child";
+import { inspectDecodedMediaPolicy } from "./decoded-media-policy";
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 import { createRequestMediaQuota } from "./request-media-quota";
+
+const generated = new Set<string>();
+// This is a controlled adapter for synthetic inputs. Run the production
+// allowlist and full decode without requiring a deployment-specific sandbox.
+// Never pass bytes from a caller or a downloaded sample to these processes.
+function fixtureProbe(root: string): MediaProbePort {
+  return {
+    async inspect(bytes, mime) {
+      if (!generated.has(sha(bytes)))
+        throw new Error("Only generated fixtures may be decoded");
+      const file = join(root, randomUUID());
+      await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
+      try {
+        return await inspectDecodedMediaPolicy(
+          bytes.length,
+          mime,
+          (program, args) =>
+            runBoundedDecoderChild(
+              program,
+              args.map((arg) => arg.replace("/input/media", file)),
+              {
+                cwd: root,
+                env: {
+                  NODE_ENV: "test",
+                  PATH: "/usr/bin:/bin",
+                  LANG: "C",
+                  LC_ALL: "C",
+                  MAGICK_THREAD_LIMIT: "1",
+                },
+              },
+            ),
+        );
+      } finally {
+        await rm(file);
+      }
+    },
+  };
+}
+function sample(
+  root: string,
+  name: string,
+  source: string,
+  output: string[],
+  type: string,
+) {
+  const dest = join(root, randomUUID());
+  execFileSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      source,
+      "-threads",
+      "1",
+      ...output,
+      dest,
+    ],
+    { timeout: 10000 },
+  );
+  const bytes = readFileSync(dest);
+  generated.add(sha(bytes));
+  return new File([new Uint8Array(bytes)], name, { type });
+}
 
 const current = vi.hoisted(() => ({
   db: undefined as AppDb | undefined,
