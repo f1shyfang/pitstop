@@ -1,14 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AppTx } from "@/lib/db";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppDb, AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { SocialRequestKey } from "@/modules/creative/social-posts/domain/contracts";
+import type { Operation } from "@/modules/creative/social-posts/domain/operations";
+import { socialOperationBindings } from "@/modules/creative/social-posts/infrastructure/schema";
+import { createSocialReceipts } from "@/modules/creative/social-posts/infrastructure/social-receipts";
 import { createBillingConsumerRuntime } from "../infrastructure/consumer-runtime";
 import type { BillingIdentityConsumerBoundary } from "../infrastructure/identity-runtime";
+import { createBillingIdentityRuntime } from "../infrastructure/identity-runtime";
+import { createSocialSettlement } from "../infrastructure/social-settlement";
 import {
   createSocialBillingPort,
   type SocialBillingEvidence,
@@ -544,3 +552,323 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+const config = {
+  migrationsFolder: fileURLToPath(
+    new URL("../../../../drizzle/", import.meta.url),
+  ),
+};
+const target = process.env.TEST_DATABASE_URL_UNPOOLED;
+
+function controlUrl(raw: string) {
+  const u = new URL(raw);
+  if (
+    !["postgres:", "postgresql:"].includes(u.protocol) ||
+    u.hostname !== "127.0.0.1" ||
+    !u.port ||
+    u.pathname !== "/test_social_z" ||
+    u.search ||
+    u.hash
+  )
+    throw new Error("Use an isolated loopback test_social_z control database.");
+  return u;
+}
+
+// The history uses public-qualified objects. Create an empty database per
+// scenario rather than rewriting the migrations or clearing a shared schema.
+async function isolated(run: (client: Sql) => Promise<void>) {
+  const url = controlUrl(target ?? "");
+  const options = { prepare: false, onnotice: () => {}, connect_timeout: 5 };
+  const control = postgres(url.href, { ...options, max: 1 });
+  const name = `test_social_${randomUUID().replaceAll("-", "")}`;
+  try {
+    const [identity] =
+      await control`select current_database() as db,inet_server_addr()::text as host`;
+    expect(identity.db).toBe("test_social_z");
+    await control`create database ${control(name)} template template0`;
+    url.pathname = `/${name}`;
+    const client = postgres(url.href, { ...options, max: 3 });
+    try {
+      const [actual] =
+        await client`select current_database() as db,inet_server_addr()::text as host`;
+      expect(actual).toMatchObject({ db: name, host: identity.host });
+      await run(client);
+    } finally {
+      await client.end();
+      await control`drop database ${control(name)}`;
+    }
+  } finally {
+    await control.end();
+  }
+}
+
+describe.runIf(target && new URL(target).pathname === "/test_social_z")(
+  "Creative owner evidence and social settlement",
+  () => {
+    it.each(["delivered", "late_failure"] as const)(
+      "settles %s once after membership loss and crash rollback",
+      async (scenario) => {
+        vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+        vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
+        try {
+          const service = serviceCapabilityForCli("creative.jobs.run");
+          await isolated(async (client) => {
+            const db = drizzle(client) as unknown as AppDb;
+            await migrate(db, config);
+            const workspaceId = randomUUID(),
+              ownerId = randomUUID(),
+              actorId = randomUUID(),
+              membershipId = randomUUID(),
+              accountId = randomUUID(),
+              datasetWorkspaceId = randomUUID(),
+              operationId = randomUUID();
+            const actor = {
+              userId: actorId,
+              clerkUserId: "member",
+              sessionId: "interactive-only",
+            } as Actor;
+            const id = { workspaceId, actorId, operationId };
+            const binding = {
+              operationId,
+              contextId: randomUUID(),
+              purpose: "prepare" as const,
+              use: "generation" as const,
+              target: null,
+              inputHash: "a".repeat(64),
+            };
+            const key = { workspaceId, actor, ...binding };
+            const manifest = {
+              version: "v1",
+              generationId: "test/write",
+              generationServedId: "write",
+              checkerId: "test/check",
+              checkerServedId: "check",
+            };
+            const receipts = createSocialReceipts({
+              manifest,
+              stagePlanVersion: "social-text-v1",
+              settlementPolicyVersion: "test-only",
+            });
+            const consumer = createBillingIdentityRuntime({
+              database: () => db,
+              actor: async () => actor,
+            }).consumer;
+            const billing = createSocialBillingPort({
+              ...consumer,
+              resolveEvidence: receipts.resolveEvidence,
+            });
+            const settlement = createSocialSettlement(receipts);
+            const snapshot = {
+              features: { social: true },
+              pricedActions: {
+                "creative.social.prepare": {
+                  feature: "social",
+                  units: "7",
+                  outputPolicy: { mode: "fixed", outputCount: 1 },
+                  inputSchema: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["requestHash"],
+                    properties: {
+                      requestHash: {
+                        type: "string",
+                        minLength: 64,
+                        maxLength: 64,
+                      },
+                    },
+                  },
+                },
+              },
+            };
+            await client.begin(async (tx) => {
+              await tx`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},'owner'),(${actorId},'member')`;
+              await tx`INSERT INTO identity_workspaces(id,owner_user_id,name) VALUES(${workspaceId},${ownerId},'test')`;
+              await tx`INSERT INTO identity_memberships(id,workspace_id,user_id) VALUES(gen_random_uuid(),${workspaceId},${ownerId}),(${membershipId},${workspaceId},${actorId})`;
+              await tx`INSERT INTO dataset_workspaces(id,name) VALUES(${datasetWorkspaceId},'dataset')`;
+              await tx`INSERT INTO dataset_memberships(workspace_id,user_id,role) VALUES(${datasetWorkspaceId},'member','consumer')`;
+              await tx`INSERT INTO identity_dataset_bindings(workspace_id,dataset_workspace_id,approved_by) VALUES(${workspaceId},${datasetWorkspaceId},${ownerId})`;
+              await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate) VALUES(${workspaceId},${actorId},'member',true)`;
+              await tx`INSERT INTO billing_accounts(id,owner_actor_id) VALUES(${accountId},${ownerId})`;
+              await tx`INSERT INTO billing_workspace_links(account_id,workspace_id,ownership_version,state) VALUES(${accountId},${workspaceId},${ownerId},'active')`;
+              await tx`INSERT INTO billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+        VALUES('test',${JSON.stringify(snapshot)}::jsonb,'hash','test',now(),now())`;
+              await tx`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end)
+        VALUES(${accountId},'test','active','test',now()-interval '1 day',now()+interval '1 day')`;
+              await tx`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available) VALUES(${accountId},'subscription','test','period',7,7)`;
+            });
+            const quote = await db.transaction((tx) => billing.quote(tx, key));
+            const state: Operation = {
+              id: operationId,
+              purpose: "prepare",
+              phase: "generating",
+              version: 2,
+              lease: randomUUID(),
+              deadline: Date.now() + 180000,
+              checks: {},
+              admitted: [
+                {
+                  step: "checker:prepare",
+                  attempt: 1,
+                  recovery: false,
+                  outcome: "submission_intent",
+                },
+              ],
+            };
+            const { reservationId } = await db.transaction(async (tx) => {
+              const hold = await billing.reserve(tx, key, quote.quoteId);
+              await tx.insert(socialOperationBindings).values({
+                ...id,
+                ...binding,
+                ...hold,
+                clerkUserId: "member",
+                membershipId,
+                datasetWorkspaceId,
+                permissionVersion: 1,
+                membershipVersion: 1,
+                bindingVersion: 1,
+                briefId: "brief",
+                briefRevision: "1",
+                briefHeadVersion: 1,
+                platform: "x",
+                subject: { brandId: "b", speakerId: null, productId: null },
+                mode: "brand_only",
+                modelManifestVersion: "v1",
+                policyVersion: "test",
+                stagePlanVersion: "social-text-v1",
+                requestHash: quote.requestHash,
+                quoteId: quote.quoteId,
+              });
+              await tx.execute(sql`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,reservation_id,request,state)
+        VALUES(${workspaceId},${actorId},${operationId},${hold.reservationId},${JSON.stringify(binding)},${JSON.stringify(state)})`);
+              await receipts.recordAttempt(
+                tx,
+                id,
+                state.version,
+                state.admitted[0],
+              );
+              return hold;
+            });
+            expect(
+              await db.transaction((tx) => settlement.lookup(tx, service, id)),
+            ).toEqual({ reservationId, state: "held" });
+            async function observe(
+              outcome: "response" | "provider_unknown" | "known_not_submitted",
+            ) {
+              state.version++;
+              state.phase =
+                outcome === "response"
+                  ? "completed"
+                  : outcome === "provider_unknown"
+                    ? "reconciliation_pending"
+                    : "failed";
+              state.admitted[0].outcome = outcome;
+              const entry = {
+                step: "checker:prepare",
+                attempt: 1,
+                observation:
+                  outcome === "response"
+                    ? {
+                        modelId: "test/check",
+                        servedModelId: "check",
+                        responseId: randomUUID(),
+                        inputTokens: 1,
+                        outputTokens: 3,
+                      }
+                    : undefined,
+              };
+              const result =
+                outcome === "response"
+                  ? {
+                      preparation: {
+                        conflictsCompleted: true,
+                        conflicts: [],
+                        relevanceCompleted: true,
+                        relevance: [],
+                      },
+                    }
+                  : null;
+              return db.transaction(async (tx) => {
+                await tx.execute(sql`UPDATE creative_social_text_operations SET state=${JSON.stringify(state)},
+          observations=${JSON.stringify(entry.observation ? [entry] : [])},result=${result ? JSON.stringify(result) : null}
+          WHERE operation_id=${operationId}`);
+                await receipts.recordAttempt(tx, id, state.version, entry);
+                const { evidenceId } = await receipts.issue(
+                  tx,
+                  id,
+                  state.version,
+                );
+                return { ...id, reservationId, evidenceId };
+              });
+            }
+            if (scenario === "late_failure") {
+              const unknown = await observe("provider_unknown");
+              expect(
+                await db.transaction((tx) =>
+                  settlement.finish(tx, service, unknown),
+                ),
+              ).toBe("reconciliation_pending");
+              expect(
+                await db.transaction((tx) => billing.lookup(tx, key)),
+              ).toEqual({ reservationId, state: "reconciliation_pending" });
+              await expect(
+                db.transaction((tx) => settlement.lookup(tx, service, id)),
+              ).rejects.toThrow();
+            }
+            const locator = await observe(
+              scenario === "delivered" ? "response" : "known_not_submitted",
+            );
+            await client`DELETE FROM identity_memberships WHERE id=${membershipId}`;
+            await expect(
+              db.transaction((tx) => billing.lookup(tx, key)),
+            ).rejects.toMatchObject({ code: "FORBIDDEN" });
+            await expect(
+              db.transaction((tx) =>
+                settlement.finish(tx, service, {
+                  ...locator,
+                  reservationId: randomUUID(),
+                }),
+              ),
+            ).rejects.toThrow();
+            const expected = scenario === "delivered" ? "settled" : "released";
+            await expect(
+              db.transaction(async (tx) => {
+                expect(await settlement.finish(tx, service, locator)).toBe(
+                  expected,
+                );
+                throw new Error("crash before commit");
+              }),
+            ).rejects.toThrow("crash before commit");
+            expect(
+              await client`SELECT state,evidence_version FROM billing_operations WHERE id=${reservationId}`,
+            ).toEqual([{ state: "reserved", evidence_version: 0 }]);
+            const finished = await Promise.all(
+              [1, 2].map(() =>
+                db.transaction((tx) => settlement.finish(tx, service, locator)),
+              ),
+            );
+            expect(finished).toEqual([expected, expected]);
+            const event = expected === "settled" ? "captured" : "released";
+            expect(
+              await client`SELECT state,evidence_version FROM billing_operations WHERE id=${reservationId}`,
+            ).toEqual([{ state: event, evidence_version: 1 }]);
+            expect(
+              await client`SELECT event_kind FROM billing_ledger WHERE operation_id=${reservationId} ORDER BY event_kind`,
+            ).toEqual([{ event_kind: event }, { event_kind: "reserve" }]);
+            expect(
+              await client`SELECT reserved::int,available::int,captured::int FROM billing_credit_lots WHERE account_id=${accountId}`,
+            ).toEqual([
+              {
+                reserved: 0,
+                available: event === "released" ? 7 : 0,
+                captured: event === "captured" ? 7 : 0,
+              },
+            ]);
+          });
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+      60000,
+    );
+  },
+);
