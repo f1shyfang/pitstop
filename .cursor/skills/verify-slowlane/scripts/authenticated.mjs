@@ -20,6 +20,12 @@ import {
   verifyServiceHttpAuthentication,
 } from "./publishing-connections.mjs";
 
+import {
+  signInFixture,
+  verifyGoalReadback,
+  verifySecondSession,
+} from "./workspace-sessions.mjs";
+
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../..",
@@ -32,7 +38,10 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: playwrightExpect } = require("@playwright/test");
+// Cold next dev route compilation can exceed Playwright's default 5 seconds.
+const browserTimeout = 45_000;
+const expect = playwrightExpect.configure({ timeout: browserTimeout });
 try {
   process.loadEnvFile(path.join(root, "apps/web/.env.local"));
 } catch (e) {
@@ -118,6 +127,8 @@ const results = [],
   browserErrors = [];
 let browser,
   context,
+  secondContext,
+  secondPage,
   page,
   workspaceId,
   audienceId,
@@ -132,17 +143,24 @@ const runId = randomUUID().slice(0, 8),
   secondName = `Second ${runId}`,
   draftTitle = `Draft ${runId}`,
   audienceName = `Audience ${runId}`;
-async function capture(id) {
-  await page.screenshot({ path: path.join(out, `${id}.png`), fullPage: true });
+async function capture(id, target = page) {
+  await target.screenshot({
+    path: path.join(out, `${id}.png`),
+    fullPage: true,
+  });
   await writeFile(
     path.join(out, `${id}.aria.txt`),
-    await page.locator("body").ariaSnapshot(),
+    await target.locator("body").ariaSnapshot(),
   );
 }
-async function action(label, fn) {
-  actions.push({ label, phase: "before", path: new URL(page.url()).pathname });
+async function action(label, fn, target = page) {
+  actions.push({
+    label,
+    phase: "before",
+    path: new URL(target.url()).pathname,
+  });
   await fn();
-  actions.push({ label, phase: "after", path: new URL(page.url()).pathname });
+  actions.push({ label, phase: "after", path: new URL(target.url()).pathname });
 }
 async function test(id, fn) {
   const focus = process.env.VERIFY_FOCUS;
@@ -180,13 +198,13 @@ async function test(id, fn) {
     JSON.stringify({ results, actions }, null, 2),
   );
 }
-async function api(url) {
+async function api(url, target = page) {
   if (url.startsWith("/api/planning/")) {
     if (!workspaceId)
       throw Error("Missing selected workspace for read-only Planning evidence");
     url += `${url.includes("?") ? "&" : "?"}workspaceId=${workspaceId}`;
   }
-  const result = await page.evaluate(async (u) => {
+  const result = await target.evaluate(async (u) => {
     const r = await fetch(u, { cache: "no-store" });
     return { status: r.status, body: await r.json() };
   }, url);
@@ -238,65 +256,31 @@ try {
   context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
-  page = await context.newPage();
-  page.setDefaultTimeout(45000);
-  page.on("pageerror", (e) => browserErrors.push(e.message));
-  page.on("response", (r) => {
-    const u = new URL(r.url());
-    if (u.origin === state.url && u.pathname.startsWith("/api/"))
-      network.push({
-        method: r.request().method(),
-        path: u.pathname,
-        status: r.status(),
-      });
-  });
-  await setupClerkTestingToken({ page });
-  await page.goto(`${state.url}/sign-in`);
-  await page.getByRole("textbox", { name: /email address/i }).fill(email);
-  await button("Continue").click();
-  await page.getByRole("textbox", { name: /password/i }).fill(password);
-  await page.getByRole("button", { name: /^(Continue|Sign in)$/i }).click();
-  const otp = page.getByRole("textbox", {
-    name: "Enter verification code",
-    exact: true,
-  });
-  await expect
-    .poll(
-      async () =>
-        !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (await otp.isVisible()) ||
-        (organization &&
-          (await page
-            .getByText(organization.name, { exact: true })
-            .isVisible())),
-      { timeout: 45_000 },
-    )
-    .toBeTruthy();
-  if (await otp.isVisible()) {
-    await page.waitForFunction(() => {
-      const v = globalThis.Clerk?.client?.signIn?.secondFactorVerification;
-      return (
-        v?.strategy === "email_code" &&
-        v.status === "unverified" &&
-        v.error === null
-      );
+  async function signIn(page, session) {
+    page.setDefaultTimeout(browserTimeout);
+    page.on("pageerror", (e) => browserErrors.push(e.message));
+    page.on("response", (r) => {
+      const u = new URL(r.url());
+      if (u.origin === state.url && u.pathname.startsWith("/api/"))
+        network.push({
+          method: r.request().method(),
+          path: u.pathname,
+          status: r.status(),
+          ...(session === "second" ? { session } : {}),
+        });
     });
-    await otp.fill("424242");
+    await signInFixture({
+      page,
+      setupClerkTestingToken,
+      state,
+      email,
+      password,
+      organization,
+      expect,
+    });
   }
-  await expect
-    .poll(
-      async () =>
-        !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (organization &&
-          (await page
-            .getByText(organization.name, { exact: true })
-            .isVisible())),
-      { timeout: 45_000 },
-    )
-    .toBeTruthy();
-  if (organization && new URL(page.url()).pathname.startsWith("/sign-in"))
-    await page.getByText(organization.name, { exact: true }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
+  page = await context.newPage();
+  await signIn(page, "first");
   await page.goto(`${state.url}/home`);
   await test("auth-bootstrap", async () => {
     await expect(link("Create a workspace")).toBeVisible();
@@ -390,7 +374,52 @@ try {
       await test(id, journey);
     }
   }
-  if (process.env.VERIFY_FOCUS?.split(",").includes("goal")) {
+  const focus = process.env.VERIFY_FOCUS?.split(",") ?? [];
+  if (focus.includes("goal") || focus.includes("rename")) {
+    await test("auth-second-session", async () => {
+      secondContext = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+      });
+      await action(
+        "Sign in again as the same user in a fresh browser context",
+        async () => {
+          const other = await secondContext.newPage();
+          await signIn(other, "second");
+          await verifySecondSession({
+            page,
+            other,
+            state,
+            renamed,
+            userId: user.id,
+            expect,
+          });
+          await capture("second-session-workspace", other);
+          await saveRead("second-session", {
+            sameUser: true,
+            distinctSessions: true,
+            workspaceId,
+          });
+          secondPage = other;
+        },
+      );
+    });
+  }
+  if (focus.includes("goal")) {
+    const readGoal = (goal, kind) =>
+      verifyGoalReadback({
+        page,
+        secondPage,
+        state,
+        expect,
+        api,
+        capture,
+        saveRead,
+        workspaceId,
+        renamed,
+        goal,
+        kind,
+      });
+    let freeTextVersion;
     await test("goal-strategy-home-persistence", async () => {
       const goal = `Reach first-time marketers with launch advice ${runId}`;
       await page.goto(`${state.url}/strategy`);
@@ -401,17 +430,33 @@ try {
       await action("Save free-text workspace goal", () =>
         button("Save goal").click(),
       );
-      await expect(textbox("Goal")).not.toBeVisible();
-      await expect(page.locator(".goal-summary")).toContainText(goal);
-      await page.reload();
-      await expect(page.locator(".goal-summary")).toContainText(goal);
-      const saved = await api("/api/planning/objective");
-      expect(saved.text).toBe(goal);
-      expect(saved.version).toBeGreaterThan(0);
-      await saveRead("goal-persisted", { workspaceId, version: saved.version });
-      await capture("goal-after-reload");
-      await page.goto(`${state.url}/home`);
-      await expect(page.locator(".home-header")).toContainText(goal);
+      freeTextVersion = await readGoal(goal, "goal");
+    });
+    await test("goal-brand-preset", async () => {
+      const name = `Market Studio ${runId}`;
+      const goal = `Get more leads for ${name}`;
+      await page.goto(`${state.url}/brand`);
+      await expect(page.locator(".workspace-select")).toContainText(renamed);
+      await action("Save a Brand name for the Strategy presets", async () => {
+        await page.getByRole("button", { name: /Name\s+Add name/u }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByRole("textbox", { name: "Name", exact: true })
+          .fill(name);
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      });
+      await expect(
+        page.getByText("Brand details saved.", { exact: true }),
+      ).toBeVisible();
+      await page.goto(`${state.url}/strategy`);
+      await button("Change").click();
+      await button(goal).click();
+      await expect(textbox("Goal")).toHaveValue(goal);
+      await capture("goal-preset-before-save");
+      await action("Save Brand goal preset", () => button("Save goal").click());
+      expect(await readGoal(goal, "goal-preset")).toBeGreaterThan(
+        freeTextVersion,
+      );
     });
   }
   if (state.producer_fixtures) {
@@ -1294,33 +1339,29 @@ try {
     await capture("relay-header-new-chat-entry");
   });
   // This changes the primary workspace name used by other journeys. Run it last.
-  if (process.env.VERIFY_FOCUS?.split(",").includes("rename")) {
-    await test("rename-two-tab-conflict", async () => {
+  if (focus.includes("rename")) {
+    await test("rename-two-session-conflict", async () => {
+      if (!secondPage) throw Error("Second session sign-in failed");
+      const other = secondPage;
       const draft = `Reviewed ${runId}`;
-      const competing = `Other tab ${runId}`;
+      const competing = `Other session ${runId}`;
       await page.goto(`${state.url}/settings/workspaces`);
       await expect(page.locator(".workspace-select")).toContainText(renamed);
       await button("Rename").click();
       await textbox("Workspace name").fill(draft);
-      const other = await context.newPage();
-      try {
-        await other.goto(`${state.url}/settings/workspaces`);
-        await expect(other.locator(".workspace-select")).toContainText(renamed);
-        await other
-          .getByRole("button", { name: "Rename", exact: true })
-          .click();
-        await other
-          .getByRole("textbox", { name: "Workspace name" })
-          .fill(competing);
-        await action("Save a competing workspace name", () =>
-          other.getByRole("button", { name: "Save name" }).click(),
-        );
-        await expect(other.locator(".workspace-select")).toContainText(
-          competing,
-        );
-      } finally {
-        await other.close();
-      }
+      await other.goto(`${state.url}/settings/workspaces`);
+      await expect(other.locator(".workspace-select")).toContainText(renamed);
+      await other.getByRole("button", { name: "Rename", exact: true }).click();
+      await other
+        .getByRole("textbox", { name: "Workspace name" })
+        .fill(competing);
+      await action(
+        "Save a competing workspace name",
+        () => other.getByRole("button", { name: "Save name" }).click(),
+        other,
+      );
+      await expect(other.locator(".workspace-select")).toContainText(competing);
+      await capture("rename-second-session-competing", other);
       await expect(textbox("Workspace name")).toHaveValue(draft);
       if (await button("Save name").isEnabled()) {
         await action("Submit the stale workspace name", () =>
@@ -1345,6 +1386,9 @@ try {
         (w) => w.id === workspaceId,
       );
       expect(saved.name).toBe(draft);
+      await other.reload();
+      await expect(other.locator(".workspace-select")).toContainText(draft);
+      await capture("rename-second-session-reviewed", other);
       await saveRead("rename-after-conflict", {
         workspaceId,
         name: saved.name,
@@ -1360,6 +1404,7 @@ try {
   });
   console.log(`FAIL setup: ${e.message.slice(0, 300)}`);
 } finally {
+  if (secondContext) await secondContext.close();
   if (context) await context.close();
   if (browser) await browser.close();
   await cleanupAuth();
