@@ -332,6 +332,8 @@ jobs:
           export IDENTITY_CANONICAL_POSTMASTER_START
           env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
             src/modules/identity/infrastructure/native-postgres.integration.test.ts \
+            src/modules/identity/infrastructure/workspace-create-pilot.postgres.integration.test.ts \
+            src/modules/identity/infrastructure/workspace-create-pilot-failure.postgres.integration.test.ts \
             src/modules/identity/application/actor-preferences.postgres.integration.test.ts \
             src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts \
             src/modules/identity/application/invitation-create.test.ts \
