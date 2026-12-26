@@ -144,7 +144,28 @@ vi.mock("./ui", () => ({
     </div>
   ),
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
-  Pills: () => null,
+  Pills: ({
+    items,
+    value,
+    onChange,
+  }: {
+    items: string[];
+    value: string;
+    onChange: (next: string) => void;
+  }) => (
+    <div>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item}
+          aria-pressed={value === item}
+          onClick={() => onChange(item)}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  ),
   Tabs: () => null,
   Toggle: () => null,
 }));
@@ -917,6 +938,235 @@ describe("Planner angle pagination", () => {
     return new URL(path, "http://localhost");
   }
 
+  describe("campaign account choices", () => {
+    const organic = {
+      id: "channel-one",
+      label: "Orchard",
+      connected: true,
+      usable: true,
+      version: "v1",
+    };
+    const ref = {
+      id: organic.id,
+      kind: "organic",
+      sourceVersion: organic.version,
+    };
+    const planner = () => (
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />
+    );
+    const click = async (name: string | RegExp) =>
+      fireEvent.click(await screen.findByRole("button", { name }));
+    function setup(
+      initial: Record<string, unknown>,
+      options: (kind: string) => Promise<unknown>,
+    ) {
+      let draft = campaign({ currentStep: 3, channel: "organic", ...initial });
+      const writes: Record<string, unknown>[] = [];
+      planningFetch.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path === campaignPath) {
+            if (init?.method === "PATCH") {
+              const input = JSON.parse(String(init.body));
+              writes.push(input);
+              draft = { ...draft, ...input, version: draft.version + 1 };
+            }
+            return draft;
+          }
+          if (path === campaignPath + "/research")
+            return {
+              campaignId: draft.id,
+              campaignVersion: draft.version,
+              researchEpoch: 0,
+              use: null,
+            };
+          if (path === "/api/planning/audiences") return { items: [audienceA] };
+          if (path === "/api/planning/objective") return null;
+          if (path.startsWith("/api/planning/accounts?"))
+            return options(readPath(path).searchParams.get("kind") ?? "");
+          return { items: [], nextCursor: null };
+        },
+      );
+      const view = render(planner());
+      return { writes, view };
+    }
+
+    it("keeps organic available for Both when paid is unavailable and ignores the earlier channel response", async () => {
+      const old = deferred<unknown>();
+      let organicReads = 0;
+      const { writes } = setup({ currentStep: 2 }, async (kind) => {
+        if (kind === "paid")
+          throw new Error(
+            "Paid account bindings are not available through Planning.",
+          );
+        return ++organicReads === 1 ? old.promise : { items: [organic] };
+      });
+      await screen.findByRole("button", { name: "both" });
+      await waitFor(() => expect(organicReads).toBe(1));
+      await click("both");
+      await click("Save and continue");
+      const current = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(screen.getByText(/Paid accounts are unavailable/)).toBeTruthy();
+      await act(async () =>
+        old.resolve({
+          items: [{ ...organic, label: "Earlier account", version: "v0" }],
+        }),
+      );
+      expect(screen.queryByText(/Earlier account/)).toBeNull();
+      fireEvent.click(current);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes.at(-1)).toMatchObject({
+        channel: "both",
+        accountRefs: [ref],
+      });
+      await click(/5.*Review/);
+      await screen.findByText("Review your draft");
+      expect(screen.getByText(/Orchard/)).toBeTruthy();
+      expect(screen.getByText(/Paid accounts are unavailable/)).toBeTruthy();
+    });
+
+    it("preserves saved source versions through Back and reload until the changed account is explicitly selected again", async () => {
+      researchHarness.enabled = true;
+      const fresh = { ...organic, version: "v2" };
+      const pending = deferred<unknown>();
+      let reads = 0;
+      const { writes, view } = setup({ accountRefs: [ref] }, async () =>
+        ++reads === 1 ? pending.promise : { items: [fresh] },
+      );
+      await click("Back");
+      await screen.findByText("Where should this campaign run?");
+      expect(writes[0]).toMatchObject({ accountRefs: [ref] });
+      await act(async () => pending.resolve({ items: [fresh] }));
+      await click(/5.*Review/);
+      await screen.findByText("Review your draft");
+      expect(writes[1]).toMatchObject({ accountRefs: [ref] });
+      expect(screen.getByText(/changed since selection/i)).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Submit brief for review" }),
+      ).toHaveProperty("disabled", true);
+      view.unmount();
+      render(planner());
+      await screen.findByText(/changed since selection/i);
+      await click(/3.*Accounts/);
+      const choice = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(choice).toHaveProperty("checked", true);
+      fireEvent.click(choice);
+      fireEvent.click(screen.getByRole("checkbox", { name: /Orchard/ }));
+      await click(/5.*Review/);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Submit brief for review" }),
+        ).toHaveProperty("disabled", false),
+      );
+      expect(writes.at(-1)).toMatchObject({
+        accountRefs: [{ ...ref, sourceVersion: "v2" }],
+      });
+    });
+
+    it("removes account choices outside the new channel and ignores a late paid lookup failure", async () => {
+      const late = deferred<unknown>();
+      const { writes } = setup(
+        { accountRefs: [ref], currentStep: 2 },
+        async (kind) => (kind === "paid" ? late.promise : { items: [organic] }),
+      );
+      await click("paid");
+      await click("Save and continue");
+      await screen.findByText("Choose real connected accounts");
+      expect(writes[0]).toMatchObject({ channel: "paid", accountRefs: [] });
+      expect(screen.queryByRole("checkbox", { name: /Orchard/ })).toBeNull();
+      await click("Back");
+      await click("organic");
+      await click("Save and continue");
+      expect(
+        await screen.findByRole("checkbox", { name: /Orchard/ }),
+      ).toHaveProperty("checked", false);
+      await act(async () => late.reject(new Error("Previous channel error")));
+      expect(
+        screen.queryByText(/Previous channel|Paid accounts are unavailable/),
+      ).toBeNull();
+      expect(writes.at(-1)).toMatchObject({
+        channel: "organic",
+        accountRefs: [],
+      });
+    });
+
+    it("retains legacy paid references on unrelated edits and never posts a changed paid binding", async () => {
+      const paid = { ...ref, kind: "paid", sourceVersion: "prior" };
+      const { writes } = setup(
+        { accountRefs: [ref, paid], channel: "both" },
+        async (kind) => {
+          if (kind === "paid") throw Error("Unavailable");
+          return { items: [organic] };
+        },
+      );
+      const selected = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(selected).toHaveProperty("checked", true);
+      expect(
+        await screen.findByRole("checkbox", {
+          name: /Paid account channel-one.*unavailable/,
+        }),
+      ).toHaveProperty("checked", true);
+      await click("Back");
+      await screen.findByRole("button", { name: "paid" });
+      expect(writes[0]).not.toHaveProperty("accountRefs");
+      await click("paid");
+      expect(
+        screen.getByRole("button", { name: "Save and continue" }),
+      ).toHaveProperty("disabled", true);
+      expect(writes).toHaveLength(1);
+      await click("Remove saved paid accounts");
+      await click("Save and continue");
+      await screen.findByText("Choose real connected accounts");
+      expect(writes[1]).toMatchObject({ channel: "paid", accountRefs: [] });
+    });
+
+    it("can deselect a disconnected account but cannot select it again", async () => {
+      const { writes } = setup({ accountRefs: [ref] }, async () => ({
+        items: [{ ...organic, connected: false, usable: false }],
+      }));
+      const choice = await screen.findByRole("checkbox", {
+        name: /Orchard.*unavailable/,
+      });
+      expect(choice).toHaveProperty("checked", true);
+      fireEvent.click(choice);
+      expect(choice).toHaveProperty("disabled", true);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes[0]).toMatchObject({ accountRefs: [] });
+    });
+
+    it("keeps a missing account removable through refresh and rejects a delayed read after a workspace switch", async () => {
+      const late = deferred<unknown>();
+      let reads = 0;
+      const { writes, view } = setup({ accountRefs: [ref] }, async () => {
+        ++reads;
+        if (reads === 1) throw Error("Temporary outage");
+        if (reads === 2) return { items: [] };
+        if (reads === 3) return late.promise;
+        return { items: [{ ...organic, label: "New workspace" }] };
+      });
+      await screen.findByText(/Organic accounts are unavailable/);
+      await click("Refresh account choices");
+      const missing = await screen.findByRole("checkbox", {
+        name: /channel-one.*unavailable/i,
+      });
+      expect(missing).toHaveProperty("checked", true);
+      fireEvent.click(missing);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes[0]).toMatchObject({ accountRefs: [] });
+      await click("Back");
+      await click("Refresh account choices");
+      await waitFor(() => expect(reads).toBe(3));
+      setGeneration(2);
+      setWorkspaceId("workspace-2");
+      view.rerender(planner());
+      await screen.findByRole("checkbox", { name: /New workspace/ });
+      await act(async () => late.resolve({ items: [organic] }));
+      expect(screen.queryByText(/Orchard/)).toBeNull();
+    });
+  });
+
   it.each(["aborted", "outdated"])(
     "ignores an %s initial detail read after reopening a campaign",
     async (kind) => {
@@ -1576,8 +1826,29 @@ describe("Planner angle pagination", () => {
       }
       if (path === campaignPath) {
         if (init?.method === "PATCH") version += 1;
-        return Promise.resolve(campaign({ version, currentStep: 5 }));
+        return Promise.resolve(
+          campaign({
+            version,
+            currentStep: 5,
+            channel: "organic",
+            accountRefs: [
+              { kind: "organic", id: "ready", sourceVersion: "v1" },
+            ],
+          }),
+        );
       }
+      if (path === "/api/planning/accounts?kind=organic")
+        return Promise.resolve({
+          items: [
+            {
+              id: "ready",
+              label: "Test channel",
+              connected: true,
+              usable: true,
+              version: "v1",
+            },
+          ],
+        });
       if (path === "/api/planning/audiences")
         return Promise.resolve({ items: [audienceA] });
       if (path === "/api/planning/objective")
