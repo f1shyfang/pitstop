@@ -215,9 +215,14 @@ export function createSocialWorker(
           )
             completed++;
         }
-      } catch {
-        // Revocation or stopped rollout must not let one tenant stop the others.
-        // Retain the original intent and deadline for the owner's watchdog.
+      } catch (error) {
+        // Leave a revoked initiator's job for expiry without suppressing
+        // other actors. Service and policy outages still invalidate health.
+        if (
+          error instanceof SocialPostError &&
+          error.code === "DISPATCH_DENIED"
+        )
+          continue;
         failed.add(workspaceId);
       }
     }

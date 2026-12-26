@@ -14,7 +14,7 @@ import type {
   SocialOperationBinding,
 } from "../application/ports";
 import { hash } from "../domain/context";
-import type { Preparation } from "../domain/contracts";
+import { type Preparation, SocialPostError } from "../domain/contracts";
 import { createSocialTextRunner, socialTextKey } from "../domain/operations";
 import { context, contextInput, live } from "../testing/fixtures";
 import type { ModelOutcome } from "./ai";
@@ -233,33 +233,40 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
           const db = drizzle(client, { schema });
           const service = serviceCapabilityForCli("creative.jobs.run");
           const sent: string[] = [];
+          const prepare = async ({
+            brief,
+          }: {
+            brief: { topic: string };
+          }): Promise<ModelOutcome<Preparation>> => {
+            sent.push(brief.topic);
+            if (brief.topic === "unknown")
+              return { status: "provider_unknown" };
+            return {
+              status: "response",
+              observation: {
+                modelId: manifest.checkerId,
+                servedModelId: manifest.checkerServedId,
+                responseId: randomUUID(),
+                inputTokens: 10,
+                outputTokens: 10,
+              },
+              value: {
+                conflictsCompleted: true,
+                conflicts: [],
+                relevanceCompleted: true,
+                relevance: [],
+              },
+            };
+          };
           const model = {
             manifest,
             available: () => true,
-            prepare: async ({
-              brief,
-            }: {
-              brief: { topic: string };
-            }): Promise<ModelOutcome<Preparation>> => {
-              sent.push(brief.topic);
-              if (brief.topic === "unknown")
-                return { status: "provider_unknown" };
-              return {
-                status: "response",
-                observation: {
-                  modelId: manifest.checkerId,
-                  servedModelId: manifest.checkerServedId,
-                  responseId: randomUUID(),
-                  inputTokens: 10,
-                  outputTokens: 10,
-                },
-                value: {
-                  conflictsCompleted: true,
-                  conflicts: [],
-                  relevanceCompleted: true,
-                  relevance: [],
-                },
-              };
+            prepare,
+            preflight: {
+              prepare: (input: Parameters<typeof prepare>[0]) => () =>
+                prepare(input),
+              validate: vi.fn(),
+              generate: vi.fn(),
             },
             validate: vi.fn(),
             embedQuery: vi.fn(),
@@ -418,3 +425,39 @@ it("continues settlement for the next platform while a broken one cannot boot", 
   expect(finish).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledWith(tx, service, healthy);
 });
+
+it.each([
+  ["DISPATCH_DENIED", 403, 1],
+  ["TEXT_RUNNER_UNAVAILABLE", 503, 0],
+] as const)(
+  "isolates dispatch failures by scope for %s",
+  async (code, status, claimed) => {
+    const service = serviceCapabilityForCli("creative.jobs.run");
+    const workspaceId = randomUUID();
+    const job = () => ({
+      workspaceId,
+      actorId: randomUUID(),
+      operationId: randomUUID(),
+      platform: "x",
+      version: 1,
+      phase: "queued",
+      expired: false,
+    });
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce([job(), job()])
+      .mockResolvedValue([]);
+    const transaction = vi.fn(async (run) => run({ execute }));
+    const runStep = vi
+      .fn()
+      .mockRejectedValueOnce(new SocialPostError(code, status))
+      .mockResolvedValueOnce({ version: 2, phase: "completed" });
+    const worker = createSocialWorker({ transaction }, () => ({
+      model: { manifest, available: () => true },
+      runner: { runStep, reconcile: vi.fn() },
+      settlement: { finish: vi.fn() },
+    }));
+    expect(await worker(service)).toEqual({ claimed, completed: claimed });
+    expect(runStep).toHaveBeenCalledTimes(1 + claimed);
+  },
+);
