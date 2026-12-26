@@ -83,6 +83,7 @@ async function seed(
   db: AppDb,
   client: ReturnType<typeof postgres>,
   topic: string,
+  platform: "x" | "linkedin" = "x",
 ) {
   const workspaceId = randomUUID(),
     actorId = randomUUID(),
@@ -113,6 +114,7 @@ async function seed(
     ...fields
   } = contextInput().brief;
   fields.topic = topic;
+  fields.platform = platform;
   const {
     confirmedAt: _at,
     generationAdmissionUntil: _until,
@@ -143,7 +145,7 @@ async function seed(
     briefHeadVersion: 1,
     bindingVersion: 1,
     mode: "brand_only",
-    platform: "x",
+    platform,
     subject: fields.subject,
     modelManifestVersion: manifest.version,
     stagePlanVersion: prep.stagePlanVersion,
@@ -162,7 +164,7 @@ async function seed(
     await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate) VALUES(${workspaceId},${actorId},${clerkUserId},true)`;
     await tx`INSERT INTO brand_profiles(id,workspace_id) VALUES(${profileId},${workspaceId})`;
     await tx`INSERT INTO brand_social_defaults(workspace_id,profile_id,approved_by,platform,modes,rule_policy_version,mandatory_rule_ids,version)
- VALUES(${workspaceId},${profileId},${actorId},'x',ARRAY['brand_only'],'v1',ARRAY[]::text[],1)`;
+ VALUES(${workspaceId},${profileId},${actorId},${platform},ARRAY['brand_only'],'v1',ARRAY[]::text[],1)`;
     await tx`INSERT INTO creative_social_rollouts(workspace_id,deployment_id,brand_only,approved_by,approved_at)
  VALUES(${workspaceId},${deploymentId},true,${actorId},now())`;
   });
@@ -194,7 +196,7 @@ async function seed(
 }
 
 it.runIf(url && new URL(url).pathname === "/test_social_w")(
-  "drains two workspaces on a fresh connection, rejects revoked dispatch and fences an ambiguous provider",
+  "drains two tenants despite an older broken platform, rejecting revocation and fencing provider uncertainty",
   async () => {
     const target = new URL(url ?? "");
     if (
@@ -213,7 +215,7 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
         const connect = () =>
           postgres(target.href, { max: 6, prepare: false, onnotice: () => {} });
         const session = connect();
-        let workspaceId: string;
+        let workspaceId: string, unavailable: string;
         try {
           const db = drizzle(session, { schema });
           await migrate(db, {
@@ -221,11 +223,8 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
               new URL("../../../../../drizzle/", import.meta.url),
             ),
           });
+          unavailable = await seed(db, session, "offline", "linkedin");
           workspaceId = await seed(db, session, "one");
-          await seed(db, session, "two");
-          await seed(db, session, "unknown");
-          const revoked = await seed(db, session, "revoked");
-          await session`update creative_social_permissions set can_generate=false,version=version+1 where workspace_id=${revoked}`;
         } finally {
           await session.end();
         }
@@ -267,33 +266,58 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             generate: vi.fn(),
           };
           const start = () =>
-            createSocialWorker(db, (capability) => ({
-              model,
-              settlement: { finish: vi.fn() },
-              runner: createSocialTextRunner({
-                db,
-                receipts,
+            createSocialWorker(db, (capability, platform) => {
+              if (platform === "linkedin")
+                throw new Error("LinkedIn policy unavailable");
+              return {
                 model,
-                authorize: async (tx, id) => {
-                  await socialIdentity.authorizeDispatch(tx, capability, id);
-                  const source = await loadOperationSource(tx, id, true);
-                  return {
-                    ...source,
-                    live: live(context({ brief: source.context.brief })),
-                  };
-                },
-                billing: {
-                  reserve: vi.fn(),
-                  lookup: async (tx, id) => {
-                    const { binding } = await loadOperationSource(tx, id);
+                settlement: { finish: vi.fn() },
+                runner: createSocialTextRunner({
+                  db,
+                  receipts,
+                  model,
+                  authorize: async (tx, id) => {
+                    await socialIdentity.authorizeDispatch(tx, capability, id);
+                    const source = await loadOperationSource(tx, id, true);
                     return {
-                      reservationId: binding.reservationId ?? "",
-                      state: "held",
+                      ...source,
+                      live: live(context({ brief: source.context.brief })),
                     };
                   },
-                },
-              }),
-            }));
+                  billing: {
+                    reserve: vi.fn(),
+                    lookup: async (tx, id) => {
+                      const { binding } = await loadOperationSource(tx, id);
+                      return {
+                        reservationId: binding.reservationId ?? "",
+                        state: "held",
+                      };
+                    },
+                  },
+                }),
+              };
+            });
+          // LinkedIn owns the oldest job but has no viable deployment. Even
+          // with one slot, X must receive health and run its own oldest job.
+          expect(await start()(service, 1)).toEqual({
+            claimed: 1,
+            completed: 1,
+          });
+          expect(sent).toEqual(["one"]);
+          expect(
+            await db.transaction((tx) =>
+              socialHealth(tx, unavailable, manifest.version),
+            ),
+          ).toBeNull();
+          expect(
+            await db.transaction((tx) =>
+              socialHealth(tx, workspaceId, manifest.version, Date.now() + 10),
+            ),
+          ).toMatchObject({ enabledModes: ["brand_only"] });
+          await seed(db, client, "two");
+          await seed(db, client, "unknown");
+          const revoked = await seed(db, client, "revoked");
+          await client`update creative_social_permissions set can_generate=false,version=version+1 where workspace_id=${revoked}`;
           await Promise.all([start()(service), start()(service)]);
           await start()(service);
           expect(sent.sort()).toEqual(["one", "two", "unknown"]);
@@ -302,6 +326,7 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
           expect(rows.map((row) => row.phase).sort()).toEqual([
             "completed",
             "completed",
+            "queued",
             "queued",
             "reconciliation_pending",
           ]);
@@ -313,6 +338,11 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             enabledModes: ["brand_only"],
           });
           expect(await health(Date.now() + 61000)).toBeNull();
+          expect(
+            await db.transaction((tx) =>
+              socialHealth(tx, unavailable, manifest.version),
+            ),
+          ).toBeNull();
         } finally {
           await client.end();
         }
@@ -352,4 +382,39 @@ it("settles only the discovered effect with its original tenant and receipt loca
   expect(await runner(service)).toEqual({ claimed: 0, completed: 0 });
   expect(finish).toHaveBeenCalledWith(tx, service, locator);
   expect(runStep).not.toHaveBeenCalled();
+});
+
+it("continues settlement for the next platform while a broken one cannot boot", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  const locator = () => ({
+    workspaceId: randomUUID(),
+    actorId: randomUUID(),
+    operationId: randomUUID(),
+    reservationId: randomUUID(),
+    evidenceId: randomUUID(),
+  });
+  const failed = locator(),
+    healthy = locator();
+  const finish = vi.fn(async () => "settled" as const);
+  const execute = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([
+      { ...failed, platform: "linkedin" },
+      { ...healthy, platform: "x" },
+    ])
+    .mockResolvedValue([]);
+  const tx = { execute };
+  const transaction = vi.fn(async (run) => run(tx));
+  const worker = createSocialWorker({ transaction }, (_, platform) => {
+    if (platform === "linkedin") throw new Error("No approved model");
+    return {
+      model: { manifest, available: () => true },
+      runner: { runStep: vi.fn(), reconcile: vi.fn() },
+      settlement: { finish },
+    };
+  });
+  expect(await worker(service, 1)).toEqual({ claimed: 0, completed: 0 });
+  expect(finish).toHaveBeenCalledTimes(1);
+  expect(finish).toHaveBeenCalledWith(tx, service, healthy);
 });
