@@ -295,13 +295,14 @@ describe("durable social text runner", () => {
     id: string,
     work: Work = { purpose: "full", setId: id },
     ctx = c,
+    owner = scope,
   ) {
     let time = now;
     const ai = adapter();
     const hold = { reservationId: `hold-${id}` };
     const reserve = vi.fn(async () => hold);
     const lookup = vi.fn(async () => ({ ...hold, state: "held" }));
-    const key = socialTextKey(scope, id, ctx, work, manifest);
+    const key = socialTextKey(owner, id, ctx, work, manifest);
     const source = { context: ctx, live: live(ctx), work };
     const authorize = vi.fn(async () => source);
     const services: Services = {
@@ -334,6 +335,149 @@ describe("durable social text runner", () => {
       result: () => db.transaction((tx) => runner.result(tx, key)),
     };
   }
+
+  it("expires a removed member's overdue draft lock without disclosing or dispatching their work", async () => {
+    const former = { userId: "70000000-0000-4000-8000-000000000003" } as Actor;
+    await pg.exec(`
+      INSERT INTO users (id,clerk_user_id,email) VALUES ('${former.userId}','former','former@example.test');
+      INSERT INTO identity_memberships (workspace_id,user_id) VALUES ('${workspaceId}','${former.userId}');`);
+    const work = { purpose: "full", setId: "shared-set" } as const;
+    const old = setup("former", work, c, { workspaceId, actor: former });
+    await old.enqueue();
+    await pg.exec(
+      `DELETE FROM identity_memberships WHERE workspace_id='${workspaceId}' AND user_id='${former.userId}'`,
+    );
+    const current = setup("replacement", work);
+    await expect(current.enqueue()).rejects.toThrow("OPERATION_CONFLICT");
+    current.advance(600_000);
+    old.advance(600_000);
+    await expect(old.run()).rejects.toThrow("TEXT_RUNNER_UNAVAILABLE");
+    expect((await current.enqueue()).phase).toBe("queued");
+    expect(await old.status()).toMatchObject({
+      phase: "expired",
+      version: 2,
+      admitted: [],
+    });
+    expect(old.ai.generator.doGenerateCalls).toHaveLength(0);
+    expect(
+      await db.transaction((tx) => current.runner.pending(tx, scope)),
+    ).not.toContainEqual(old.key);
+  });
+
+  it("rejects oversized known inputs before reserving, queuing or submitting", async () => {
+    const large = contextInput({ brief: c.brief });
+    large.facts[1].statement = "😀".repeat(4000);
+    const oversized = confirmedContext(large);
+    const cases: Work[] = [
+      { purpose: "full", setId: "oversized" },
+      { purpose: "prepare" },
+      {
+        purpose: "validate",
+        text: "Check this.",
+        processing: "allowed",
+        revisionId: "oversized",
+      },
+    ];
+    for (const work of cases) {
+      const t = setup(`oversized-${work.purpose}`, work, oversized);
+      await expect(t.enqueue()).rejects.toMatchObject({
+        code: "CONTEXT_TOO_LARGE",
+        status: 422,
+      });
+      expect(t.reserve).not.toHaveBeenCalled();
+      expect(await t.status()).toBeNull();
+      expect(t.ai.generator.doGenerateCalls).toHaveLength(0);
+      expect(t.ai.checker.doGenerateCalls).toHaveLength(0);
+    }
+    const refine = setup("large-refinement", {
+      purpose: "refine",
+      setId: "large-refinement",
+      variantId: "v",
+      revisionId: "r",
+      refinement: {
+        slot: 2,
+        parentText: "😀".repeat(4000),
+        instruction: "Shorten",
+        processing: "allowed",
+      },
+    });
+    await expect(refine.enqueue()).rejects.toThrow("CONTEXT_TOO_LARGE");
+    expect(refine.reserve).not.toHaveBeenCalled();
+  });
+
+  it("closes oversized generated checks locally without a checker attempt or reconciliation", async () => {
+    const t = setup("large-check");
+    // A custom bound can reject the actual body even after estimated headroom passes.
+    t.services.model = createSocialTextModel({
+      enabled: true,
+      manifest,
+      generator: t.ai.generator,
+      checker: t.ai.checker,
+      embedding: t.ai.embedding,
+      inputBudgeter: {
+        version: manifest.inputBudgetVersion,
+        bound: (input) => {
+          const prompt = JSON.parse(JSON.parse(input).prompt);
+          return prompt.untrustedCandidate ? 16001 : 100;
+        },
+      },
+    });
+    const runner = t.restart();
+    await db.transaction((tx) => runner.enqueue(tx, t.key, c, "quote"));
+    expect((await runner.runStep(t.key)).phase).toBe("validating");
+    for (let i = 0; i < 3; i++) await runner.runStep(t.key);
+    const state = await t.status();
+    expect(state?.phase).toBe("completed");
+    expect(Object.values(state?.checks ?? {})).toEqual([
+      "unavailable",
+      "unavailable",
+      "unavailable",
+    ]);
+    expect(state?.admitted).toHaveLength(1);
+    expect(t.ai.generator.doGenerateCalls).toHaveLength(1);
+    expect(t.ai.checker.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("treats a reconciled preparation with an unknown fact as invalid with just one recovery", async () => {
+    const t = setup("bad-receipt", { purpose: "prepare" });
+    const prepare = vi
+      .spyOn(t.ai.ai, "prepare")
+      .mockResolvedValue({ status: "provider_unknown" });
+    t.services.reconcile = async () => ({
+      status: "response",
+      value: {
+        conflictsCompleted: true,
+        conflicts: [
+          { factIds: ["unknown"], verdict: "conflict", reason: "Unknown fact" },
+        ],
+        relevanceCompleted: true,
+        relevance: c.examples.map((e) => ({
+          exampleId: e.ref.id,
+          topic: "direct",
+          audience: "same",
+          objective: "same",
+        })),
+      },
+      observation: {
+        modelId: manifest.checkerId,
+        servedModelId: null,
+        responseId: null,
+        inputTokens: null,
+        outputTokens: null,
+      },
+    });
+    await t.enqueue();
+    expect((await t.run()).phase).toBe("reconciliation_pending");
+    expect(await t.runner.reconcile(t.key)).toMatchObject({
+      phase: "generating",
+      admitted: [{ outcome: "known_invalid_response" }],
+    });
+    expect((await t.run()).phase).toBe("reconciliation_pending");
+    expect((await t.runner.reconcile(t.key)).phase).toBe("failed");
+    expect((await t.run()).phase).toBe("failed");
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(await t.result()).toBeNull();
+  });
 
   it("probes without spending and rolls back admission with the supplied transaction", async () => {
     const t = setup("rollback");
