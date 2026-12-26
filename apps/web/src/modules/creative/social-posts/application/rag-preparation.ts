@@ -1,7 +1,9 @@
 import "server-only";
+import { socialFitCandidates } from "@repo/datasets-infrastructure";
 import { datasetConfiguration } from "@repo/env/datasets";
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import { queryInTransaction } from "@/lib/db/query";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import { socialIdentity } from "@/modules/identity/application/social-access";
 import { canonical, hash, uniqueIds } from "../domain/context";
@@ -37,7 +39,11 @@ const candidateSchema = exampleSchema.omit({ relevant: true });
 
 // Keep recording/evidence identity in the permission fingerprint. Only
 // the permitted body and opaque attribution/pattern IDs enter prompts.
-function project({ observed, patterns, ref }: Hit): Candidate {
+function project({
+  observed,
+  patterns,
+  ref,
+}: Pick<Hit, "observed" | "patterns" | "ref">): Candidate {
   const { platform, body } = observed;
   const author = observed.handle?.trim() || observed.author?.trim();
   return candidateSchema.parse({
@@ -184,29 +190,34 @@ export function createSocialRetrieval(
         !(await dataset.canRetrieve(tx, access, input.brief, input.exclusions))
       )
         unavailable();
-      // Reject a known-impossible brief before consuming the last embedding.
-      const { brief, briefProcessing, facts, rules } = input;
-      // Size only. Even the shortest possible pair carries two UUIDs and
-      // three SHA-256 hex digests per post. No synthetic row may leave this
-      // bound or substitute for the exact permissioned hits after ranking.
-      const examples: Candidate[] = ["a", "b"].map((body) => ({
-        platform: brief.platform,
-        body,
-        authorId: null,
-        patternIds: [],
-        processing: "allowed",
-        publicOutput: "allowed",
-        canonicalId: body.repeat(64),
-        ref: {
-          id: body.repeat(36),
-          revision: body.repeat(36),
-          contentHash: body.repeat(64),
-          permissionVersion: body.repeat(64),
-        },
-      }));
-      preflightSocialFit(
-        { brief, briefProcessing, facts, rules, examples },
+      // Size real, permissioned examples before spending an embedding call.
+      // This probe never admits examples. Recheck the actual ranking below.
+      const embeddingModel = manifest.embeddingServedId;
+      if (!embeddingModel) unavailable();
+      const rows = await socialFitCandidates(queryInTransaction(tx), {
+        workspaceId: access.datasetWorkspaceId,
+        platform: input.brief.platform,
+        exclusions: input.exclusions,
+        query,
+        embeddingModel,
+        dimensions: manifest.dimensions,
+      });
+      fitRankedExamples(
+        input,
         manifest,
+        rows.map(
+          ({ id, revision_id, observed, patterns, source_permissions }) =>
+            project({
+              observed,
+              patterns,
+              ref: {
+                id,
+                revision: revision_id,
+                contentHash: hash({ observed, patterns }),
+                permissionVersion: hash(source_permissions),
+              },
+            }),
+        ),
       );
       const limit = datasetConfiguration().maxAiCalls;
       // The runner holds the operation lock, and records submission intent in

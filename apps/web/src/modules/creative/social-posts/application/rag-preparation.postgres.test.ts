@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
@@ -352,6 +353,19 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
         );
         await expect(
           db.transaction((tx) => oversized.stage.reserve(tx, id, context)),
+        ).rejects.toThrow("CONTEXT_TOO_LARGE");
+        expect(
+          await client`select calls from dataset_budget where calls>0`,
+        ).toHaveLength(0);
+        // Real candidates can exceed the downstream checker budget even
+        // when the shortest theoretical pair fits. Leave the last call free.
+        await expect(
+          db.transaction(async (tx) => {
+            await tx.execute(
+              sql`update dataset_revisions set observed=jsonb_set(observed,'{body}',to_jsonb(post_id::text || repeat('"',4800))) where workspace_id=${datasetWorkspaceId}`,
+            );
+            await worker.stage.reserve(tx, id, context);
+          }),
         ).rejects.toThrow("CONTEXT_TOO_LARGE");
         expect(
           await client`select calls from dataset_budget where calls>0`,
