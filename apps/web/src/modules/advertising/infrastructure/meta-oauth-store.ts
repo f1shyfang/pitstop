@@ -1415,6 +1415,9 @@ async function withMetaTransaction<T>(
     await requireWorkspaceInTransaction(boundedTx, actor, workspaceId, role);
     assertDeadline(deadlineAt);
     const result = await run(boundedTx, deadlineAt);
+    // PostgreSQL can defer cancellation during COMMIT. Flush constraint
+    // triggers while the remaining statement budget can still abort the work.
+    await boundedTx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
     assertDeadline(deadlineAt);
     await setRemainingStatementTimeout(tx, deadlineAt);
     assertDeadline(deadlineAt);
