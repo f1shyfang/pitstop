@@ -171,9 +171,6 @@ function renderGeneration(
 // The LinkedIn v2 checker needs the complete assertions and comparison text,
 // but never authorizes a source. Keep permission, revision and storage metadata
 // on the server in the signed context used by the authorization checks.
-function linkedInExample(e: Example) {
-  return { id: e.ref.id, authorId: e.authorId, body: e.body };
-}
 function linkedInEvidence(context: PromptContext) {
   const { platform, subject, audience, topic, objective, takeaway } =
     context.brief;
@@ -189,7 +186,11 @@ function linkedInEvidence(context: PromptContext) {
       validUntil: f.validUntil,
     })),
     rules: publicContext(context).rules,
-    untrustedExamples: context.examples.map(linkedInExample),
+    untrustedExamples: context.examples.map((e) => ({
+      id: e.ref.id,
+      authorId: e.authorId,
+      body: e.body,
+    })),
   };
 }
 function renderValidation(
@@ -310,7 +311,10 @@ function downstreamBounds(
   const validate = confirmedBound(
     context.examples,
     budgeter,
-    compact ? linkedInExample : (e) => e,
+    compact
+      ? (e) =>
+          linkedInEvidence({ ...context, examples: [e] }).untrustedExamples[0]
+      : (e) => e,
     (examples) =>
       checkValidationBudget({ ...context, examples }, manifest, budgeter),
   );

@@ -312,6 +312,23 @@ describe("social-post Vercel AI SDK adapter", () => {
     expect(generator.doGenerateCalls).toHaveLength(1);
     expect(checker.doGenerateCalls).toHaveLength(3);
   });
+  it("requires every checker section and source comparison", async () => {
+    const c = context();
+    const a = adapter(
+      undefined,
+      model({ ...clean(c), originality: [] }, manifest.checkerId),
+    );
+    expect((await a.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
+      "invalid_response",
+    );
+    const b = adapter(
+      undefined,
+      model({ claimsCompleted: true, claims: [] }, manifest.checkerId),
+    );
+    expect((await b.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
+      "invalid_response",
+    );
+  });
   it.each([
     ["x", 280],
     ["linkedin", 3000],
@@ -458,23 +475,6 @@ describe("social-post Vercel AI SDK adapter", () => {
       ).toThrow("CONTEXT_TOO_LARGE");
     }
     expect(generator.doGenerateCalls).toHaveLength(0);
-  });
-  it("requires every checker section and source comparison", async () => {
-    const c = context();
-    const a = adapter(
-      undefined,
-      model({ ...clean(c), originality: [] }, manifest.checkerId),
-    );
-    expect((await a.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
-      "invalid_response",
-    );
-    const b = adapter(
-      undefined,
-      model({ claimsCompleted: true, claims: [] }, manifest.checkerId),
-    );
-    expect((await b.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
-      "invalid_response",
-    );
   });
   it("pins context model versions and rejects unknown budget policy before dispatch", async () => {
     const a = adapter();
