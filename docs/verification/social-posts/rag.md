@@ -4,8 +4,8 @@
 
 ## Reproduce the local checks
 
-Tested integration base `340252f1` includes J `40020132` and Studio `d9ec2e99`.
-Verify the exact integrated revision containing J's retrieval registration in `apps/web/src/instrumentation.ts`, the R2 worker adapter, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
+Tested integration base `e87b0dad` includes J `2ddf05f4` and Studio `cb824307`.
+Verify the exact integrated revision containing the route-local R2 adapter and worker cleanup, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
 
 Use a disposable PostgreSQL server with pgvector. Point `TEST_DATABASE_URL_UNPOOLED` at a local control database named `test_social_qr` on `127.0.0.1` with an explicit port and no query parameters. The test role needs permission to create temporary databases. Run from the repository root.
 
@@ -14,7 +14,7 @@ git rev-parse HEAD
 pnpm --filter web exec vitest run src/test/social-posts/rag.postgres.test.ts
 ```
 
-Require all four scenarios to execute. A skipped suite provides no release evidence. The shared test fixture applies migrations to fresh databases and registers the Node runtime twice. It simulates the external Clerk session and Gateway HTTP responses. Identity, the owner decisions, exact-vector and keyword retrieval, worker dispatch, revision handling and Billing use the application code and native transactions. The synthetic posts carry explicit test permissions. No real corpus, provider credentials or live spend are needed.
+Require all four scenarios to execute. A skipped suite provides no release evidence. The shared test fixture applies migrations to fresh databases and exercises the route-local services. It simulates the external Clerk session and Gateway HTTP responses. Identity, the owner decisions, exact-vector and keyword retrieval, worker dispatch, revision handling and Billing use the application code and native transactions. The synthetic posts carry explicit test permissions. No real corpus, provider credentials or live spend are needed.
 
 | Scenario | Required observations |
 | --- | --- |
