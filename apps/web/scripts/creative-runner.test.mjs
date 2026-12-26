@@ -79,3 +79,20 @@ test("one batch remains valid with the minimum shared capacity", async () => {
   );
   assert.equal(calls, 1);
 });
+
+test("stops before a second batch when the scheduler deadline expires", async (t) => {
+  const expired = AbortSignal.abort(
+    new DOMException("Deadline", "TimeoutError"),
+  );
+  const timeout = t.mock.method(AbortSignal, "timeout", () => expired);
+  const send = t.mock.fn(async (_url, init) => {
+    init.signal.throwIfAborted();
+    return Response.json({ data: { claimed: 0, completed: 0 } });
+  });
+  assert.equal(await run(["--batches", "2"], env, send), 1);
+  assert.equal(send.mock.callCount(), 1);
+  assert.deepEqual(
+    timeout.mock.calls.map((call) => call.arguments),
+    [[135000]],
+  );
+});
