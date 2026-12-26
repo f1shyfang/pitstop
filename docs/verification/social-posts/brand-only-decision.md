@@ -12,9 +12,9 @@ state and grants no authority for `rag`.
 
 | Revision | What was verified |
 | --- | --- |
-| [NATIVE #283](https://github.com/f1shyfang/pitstop/pull/283) · `f46e2964dec2e1787f89a5bb11611f53598bb119` | Integration dependency with scoped worker health, owner grant checks and native PostgreSQL suites. Recheck CI on the exact release candidate after any integration change. |
-| [Q #284](https://github.com/f1shyfang/pitstop/pull/284) · `74c4bc8f01cef654978ac8bd4522ed6e8c3ea823` | The [Q record](brand-only.md) documents five passing native journeys on merge `9fa856be`. The Q head updates that record only. Two browser configuration guards passed. The paid case was skipped. |
-| Combined Wave 8 · `f57db81dbf99ee7e5075aa0ad87bce61d1b1c222` | Local offline integration of Q and QR. Five brand-only and eight retrieval native journeys passed. The two mode harnesses passed four offline guards and skipped both live journeys. No deployment was verified. |
+| [NATIVE #283](https://github.com/f1shyfang/pitstop/pull/283) · `be832e7a4b4d06ceab2dddbf7f3927f53ac7b939` | Integration dependency with scoped worker health, owner grant checks and native PostgreSQL suites. Recheck CI on the exact release candidate after any integration change. |
+| [Q #284](https://github.com/f1shyfang/pitstop/pull/284) · `062738872c6d3bfa942d11d104b7335d1ba6ff59` | The [Q record](brand-only.md) documents five passing native journeys on merge `9fa856be`. The current head adds the reviewed dependencies. Two browser configuration guards passed. The paid case was skipped. |
+| Reviewed integration · `4e146be4d53d2b8629908e7d2f7596d9c70de4c3` | Local offline integration of Q and QR. Five brand-only and eight retrieval native journeys passed. The two mode harnesses passed four offline guards and skipped both live journeys. No deployment was verified. |
 
 The text-only tests used two disposable workspaces, real local worker and
 ledger transactions, simulated Clerk and Gateway responses, synthetic
@@ -72,3 +72,13 @@ delivery or release verified failure once. Fence unknown effects without
 resubmission. Purge diagnostic partials within 24 hours or sooner under
 policy. Require verified remediation, renewed health and fresh authorization
 before any restoration under the [production decisions](../../social-production-decisions.md).
+
+## Post-execution review
+
+The revised dependency stack includes case-insensitive UUID exclusions,
+read-only Studio recovery when new admission fails, and operator visibility
+of current receipts awaiting historical verification. Reconcile the full
+reserved ledger separately before rotating policies. A legacy operation
+without a first receipt may lack an auditable original policy. Require a
+drained queue or independent proof and an authorized resolution. Keep all
+ambiguous holds fenced. The decision remains **NO-GO**.
