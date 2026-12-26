@@ -680,6 +680,48 @@ describe("transactional consumer billing contracts", () => {
       },
     );
 
+    it.each([
+      ["inputSchema/properties/requestHash/enum", ["0".repeat(64)]],
+      ["inputSchema/properties/requestHash/minLength", 0],
+      ["inputSchema/properties/requestHash/maxLength", 65],
+      ["inputSchema/required", []],
+      ["inputSchema/additionalProperties", true],
+      ["inputSchema/properties/extra", { type: "boolean" }],
+      ["outputPolicy/outputCount", 1],
+      ["outputPolicy/mode", "variable"],
+    ] as const)(
+      "rejects invalid social policy at %s in probe, quote and reserve",
+      async (field, value) => {
+        const { accountId, key, port, balance } = await fixture();
+        const quote = await run((tx) => port.quote(tx, key));
+        const version = randomUUID();
+        const path = `pricedActions/creative.social.generate/${field}`;
+        await rawDb.execute(sql`
+        insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
+        select ${version},jsonb_set(snapshot,string_to_array(${path},'/'),${JSON.stringify(value)}::jsonb),
+          'test-hash','reviewer',now(),now()
+        from billing_catalog_versions where version='social-test'
+      `);
+        await rawDb.execute(sql`
+        update billing_subscriptions set catalog_version=${version} where account_id=${accountId}
+      `);
+        expect(await run((tx) => port.billing_social_actions(tx, key))).toEqual(
+          [],
+        );
+        await expect(run((tx) => port.quote(tx, key))).rejects.toMatchObject({
+          code: "CONFIGURATION_UNAVAILABLE",
+        });
+        await expect(
+          run((tx) => port.reserve(tx, key, quote.quoteId)),
+        ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+        expect(await balance()).toEqual({
+          available: 5,
+          reserved: 0,
+          captured: 0,
+        });
+      },
+    );
+
     it("rejects expired quotes but preserves existing holds after quote expiry", async () => {
       const { key, port } = await fixture();
       const first = await run((tx) => port.quote(tx, key));
