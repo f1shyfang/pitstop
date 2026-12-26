@@ -21,6 +21,7 @@ import {
   assertSchemaInputsUnchanged,
   captureSchemaInputManifest,
 } from "./schema-parity-inputs";
+import { orderParityModel } from "./schema-parity-materialization";
 import {
   compareParityCatalogs,
   isPhysicalColumnOrderDifference,
@@ -179,20 +180,8 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
         // report; the final modeled catalog is unchanged by creating indexes first.
         const reorder = process.env.SCHEMA_PARITY_RAW_GENERATION !== "true";
         const ordered = reorder
-          ? [
-              ...statements.filter(
-                (statement) =>
-                  !/^(?:ALTER TABLE|CREATE (?:UNIQUE )?INDEX)/u.test(statement),
-              ),
-              ...statements.filter((statement) =>
-                /^CREATE (?:UNIQUE )?INDEX/u.test(statement),
-              ),
-              ...statements.filter((statement) =>
-                /^ALTER TABLE/u.test(statement),
-              ),
-            ]
+          ? orderParityModel(statements, modelAllocation.version)
           : statements;
-        assert.equal(ordered.length, statements.length);
         const failedStatements: Array<{
           statement: string;
           code: unknown;
@@ -329,7 +318,7 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
           prerequisiteRoutines: prerequisites,
           generation,
           executionAdjustment: reorder
-            ? "Diagnostic only: CREATE INDEX statements precede ALTER TABLE FK statements; raw generator order is retained in parity-generated.sql and is not certified executable."
+            ? "Diagnostic only: CREATE INDEX statements precede ALTER TABLE FK statements, and PG18 uses 0035 capacity table order; raw generator order is retained in parity-generated.sql and is not certified executable."
             : null,
           canonicalSql,
           applied,

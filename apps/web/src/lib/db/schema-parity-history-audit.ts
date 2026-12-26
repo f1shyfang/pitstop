@@ -19,6 +19,7 @@ import {
   assertNativeDatabaseIdentity,
   nativeAllocationForUrl,
 } from "@/test/native-database-allocation";
+import { orderParityModel } from "./schema-parity-materialization";
 import {
   compareParityCatalogs,
   isPhysicalColumnOrderDifference,
@@ -208,17 +209,7 @@ export async function auditRegisteredSnapshotHistory(
           model,
           modelNamespace,
         );
-        const ordered = [
-          ...statements.filter(
-            (statement) =>
-              !/^(?:ALTER TABLE|CREATE (?:UNIQUE )?INDEX)/u.test(statement),
-          ),
-          ...statements.filter((statement) =>
-            /^CREATE (?:UNIQUE )?INDEX/u.test(statement),
-          ),
-          ...statements.filter((statement) => /^ALTER TABLE/u.test(statement)),
-        ];
-        assert.equal(ordered.length, statements.length);
+        const ordered = orderParityModel(statements, allocation.version);
         const failures: Array<{
           statement: string;
           code: unknown;
@@ -329,7 +320,7 @@ export async function auditRegisteredSnapshotHistory(
               allocation,
               journalSha256: hash(journalText),
               projection:
-                "Required vector/pgcrypto extensions verified in public; immutable SQL replayed by actual migrator under an owned namespace with explicit public-schema projection and separate owned migration ledger. Historical metadata model materialized index-first; raw generated DDL retained. SQL-only semantics remain separately inventoried.",
+                "Required vector/pgcrypto extensions verified in public; immutable SQL replayed by actual migrator under an owned namespace with explicit public-schema projection and separate owned migration ledger. Historical metadata model materialized index-first with 0035 capacity table order on PG18; raw generated DDL retained. SQL-only semantics remain separately inventoried.",
               prefixes: results,
             },
             null,
