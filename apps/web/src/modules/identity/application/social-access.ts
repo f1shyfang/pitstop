@@ -13,7 +13,10 @@ import type {
   SocialIdentity,
   SocialPermission,
 } from "@/modules/creative/social-posts/application/ports";
-import type { SocialScope } from "@/modules/creative/social-posts/domain/contracts";
+import {
+  type SocialScope,
+  socialGrantChangeSchema,
+} from "@/modules/creative/social-posts/domain/contracts";
 import { workspaceId } from "../domain/ids";
 import { resolveDatasetBindingInTransaction } from "./dataset-bindings";
 
@@ -41,12 +44,12 @@ async function mapping(tx: AppTx, workspace: string, actorId: string) {
   return row;
 }
 
-async function requireGrant(
+// A replaced Clerk mapping invalidates prior rights but keeps the row version.
+async function currentGrants(
   tx: AppTx,
-  workspace: string,
+  workspaceId: string,
   actorId: string,
   clerkId: string,
-  permission: Exclude<SocialPermission, "manage_grants">,
 ) {
   const [grant] = await tx.execute<{
     read: boolean;
@@ -54,12 +57,24 @@ async function requireGrant(
     generate: boolean;
     version: number;
   }>(sql`
-    SELECT can_read AS "read", can_write AS "write", can_generate AS "generate", version
+    SELECT can_read AND clerk_user_id = ${clerkId} AS "read",
+           can_write AND clerk_user_id = ${clerkId} AS "write",
+           can_generate AND clerk_user_id = ${clerkId} AS "generate", version
       FROM creative_social_permissions
-     WHERE workspace_id = ${workspace} AND actor_id = ${actorId}
-       AND clerk_user_id = ${clerkId}
+     WHERE workspace_id = ${workspaceId} AND actor_id = ${actorId}
      FOR SHARE`);
-  if (grant?.[permission] !== true)
+  return grant ?? { read: false, write: false, generate: false, version: 0 };
+}
+
+async function requireGrant(
+  tx: AppTx,
+  workspace: string,
+  actorId: string,
+  clerkId: string,
+  permission: Exclude<SocialPermission, "manage_grants">,
+) {
+  const grant = await currentGrants(tx, workspace, actorId, clerkId);
+  if (grant[permission] !== true)
     throw new IdentityError("FORBIDDEN", "Social permission required.");
   return grant.version;
 }
@@ -180,20 +195,27 @@ export const socialIdentity: SocialIdentity = {
   },
 };
 
-const change = z.strictObject({
-  actorId: z.uuid(),
-  expectedVersion: z.number().int().min(0).max(2147483646),
-  read: z.boolean(),
-  write: z.boolean(),
-  generate: z.boolean(),
-});
+// Return only the effective flags and the version needed for the next CAS.
+export async function readSocialPermissionsInTransaction(
+  tx: AppTx,
+  scope: SocialScope,
+  actorId: string,
+) {
+  const { workspaceId } = await socialIdentity.authorize(
+    tx,
+    scope,
+    "manage_grants",
+  );
+  const { clerkId } = await mapping(tx, workspaceId, actorId);
+  return currentGrants(tx, workspaceId, actorId, clerkId);
+}
 
 export async function setSocialPermissionsInTransaction(
   tx: AppTx,
   scope: SocialScope,
-  input: z.input<typeof change>,
+  input: z.input<typeof socialGrantChangeSchema>,
 ) {
-  const parsed = change.safeParse(input);
+  const parsed = socialGrantChangeSchema.safeParse(input);
   if (!parsed.success)
     throw new IdentityError("VALIDATION_ERROR", "Invalid social permissions.");
   const { actor, workspaceId: workspace } = await socialIdentity.authorize(
