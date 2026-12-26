@@ -1,0 +1,104 @@
+# Social generation operator runbook
+
+## Default state
+
+Leave both modes off until their separate release records have named approvals.
+A successful test, a configured provider or an active subscription alone
+cannot authorize rollout. Deploy the reviewed tree including the Node
+instrumentation, worker and Studio. Do not deploy a dependency-only base branch.
+
+## Staging and startup
+
+1. Identify the build, deployment ID, workspace, actor, Brand subject and
+   platform. Verify the backup, restore and retention policy. Apply reviewed
+   migrations through 0061 and validate the empty-install and upgrade paths.
+   Do not backfill permissions. Check enabled Dataset binding, current Clerk
+   membership and distinct read, write and generate grants. The workspace
+   owner must attest processing and public use for each fact, the complete
+   mandatory rule set and the default subject and platform.
+2. Configure SOCIAL_DEPLOYMENT_ID, SOCIAL_POLICY_VERSION,
+   SOCIAL_SETTLEMENT_POLICY_VERSION and a positive
+   SOCIAL_HEALTH_MAX_AGE_SECONDS. Pin the approved Gateway generator, checker,
+   served identities, prompt, schema, tokenizer, context window and framing
+   reserve through SOCIAL_GENERATION_MODEL_MANIFEST. Supply matching
+   SOCIAL_GENERATION_MODEL_EVIDENCE from authorized synthetic staging calls
+   and use a server Gateway key or current OIDC credential. Keep secrets out
+   of evidence. Confirm the actual prompt fits the validation reserve.
+3. Confirm the funding link, paid subscription, feature grants and available
+   credits. Require approved prices for prepare, generate, refine and validate.
+   Check request hash eligibility, expiry, replay and exact settlement with
+   the Billing owner. Recovery preparation uses the preparation price.
+4. For text-only staging disable retrieval. For retrieval staging separately
+   check DATASETS_ENABLED, DATASET_EMBEDDING_MODEL, DATASET_MAX_AI_CALLS,
+   SOCIAL_GENERATION_EMBEDDING, index dimensions, provider receipt identities,
+   current recording permissions and approved corpus evaluation. Require at
+   least two distinct eligible examples on the exact platform.
+5. Configure the scoped internal runner with INTERNAL_JOB_TOKEN and
+   creative.jobs.run in INTERNAL_JOB_SCOPES. Point CREATIVE_RUNNER_URL at
+   the deployment's HTTPS /api/internal/creative/runner endpoint. Schedule
+   bounded calls, for example the command below, frequently enough to stay
+   inside the approved health interval and queue deadline. Verify the media
+   queue also drains. The CLI does not schedule itself.
+
+```sh
+node apps/web/scripts/creative-runner.mjs --limit 10 --batches 1
+```
+
+6. Only after staging approval, record the named workspace, deployment,
+   explicit mode choices, reviewer ID and approval time in the rollout
+   control. Verify fresh worker and settlement checks, including model,
+   social-text-v1 stage plan and settlement version. Never populate health
+   manually to clear a blocker. Check the signed-in capability response
+   again after every grant or rollout change. Verify absence of quotes,
+   provider calls and ledger changes on GET.
+
+## Authenticated evidence
+
+Use the real Clerk form on the designated isolated staging deployment.
+Use a fresh browser and a UI-created test workspace. The repository's
+verify-slowlane local launcher isolates data but does not supply a paid
+social deployment. Do not import a session or override responses. The
+operator must approve the exact mode, data and cumulative spend ceiling
+before the opt-in test. Use one mode per invocation.
+
+| Setting | Value required by the browser tests |
+| --- | --- |
+| VERIFY_SOCIAL_BROWSER_MODE | brand_only or rag |
+| VERIFY_SOCIAL_STAGE_ORIGIN and VERIFY_SOCIAL_STAGE_HOST | Exact HTTPS origin and matching isolated staging hostname |
+| VERIFY_SOCIAL_ACTOR_ID | Application user UUID |
+| VERIFY_SOCIAL_WORKSPACE_ID and VERIFY_SOCIAL_WORKSPACE_NAME | Approved test workspace UUID and visible name |
+| VERIFY_SOCIAL_MAX_UNITS | Approved cumulative positive integer limit |
+| VERIFY_SOCIAL_SPEND_APPROVED | YES only after actual approval |
+| VERIFY_TOOLS_DIR | Absolute tool directory containing Playwright |
+| VERIFY_SOCIAL_EVIDENCE_DIR | Fresh private directory outside the repository with an existing parent |
+| CHROMIUM_EXECUTABLE_PATH | Optional compatible browser executable |
+
+Run the matching browser file using the web Vitest runner. Sign in and
+select the intended workspace in the new browser, then open /studio/create.
+Require exact quote review, consent, preview, three variants, current
+validation, acceptance and byte-for-byte export. Keep the evidence directory
+restricted. Retain only approved noncontent evidence. Investigate any prior
+hold before repeating an interrupted journey.
+
+## Stop and recovery
+
+- Disable the affected workspace mode immediately for new work. For a
+  common failure disable both. Verify the next GET drops the disabled mode
+  and check no new submission intent appears. Revoke invalid sources and
+  confirm export is quarantined. Keep the worker running for outstanding
+  receipts, expiry and cleanup. Preserve the approved policy for existing
+  effects.
+- Monitor queue age, heartbeat expiry, ambiguous attempts, unresolved
+  reservations, spend and cleanup backlog by workspace. Page the named
+  operations owner on stale health, unexplained usage or stuck settlement.
+  Do not log private content, provider credentials or session data.
+- Correlate the operation ID, hold, request and input hashes, lease, attempt
+  and provider identity under the authorized reconciliation scope. Capture
+  only verified delivery and release only confirmed failure. Keep uncertain
+  effects pending for authorized evidence review. Do not resubmit or
+  manufacture evidence. A stopped worker, missing output or timeout cannot
+  prove non-submission.
+- Preserve ledger evidence and replay tombstones across rollback. Follow
+  approved erasure and backup handling. Check diagnostic partial cleanup
+  within 24 hours. Restore service only after the named owner verifies the
+  cause is resolved and repeats the affected mode's release record.
