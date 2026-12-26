@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { IdentityError } from "@/lib/api/errors";
 import { type AppTx, getDb } from "@/lib/db";
 import {
   assertServiceCapability,
@@ -69,6 +70,25 @@ export function registerSocialRetrieval(factory: RetrievalFactory) {
   if (!registry[hook])
     Object.defineProperty(registry, hook, { value: factory });
 }
+function optionalRetrieval(
+  manifest: ModelManifest,
+  service?: ServiceCapability,
+) {
+  try {
+    const adapter = registry[hook]?.(manifest, service);
+    if (
+      typeof adapter?.sources?.assertExamples === "function" &&
+      typeof adapter.stage?.reserve === "function" &&
+      typeof adapter.stage.rank === "function" &&
+      typeof adapter.stage.recheck === "function" &&
+      typeof adapter.canRetrieve === "function"
+    )
+      return adapter;
+  } catch {
+    // A broken optional adapter cannot enable RAG or block text-only work.
+  }
+  return undefined;
+}
 function unavailable(): never {
   throw new SocialPostError("FOUNDATION_UNAVAILABLE", 503);
 }
@@ -102,7 +122,7 @@ export function socialServices(
   });
   const settlement = createSocialSettlement(receipts);
   const retrieval = model.available(platform, "rag")
-    ? registry[hook]?.(manifest, service)
+    ? optionalRetrieval(manifest, service)
     : undefined;
   const policy: SourcePolicy = {
     manifest,
@@ -194,7 +214,20 @@ export function socialWorkerRuntime(
     receipts,
     retrieval: retrieval?.stage,
     authorize: async (tx, id) => {
-      const access = await socialIdentity.authorizeDispatch(tx, service, id);
+      let access: SocialDispatchAccess;
+      try {
+        access = await socialIdentity.authorizeDispatch(tx, service, id);
+      } catch (error) {
+        // A revoked service scope must still stop the worker. A denied
+        // initiator only stops their own dispatch, never the whole tenant.
+        assertServiceCapability(service, "creative.jobs.run");
+        if (
+          error instanceof IdentityError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        )
+          throw new SocialPostError("DISPATCH_DENIED", 403);
+        throw error;
+      }
       const source = await authorizeOperationSource(tx, access, id, policy);
       await gates(tx, access, source.context.mode, source.context.brief);
       return source;
