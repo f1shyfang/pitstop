@@ -562,9 +562,9 @@ function Planner({
   campaignId: string;
   notify: (s: string) => void;
 }) {
-  // An open campaign from a different workspace legitimately returns 404.
-  // Recheck membership without endlessly remounting that same missing route.
-  const readCampaign = usePlanningFetch("resource-denied");
+  // A switched workspace or an archived audience can make an individual
+  // resource unavailable. Recheck membership without remounting that route.
+  const readResource = usePlanningFetch("resource-denied");
   const planningFetch = usePlanningFetch();
   const { request: workspaceRequest } = useWorkspaceApi();
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
@@ -732,8 +732,8 @@ function Planner({
     try {
       const [campaignResult, audienceResult, goalResult] =
         await Promise.allSettled([
-          readCampaign<Campaign>(`/api/planning/campaigns/${campaignId}`),
-          planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+          readResource<Campaign>(`/api/planning/campaigns/${campaignId}`),
+          readResource<{ items: Audience[] }>("/api/planning/audiences"),
           planningFetch<{ text: string } | null>("/api/planning/objective"),
         ]);
       if (!current()) return;
@@ -743,8 +743,7 @@ function Planner({
       const loaded = campaignResult.value;
       if (audienceResult.status === "fulfilled")
         setAudiencesList(audienceResult.value.items);
-      else
-        setError("Campaign saved. Audience details are unavailable right now.");
+      else setError("Audience details are unavailable right now.");
       applyCampaign(
         loaded,
         goalResult.status === "fulfilled" ? (goalResult.value?.text ?? "") : "",
@@ -760,7 +759,7 @@ function Planner({
   }, [
     campaignId,
     planningFetch,
-    readCampaign,
+    readResource,
     applyCampaign,
     generation,
     isCurrent,
@@ -827,7 +826,7 @@ function Planner({
       const query = new URLSearchParams({ audienceId });
       if (cursor !== null) query.set("cursor", cursor);
       try {
-        const result = await planningFetch<{
+        const result = await readResource<{
           items: PlanningAngle[];
           nextCursor: string | null;
         }>(`/api/planning/angles?${query.toString()}`);
@@ -871,7 +870,7 @@ function Planner({
       generation,
       isAngleRequestCurrent,
       isAngleScopeCurrent,
-      planningFetch,
+      readResource,
       workspaceId,
     ],
   );

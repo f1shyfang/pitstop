@@ -27,6 +27,10 @@ vi.mock("@/modules/publishing/client/calendar-client", () => ({
   CalendarClient: () => null,
 }));
 
+vi.mock("@/modules/planning/presentation/campaign-research-panel", () => ({
+  CampaignResearchPanel: () => null,
+}));
+
 function CampaignRoute() {
   const workspace = useWorkspace();
   if (workspace.status !== "ready") return null;
@@ -40,11 +44,14 @@ function CampaignRoute() {
   );
 }
 
-function mountCampaign(status: number) {
+function mountCampaign(
+  status: number,
+  inaccessible: "campaign" | "audiences" | "angles" = "campaign",
+) {
   const member = {
     id: "primary",
     name: "Primary",
-    role: "owner",
+    role: inaccessible === "audiences" ? "member" : "owner",
     joinedAt: "2026-01-01T00:00:00Z",
   };
   const calls = { bootstraps: 0, campaigns: 0, member: true };
@@ -65,6 +72,18 @@ function mountCampaign(status: number) {
     }
     if (path === "/api/planning/campaigns/missing?workspaceId=primary") {
       calls.campaigns++;
+      if (inaccessible !== "campaign")
+        return Response.json({
+          data: {
+            id: "missing",
+            version: 1,
+            state: "draft",
+            currentStep: 1,
+            audienceId: inaccessible === "angles" ? "archived" : null,
+            angleIds: [],
+            accountRefs: [],
+          },
+        });
       return Response.json(
         {
           error: {
@@ -75,8 +94,19 @@ function mountCampaign(status: number) {
         { status },
       );
     }
-    if (path === "/api/planning/audiences?workspaceId=primary")
+    if (path === "/api/planning/audiences?workspaceId=primary") {
+      if (inaccessible === "audiences")
+        return Response.json(
+          { error: { code: "FORBIDDEN", message: "Owner required." } },
+          { status },
+        );
       return Response.json({ data: { items: [] } });
+    }
+    if (path === "/api/planning/angles?audienceId=archived&workspaceId=primary")
+      return Response.json(
+        { error: { code: "NOT_FOUND", message: "Audience not found." } },
+        { status },
+      );
     if (path === "/api/planning/objective?workspaceId=primary")
       return Response.json({ data: null });
     throw Error(`Unexpected route ${path}`);
@@ -93,6 +123,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Direct campaign access with mounted workspace membership", () => {
+  it.each([
+    ["audiences", 403, "Audience details are unavailable right now."],
+    ["angles", 404, "Audience not found."],
+  ] as const)(
+    "keeps the authorized draft visible when %s cannot load",
+    async (resource, status, message) => {
+      const calls = mountCampaign(status, resource);
+      await screen.findByText(message);
+      expect(
+        screen.getByRole("heading", {
+          name: "Choose an audience and five distinct angles",
+        }),
+      ).toBeTruthy();
+      expect(calls).toMatchObject({ bootstraps: 2, campaigns: 1 });
+    },
+  );
   it.each([403, 404])(
     "rechecks membership once after %i and removes the route if membership is lost on retry",
     async (status) => {
