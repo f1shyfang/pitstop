@@ -13,7 +13,7 @@ import { createHistoryHandler } from "@/modules/chat/http";
 import type { LibraryReply } from "@/modules/chat/library";
 import type { SavedChat } from "@/modules/chat/model";
 import type { ChatRepository } from "@/modules/chat/repository";
-import { ChatThread } from "./chat";
+import { ChatThread, Composer } from "./chat";
 
 const { identity } = vi.hoisted(() => ({
   identity: { user: { id: "owner" }, isLoaded: true },
@@ -22,6 +22,7 @@ vi.mock("@clerk/nextjs", () => ({ useUser: () => identity }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./ui", () => ({
   GuidoAvatar: () => null,
+  useStored: () => ["fallback"],
   Icon: () => null,
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
   Button: ({
@@ -286,4 +287,75 @@ describe("main Guido library stream", () => {
     await screen.findByText("An original cloud post draft.");
     expect(library.respond).toHaveBeenCalledTimes(2);
   });
+});
+
+it("uses goal presence and the selected tool locally, respecting the library message limit", async () => {
+  const fetcher = vi.fn(async () => Response.json({ usage: null }));
+  vi.stubGlobal("fetch", fetcher);
+  const view = render(<Composer workspace="Private name" hasGoal />);
+  await act(async () => {});
+  const before = fetcher.mock.calls.length;
+  const input = screen.getByRole("textbox", {
+    name: "Message Guido",
+  }) as HTMLTextAreaElement;
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  click("Suggest a prompt");
+  expect(
+    screen.getByText(/connect this update to our workspace goal/),
+  ).toBeTruthy();
+  fireEvent.change(input, { target: { value: "New API feature" } });
+  click("Explain this feature to a technical buyer.");
+  expect(input.value).toEqual(
+    "New API feature\n\nExplain this feature to a technical buyer.",
+  );
+  click("Post library");
+  click("Suggest a prompt");
+  expect(
+    screen.getByText(/Find examples of technical product launches/),
+  ).toBeTruthy();
+  fireEvent.change(input, { target: { value: "x".repeat(1999) } });
+  expect(screen.getByText(/Shorten your message/)).toBeTruthy();
+  expect(
+    screen.queryByText(/Find examples of technical product launches/),
+  ).toBeNull();
+  expect(fetcher.mock.calls).toHaveLength(before);
+  view.rerender(<Composer workspace="Other" hasGoal={false} />);
+  expect(screen.queryByText(/Suggestions for Private name/)).toBeNull();
+  click("Suggest a prompt");
+  expect(screen.getByText(/define a measurable goal/)).toBeTruthy();
+  await act(async () => {});
+});
+
+it("checks the final question when switching tools or typing a library command", async () => {
+  const fetcher = vi.fn(async () => Response.json({ usage: null }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<Composer workspace="Studio" />);
+  await act(async () => {});
+  const before = fetcher.mock.calls.length;
+  const input = screen.getByRole("textbox", {
+    name: "Message Guido",
+  }) as HTMLTextAreaElement;
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const long = "x".repeat(2001);
+  fireEvent.change(input, { target: { value: long } });
+  click("Post library");
+  expect(screen.getByRole("alert").textContent).toContain("2,000");
+  expect(
+    (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input.value).toBe(long);
+  click("Post library");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(input, { target: { value: `/posts ${long.slice(1)}` } });
+  click("Suggest a prompt");
+  expect(screen.getByText(/Shorten your message/)).toBeTruthy();
+  fireEvent.change(input, { target: { value: "/posts " } });
+  click("Find examples of technical product launches and cite the sources.");
+  expect(input.value).toContain("Find examples of technical product launches");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fetcher.mock.calls).toHaveLength(before);
 });
