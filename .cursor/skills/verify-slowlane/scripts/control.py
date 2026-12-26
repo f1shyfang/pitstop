@@ -126,12 +126,12 @@ def launch(path):
     if verify_controlled_instagram:
         from controlled_instagram import validate_controlled_instagram_opt_in
         validate_controlled_instagram_opt_in(os.environ)
-    verify_performance = os.environ.get('VERIFY_PERFORMANCE_JOBS') == '1'
-    if verify_performance and any(os.environ.get(flag) == '1' for flag in (
-        'VERIFY_BRAND_REFRESH', 'VERIFY_POPULATED_PRODUCERS', 'VERIFY_LIVE_RELAY',
-        'VERIFY_CONTROLLED_INSTAGRAM', 'VERIFY_MULTI_MEMBER',
-    )):
-        raise ValueError('Use a separate instance for the Performance worker check')
+    if os.environ.get('VERIFY_PERFORMANCE_JOBS') == '1':
+        if any(os.environ.get(flag) == '1' for flag in (
+            'VERIFY_BRAND_REFRESH', 'VERIFY_POPULATED_PRODUCERS', 'VERIFY_LIVE_RELAY',
+            'VERIFY_CONTROLLED_INSTAGRAM', 'VERIFY_MULTI_MEMBER',
+        )):
+            raise ValueError('Use a separate instance for the Performance worker check')
     path.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix='slowlane-verify-'))
     pgbin = os.environ.get('VERIFY_PGBIN', '/opt/homebrew/opt/postgresql@17/bin')
@@ -192,7 +192,7 @@ def launch(path):
             invitation_key_path.write_text(invitation_key)
             invitation_key_path.chmod(0o600)
             env.update(INVITATION_SIGNING_KEYS=json.dumps({'verify': invitation_key}), INVITATION_ACTIVE_KEY_ID='verify')
-        if verify_performance:
+        if os.environ.get('VERIFY_PERFORMANCE_JOBS') == '1':
             job_token = secrets.token_urlsafe(48)
             token_path = scratch / 'performance-job-token'
             token_path.touch(mode=0o600, exist_ok=False)
