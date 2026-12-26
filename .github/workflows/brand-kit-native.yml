@@ -368,6 +368,19 @@ jobs:
             src/modules/performance/infrastructure/pilot-analytics-access.postgres.integration.test.ts \
             src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Billing summary authorization and owner bootstrap races
+        if: matrix.suite == 'research'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          BILLING_SUMMARY_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$BILLING_SUMMARY_CANONICAL_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/billing/infrastructure/summary.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Performance source state, sync leases and attribution leases
         if: matrix.suite == 'core'
         timeout-minutes: 5
