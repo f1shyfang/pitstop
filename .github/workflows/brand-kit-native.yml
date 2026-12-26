@@ -240,6 +240,7 @@ jobs:
             src/modules/billing/infrastructure/effect-runtime.postgres.integration.test.ts \
             src/modules/billing/infrastructure/capture-reconciliation.postgres.integration.test.ts \
             src/modules/provisioning/infrastructure/capture-projection.postgres.integration.test.ts \
+            src/modules/provisioning/adapters/purchase-order-authority.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Billing clocks, media quota and Provisioning stock contention
         if: matrix.suite == 'creative-deletion'
