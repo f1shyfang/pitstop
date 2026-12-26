@@ -304,6 +304,22 @@ jobs:
             src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts \
             src/modules/performance/infrastructure/retention-worker.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Scheduling races, draft edits and draft pagination
+        if: matrix.suite == 'core'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PUBLISHING_SCHEDULING_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        shell: bash
+        run: |
+          test -n "$PUBLISHING_SCHEDULING_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/publishing/application/scheduling.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/draft-list.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         if: matrix.suite == 'core'
         run: >-
