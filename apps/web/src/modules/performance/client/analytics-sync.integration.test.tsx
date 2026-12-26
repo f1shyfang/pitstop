@@ -1105,3 +1105,28 @@ it.each(["read", "write"])(
     expect(attempts).toBe(3);
   },
 );
+
+it("restores the rolling platform when leaving a sync range", async () => {
+  mode = "ok";
+  const view = await start();
+  await screen.findByText(/Sync completed/);
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Platform"), {
+      target: { value: "youtube" },
+    }),
+  );
+  await click("Refresh measurements for this sync");
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "all");
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Range"), {
+      target: { value: "7" },
+    }),
+  );
+  expect(analyticsReads.at(-1)?.searchParams.get("platform")).toBe("youtube");
+  view.unmount();
+  render(app());
+  await screen.findByRole("button", { name: "Refresh" });
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "youtube");
+  expect(screen.getByLabelText("Range")).toHaveProperty("value", "7");
+  expect(writes).toHaveLength(1);
+});

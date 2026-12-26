@@ -954,6 +954,10 @@ describe("real source lifecycle rechecks", () => {
     await click("Refresh sources");
     await screen.findByText(/youtube.*active.*revision 1/);
     expect(attempts).toBe(2);
+    await screen.findByRole("option", { name: /My channel/ });
+    expect(
+      h.calls.filter((c) => c.path.includes("source-options")),
+    ).toHaveLength(2);
     expect(h.writes()).toHaveLength(0);
   });
   it("preserves safe same-owner Analytics refusal through actual refresh and generation remount", async () => {

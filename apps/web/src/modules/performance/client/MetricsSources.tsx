@@ -195,6 +195,7 @@ function MetricsSourceControl({
       ]) === JSON.stringify(expected.current)
     );
   }, [enabled]);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [sources, setSources] = useState<Source[]>([]),
     [sourceCursor, setSourceCursor] = useState<string | null>(null),
     [options, setOptions] = useState<Option[]>([]),
@@ -356,6 +357,7 @@ function MetricsSourceControl({
               ],
         );
         setSourceCursor(result.nextCursor);
+        setAccessDenied(false);
         setListPhase("ready");
         setLastRead(sequence);
       } catch (error) {
@@ -368,6 +370,8 @@ function MetricsSourceControl({
           ) {
             setSources([]);
             setSourceCursor(null);
+            optionEpoch.current++;
+            setAccessDenied(true);
             setOptions([]);
             setCursor(null);
             setAccount("");
@@ -407,9 +411,9 @@ function MetricsSourceControl({
     setOptions([]);
     setAccount("");
     setCursor(null);
-    if (!canManage) return;
+    if (!canManage || accessDenied) return;
     const controller = new AbortController();
-    requestRef
+    readSourcesRef
       .current<{ items: Option[]; nextCursor: string | null }>(
         `/api/workspaces/:workspaceId/performance/source-options?provider=${provider}`,
         { signal: controller.signal },
@@ -439,7 +443,7 @@ function MetricsSourceControl({
           );
       });
     return () => controller.abort();
-  }, [provider, canManage, current]);
+  }, [provider, canManage, current, accessDenied]);
   async function loadMore() {
     if (!current() || !cursor || busyRef.current || intentRef.current) return;
     const selectedProvider = provider,

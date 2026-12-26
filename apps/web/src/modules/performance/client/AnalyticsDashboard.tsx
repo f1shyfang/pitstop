@@ -197,9 +197,8 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
   const [uncertain, setUncertain] = useState<string | null>(null);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
-  const [{ days, platform }, setFilters] = useState<ReportFilters>(() =>
-    readReportFilters(preferenceKey),
-  );
+  const [{ days, platform: rollingPlatform }, setFilters] =
+    useState<ReportFilters>(() => readReportFilters(preferenceKey));
   function selectFilters(next: ReportFilters) {
     setFilters(next);
     if (!preferenceKey) return;
@@ -232,6 +231,9 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
   const [syncPending, setSyncPending] = useState(false);
   const busy = actionBusy || syncPending;
   const [fixedRange, setFixedRange] = useState<SyncRange | null>(null);
+  const [syncPlatform, setSyncPlatform] =
+    useState<ReportFilters["platform"]>("all");
+  const platform = fixedRange ? syncPlatform : rollingPlatform;
 
   useEffect(() => {
     mounted.current = true;
@@ -591,7 +593,7 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
                     [7, 28, 90, 366].includes(next)
                   ) {
                     setFixedRange(null);
-                    selectFilters({ days: next, platform });
+                    selectFilters({ days: next, platform: rollingPlatform });
                   }
                 }}
               >
@@ -610,11 +612,10 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
                 value={platform}
                 disabled={busy}
                 onChange={(event) => {
-                  if (!busy && confirming.current !== scopeKey)
-                    selectFilters({
-                      days,
-                      platform: event.target.value as ReportFilters["platform"],
-                    });
+                  if (busy || confirming.current === scopeKey) return;
+                  const next = event.target.value as ReportFilters["platform"];
+                  if (fixedRange) setSyncPlatform(next);
+                  else selectFilters({ days, platform: next });
                 }}
               >
                 {platforms.map((item) => (
@@ -687,7 +688,7 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
           onPending={setSyncPending}
           onMeasurements={(range) => {
             if (!busy && current()) {
-              setFilters({ days, platform: "all" });
+              setSyncPlatform("all");
               setFixedRange({ ...range });
             }
           }}
