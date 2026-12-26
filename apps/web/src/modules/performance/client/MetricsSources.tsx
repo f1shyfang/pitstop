@@ -163,6 +163,9 @@ function MetricsSourceControl({
 }) {
   const workspace = useWorkspace(),
     request = usePerformanceRequest();
+  const readSources = usePerformanceRequest("resource-denied");
+  const readSourcesRef = useRef(readSources);
+  readSourcesRef.current = readSources;
   const requestRef = useRef(request);
   requestRef.current = request;
   const guard = useRef(scopeCurrent);
@@ -261,7 +264,7 @@ function MetricsSourceControl({
       }
       try {
         const parsed = pageSchema.safeParse(
-          await requestRef.current<unknown>(
+          await readSourcesRef.current<unknown>(
             cursorValue
               ? `${sourcesPath}?cursor=${encodeURIComponent(cursorValue)}`
               : sourcesPath,
@@ -359,6 +362,20 @@ function MetricsSourceControl({
         if (valid()) {
           setListPhase("error");
           setLastRead(0);
+          if (
+            error instanceof ApiError &&
+            (error.status === 403 || error.status === 404)
+          ) {
+            setSources([]);
+            setSourceCursor(null);
+            setOptions([]);
+            setCursor(null);
+            setAccount("");
+            setListError(
+              "Source access is unavailable. Refresh sources to try again.",
+            );
+            return;
+          }
           setListError(
             error instanceof Error
               ? error.message

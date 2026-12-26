@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError } from "@/lib/client/api-fetch";
 import { usePerformanceRequest } from "./api";
 
 type Consent = {
@@ -15,7 +16,7 @@ export function AttributionConsent() {
 }
 
 function AttributionConsentControl() {
-  const request = usePerformanceRequest();
+  const request = usePerformanceRequest("resource-denied");
   const workspace = useWorkspace();
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -30,6 +31,18 @@ function AttributionConsentControl() {
   const canManage =
     workspace.status === "ready" &&
     workspace.selectedWorkspace?.role === "owner";
+  const clearDenied = useCallback((error: unknown) => {
+    if (
+      !(error instanceof ApiError) ||
+      (error.status !== 403 && error.status !== 404)
+    )
+      return false;
+    setConsent(null);
+    setMessage(
+      "Consent access is unavailable. Refresh consent status to try again.",
+    );
+    return true;
+  }, []);
   const readConsent = useCallback(async () => {
     const ordinal = ++readOrdinal.current;
     activeRead.current?.abort();
@@ -50,7 +63,7 @@ function AttributionConsentControl() {
       );
       if (current()) setConsent(value);
     } catch (error) {
-      if (current())
+      if (current() && !clearDenied(error))
         setMessage(
           error instanceof Error
             ? error.message
@@ -62,7 +75,7 @@ function AttributionConsentControl() {
         activeRead.current = null;
       }
     }
-  }, [workspace.generation]);
+  }, [workspace.generation, clearDenied]);
   useEffect(() => {
     setConsent(null);
     setBusy(false);
@@ -99,7 +112,7 @@ function AttributionConsentControl() {
           : "Attribution disabled. Existing linkage will be erased.",
       );
     } catch (error) {
-      if (generationRef.current !== generation) return;
+      if (generationRef.current !== generation || clearDenied(error)) return;
       setMessage(
         error instanceof Error ? error.message : "Consent update failed",
       );
@@ -121,7 +134,13 @@ function AttributionConsentControl() {
       </p>
       <div className="inline">
         <strong>
-          {consent ? (consent.enabled ? "Enabled" : "Disabled") : "Loading"}
+          {consent
+            ? consent.enabled
+              ? "Enabled"
+              : "Disabled"
+            : message
+              ? "Unavailable"
+              : "Loading"}
         </strong>
         {canManage && (
           <button

@@ -59,11 +59,11 @@ vi.mock("./api", async (original) => {
   const actual = await original<typeof import("./api")>();
   return {
     ...actual,
-    usePerformanceRequest: () => {
+    usePerformanceRequest: (denial?: "resource-denied") => {
       const read = fixture.realApi
         ? actual.usePerformanceRequest
         : () => fixture.request;
-      return read();
+      return read(denial);
     },
   };
 });
@@ -939,6 +939,23 @@ describe("real source lifecycle rechecks", () => {
       ).toHaveProperty("disabled", false);
     },
   );
+  it("leaves denied source reads available for explicit retry after checking membership", async () => {
+    let attempts = 0;
+    const h = await mount({
+      read: () =>
+        ++attempts === 1
+          ? failure(403, "FORBIDDEN", "Analytics access is unavailable")
+          : ok(page([source])),
+    });
+    expect(
+      h.calls.filter((c) => c.path === "/api/identity/bootstrap"),
+    ).toHaveLength(2);
+    expect(attempts).toBe(1);
+    await click("Refresh sources");
+    await screen.findByText(/youtube.*active.*revision 1/);
+    expect(attempts).toBe(2);
+    expect(h.writes()).toHaveLength(0);
+  });
   it("preserves safe same-owner Analytics refusal through actual refresh and generation remount", async () => {
     const h = await mount({
       write: () => failure(403, "FORBIDDEN", "Analytics access is unavailable"),
