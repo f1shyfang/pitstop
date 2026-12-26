@@ -600,6 +600,8 @@ describe("automatic contextual library", () => {
     ["Find X posts about brands using LinkedIn", "x"],
     ["Find LinkedIn posts about advice from X-ray technicians", "linkedin"],
     ["Expand on that using X posts", "x"],
+    ["What do users of X think about Amazon?", "x"],
+    ["What do users of LinkedIn think about X posts?", "linkedin"],
     ["Expand on that using LinkedIn posts", "linkedin"],
     ["According to X-ray technicians, how useful is Amazon?", "linkedin"],
   ] as const)(
@@ -680,6 +682,9 @@ describe("automatic contextual library", () => {
     "/posts LinkedIn",
     "According to LinkedIn users, why did Amazon cut jobs?",
     "What do LinkedIn users think of Amazon?",
+    "What are users of LinkedIn saying about Amazon?",
+    "What did the authors on LinkedIn say?",
+    "What are people saying about Amazon on LinkedIn?",
     "Find examples from the LinkedIn library",
   ])(
     "does not charge the primary library for a missing explicit source: %s",

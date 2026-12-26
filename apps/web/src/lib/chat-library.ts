@@ -16,6 +16,18 @@ function platforms(workspace: Library): Array<"x" | "linkedin"> {
     ? values
     : [/linkedin/i.test(String(workspace.name)) ? "linkedin" : "x"];
 }
+// Bind the source in both "LinkedIn users" and "users of LinkedIn".
+const sourceNoun =
+  "posts?|users?|creators?|comments?|threads?|authors?|members?|contributors?|profiles?|discussions?|conversations?|replies|library|corpus";
+const sourcePattern = new RegExp(
+  [
+    String.raw`\b(?:from|according\s+to|based\s+on|using|search|on|(?:${sourceNoun})\s+of)\s+(?:the\s+)?(linkedin|x|twitter)\b(?!-)`,
+    String.raw`\b(linkedin|x|twitter)(?:[’']s)?\s+(?:${sourceNoun})\b`,
+    String.raw`\btweets?\b`,
+  ].join("|"),
+  "i",
+);
+
 function routingIntent(question: string) {
   const instruction = question
     .replace(
@@ -42,9 +54,7 @@ function routingIntent(question: string) {
       : instruction;
   // Prefer the first attributed source or named collection. Later mentions
   // can belong to its topic ("LinkedIn posts about brands using X").
-  const source = sourceQuestion.match(
-    /\b(?:from|according\s+to|based\s+on|using|search|on)\s+(?:the\s+)?(linkedin|x|twitter)\b(?!-)|\b(linkedin|x|twitter)\s+(?:posts?|users?|creators?|comments?|threads?|authors?|members?|library|corpus)\b|\btweets?\b/i,
-  );
+  const source = sourceQuestion.match(sourcePattern);
   const platform = source
     ? (source[1] ?? source[2] ?? "twitter")
     : sourceQuestion.match(/\b(?:linkedin|twitter)\b(?!-)|^x$/i)?.[0];
@@ -55,7 +65,7 @@ function routingIntent(question: string) {
     : undefined;
   const explicitSource =
     !!source ||
-    /\b(?:posts?|library|corpus|search|sources?|citations?)\b/i.test(
+    /\b(?:posts?|library|corpus|search|sources?|citations?|comments?|threads?|discussions?|saying|said)\b/i.test(
       sourceQuestion,
     );
   // A demonstrative alone can refer back. With a noun, require an
