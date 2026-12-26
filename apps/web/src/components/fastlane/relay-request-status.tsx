@@ -7,6 +7,10 @@ import {
   idempotencyKey,
   usePlanningFetch,
 } from "@/modules/planning/client/api";
+import {
+  type RelayProposal,
+  relayProposal,
+} from "@/modules/planning/domain/relay-proposal";
 
 export type RelayRequestStatus = {
   id: string;
@@ -15,6 +19,7 @@ export type RelayRequestStatus = {
   errorCode: string | null;
   cancellationPending: boolean;
   canCancel: boolean;
+  proposal?: RelayProposal;
 };
 export function relayRequestStatus(
   value: unknown,
@@ -52,6 +57,9 @@ export function relayRequestStatus(
     errorCode: row.errorCode,
     canCancel: row.canCancel,
     cancellationPending: row.cancellationPending === true,
+    ...(row.state === "succeeded" && row.proposal !== undefined
+      ? { proposal: relayProposal(row.proposal) }
+      : {}),
   };
 }
 function unresolved(state: string, code?: string | null) {
@@ -142,6 +150,13 @@ export function RelayRequestStatusPanel({
       denied: false,
     };
   const frame = slot.current;
+  const pendingDecision = useRef<{
+    scope: string;
+    id: string;
+    version: number;
+    action: "accept" | "reject";
+    key: string;
+  } | null>(null);
   const [view, setView] = useState<{
     scope: string;
     status: RelayRequestStatus | null;
@@ -149,6 +164,7 @@ export function RelayRequestStatusPanel({
     writing: boolean;
     pending: boolean;
     blocked: boolean;
+    proposalVerified: boolean;
     error: string;
   }>({
     scope,
@@ -157,6 +173,7 @@ export function RelayRequestStatusPanel({
     writing: false,
     pending: Boolean(pendingKey),
     blocked: false,
+    proposalVerified: false,
     error: "",
   });
   const current = view.scope === scope ? view : null;
@@ -202,6 +219,7 @@ export function RelayRequestStatusPanel({
         status,
         pending: frame.key !== null,
         blocked: false,
+        proposalVerified: true,
         error: "",
       }));
       callbacks.current.onStatus(status);
@@ -232,6 +250,7 @@ export function RelayRequestStatusPanel({
             ...old,
             scope,
             blocked: denied(error) || old.blocked,
+            proposalVerified: false,
             error:
               error instanceof Error
                 ? error.message
@@ -261,6 +280,7 @@ export function RelayRequestStatusPanel({
       writing: false,
       pending: frame.key !== null,
       blocked: false,
+      proposalVerified: false,
       error: "",
     });
     void read();
@@ -335,6 +355,75 @@ export function RelayRequestStatusPanel({
       }
     }
   }
+  const proposal = current?.proposalVerified ? status?.proposal : undefined;
+  async function decide(action: "accept" | "reject") {
+    if (
+      !valid() ||
+      frame.reading ||
+      frame.write ||
+      frame.denied ||
+      accessBlocked ||
+      !proposal ||
+      proposal.state !== "proposed" ||
+      frame.latest?.proposal !== proposal
+    )
+      return;
+    const { id, version } = proposal;
+    const pending = pendingDecision.current;
+    const key =
+      pending?.scope === scope &&
+      pending.id === id &&
+      pending.version === version &&
+      pending.action === action
+        ? pending.key
+        : idempotencyKey();
+    pendingDecision.current = { scope, id, version, action, key };
+    frame.write = true;
+    setView((old) => ({ ...old, writing: true, error: "" }));
+    let refresh = false;
+    try {
+      await callbacks.current.request<unknown>(
+        `/api/planning/proposals/${id}/${action}`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": key },
+          body: JSON.stringify({ expectedVersion: version }),
+        },
+      );
+      // Load the authorized status again. The command receipt may be a replay.
+      refresh = true;
+    } catch (error) {
+      if (!valid()) return;
+      if (denied(error)) {
+        frame.denied = true;
+        callbacks.current.onDenied?.(requestId);
+      }
+      const code =
+        error && typeof error === "object" && "status" in error
+          ? Number(error.status)
+          : 0;
+      setView((old) => ({
+        ...old,
+        blocked: denied(error) || old.blocked,
+        proposalVerified: code !== 409 && !denied(error),
+        error: denied(error)
+          ? "This campaign proposal is unavailable."
+          : code === 409
+            ? "The proposal changed. Refresh request status to see the decision."
+            : code === 422
+              ? "The proposed audience or angles are no longer available."
+              : code === 429
+                ? "This workspace has reached its campaign limit."
+                : "The proposal decision could not be confirmed. Refresh request status or retry.",
+      }));
+    } finally {
+      if (valid()) {
+        frame.write = false;
+        setView((old) => ({ ...old, writing: false }));
+        if (refresh) await read();
+      }
+    }
+  }
   const errorCode = status ? status.errorCode : initialError;
   if (!ready || !current) return null;
   return (
@@ -344,6 +433,52 @@ export function RelayRequestStatusPanel({
           {status?.state ?? initialState}
           {errorCode ? ` · ${errorCode}` : ""}
         </small>
+      )}
+      {!accessBlocked && proposal && (
+        <section aria-label="Campaign proposal">
+          <strong>Campaign proposal</strong>
+          {proposal.draft.objectiveText && (
+            <p>{proposal.draft.objectiveText}</p>
+          )}
+          {proposal.draft.audienceId && (
+            <p>
+              Includes a saved audience and{" "}
+              {proposal.draft.angleIds?.length ?? 0}{" "}
+              {proposal.draft.angleIds?.length === 1
+                ? "selected angle"
+                : "selected angles"}
+              .
+            </p>
+          )}
+          {proposal.state === "proposed" ? (
+            <>
+              <p>
+                Accepting creates one editable draft. You can review it before
+                approval.
+              </p>
+              <button
+                type="button"
+                disabled={current.reading || current.writing}
+                onClick={() => void decide("accept")}
+              >
+                Accept as draft
+              </button>
+              <button
+                type="button"
+                disabled={current.reading || current.writing}
+                onClick={() => void decide("reject")}
+              >
+                Reject proposal
+              </button>
+            </>
+          ) : proposal.state === "accepted" ? (
+            <a href={`/strategy/campaign/${proposal.acceptedCampaignId}`}>
+              Open campaign draft
+            </a>
+          ) : (
+            <p>Proposal {proposal.state}.</p>
+          )}
+        </section>
       )}
       {!accessBlocked && status?.cancellationPending && (
         <p role="status">
