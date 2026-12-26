@@ -109,7 +109,11 @@ function bootstrap() {
     nextWorkspaceCursor: null,
   });
 }
-function setup(objective: (init?: RequestInit) => Promise<Response>) {
+function setup(
+  objective: (init?: RequestInit) => Promise<Response>,
+  brand: () => Response | Promise<Response> = () =>
+    response({ workspaceId: fixture.identity.workspace, fields: {} }),
+) {
   const paths: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -118,6 +122,8 @@ function setup(objective: (init?: RequestInit) => Promise<Response>) {
       if (url === "/api/identity/bootstrap")
         return Promise.resolve(bootstrap());
       const pathname = new URL(url, "http://controlled.test").pathname;
+      if (pathname === `/api/brand/${fixture.identity.workspace}/profile`)
+        return Promise.resolve(brand());
       if (pathname === "/api/planning/objective") {
         expect(
           new URL(url, "http://controlled.test").searchParams.get(
@@ -166,6 +172,79 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Goal recovery with mounted Identity and Planning transport", () => {
+  it("offers editable presets for the current Brand and only saves on explicit submission", async () => {
+    const writes: unknown[] = [];
+    let current = { text: "Original", version: 4 };
+    setup(
+      async (init) => {
+        if (init?.method === "PATCH") {
+          const body = JSON.parse(String(init.body));
+          writes.push(body);
+          current = { text: body.text, version: 5 };
+        }
+        return response(current);
+      },
+      () =>
+        response({
+          workspaceId: fixture.identity.workspace,
+          fields: { name: { value: "Acorn" } },
+        }),
+    );
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await open();
+    const goal = screen.getByRole("textbox", { name: "Goal" });
+    for (const name of [
+      "Get more leads for Acorn",
+      "Get more sales for Acorn",
+      "Grow awareness of Acorn",
+    ]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+      expect(goal).toHaveProperty("value", name);
+    }
+    expect(writes).toEqual([]);
+    fireEvent.change(goal, {
+      target: { value: "Grow awareness of Acorn locally" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    await waitFor(() =>
+      expect(fixture.notify).toHaveBeenCalledWith("Goal saved."),
+    );
+    expect(writes).toEqual([
+      { text: "Grow awareness of Acorn locally", expectedVersion: 4 },
+    ]);
+  });
+  it.each([
+    { workspaceId: "other", fields: { name: { value: "Private" } } },
+    { workspaceId: "workspace-a", fields: {} },
+  ])(
+    "keeps free text without presets for an empty or mismatched Brand profile %#",
+    async (profile) => {
+      const reply = Promise.withResolvers<Response>();
+      const paths = setup(
+        async () => response(null),
+        () => reply.promise,
+      );
+      render(
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>,
+      );
+      await open();
+      expect(paths).toContain("/api/brand/workspace-a/profile");
+      await act(async () => reply.resolve(response(profile)));
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Mine",
+      );
+      expect(
+        screen.queryAllByRole("button", { name: /Get more|Grow awareness/ }),
+      ).toHaveLength(0);
+    },
+  );
   it("reviews real 409 envelopes and saves only after explicit review at the new CAS version", async () => {
     let current = { text: "Original", version: 4 };
     const writes: RequestInit[] = [];

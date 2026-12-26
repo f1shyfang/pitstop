@@ -19,7 +19,8 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: baseExpect } = require("@playwright/test");
+const expect = baseExpect.configure({ timeout: 45_000 });
 const envKeys = [
   "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
   "CLERK_SECRET_KEY",
@@ -385,6 +386,25 @@ try {
   await expect(ownerPage.getByText(/Delivery: accepted/)).toBeVisible();
   await capture("multimember-owner-invitation", ownerPage);
 
+  // Next dev can reload both tabs the first time it compiles an API route.
+  // Compile before the member opens the single-use link or types a draft.
+  // OPTIONS runs no mutation handler. All writes below use browser controls.
+  for (const route of [
+    "/api/identity/invitations/accept",
+    `/api/identity/workspaces/${workspaceId}/members/${ownerActorId}`,
+  ]) {
+    const response = await ownerPage.request.fetch(
+      new URL(route, state.url).href,
+      {
+        method: "OPTIONS",
+        maxRedirects: 0,
+        timeout: 45_000,
+      },
+    );
+    network.push({ method: "OPTIONS", path: route, status: response.status() });
+    expect(response.status()).toBe(204);
+  }
+
   memberContext = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
@@ -474,11 +494,9 @@ try {
     .fill(`Member pending edit ${runId}`);
 
   await ownerPage.goto(`${state.url}/settings/members`);
-  const peopleSection = ownerPage
-    .locator("section")
-    .filter({
-      has: ownerPage.getByRole("heading", { name: "People", exact: true }),
-    });
+  const peopleSection = ownerPage.locator("section").filter({
+    has: ownerPage.getByRole("heading", { name: "People", exact: true }),
+  });
   const memberRow = peopleSection
     .locator(".info-row")
     .filter({ hasText: member.email });
@@ -497,9 +515,7 @@ try {
   const removed = await removeWait;
   if (!removed.ok())
     throw new Error(`Member revocation returned HTTP ${removed.status()}.`);
-  await expect(
-    peopleSection.getByText(member.email, { exact: true }),
-  ).toHaveCount(0);
+  await expect(memberRow).toHaveCount(0);
   await capture("multimember-owner-revoked", ownerPage);
   const mutationWait = memberPage.waitForResponse(
     (response) =>

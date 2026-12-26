@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyGuidance } from "./brand-guidance.mjs";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
 
 const root = path.resolve(
@@ -19,7 +20,8 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: baseExpect } = require("@playwright/test");
+const expect = baseExpect.configure({ timeout: 45_000 });
 const clerkEnvKeys = [
   "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
   "CLERK_SECRET_KEY",
@@ -358,7 +360,13 @@ try {
   await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 
   let primaryId, secondaryId, profilePath;
-  await test("brand-core", async () => {
+  const fieldsOnly = process.env.VERIFY_BRAND_FIELDS === "only";
+  if (fieldsOnly && state.brand_refresh?.enabled)
+    throw Error(
+      "Field-only verification requires the default isolated profile",
+    );
+  const firstJourney = fieldsOnly ? "brand-field-setup" : "brand-core";
+  await test(firstJourney, async () => {
     primaryId = await createWorkspace(primaryName);
     profilePath = `/api/brand/${primaryId}/profile`;
     await page.goto(`${state.url}/brand`);
@@ -368,6 +376,7 @@ try {
     if (empty.revision !== 0 || empty.fields.name !== undefined)
       throw Error("New workspace Brand profile was not empty");
     await capture("brand-empty-profile");
+    if (fieldsOnly) return;
     await action("open Name and cancel draft", async () => {
       await nameField.click();
       const d = page.getByRole("dialog");
@@ -634,65 +643,15 @@ try {
     ).toHaveValue(serviceText);
     await capture("brand-service-saved-reloaded");
     await page.goto(`${state.url}/brand`);
-    const doRules = page.locator(".rules").first(),
-      firstRule = `Keep wording plain ${runId}`,
-      secondRule = `Use short sentences ${runId}`;
-    for (const rule of [firstRule, secondRule]) {
-      await action(`add voice rule ${rule}`, async () => {
-        await doRules
-          .getByRole("textbox", { name: "Add a do rule", exact: true })
-          .fill(rule);
-        await doRules.getByRole("button", { name: "Add", exact: true }).click();
-        await expect(doRules.getByText(rule, { exact: true })).toBeVisible();
-      });
-    }
-    await expect(doRules.locator(".info-row > span")).toHaveText([
-      firstRule,
-      secondRule,
-    ]);
-    await page.reload();
-    const rules = await api(profilePath);
-    if (
-      rules.rules
-        .filter((x) => x.kind === "do")
-        .sort((a, b) => a.ordinal - b.ordinal)
-        .map((x) => x.text)
-        .join("|") !== `${firstRule}|${secondRule}`
-    )
-      throw Error("Ordered voice rules did not persist");
-    const deleteRuleResponse = page.waitForResponse(
-      (r) =>
-        r.request().method() === "DELETE" &&
-        new URL(r.url()).pathname.endsWith(
-          `/rules/${rules.rules.find((x) => x.text === firstRule)?.id}`,
-        ),
-    );
-    await action(`remove voice rule ${firstRule}`, () =>
-      page
-        .locator(".rules")
-        .first()
-        .getByRole("button", { name: `Remove Do: ${firstRule}`, exact: true })
-        .click(),
-    );
-    const deletedRule = await deleteRuleResponse;
-    if (!deletedRule.ok())
-      throw Error(`Voice-rule delete returned HTTP ${deletedRule.status()}`);
-    await expect(page.getByText(firstRule, { exact: true })).toHaveCount(0);
-    const afterRuleDelete = await api(profilePath);
-    if (
-      afterRuleDelete.rules
-        .filter((x) => x.kind === "do")
-        .map((x) => x.text)
-        .join("|") !== secondRule
-    )
-      throw Error(
-        "Voice-rule delete did not persist through the read-only profile API",
-      );
-    await page.reload();
-    await expect(
-      page.locator(".rules").first().locator(".info-row > span"),
-    ).toHaveText([secondRule]);
-    await capture("brand-rules-saved-reordered-and-removed");
+    await verifyGuidance({
+      page,
+      expect,
+      api,
+      action,
+      capture,
+      profilePath,
+      runId,
+    });
     const promotion = page.locator("section").filter({
         has: page.getByRole("heading", {
           name: "Current promotion",
@@ -700,50 +659,44 @@ try {
         }),
       }),
       offer = `Exact launch wording ${runId}`;
-    await promotion
-      .getByRole("textbox", { name: "Your current offer", exact: true })
-      .fill(offer);
-    await promotion
-      .getByLabel("Last day, optional", { exact: true })
-      .fill("2000-01-01");
-    const savePromotionResponse = page.waitForResponse(
-      (r) =>
-        r.request().method() === "PUT" &&
-        new URL(r.url()).pathname.endsWith("/promotion"),
-    );
-    await action("save expired promotion", () =>
-      promotion
-        .getByRole("button", { name: "Save offer", exact: true })
-        .click(),
-    );
-    const savedPromotionResponse = await savePromotionResponse;
-    if (!savedPromotionResponse.ok())
-      throw Error(
-        `Promotion save returned HTTP ${savedPromotionResponse.status()}`,
+    for (const [lastDay, status] of [
+      ["2099-12-31", "Active"],
+      ["2000-01-01", "Expired"],
+    ]) {
+      await promotion
+        .getByRole("textbox", { name: "Your current offer", exact: true })
+        .fill(offer);
+      await promotion
+        .getByLabel("Last day, optional", { exact: true })
+        .fill(lastDay);
+      const message = promotion.locator("p").filter({ hasText: offer });
+      await action(`Save ${status.toLowerCase()} promotion`, async () => {
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === "PUT" &&
+              new URL(r.url()).pathname ===
+                profilePath.replace(/\/profile$/, "/promotion"),
+          ),
+          promotion
+            .getByRole("button", { name: "Save offer", exact: true })
+            .click(),
+        ]);
+        expect(response.ok()).toBeTruthy();
+      });
+      await expect(message).toContainText(
+        `${status} through ${lastDay} inclusive`,
       );
-    await expect(
-      promotion.locator("p").filter({ hasText: offer }),
-    ).toContainText("Expired");
-    await page.reload();
-    await expect(
-      page
-        .locator("section")
-        .filter({
-          has: page.getByRole("heading", {
-            name: "Current promotion",
-            exact: true,
-          }),
-        })
-        .locator("p")
-        .filter({ hasText: offer }),
-    ).toContainText("Expired");
-    const savedOffer = await api(profilePath);
-    if (
-      savedOffer.promotion?.text !== offer ||
-      savedOffer.promotion?.lastDay !== "2000-01-01"
-    )
-      throw Error("Promotion text/date did not persist");
-    await capture("brand-expired-promotion-saved-reloaded");
+      await page.reload();
+      await expect(message).toContainText(
+        `${status} through ${lastDay} inclusive`,
+      );
+      expect((await api(profilePath)).promotion).toMatchObject({
+        text: offer,
+        lastDay,
+      });
+      await capture(`brand-${status.toLowerCase()}-promotion-saved-reloaded`);
+    }
     const clearPromotionResponse = page.waitForResponse(
       (r) =>
         r.request().method() === "DELETE" &&
@@ -911,11 +864,11 @@ try {
 
   if (!primaryId || !profilePath) {
     results.push({
-      id: "brand-second-session",
+      id: fieldsOnly ? "brand-field-controls" : "brand-second-session",
       status: "blocked",
       error: "Primary workspace setup did not complete.",
     });
-  } else {
+  } else if (!fieldsOnly) {
     await test("brand-second-session", async () => {
       secondSessionContext = await browser.newContext({
         viewport: { width: 1440, height: 1000 },
@@ -1063,11 +1016,14 @@ try {
     });
   }
 
-  if (process.env.VERIFY_BRAND_FIELDS === "1") {
+  if (primaryId && (fieldsOnly || process.env.VERIFY_BRAND_FIELDS === "1")) {
     await test("brand-field-controls", async () => {
       if (!primaryId || !profilePath)
         throw Error("Brand primary setup is missing");
       await page.goto(`${state.url}/brand`);
+      await expect(page.locator("button.workspace-select")).toContainText(
+        primaryName,
+      );
       const { verifyBrandFields } = await import("./brand-fields.mjs");
       await verifyBrandFields({
         page,

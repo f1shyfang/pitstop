@@ -45,6 +45,9 @@ vi.mock("@/components/providers/workspace-provider", () => ({
     return { ...snapshot(), current: snapshot };
   },
 }));
+vi.mock("@/lib/client/api-fetch", () => ({
+  useWorkspaceApi: () => ({ request: async () => ({ fields: {} }) }),
+}));
 vi.mock("@/modules/planning/client/api", () => ({
   usePlanningFetch: () => fixture.fetch,
   idempotencyKey: () =>
