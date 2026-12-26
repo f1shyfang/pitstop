@@ -199,6 +199,33 @@ jobs:
           env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
             src/modules/performance/infrastructure/retention-lease-clock.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Creative distribution provenance and media recovery lease fences
+        if: matrix.suite == 'creative-deletion'
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+          CREATIVE_RECOVERY_NATIVE_REQUIRED: "true"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The lease fixture needs an empty public schema and exclusive sessions.
+          # This database lives only for this job's PostgreSQL service.
+          docker exec "$POSTGRES_CONTAINER_ID" createdb -U brand_kit_ci test_creative_recovery_ci
+          psql_target=(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_creative_recovery_ci -v ON_ERROR_STOP=1 -qAt)
+          export CREATIVE_RECOVERY_TEST_DATABASE_URL="postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:${POSTGRES_PORT}/test_creative_recovery_ci"
+          export NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST="$RUNNER_TEMP/creative-recovery-allocation.json"
+          "${psql_target[@]}" -c "SELECT json_build_object('version',1,'allocations',json_build_array(json_build_object(
+            'directory',current_setting('data_directory'),'version',current_setting('server_version_num'),
+            'database',current_database(),'role',current_user,'port',${POSTGRES_PORT}::int,'address','127.0.0.1',
+            'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))))" > "$NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST"
+          CREATIVE_RECOVERY_TEST_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          CREATIVE_RECOVERY_TEST_POSTMASTER_START="$("${psql_target[@]}" -c 'SELECT pg_postmaster_start_time()::text')"
+          export CREATIVE_RECOVERY_TEST_SERVER_ADDRESS CREATIVE_RECOVERY_TEST_POSTMASTER_START
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/creative/infrastructure/distribution-provenance.postgres.integration.test.ts \
+            src/modules/creative/infrastructure/media/media-recovery-lease-expiry.postgres.integration.test.ts \
+            --no-file-parallelism
       - name: Captured Creative deletion through actual routes and default worker
         if: matrix.suite == 'creative-deletion'
         timeout-minutes: 15
@@ -217,6 +244,25 @@ jobs:
           export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
           pnpm --filter @repo/web exec vitest run \
             src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
+      - name: Pilot enrollment, competitor capacity and grant recovery
+        if: matrix.suite == 'research'
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_ENROLLMENT_NATIVE_REQUIRED: "true"
+          PILOT_ENROLLMENT_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_CAPACITY_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$PILOT_CAPACITY_CANONICAL_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-first-owner-capacity.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-first-owner-capacity.commit-failure.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-competitor-recovery.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-competitor-recovery-contract.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Intelligence terminal transactions, real lease expiry and rollback
         if: matrix.suite == 'research'
@@ -368,6 +414,19 @@ jobs:
             src/modules/performance/infrastructure/pilot-analytics-access.postgres.integration.test.ts \
             src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Billing summary authorization and owner bootstrap races
+        if: matrix.suite == 'research'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          BILLING_SUMMARY_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$BILLING_SUMMARY_CANONICAL_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/billing/infrastructure/summary.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Performance source state, sync leases and attribution leases
         if: matrix.suite == 'core'
         timeout-minutes: 5
@@ -384,6 +443,27 @@ jobs:
             src/modules/performance/infrastructure/sync-lease-clock.postgres.integration.test.ts \
             src/modules/performance/infrastructure/attribution-lease-clock.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
+      - name: Provisioning job ownership, routing and replay
+        if: matrix.suite == 'research'
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PROVISIONING_TUPLE_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          test -n "$PROVISIONING_TUPLE_CANONICAL_URL"
+          CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS
+          CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY
+          CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
+          PROVISIONING_TUPLE_POSTMASTER_START="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT pg_postmaster_start_time()::text")"
+          export PROVISIONING_TUPLE_POSTMASTER_START
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/provisioning/infrastructure/ordinary-job-tuple.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Performance consent recovery, privacy and retention workers
         if: matrix.suite == 'core'
         timeout-minutes: 4
