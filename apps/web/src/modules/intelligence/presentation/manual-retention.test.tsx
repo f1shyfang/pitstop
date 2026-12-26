@@ -90,17 +90,18 @@ afterEach(cleanup);
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ManualEvidenceClient } from "./manual-evidence";
-import { ManualExpiryScope } from "./manual-expiry";
+import { ManualExpiryScope, useManualExpiry } from "./manual-expiry";
 
-function Pair() {
+function Pair({ children }: { children?: ReactNode }) {
   const [invalid, setInvalid] = useState(0),
     [generation, setGeneration] = useState(0),
     [pending, setPending] = useState(false);
   const [id, setId] = useState<string | undefined>();
   return (
     <ManualExpiryScope>
+      {children}
       <ManualEvidenceClient
         invalidation={invalid}
         onChanged={(id) => {
@@ -854,3 +855,223 @@ it.each([
     expect(lists).toBeLessThan(5);
   },
 );
+
+import { ApiError as PickerApiError } from "@/lib/client/api-fetch";
+
+it.each(["removed", "expired", "temporary"] as const)(
+  "picker current read of an unselected %s source reconciles paired content without discarding unrelated draft",
+  async (state) => {
+    let rechecked = false;
+    const manual = { ...healthy, captured_at: "2026-12-16T15:00:00Z" };
+    const privateTitle = "Previous title derived from customer evidence";
+    h.transport.mockImplementation(async (path, init) => {
+      if (init?.method) throw Error("unexpected write");
+      if (path.endsWith("/capabilities"))
+        return { research: { privacy: true, manualTrends: false } };
+      if (path.endsWith("/insights"))
+        return rechecked && state === "removed"
+          ? []
+          : [{ ...insight, title: privateTitle }];
+      if (path.includes("/evidence?view=manual"))
+        return {
+          items: rechecked && state === "removed" ? [] : [manual],
+          nextCursor: null,
+        };
+      if (path.endsWith("/evidence/" + manual.id)) {
+        rechecked = true;
+        if (state === "removed")
+          throw new PickerApiError("NOT_FOUND", "Not found", 404);
+        if (state === "temporary")
+          throw new PickerApiError("PROVIDER_UNAVAILABLE", "Unavailable", 503);
+        return { ...manual, expired: true, excerpt: "", reference_url: null };
+      }
+      return [manual];
+    });
+    render(<Pair />);
+    await screen.findByText(privateTitle);
+    await screen.findByText(manual.excerpt);
+    click("Add customer insight");
+    await screen.findByLabelText("Insight title");
+    fireEvent.change(screen.getByLabelText("Insight title"), {
+      target: { value: "Unrelated retained draft" },
+    });
+    click("Browse manual customer history");
+    await screen.findByRole("button", { name: "Review source" });
+    await act(async () => click("Review source"));
+    expect(rechecked).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: /Select reviewed/ }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Insight title")).toHaveProperty(
+      "value",
+      "Unrelated retained draft",
+    );
+    expect(
+      h.request.mock.calls.filter(([, init]) => init?.method),
+    ).toHaveLength(0);
+    if (state === "temporary") {
+      expect(screen.getByText(privateTitle)).toBeTruthy();
+      expect(screen.getByText(manual.excerpt)).toBeTruthy();
+    } else {
+      expect.soft(screen.queryByText(privateTitle)).toBeNull();
+      expect.soft(screen.queryByText(manual.excerpt)).toBeNull();
+      expect
+        .soft(document.querySelector('a[href="https://example.test/source"]'))
+        .toBeNull();
+    }
+  },
+);
+
+function RemovalSignal() {
+  const scope = useManualExpiry();
+  return (
+    <button
+      type="button"
+      onClick={() => scope?.reportRemoved("evidence", [healthy.id])}
+    >
+      Observe removed source
+    </button>
+  );
+}
+it("preserves an unrelated exact uncertain command when a removed source retires private summaries", async () => {
+  const other = {
+    ...healthy,
+    id: "44444444-4444-4444-8444-444444444444",
+    excerpt: "Healthy independent source",
+  };
+  const writes: RequestInit[] = [];
+  let removed = false;
+  const saved = {
+    ...insight,
+    sources: [{ evidence_id: other.id, revision: other.current_revision }],
+  };
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) {
+      writes.push(init);
+      if (writes.length === 1)
+        throw new PickerApiError("INTERNAL_ERROR", "Lost reply", 503);
+      return saved;
+    }
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) return removed ? [] : [insight];
+    if (path.endsWith(`/evidence/${other.id}`)) return other;
+    if (path.endsWith("/evidence")) return [healthy, other];
+    return { items: [healthy, other], nextCursor: null };
+  });
+  render(
+    <Pair>
+      <RemovalSignal />
+    </Pair>,
+  );
+  await screen.findByText(insight.title);
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Unrelated exact draft" },
+  });
+  fireEvent.change(screen.getByLabelText("Insight body"), {
+    target: { value: "Retained interpretation" },
+  });
+  fireEvent.click(screen.getByLabelText(/Healthy independent source/));
+  click("Save insight");
+  await screen.findByRole("button", { name: "Retry exact command" });
+  const original = writes[0];
+  removed = true;
+  await act(async () => click("Observe removed source"));
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    "Unrelated exact draft",
+  );
+  expect(writes).toHaveLength(1);
+  click("Retry exact command");
+  await screen.findByText("Insight saved.");
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(original);
+});
+it("never restores a removed sibling excerpt or href from a held same-scope evidence page", async () => {
+  let held = false;
+  let finish!: (value: unknown) => void;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("Unexpected write");
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) return [insight];
+    if (path.includes("/evidence?view=manual"))
+      return held && path.includes("cursor=")
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : { items: [healthy], nextCursor: "older" };
+    if (path.endsWith(`/evidence/${healthy.id}`))
+      throw new PickerApiError("NOT_FOUND", "Not found", 404);
+    return [healthy];
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  await screen.findByText(healthy.excerpt);
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Keep my healthy local draft" },
+  });
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  held = true;
+  await act(async () => click("Load older evidence"));
+  await act(async () => click("Review source"));
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(screen.queryByText(healthy.excerpt)).toBeNull();
+  await act(async () => finish({ items: [healthy], nextCursor: null }));
+  expect(screen.queryByText(insight.title)).toBeNull();
+  expect(screen.queryByText(healthy.excerpt)).toBeNull();
+  expect(
+    document.querySelector('a[href="https://example.test/source"]'),
+  ).toBeNull();
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    "Keep my healthy local draft",
+  );
+});
+it("retires an outstanding sibling detail selection after a verified source removal", async () => {
+  let detailReads = 0;
+  let finish!: (value: unknown) => void;
+  h.transport.mockImplementation(async (path, init) => {
+    if (init?.method) throw Error("Unexpected write");
+    if (path.endsWith("/capabilities")) return { research: { privacy: true } };
+    if (path.endsWith("/insights")) return [insight];
+    if (path.endsWith(`/evidence/${healthy.id}`)) {
+      detailReads++;
+      if (detailReads === 1)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      throw new PickerApiError("NOT_FOUND", "Not found", 404);
+    }
+    if (path.includes("/evidence?view=manual"))
+      return { items: [healthy], nextCursor: null };
+    return [healthy];
+  });
+  render(<Pair />);
+  await screen.findByText(insight.title);
+  await screen.findByText(healthy.excerpt);
+  click("Add customer insight");
+  await screen.findByLabelText("Insight title");
+  fireEvent.change(screen.getByLabelText("Insight title"), {
+    target: { value: "Unrelated healthy editor" },
+  });
+  click("Browse manual customer history");
+  await screen.findByRole("button", { name: "Review source" });
+  click("Correct evidence");
+  await act(async () => click("Review source"));
+  expect(detailReads).toBe(2);
+  expect(screen.queryByText(healthy.excerpt)).toBeNull();
+  await act(async () => finish(healthy));
+  expect(screen.queryByText(healthy.excerpt)).toBeNull();
+  expect(
+    document.querySelector('a[href="https://example.test/source"]'),
+  ).toBeNull();
+  expect(screen.getByLabelText("Insight title")).toHaveProperty(
+    "value",
+    "Unrelated healthy editor",
+  );
+  expect(h.request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+});

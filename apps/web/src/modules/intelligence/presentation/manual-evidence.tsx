@@ -193,6 +193,7 @@ function ManualEvidence({
   const sequence = useRef(0);
   const busyRef = useRef(false);
   const selection = useRef<object | null>(null);
+  const selectedReadId = useRef<string | null>(null);
   const privacyRef = useRef(false);
   const trendsRef = useRef(false);
   const [trendsSupported, setTrendsSupported] = useState(false);
@@ -235,16 +236,28 @@ function ManualEvidence({
   const expiredIds = useRef(new Set<string>());
   useLayoutEffect(
     () =>
-      expiry?.subscribe("evidence", (ids) => {
+      expiry?.subscribe("evidence", (ids, reason) => {
         if (!currentRef.current()) return;
         setItems((rows) =>
-          rows.map((item) =>
-            ids.has(item.id) ? withoutEvidenceContent(item) : item,
-          ),
+          reason === "removed"
+            ? rows.filter((item) => !ids.has(item.id))
+            : rows.map((item) =>
+                ids.has(item.id) ? withoutEvidenceContent(item) : item,
+              ),
         );
+        if (
+          reason === "removed" &&
+          selectedReadId.current &&
+          ids.has(selectedReadId.current)
+        ) {
+          selection.current = null;
+          selectedReadId.current = null;
+          busyRef.current = false;
+          setBusy(false);
+        }
         setEditor((value) =>
           value?.evidence &&
-          !value.evidence.expired &&
+          (reason === "removed" || !value.evidence.expired) &&
           ids.has(value.evidence.id)
             ? null
             : value,
@@ -272,7 +285,9 @@ function ManualEvidence({
         "evidence",
         rows.filter((row) => row.expired).map((row) => row.id),
       );
-      const currentRows = rows.map(acceptEvidence);
+      const currentRows = rows
+        .filter((row) => !expiry?.isRemoved(row.id))
+        .map(acceptEvidence);
       setEditor((current) =>
         current?.evidence &&
         currentRows.some(
@@ -427,6 +442,12 @@ function ManualEvidence({
   useLayoutEffect(() => {
     if (lastInvalidation.current === invalidation) return;
     lastInvalidation.current = invalidation;
+    // Retire only a superseded detail read. An uncertain write owns its own key.
+    if (selectedReadId.current !== null) {
+      selectedReadId.current = null;
+      busyRef.current = false;
+      setBusy(false);
+    }
     selection.current = null;
     setItems([]);
     setEditor((value) => (value?.mode === "create" ? value : null));
@@ -449,6 +470,7 @@ function ManualEvidence({
       return;
     const selected = {};
     selection.current = selected;
+    selectedReadId.current = item.id;
     busyRef.current = true;
     setBusy(true);
     setEditor(null);
@@ -462,6 +484,7 @@ function ManualEvidence({
       if (
         lastInvalidation.current !== invalidation ||
         selection.current !== selected ||
+        expiry?.isRemoved(item.id) ||
         !isCurrent(true) ||
         (mode === "correct" && !privacyRef.current)
       )
@@ -528,7 +551,8 @@ function ManualEvidence({
       )
         setError(message(cause));
     } finally {
-      if (isCurrent()) {
+      if (selection.current === selected && isCurrent()) {
+        selectedReadId.current = null;
         busyRef.current = false;
         setBusy(false);
       }
