@@ -171,12 +171,83 @@ describe.skipIf(!connection)(
       expect(await probe()).toEqual(["brand_only", "rag"]);
     });
 
+    it("does not fall back to an older paid subscription when the latest catalog is missing", async () => {
+      const { key, account, probe } = await fixture();
+      const quote = await db.transaction((tx) => port.quote(tx, key));
+      await client`insert into billing_subscriptions(account_id,provider,status,catalog_version,updated_at)
+        values(${account},'test','canceled','absent',now()+interval '1 second')`;
+      expect(await probe()).toEqual([]);
+      await expect(
+        db.transaction((tx) => port.quote(tx, key)),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+      await expect(
+        db.transaction((tx) => port.reserve(tx, key, quote.quoteId)),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+    });
+
+    it("replays an exact current quote without extending its lifetime and serializes reservations", async () => {
+      const { key, account } = await fixture();
+      const issue = () => db.transaction((tx) => port.quote(tx, key));
+      const [a, b] = await Promise.all([issue(), issue()]);
+      expect(a).toEqual(b);
+      expect(
+        await client`select id from billing_quotes where account_id=${account}`,
+      ).toHaveLength(1);
+      const hold = await db.transaction((tx) =>
+        port.reserve(tx, key, a.quoteId),
+      );
+      expect(
+        await db.transaction((tx) => port.reserve(tx, key, b.quoteId)),
+      ).toEqual(hold);
+      expect(
+        await client`select operation_id from billing_ledger where account_id=${account}`,
+      ).toHaveLength(1);
+    });
+
+    it("checks the requested action balance even when a complete journey is unaffordable", async () => {
+      const { key, account, probe } = await fixture();
+      expect(await probe()).toHaveLength(2);
+      const prepare = {
+        ...key,
+        purpose: "prepare" as const,
+        operationId: randomUUID(),
+      };
+      const quote = await db.transaction((tx) => port.quote(tx, prepare));
+      await db.transaction((tx) => port.reserve(tx, prepare, quote.quoteId));
+      expect(await probe()).toEqual([]);
+      await expect(
+        db.transaction((tx) => port.quote(tx, key)),
+      ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
+      expect(
+        await client`select id from billing_quotes where account_id=${account}`,
+      ).toHaveLength(1);
+    });
+
+    it("rejects an expired paid period even when the subscription status and price remain active", async () => {
+      const { key, account, probe } = await fixture();
+      const quote = await db.transaction((tx) => port.quote(tx, key));
+      await client`update billing_subscriptions set paid_period_end=now() where account_id=${account}`;
+      expect(await probe()).toEqual([]);
+      await expect(
+        db.transaction((tx) => port.quote(tx, key)),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+      await expect(
+        db.transaction((tx) => port.reserve(tx, key, quote.quoteId)),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+      expect(
+        await client`select id from billing_operations where account_id=${account}`,
+      ).toHaveLength(0);
+    });
+
     it("rechecks funding, expiry, financial holds and the current plan", async () => {
       const { key, account, probe } = await fixture();
       const quote = await db.transaction((tx) => port.quote(tx, key));
       const reserve = () =>
         db.transaction((tx) => port.reserve(tx, key, quote.quoteId));
       await client`update billing_credit_lots set expires_at=now() where account_id=${account}`;
+      await expect(
+        db.transaction((tx) => port.quote(tx, key)),
+      ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
       expect(await probe()).toEqual([]);
       await expect(reserve()).rejects.toMatchObject({
         code: "INSUFFICIENT_CREDITS",
@@ -207,6 +278,8 @@ describe.skipIf(!connection)(
       const quote = await db.transaction((tx) => port.quote(tx, key));
       const reserve = (request = key) =>
         db.transaction((tx) => port.reserve(tx, request, quote.quoteId));
+      const other = { ...key, operationId: randomUUID() };
+      const second = await db.transaction((tx) => port.quote(tx, other));
       const [first, retry] = await Promise.all([reserve(), reserve()]);
       expect(first).toEqual(retry);
       await expect(
@@ -215,8 +288,6 @@ describe.skipIf(!connection)(
       await expect(reserve({ ...key, purpose: "full" })).rejects.toMatchObject({
         code: "IDEMPOTENCY_CONFLICT",
       });
-      const other = { ...key, operationId: randomUUID() };
-      const second = await db.transaction((tx) => port.quote(tx, other));
       await expect(
         db.transaction((tx) => port.reserve(tx, other, second.quoteId)),
       ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
