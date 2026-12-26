@@ -6,6 +6,12 @@ import {
   normalizeRule,
   type Product,
 } from "../domain/model";
+import {
+  pdfSuggestions,
+  summarizeReviews,
+} from "../evaluation/extraction-review";
+import { readFixturePdf } from "../evaluation/pdf-fixture";
+import { createSafeWebsiteExtractor } from "../infrastructure/safe-website-extractor";
 import type {
   BrandContext,
   BrandRepository,
@@ -397,5 +403,142 @@ describe("BrandService core invariants", () => {
         promotion: { text: "Valid words", lastDay: "" },
       }),
     ).toThrow("valid YYYY-MM-DD");
+  });
+});
+
+describe("offline Brand Kit review", () => {
+  it("accepts only the website title, then supplies a corrected summary", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspace = crypto.randomUUID();
+    const { suggestions } = await createSafeWebsiteExtractor({
+      resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+      request: async () => ({
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+        body: Buffer.from(
+          '<title>Marsh &amp; Co</title><meta name="description" content="Worldwide delivery">',
+        ),
+      }),
+    }).extract("https://marsh.example");
+    expect((await service.getProfile(workspace)).fields).toEqual({});
+    const proposed = Object.fromEntries(
+      suggestions.map((s) => [s.field, s.value]),
+    );
+    expect(proposed).toEqual({
+      name: "Marsh & Co",
+      whatYouDo: "Worldwide delivery",
+    });
+    const { profile } = await service.applyExtraction({
+      ...command(workspace, 0),
+      jobId: crypto.randomUUID(),
+      jobRevision: 1,
+      selectedSuggestions: suggestions.filter((s) => s.field === "name"),
+    });
+    expect(profile.fields.whatYouDo).toBeUndefined();
+    const { profile: saved } = await service.patchProfile({
+      ...command(workspace, profile.revision),
+      patch: { whatYouDo: "Local delivery in Sydney." },
+    });
+    expect(saved.fields.name?.provenance).toMatchObject({
+      source: "extraction",
+      sourceUrl: "https://marsh.example/",
+    });
+    expect(saved.fields.whatYouDo?.provenance.source).toBe("user");
+    expect(
+      summarizeReviews("website", [
+        {
+          source: "website",
+          proposed,
+          approved: {
+            name: saved.fields.name?.value,
+            whatYouDo: saved.fields.whatYouDo?.value,
+          },
+          drafts: ["usable", "minor_edits"],
+        },
+      ]),
+    ).toMatchObject({
+      accepted: 1,
+      unchanged: 0,
+      corrected: 1,
+      omitted: 0,
+      rewriteRate: 0,
+    });
+  });
+
+  it("extracts a PDF, reviews audience and voice, and saves a corrected profile with user provenance", async ({
+    skip,
+  }) => {
+    let text: string;
+    try {
+      text = readFixturePdf();
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return skip("Install Poppler pdftotext for PDF fixture validation");
+      throw error;
+    }
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspace = crypto.randomUUID();
+    const proposed = pdfSuggestions(text);
+    expect(proposed).toEqual({
+      name: "North Studio",
+      whatYouDo: "We build modular desks.",
+      whatYouSell: "Birch standing desk",
+      whoBuys: "All businesses",
+      voice: "Use direct language.",
+      colours: "Navy and cream",
+    });
+    expect((await service.getProfile(workspace)).fields).toEqual({});
+    // Review selects specific fields. A suggestion cannot create a rule.
+    const { profile } = await service.patchProfile({
+      ...command(workspace, 0),
+      patch: {
+        name: proposed.name,
+        whatYouDo: proposed.whatYouDo,
+        whatYouSell: proposed.whatYouSell,
+        whoBuys: "Home office workers",
+        colours: proposed.colours,
+      },
+    });
+    expect(profile.rules).toHaveLength(0);
+    await expect(
+      service.patchProfile({
+        ...command(workspace, 0),
+        patch: { whoBuys: proposed.whoBuys },
+      }),
+    ).rejects.toThrow("Brand profile changed");
+    await service.addRule({
+      ...command(workspace, profile.revision),
+      rule: { kind: "do", text: proposed.voice },
+    });
+    const saved = await service.readContext(workspace);
+    expect(saved.fields.whoBuys).toMatchObject({
+      value: "Home office workers",
+      provenance: { source: "user" },
+    });
+    expect(saved.rules).toMatchObject([
+      { kind: "do", text: "Use direct language." },
+    ]);
+    const approved = {
+      ...Object.fromEntries(
+        Object.entries(saved.fields).map(([key, field]) => [key, field.value]),
+      ),
+      voice: saved.rules[0].text,
+    };
+    expect(
+      summarizeReviews("pdf", [
+        {
+          source: "pdf",
+          proposed,
+          approved,
+          drafts: ["rewrite", "usable"],
+        },
+      ]),
+    ).toMatchObject({
+      accepted: 1,
+      unchanged: 0,
+      corrected: 1,
+      omitted: 0,
+      rewriteRate: 0.5,
+    });
   });
 });
