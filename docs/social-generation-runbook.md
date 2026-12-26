@@ -52,6 +52,73 @@ node apps/web/scripts/creative-runner.mjs --limit 10 --batches 1
    again after every grant or rollout change. Verify absence of quotes,
    provider calls and ledger changes on GET.
 
+## Workspace rollout control
+
+Production remains disabled. A dry run issues a proposed change only. Use the
+reviewed CLI in a protected release job with a deployment-specific direct
+`DATABASE_URL_UNPOOLED`, pinned `SOCIAL_DEPLOYMENT_ID` and the independent
+release signer's Ed25519 public key in PEM format in
+`SOCIAL_ROLLOUT_PUBLIC_KEY`. Protect all three settings against operator
+overrides. Restrict database access to reading the scope, locking the owner
+and membership, changing rollout rows and appending audit records. The job
+has no reason to write health. Keep private signing material outside the job.
+Provision and rehearse the emergency approval path before any release.
+
+1. In the protected job, request a read-only plan for the current workspace
+   owner. Choose `brand_only`, `rag` or `both` for a stop. Only a single mode
+   can be enabled per approval. With no prior row both modes start off.
+   To rotate deployments, stop both on the original deployment first.
+   Then request a separate signed `both transfer` on the new deployment.
+   Verify the original deployment ID in the plan. Transfer requires both
+   flags off and leaves them off. Any enablement needs a fresh approval.
+
+   ```sh
+   node apps/web/scripts/social-rollout.mjs "$WORKSPACE_ID" "$SOCIAL_DEPLOYMENT_ID" "$OWNER_ID" rag stop
+   ```
+
+2. Independently authenticate the owner and verify the deployment, action,
+   both previous and proposed flags, change ID and issuance time. Require the
+   [release register](social-production-decisions.md) and mode-specific GO
+   decision for `enable`. For a stop follow the approved incident procedure.
+   Have the release signer sign the exact UTF-8 bytes of the single compact
+   JSON line without its final newline. Retain the signed record externally.
+   Return an envelope with the original JSON object in `plan` and its
+   standard base64 Ed25519 signature in `signature`.
+3. Within five minutes of plan issuance repeat the same arguments with
+   `--apply`, passing the envelope on standard input. If refused, reread the
+   live state and investigate before obtaining a new approval. Do not retry a
+   stale plan. Owner membership, prior flags, reviewer and exact approval time
+   are checked again under lock. The change ID is also the ID of the atomic
+   `creative.social_rollout.changed` audit event.
+
+   ```sh
+   node apps/web/scripts/social-rollout.mjs "$WORKSPACE_ID" "$SOCIAL_DEPLOYMENT_ID" "$OWNER_ID" rag stop --apply < "$SIGNED_CHANGE"
+   ```
+
+4. After commit read capabilities again with a fresh authorized GET. Check
+   that no new intent for a stopped mode appears. Keep settlement, expiry and
+   cleanup running. A stop cannot recall a request already submitted.
+
+### Isolated stop drill
+
+Use a disposable loopback PostgreSQL database with pgvector, an explicit port
+and `TEST_DATABASE_URL_UNPOOLED` ending in `/test_social_j`. The test creates
+and drops private databases, generates ephemeral signing keys and simulates
+Clerk and Gateway. It runs the application route and worker. The default web
+test glob omits this operator script, so run the explicit suite from the repo
+root and require five passes with no skips.
+
+```sh
+pnpm --filter web exec node --input-type=module -e '
+  import { startVitest } from "vitest/node"
+  const path = "scripts/social-rollout.test.mjs"
+  const suite = await startVitest("test", [path], {
+    run: true, watch: false, include: [path], passWithNoTests: false
+  })
+  await suite.close()
+'
+```
+
 ## Authenticated evidence
 
 Use the real Clerk form on the designated isolated staging deployment.
