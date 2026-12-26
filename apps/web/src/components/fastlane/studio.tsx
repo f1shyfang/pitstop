@@ -1313,9 +1313,7 @@ function PostDetail({
   const [creative, setCreative] = useState(post);
   const [variants, setVariants] = useState<StudioVariant[]>([]);
   const [selectedVariantId, setSelectedVariantId] = useState("");
-  const [job, setJob] = useState<StudioGeneratedJob | null>(null);
   const [loading, setLoading] = useState(true);
-  const [jobLoading, setJobLoading] = useState(false);
   const [script, setScript] = useState("");
   const [caption, setCaption] = useState("");
   const [feedback, setFeedback] = useState<"good" | "not_for_us" | "">("");
@@ -1399,7 +1397,6 @@ function PostDetail({
       archiveController.current?.abort();
     };
   }, []);
-  const [jobError, setJobError] = useState("");
   const scriptDraft = useRef<{
     variantId: string | null;
     dirty: boolean;
@@ -1490,54 +1487,60 @@ function PostDetail({
     setCaption(selectedVariant?.annotation?.caption ?? "");
     setFeedback(selectedVariant?.annotation?.feedback ?? "");
     setAnnotationDraftOwner(annotationRevisionOwner);
-    setJob(null);
-    setJobError("");
   }, [selectedVariant, detailOwner, annotationRevisionOwner]);
 
-  const readJob = useCallback(
-    async (jobId: string) => {
-      setJobLoading(true);
-      setJobError("");
-      try {
-        const result = await api.request<{ job: StudioGeneratedJob }>(
-          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
-        );
-        if (api.isCurrent?.() !== false) setJob(result.job);
-        return result.job;
-      } catch (readError) {
-        if (api.isCurrent?.() !== false) setJobError(apiMessage(readError));
-        return null;
-      } finally {
-        if (api.isCurrent?.() !== false) setJobLoading(false);
-      }
-    },
-    [api],
-  );
-
+  const [resultRefresh, setResultRefresh] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    job?: StudioGeneratedJob;
+    error?: string;
+  }>();
+  const jobId = detailReady && !loading ? selectedVariant?.job?.id : undefined;
+  const resultKey = JSON.stringify([
+    detailOwner,
+    selectedVariantId,
+    jobId,
+    resultRefresh,
+  ]);
+  const job = result?.key === resultKey ? result.job : undefined;
+  const jobError = result?.key === resultKey ? result.error : undefined;
+  const jobLoading = Boolean(jobId && !job && !jobError);
   useEffect(() => {
-    const jobId = selectedVariant?.job?.id;
-    if (!jobId) {
-      setJob(null);
-      return;
-    }
-    let current = true;
+    setResult(undefined);
+    if (!jobId) return;
+    const controller = new AbortController();
+    const current = () =>
+      !controller.signal.aborted && api.isCurrent?.() !== false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
-      const next = await readJob(jobId);
-      if (!current || !next || api.isCurrent?.() === false) return;
-      const terminal =
-        (next.executionState === "output_verified" &&
-          next.settlementState === "captured") ||
-        next.executionState === "failed_definitive" ||
-        next.executionState === "cancelled_confirmed";
-      if (!terminal) timer = setTimeout(() => void poll(), 2500);
+      try {
+        const { job: next } = await api.request<{ job: StudioGeneratedJob }>(
+          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
+          { signal: controller.signal },
+        );
+        if (!current()) return;
+        if (next.id !== jobId) throw new Error("Unexpected creative job");
+        setResult({ key: resultKey, job: next });
+        const terminal =
+          (next.executionState === "output_verified" &&
+            next.settlementState === "captured") ||
+          next.executionState === "failed_definitive" ||
+          next.executionState === "cancelled_confirmed";
+        if (!terminal) timer = setTimeout(() => void poll(), 2500);
+      } catch {
+        if (current())
+          setResult({
+            key: resultKey,
+            error: "Result access is unavailable. Refresh to try again.",
+          });
+      }
     };
     void poll();
     return () => {
-      current = false;
+      controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [api, readJob, selectedVariant?.job?.id]);
+  }, [api, jobId, resultKey]);
 
   const saveRevision = async () => {
     const owner = detailOwner;
@@ -1716,7 +1719,11 @@ function PostDetail({
     }
   };
 
-  const outputs = job?.outputs ?? [];
+  const outputs =
+    job?.executionState === "output_verified" &&
+    job.settlementState === "captured"
+      ? (job.outputs ?? [])
+      : [];
   return (
     <Modal
       title={`${formatForKey(creative.formatKey)} · ${creative.title}`}
@@ -1805,9 +1812,7 @@ function PostDetail({
             )}
             {selectedVariant?.job && (
               <Button
-                onClick={() =>
-                  selectedVariant?.job && void readJob(selectedVariant.job.id)
-                }
+                onClick={() => setResultRefresh((value) => value + 1)}
                 disabled={jobLoading}
               >
                 Refresh result access
