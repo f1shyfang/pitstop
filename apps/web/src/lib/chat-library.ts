@@ -40,27 +40,28 @@ function routingIntent(question: string) {
           )
           .trim()
       : instruction;
-  const source = question.match(
-    /\b(?:from|according\s+to|based\s+on|using|search)\s+(?:the\s+)?(linkedin|x|twitter)\b/i,
-  )?.[1];
-  const platformText = source ?? sourceQuestion;
-  const requested = /\blinkedin\b/i.test(platformText)
-    ? "linkedin"
-    : /\b(?:twitter|tweets?)\b|\bx\s+(?:posts?|users?|creators?|comments?|threads?)\b|\b(?:on|using|search)\s+x\b|^x$/i.test(
-          platformText,
-        )
-      ? "x"
-      : undefined;
-  // A platform can be the subject of a general question, not its source.
+  // Prefer the first attributed source or named collection. Later mentions
+  // can belong to its topic ("LinkedIn posts about brands using X").
+  const source = sourceQuestion.match(
+    /\b(?:from|according\s+to|based\s+on|using|search|on)\s+(?:the\s+)?(linkedin|x|twitter)\b(?!-)|\b(linkedin|x|twitter)\s+(?:posts?|users?|creators?|comments?|threads?|authors?|members?|library|corpus)\b|\btweets?\b/i,
+  );
+  const platform = source
+    ? (source[1] ?? source[2] ?? "twitter")
+    : sourceQuestion.match(/\b(?:linkedin|twitter)\b(?!-)|^x$/i)?.[0];
+  const requested = platform
+    ? platform.toLowerCase() === "linkedin"
+      ? "linkedin"
+      : "x"
+    : undefined;
   const explicitSource =
     !!source ||
-    /\b(?:posts?|tweets?|library|corpus|search|using|on|users?|creators?|comments?|threads?|sources?|citations?|examples?|authors?|members?)\b/i.test(
+    /\b(?:posts?|library|corpus|search|sources?|citations?)\b/i.test(
       sourceQuestion,
     );
   // A demonstrative alone can refer back. With a noun, require an
   // answer reference so "this week's layoffs" still gets topic ranking.
   const reference = instruction.match(
-    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )(.+)$/is,
+    /^(?:(?:turn|make|rewrite|convert|transform|adapt|summari[sz]e|shorten|expand|explain|elaborate)\s+(?:on\s+)?|tell me more about )([\s\S]+)$/i,
   )?.[1];
   const followUp =
     !!reference &&
