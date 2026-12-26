@@ -12,6 +12,11 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import {
+  clockSetupTimeout,
+  clockTestUrl,
+  openClockFixture,
+} from "./performance-clock.test-fixture";
 import type { ProviderPage } from "./provider-adapter";
 import { persistProviderPage } from "./repository";
 
@@ -27,9 +32,10 @@ vi.mock("@/lib/db", async (importOriginal) => {
   };
 });
 const performanceStateUrl = process.env.SLOWLANE_PERFORMANCE_STATE_DATABASE_URL;
-describe.skipIf(!performanceStateUrl)(
+describe.skipIf(!performanceStateUrl && !clockTestUrl)(
   "Performance source-state page commit on guarded native PostgreSQL",
   () => {
+    let canonical: Awaited<ReturnType<typeof openClockFixture>> | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
     let fixture: ReturnType<typeof postgres> | undefined;
     let serviceClient: ReturnType<typeof postgres> | undefined;
@@ -37,7 +43,7 @@ describe.skipIf(!performanceStateUrl)(
     let schemaCreated = false;
     let previousScopes: string | undefined;
     let previousToken: string | undefined;
-    const schema = `performance_state_${randomUUID().replaceAll("-", "")}`;
+    let schema = `performance_state_${randomUUID().replaceAll("-", "")}`;
     const ownerId = randomUUID();
     const workspaceId = randomUUID();
     const rangeStart = new Date("2026-06-01T00:00:00.000Z");
@@ -64,10 +70,13 @@ describe.skipIf(!performanceStateUrl)(
       return url;
     }
 
-    beforeAll(async () => {
-      previousDb = performanceStateDbRef.current;
-      previousScopes = process.env.INTERNAL_JOB_SCOPES;
-      previousToken = process.env.INTERNAL_JOB_TOKEN;
+    async function prepareSchema() {
+      if (clockTestUrl) {
+        canonical = await openClockFixture(clockTestUrl, performanceStateUrl);
+        admin = canonical.client;
+        schema = canonical.namespace;
+        return new URL(clockTestUrl);
+      }
       const url = guardedUrl();
       const expectedOid = Number(
         process.env.SLOWLANE_PERFORMANCE_STATE_EXPECTED_DATABASE_OID,
@@ -116,16 +125,10 @@ describe.skipIf(!performanceStateUrl)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
-      fixture = postgres(url.toString(), {
-        max: 2,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          search_path: `"${schema}",public`,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-      });
+      return url;
+    }
+
+    async function applyLegacyPrefix(fixture: ReturnType<typeof postgres>) {
       const migrationNames = [
         "0000_create_users.sql",
         "0001_sudden_salo.sql",
@@ -155,6 +158,24 @@ describe.skipIf(!performanceStateUrl)(
           .filter(Boolean))
           await fixture.unsafe(statement);
       }
+    }
+
+    beforeAll(async () => {
+      previousDb = performanceStateDbRef.current;
+      previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      previousToken = process.env.INTERNAL_JOB_TOKEN;
+      const url = await prepareSchema();
+      fixture = postgres(url.toString(), {
+        max: 2,
+        prepare: false,
+        connect_timeout: 10,
+        connection: {
+          search_path: `"${schema}",public`,
+          statement_timeout: 10_000,
+          lock_timeout: 5_000,
+        },
+      });
+      if (!canonical) await applyLegacyPrefix(fixture);
       serviceClient = postgres(url.toString(), {
         max: 4,
         prepare: false,
@@ -195,7 +216,7 @@ describe.skipIf(!performanceStateUrl)(
           drizzleSql`insert into identity_memberships(workspace_id,user_id) values(${workspaceId},${ownerId})`,
         );
       });
-    }, 30_000);
+    }, clockSetupTimeout);
 
     afterAll(async () => {
       performanceStateDbRef.current = previousDb ?? null;
@@ -208,7 +229,8 @@ describe.skipIf(!performanceStateUrl)(
       if (admin && schemaCreated) {
         await admin.unsafe(`drop schema if exists "${schema}" cascade`);
       }
-      if (admin) await admin.end();
+      if (canonical) await canonical.close();
+      else if (admin) await admin.end();
     });
 
     async function seedRunningRun(
