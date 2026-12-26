@@ -1648,5 +1648,105 @@ export const creativeDistributionRetentions = pgTable(
   ],
 );
 
+export const creativeSocialTextOperations = pgTable(
+  "creative_social_text_operations",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    operationId: varchar("operation_id", { length: 200 }).notNull(),
+    request: jsonb("request").$type<Record<string, unknown>>().notNull(),
+    reservationId: text("reservation_id").notNull(),
+    setId: text("set_id"),
+    state: jsonb("state").$type<Record<string, unknown>>().notNull(),
+    leaseUntil: bigint("lease_until", { mode: "number" }),
+    result: jsonb("result").$type<Record<string, unknown>>(),
+    observations: jsonb("observations")
+      .$type<unknown[]>()
+      .default([])
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "creative_social_text_operations_pkey",
+      columns: [t.workspaceId, t.actorId, t.operationId],
+    }),
+    parityUnique(
+      "creative_social_text_operations_workspace_id_reservation_id_key",
+    ).on(t.workspaceId, t.reservationId),
+    parityForeignKey({
+      name: "creative_social_text_operations_workspace_id_fkey",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "creative_social_text_operations_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "creative_social_text_operations_operation_id_check",
+      paritySql.raw("length(operation_id::text) > 0"),
+    ),
+    parityCheck(
+      "creative_social_text_operations_reservation_id_check",
+      paritySql.raw("length(reservation_id) > 0"),
+    ),
+    parityCheck(
+      "creative_social_text_operations_request_check",
+      paritySql.raw("(request ->> 'inputHash'::text) ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
+      "creative_social_text_operations_check",
+      paritySql.raw(
+        "(state ->> 'id'::text) = operation_id::text AND (state ->> 'purpose'::text) = (request ->> 'purpose'::text)",
+      ),
+    ),
+    parityCheck(
+      "creative_social_text_operations_state_check",
+      paritySql.raw("((state ->> 'version'::text)::integer) > 0"),
+    ),
+    parityCheck(
+      "creative_social_text_operations_state_check1",
+      paritySql.raw(
+        "(state ->> 'phase'::text) IN ('queued', 'generating', 'validating', 'reconciliation_pending', 'completed', 'failed', 'expired', 'cancelled')",
+      ),
+    ),
+    parityCheck(
+      "creative_social_text_operations_check1",
+      paritySql.raw(
+        "(state ->> 'phase'::text) <> 'completed'::text OR result IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "creative_social_text_operations_check2",
+      paritySql.raw(`result IS NULL OR CASE request->>'purpose'
+        WHEN 'full' THEN jsonb_array_length(result->'variants') IS NOT DISTINCT FROM 3
+        WHEN 'refine' THEN jsonb_array_length(result->'variants') IS NOT DISTINCT FROM 1
+        WHEN 'validate' THEN result ? 'validation'
+        WHEN 'prepare' THEN result ? 'preparation'
+        WHEN 'recovery_prepare' THEN result ? 'preparation'
+        ELSE false END`),
+    ),
+    parityUniqueIndex("creative_social_text_active_set")
+      .using("btree", paritySql.raw("workspace_id"), paritySql.raw("set_id"))
+      .where(
+        paritySql.raw(
+          "set_id IS NOT NULL AND (state ->> 'phase'::text) IN ('queued', 'generating', 'validating', 'reconciliation_pending')",
+        ),
+      ),
+    parityIndex("creative_social_text_leases")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("lease_until"),
+      )
+      .where(paritySql.raw("lease_until IS NOT NULL")),
+  ],
+);
+
 export * from "./generated-output-deletion-schema";
 export * from "./instagram-schema";
