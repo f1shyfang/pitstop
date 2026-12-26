@@ -10,6 +10,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { studioMode } from "@/modules/creative/domain/studio-catalog";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
@@ -1285,7 +1286,7 @@ function PostGrid({
                 : "No generation job yet"}
           </div>
           <span className="post-title">
-            {formatForKey(creative.formatKey)} · {creative.title}
+            {formatName(creative)} · {creative.title}
           </span>
           <small>
             Saved · updated{" "}
@@ -1719,7 +1720,7 @@ function PostDetail({
   const outputs = job?.outputs ?? [];
   return (
     <Modal
-      title={`${formatForKey(creative.formatKey)} · ${creative.title}`}
+      title={`${formatName(creative)} · ${creative.title}`}
       onClose={onClose}
       wide
     >
@@ -2064,22 +2065,28 @@ function apiMessage(error: unknown) {
     : "Creative API request failed.";
 }
 
-function formatForKey(key: string) {
-  const format = formats.find((item) => item.slug === key);
-  return format?.name ?? key;
+function matchesFormat(
+  format: Format,
+  entry: { formatKey: string; modeKey: string },
+) {
+  const mode = studioMode(format.slug);
+  return (
+    entry.formatKey === format.slug.split("?")[0] &&
+    (mode === "custom"
+      ? entry.modeKey === "image" || entry.modeKey === "video"
+      : entry.modeKey === mode)
+  );
+}
+
+function formatName(creative: StudioCreative) {
+  return (
+    formats.find((item) => matchesFormat(item, creative))?.name ??
+    creative.formatKey
+  );
 }
 
 function findCapability(capabilities: CreativeCapability[], format: Format) {
-  if (format.slug === "ai?tab=images" || format.slug === "ai?tab=videos") {
-    const modeKey = format.slug === "ai?tab=images" ? "ai:image" : "ai:video";
-    return capabilities.find(
-      (capability) =>
-        capability.formatKey === "ai" && capability.modeKey === modeKey,
-    );
-  }
-  return capabilities.find(
-    (capability) => capability.formatKey === format.slug,
-  );
+  return capabilities.find((capability) => matchesFormat(format, capability));
 }
 
 function formatDate(value: string) {

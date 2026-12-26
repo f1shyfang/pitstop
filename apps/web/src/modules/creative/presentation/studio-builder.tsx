@@ -15,6 +15,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { studioMode } from "../domain/studio-catalog";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -108,15 +109,6 @@ export function StudioBuilder({
   const workspace = useWorkspace();
   const query = useSearchParams();
   const queryTab = query.get("tab");
-  const format = formats.find((entry) => entry.slug.split("?")[0] === slug);
-  if (!format) {
-    return (
-      <Empty
-        title="Format unavailable"
-        description="This creative format is not in the current Studio catalog."
-      />
-    );
-  }
   if (
     slug === "ai" &&
     queryTab &&
@@ -130,7 +122,17 @@ export function StudioBuilder({
       />
     );
   }
-  const modeKey = getModeKey(slug, queryTab);
+  const catalogSlug = slug === "ai" ? `ai?tab=${queryTab || "images"}` : slug;
+  const format = formats.find((entry) => entry.slug === catalogSlug);
+  if (!format) {
+    return (
+      <Empty
+        title="Format unavailable"
+        description="This creative format is not in the current Studio catalog."
+      />
+    );
+  }
+  const modeKey = studioMode(format.slug);
   return (
     <StudioBuilderForm
       key={`${slug}:${modeKey}:${workspaceScopeKey(workspace)}:${auth.sessionId ?? ""}:${Boolean(auth.isLoaded && auth.isSignedIn)}`}
@@ -1245,6 +1247,11 @@ function StudioBuilderForm({
                     }
                   />
                 </label>
+                {modeAvailable && selectedModel?.label && (
+                  <p className="muted small">
+                    Model <strong>{selectedModel.label}</strong>
+                  </p>
+                )}
                 {supportsOption("aspectRatio") && modeKey.startsWith("ai:") && (
                   <>
                     <p className="control-label">Aspect ratio</p>
@@ -1337,7 +1344,9 @@ function StudioBuilderForm({
             <p>
               {slug === "custom"
                 ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference."
-                : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
+                : modeKey.startsWith("ai:")
+                  ? "Selected media stays with this draft. The generator receives no files from this selection."
+                  : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
             </p>
             <fieldset
               disabled={
@@ -1759,17 +1768,6 @@ function StudioBuilderForm({
       </div>
     </>
   );
-}
-
-function getModeKey(
-  slug: string,
-  queryTab: string | null,
-): "ai:image" | "ai:video" | "video" | "image" | "slideshow" | "custom" {
-  if (slug === "wall-of-text") return "image";
-  if (slug === "slideshow") return "slideshow";
-  if (slug === "custom") return "custom";
-  if (slug === "ai") return queryTab === "videos" ? "ai:video" : "ai:image";
-  return "video";
 }
 
 function apiMessage(error: unknown) {
