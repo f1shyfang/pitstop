@@ -124,16 +124,23 @@ type RankInput = z.infer<typeof scopeSchema> & {
   embeddingModel: string;
 };
 
+const rankingQuery = z.string().min(1).max(4000);
+const rankingModel = z.string().min(1).max(200);
+
+function requireRankingQuery(query: string) {
+  if (Array.from(query).length > 2000 || !query.trim())
+    throw new Error("INVALID_GENERATION_QUERY");
+}
+
 function parseRankInput(raw: RankInput) {
   const input = scopeSchema
     .extend({
-      query: z.string().min(1).max(4000),
+      query: rankingQuery,
       vector: z.array(z.number().finite()).min(1).max(10000),
-      embeddingModel: z.string().min(1).max(200),
+      embeddingModel: rankingModel,
     })
     .parse(raw);
-  if (Array.from(input.query).length > 2000 || !input.query.trim())
-    throw new Error("INVALID_GENERATION_QUERY");
+  requireRankingQuery(input.query);
   if (!input.vector.some((n) => n !== 0))
     throw new Error("INVALID_GENERATION_VECTOR");
   return input;
@@ -165,6 +172,44 @@ export async function rankGenerationExamples(
     ],
   );
   return fuse(keyword, semantic, "id");
+}
+
+const fitScope = socialIndex.extend({
+  query: rankingQuery,
+  embeddingModel: rankingModel,
+});
+
+// An optimistic fit bound before the paid query embedding. As in ranking,
+// keyword-only rows are eligible, and duplicates cannot fill the entire
+// window. The caller still checks availability and fits the actual ranks.
+export async function socialFitCandidates(
+  tx: GenerationReadTx,
+  raw: z.infer<typeof fitScope>,
+) {
+  const input = fitScope.parse(raw);
+  requireRankingQuery(input.query);
+  const rows = await tx.query(
+    `${socialCandidates}, shortest AS (
+      SELECT DISTINCT ON (e.body_key) e.*, octet_length(e.observed->>'body') AS bytes
+      FROM candidates e LEFT ${semanticIndex}
+      WHERE b.revision_id IS NOT NULL
+        OR ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$6)
+      ORDER BY e.body_key,bytes,e.id
+    ), bounded AS (
+      SELECT * FROM shortest ORDER BY bytes,id LIMIT 100
+    )
+    SELECT e.id,e.revision_id,e.observed,e.patterns,${socialPermissions} AS source_permissions
+    FROM bounded e ORDER BY e.bytes,e.id`,
+    [
+      input.workspaceId,
+      input.platform,
+      JSON.stringify(input.exclusions),
+      input.embeddingModel,
+      input.dimensions,
+      input.query,
+    ],
+  );
+  return fitRows.parse(rows);
 }
 
 export async function rankSocialGenerationExamples(
@@ -240,6 +285,23 @@ export const generationSourceIdentitySchema = z.strictObject({
     .min(1)
     .max(GENERATION_SOURCE_EVIDENCE_LIMIT),
 });
+const fitRows = z
+  .array(
+    z.object({
+      id: z.uuid(),
+      revision_id: z.uuid(),
+      observed: z.object({
+        platform: scopeSchema.shape.platform,
+        body: z.string().min(1),
+        author: z.string().nullish(),
+        handle: z.string().nullish(),
+      }),
+      patterns: z.record(z.string(), z.unknown()),
+      source_permissions: generationSourceIdentitySchema.shape.evidence,
+    }),
+  )
+  .max(100);
+
 const generationSourceRowSchema = generationSourceIdentitySchema.extend({
   excerpt: z.string().min(1).max(8000),
 });
