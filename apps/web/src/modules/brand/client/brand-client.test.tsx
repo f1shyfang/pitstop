@@ -3456,7 +3456,7 @@ it("reviews and replaces owner decisions with independent permissions and revoke
       platform: "x",
     })
     .mockResolvedValueOnce({ version: 2 });
-  render(<SocialReview profile={profile} request={request} />);
+  render(<SocialReview profile={profile} request={request as BrandRequest} />);
   fireEvent.click(getButtonByName("Review social permissions"));
   fireEvent.click(await screen.findByLabelText("Brand facts only"));
   fireEvent.click(screen.getAllByLabelText("Allow external processing")[0]);
