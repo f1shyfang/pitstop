@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { PATCH } from "@/app/api/identity/workspaces/[workspaceId]/preferences/route";
+import { POST as initialDraft } from "@/app/api/workspaces/[workspaceId]/creative/variants/route";
 import { closeDb, getDb } from "@/lib/db";
 import { LANGUAGES } from "@/modules/identity/domain/prefs";
 import {
@@ -43,9 +44,19 @@ vi.mock("@clerk/nextjs/server", () => ({
 const target = identityNativeTarget();
 const origin = "https://studio.test";
 const schema = `studio_language_${randomUUID().replaceAll("-", "")}`;
+function videoCapabilities(options: string[], available = true) {
+  return {
+    list: async () => [
+      { formatKey: "ai", modeKey: "ai:video", available, options, models: [] },
+    ],
+  };
+}
 const dependencies = {
   identity: sharedCreativeIdentity,
-  service: createCreativeService(createPostgresCreativeRepository()),
+  service: createCreativeService(
+    createPostgresCreativeRepository(),
+    videoCapabilities(["language"]),
+  ),
 };
 const creatives = createCreativeCollectionHandlers(dependencies);
 const variants = createCreativeVariantHandler(dependencies);
@@ -334,17 +345,10 @@ describe.skipIf(!target)(
       ) => {
         const handler = createCreativeVariantHandler({
           identity: sharedCreativeIdentity,
-          service: createCreativeService(createPostgresCreativeRepository(), {
-            list: async () => [
-              {
-                formatKey: "ai",
-                modeKey: "ai:video",
-                available: true,
-                options,
-                models: [],
-              },
-            ],
-          }),
+          service: createCreativeService(
+            createPostgresCreativeRepository(),
+            videoCapabilities(options),
+          ),
         });
         return handler.POST(request(`${root}/${creativeId}/variants`, body), {
           params: Promise.resolve({ creativeId }),
@@ -398,6 +402,103 @@ describe.skipIf(!target)(
       expect(
         (await exempt.json()).data.variant.input.writingLanguage,
       ).toBeUndefined();
+    });
+    it.each([
+      { options: ["durationSeconds"], available: true },
+      { options: ["language"], available: false },
+    ])(
+      "keeps a top-level script choice off video generation options when the adapter cannot accept it ($available, $options)",
+      async ({ options, available }) => {
+        const creativeId = await create("ai:video");
+        const handler = createCreativeVariantHandler({
+          identity: sharedCreativeIdentity,
+          service: createCreativeService(
+            createPostgresCreativeRepository(),
+            videoCapabilities(options, available),
+          ),
+        });
+        const write = (draftOptions: Record<string, unknown>) =>
+          handler.POST(
+            request(`${root}/${creativeId}/variants`, {
+              language: "fr",
+              script: "Bonjour",
+              input: { options: draftOptions },
+            }),
+            { params: Promise.resolve({ creativeId }) },
+          );
+        const response = await write({ durationSeconds: 15 });
+        expect(response.status).toBe(201);
+        const { variant } = (await response.json()).data;
+        expect(variant.input.options).toEqual({ durationSeconds: 15 });
+        expect(variant.input.writingLanguage).toEqual({
+          source: "explicit",
+          code: "fr",
+        });
+        await expect(
+          resolveInput(creativeId, variant.id, "video"),
+        ).resolves.toMatchObject({
+          canonicalInput: { options: {} },
+          authorizedSources: { script: { language: "fr" } },
+        });
+        expect((await write({ language: "fr" })).status).toBe(400);
+        expect(
+          await db`SELECT id FROM creative_variants WHERE creative_id=${creativeId}`,
+        ).toEqual([{ id: variant.id }]);
+      },
+    );
+    it("rolls back the first draft and audits on an unsupported workspace default and accepts an override once", async () => {
+      await choose("Japanese");
+      const start = (language: string, input: Record<string, unknown> = {}) =>
+        initialDraft(
+          request(`/api/workspaces/${workspace}/creative/variants`, {
+            creative: {
+              title: "First draft",
+              formatKey: "wall-of-text",
+              modeKey: "image",
+            },
+            script: "Bonjour",
+            language,
+            input,
+          }),
+        );
+      const state = async () =>
+        (
+          await db`SELECT
+        (SELECT count(*)::int FROM creative_creatives WHERE workspace_id=${workspace}) AS parents,
+        (SELECT count(*)::int FROM creative_variants WHERE workspace_id=${workspace}) AS variants,
+        (SELECT count(*)::int FROM creative_scripts WHERE workspace_id=${workspace}) AS scripts,
+        (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${workspace} AND target_type IN ('creative','variant')) AS audits`
+        )[0];
+      const denied = await start("workspace");
+      expect(denied.status).toBe(400);
+      expect((await denied.json()).error.message).toContain("Choose");
+      expect(
+        (await start("fr", { writingLanguage: { code: "fr" } })).status,
+      ).toBe(400);
+      expect(await state()).toEqual({
+        parents: 0,
+        variants: 0,
+        scripts: 0,
+        audits: 0,
+      });
+      await db`DELETE FROM identity_memberships WHERE workspace_id=${workspace} AND user_id=${member}`;
+      signIn(member);
+      expect((await start("fr")).status).toBe(404);
+      signIn(owner);
+      const accepted = await start("fr");
+      expect(accepted.status).toBe(201);
+      const { creative, variant } = (await accepted.json()).data;
+      expect(variant.creativeId).toBe(creative.id);
+      expect(variant.input.writingLanguage).toEqual({
+        source: "explicit",
+        code: "fr",
+      });
+      expect(await state()).toEqual({
+        parents: 1,
+        variants: 1,
+        scripts: 1,
+        audits: 2,
+      });
     });
     it("binds a top-level AI video language to quotes even without a nested option", async () => {
       const id = await create("ai:video");

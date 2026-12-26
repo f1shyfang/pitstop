@@ -712,7 +712,10 @@ describe("Saved variant previews", () => {
       [
         {
           id: "ordered",
-          input: slideshow,
+          input: {
+            ...slideshow,
+            writingLanguage: { code: "fr", version: 2, source: "workspace" },
+          },
           annotation: { caption: "From the coast", revision: 1 },
         },
         { id: "other", input: { ...slideshow, media: [first], sets: [] } },

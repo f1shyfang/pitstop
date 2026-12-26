@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { UnsupportedWritingLanguage } from "../application/writing-language";
+import {
+  UnsupportedLanguageOption,
+  UnsupportedWritingLanguage,
+} from "../application/writing-language";
 import {
   CreativeAuthorizationError,
   CreativeConflictError,
@@ -246,6 +249,15 @@ export function createCreativeCollectionHandlers(dependencies: {
   };
 }
 
+const initialVariantSchema = createVariantSchema.safeExtend({
+  creative: createCreativeSchema.safeExtend({
+    origin: z
+      .strictObject({ source: z.literal("studio") })
+      .default({ source: "studio" }),
+  }),
+  parentVariantId: z.never().optional(),
+});
+
 export function createCreativeVariantHandler(dependencies: {
   identity: CreativeIdentityPort;
   service: ReturnType<
@@ -272,7 +284,7 @@ export function createCreativeVariantHandler(dependencies: {
     },
     async POST(
       request: Request,
-      context: { params: Promise<{ creativeId: string }> },
+      context?: { params: Promise<{ creativeId: string }> },
     ) {
       try {
         dependencies.identity.guardMutation(request);
@@ -293,6 +305,36 @@ export function createCreativeVariantHandler(dependencies: {
             : "Invalid JSON body.",
           400,
         );
+      }
+      // First saves are one mutation so a rejected language or stale source
+      // cannot leave an empty creative or its audit event in the Library.
+      if (!context) {
+        const parsed = initialVariantSchema.safeParse(body);
+        if (!parsed.success) return jsonError("Invalid initial draft.", 400);
+        const { creative: parent, ...draft } = parsed.data;
+        try {
+          const result = await dependencies.identity.withWorkspaceMutation(
+            request,
+            "member",
+            async (principal, tx) => {
+              const creative = await dependencies.service.createCreative(
+                tx,
+                principal,
+                parent,
+              );
+              const variant = await dependencies.service.createVariant(
+                tx,
+                principal,
+                creative.id,
+                draft,
+              );
+              return { creative, variant };
+            },
+          );
+          return successResponse(result, 201);
+        } catch (error) {
+          return mapError(error, dependencies.logError);
+        }
       }
       const parsed = createVariantSchema.safeParse(body);
       if (!parsed.success) return jsonError("Invalid variant draft.", 400);
@@ -320,7 +362,10 @@ export function createCreativeVariantHandler(dependencies: {
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const sharedError = sharedIdentityErrorResponse(error);
   if (sharedError) return sharedError;
-  if (error instanceof UnsupportedWritingLanguage)
+  if (
+    error instanceof UnsupportedWritingLanguage ||
+    error instanceof UnsupportedLanguageOption
+  )
     return jsonError(error.message, 400);
   if (error instanceof CreativeAuthorizationError)
     return errorResponse("FORBIDDEN", "Workspace access denied.", 403);

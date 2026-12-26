@@ -38,16 +38,12 @@ export const languageChoice = z.enum(["workspace", "en", "es", "fr", "de"]);
 
 // Incomplete drafts may omit media. Supplied references must identify one
 // exact selection, even if the rest of the format is still unfinished.
-const draftInput = z
+export const savedDraftInputSchema = z
   .looseObject({
     options: z.looseObject({ language: languageChoice.optional() }).optional(),
     media: z.array(draftAsset).max(10).optional(),
     sets: z.array(draftSet).max(10).optional(),
   })
-  .refine(
-    (input) => !Object.hasOwn(input, "writingLanguage"),
-    "Language provenance is server-owned.",
-  )
   .refine(({ media = [], sets = [] }) => {
     const assets = [...media, ...sets.flatMap((set) => set.members)];
     return (
@@ -59,7 +55,12 @@ const draftInput = z
 export const createVariantSchema = z
   .object({
     parentVariantId: z.string().uuid().optional(),
-    input: draftInput.default({}),
+    input: savedDraftInputSchema
+      .refine(
+        (input) => !Object.hasOwn(input, "writingLanguage"),
+        "Language provenance is server-owned.",
+      )
+      .default({}),
     script: z.string().trim().max(10_000).optional(),
     language: languageChoice.optional(),
   })

@@ -18,6 +18,14 @@ export class UnsupportedWritingLanguage extends Error {
   }
 }
 
+export class UnsupportedLanguageOption extends Error {
+  constructor() {
+    super(
+      "Generation language is unavailable for this draft. Reload Studio to refresh the available options.",
+    );
+  }
+}
+
 export async function resolveWritingLanguage(
   tx: CreativeTransaction,
   principal: CreativePrincipal,

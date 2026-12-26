@@ -10,8 +10,12 @@ import {
   type CreativeRepository,
   type CreativeTransaction,
 } from "../domain/contracts";
+import { supportsVideoLanguage } from "../domain/writing-language";
 import type { GenerationCapabilityPort } from "./generation-jobs";
-import { resolveWritingLanguage } from "./writing-language";
+import {
+  resolveWritingLanguage,
+  UnsupportedLanguageOption,
+} from "./writing-language";
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -136,28 +140,17 @@ export function createCreativeService(
       const option = input.input.options?.language;
       // API callers may send a top-level choice or omit both controls. Resolve
       // the mode from the saved creative, not the editable draft payload.
-      let bindOption = option !== undefined;
-      if (!bindOption) {
-        const videoLanguage =
-          input.language !== undefined ||
-          (await capabilities?.list?.())?.some(
-            (item) =>
-              item.formatKey === "ai" &&
-              item.modeKey === "ai:video" &&
-              item.available &&
-              item.options.includes("language"),
-          );
-        if (videoLanguage) {
-          const parent = await repository.getCreative(
-            tx,
-            principal,
-            creativeId,
-          );
-          if (!parent) throw new CreativeNotFoundError();
-          bindOption =
-            parent.formatKey === "ai" && parent.modeKey === "ai:video";
-        }
+      const videoLanguage = (await capabilities?.list?.())?.some(
+        supportsVideoLanguage,
+      );
+      let bindOption = false;
+      if (videoLanguage) {
+        const parent = await repository.getCreative(tx, principal, creativeId);
+        if (!parent) throw new CreativeNotFoundError();
+        bindOption = parent.formatKey === "ai" && parent.modeKey === "ai:video";
       }
+      if (option !== undefined && !bindOption)
+        throw new UnsupportedLanguageOption();
       const choice =
         input.language ??
         option ??
