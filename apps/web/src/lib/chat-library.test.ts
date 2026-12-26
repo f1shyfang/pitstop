@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { DatasetError } from "@repo/datasets";
 import type { UIMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { authorizeLibraryHistory } from "@/modules/chat/library";
 import { chatLibrary } from "./chat-library";
+import { relayUsage } from "./relay-usage";
 
 const { service, factory } = vi.hoisted(() => {
   const service = {
@@ -11,9 +13,17 @@ const { service, factory } = vi.hoisted(() => {
     planChat: vi.fn(),
     answer: vi.fn(),
     readAnswer: vi.fn(),
+    usage: vi.fn(),
   };
   return { service, factory: vi.fn(() => service) };
 });
+const cookies = vi.hoisted(() => new Map<string, { value: string }>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => cookies.get(name),
+    set: (name: string, value: string) => cookies.set(name, { value }),
+  }),
+}));
 vi.mock("./dataset-composition", () => ({ datasetService: factory }));
 const workspace = randomUUID();
 const reply = {
@@ -53,6 +63,7 @@ const previous: UIMessage = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  cookies.clear();
   factory.mockImplementation(() => service);
   service.workspaces.mockResolvedValue([
     { id: workspace, name: "X post library", has_corpus: true },
@@ -95,6 +106,130 @@ describe("automatic contextual library", () => {
       expect.any(AbortSignal),
       expect.any(Object),
     );
+  });
+  it("shows the allowance charged for a LinkedIn question and its follow-up", async () => {
+    const linkedin = randomUUID();
+    service.workspaces.mockResolvedValue([
+      {
+        id: workspace,
+        name: "X",
+        has_corpus: true,
+        platforms: ["x"],
+        first_corpus_at: "2026-10-30T00:00:00Z",
+      },
+      {
+        id: linkedin,
+        name: "LinkedIn",
+        has_corpus: true,
+        platforms: ["linkedin"],
+        first_corpus_at: "2026-11-06T00:00:00Z",
+      },
+    ]);
+    const used = new Map<string, number>([
+      [workspace, 35],
+      [linkedin, 4],
+    ]);
+    const debit = (id: string) => used.set(id, (used.get(id) ?? 0) + 1);
+    const plan = {
+      intent: "library",
+      response: "",
+      query: "cloud deployment",
+      purpose: "answer",
+      reusePrevious: false,
+    };
+    const answer = {
+      ...reply.answer,
+      sources: reply.answer.sources.map((source) => ({
+        ...source,
+        platform: "linkedin" as const,
+      })),
+    };
+    service.planChat.mockImplementation(async (_user, id) => {
+      debit(id);
+      return plan;
+    });
+    service.answer.mockImplementation(async (_user, { workspaceId }) => {
+      debit(workspaceId);
+      return workspaceId === linkedin ? answer : reply.answer;
+    });
+    service.readAnswer.mockResolvedValue(answer);
+    service.usage.mockImplementation(async (_user, id) => ({
+      used: used.get(id),
+      limit: 250,
+      remaining: 250 - (used.get(id) ?? 0),
+    }));
+
+    expect(await relayUsage("owner")).toMatchObject({
+      workspaceName: "X",
+      used: 35,
+    });
+    const question = user("What do LinkedIn posts say about cloud deployment?");
+    const result = await chatLibrary.respond?.(
+      "owner",
+      [question],
+      new AbortController().signal,
+    );
+    if (result?.kind !== "library") throw new Error("Expected library answer");
+    expect(result.reply.workspaceId).toBe(linkedin);
+    expect(await relayUsage("owner")).toMatchObject({
+      workspaceName: "LinkedIn",
+      used: 6,
+      remaining: 244,
+    });
+
+    plan.reusePrevious = true;
+    plan.purpose = "draft";
+    const followUp = await chatLibrary.respond?.(
+      "owner",
+      [
+        question,
+        {
+          ...previous,
+          parts: [{ type: "data-library", data: result.reply }],
+        },
+        user("Turn that into an X post"),
+      ],
+      new AbortController().signal,
+    );
+    expect(followUp).toMatchObject({
+      kind: "library",
+      reply: { workspaceId: linkedin, reusedSources: true },
+    });
+    expect(service.readAnswer).toHaveBeenCalledWith("owner", linkedin, answer);
+    expect(service.planChat.mock.calls.map(([, id]) => id)).toEqual([
+      linkedin,
+      linkedin,
+    ]);
+    expect(used.get(workspace)).toBe(35);
+    expect(await relayUsage("owner")).toMatchObject({
+      workspaceName: "LinkedIn",
+      used: 8,
+      remaining: 242,
+    });
+
+    plan.reusePrevious = false;
+    plan.purpose = "answer";
+    const switched = await chatLibrary.respond?.(
+      "owner",
+      [
+        {
+          ...previous,
+          parts: [{ type: "data-library", data: result.reply }],
+        },
+        user("Find X posts about writing"),
+      ],
+      new AbortController().signal,
+    );
+    expect(switched).toMatchObject({
+      kind: "library",
+      reply: { workspaceId: workspace, reusedSources: false },
+    });
+    expect(await relayUsage("owner")).toMatchObject({
+      workspaceName: "X",
+      used: 37,
+      remaining: 213,
+    });
+    expect(used.get(linkedin)).toBe(8);
   });
   it("routes source-specific questions without requiring keywords or a composer toggle", async () => {
     const result = await chatLibrary.respond?.(
@@ -176,6 +311,57 @@ describe("automatic contextual library", () => {
       ),
     ).rejects.toThrow("revoked");
     expect(service.answer).not.toHaveBeenCalled();
+  });
+  it("blocks reuse and redacts saved citations when secondary-library access is removed", async () => {
+    const linkedin = randomUUID();
+    const priorReply = {
+      ...reply,
+      workspaceId: linkedin,
+      workspaceName: "LinkedIn",
+    };
+    const priorMessage: UIMessage = {
+      ...previous,
+      parts: [{ type: "data-library", data: priorReply }],
+    };
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "cloud",
+      purpose: "draft",
+      reusePrevious: true,
+    });
+    service.readAnswer.mockRejectedValue(
+      new DatasetError("NOT_FOUND", 404, "Revoked"),
+    );
+    await expect(
+      chatLibrary.respond?.(
+        "owner",
+        [priorMessage, user("Make it shorter")],
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ code: "LIBRARY_UNAVAILABLE" });
+    expect(service.answer).not.toHaveBeenCalled();
+    expect(service.readAnswer).not.toHaveBeenCalled();
+    expect(service.planChat.mock.calls[0][2]).not.toContain(
+      "Private source excerpt",
+    );
+
+    const [visible] = await authorizeLibraryHistory(
+      "owner",
+      [priorMessage],
+      chatLibrary,
+    );
+    expect(visible.parts).toEqual([
+      {
+        type: "text",
+        text: "This post library answer is no longer available. Its sources or your access have changed.",
+      },
+    ]);
+    expect(service.readAnswer).toHaveBeenCalledWith(
+      "owner",
+      linkedin,
+      priorReply.answer,
+    );
   });
   it("answers unrelated turns without retrieval or a second model call", async () => {
     service.planChat.mockResolvedValue({
