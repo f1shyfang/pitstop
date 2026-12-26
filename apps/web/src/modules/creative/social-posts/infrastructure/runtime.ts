@@ -23,6 +23,7 @@ import type {
   SocialOperationId,
   SocialSelection,
 } from "../application/ports";
+import { createSocialRetrieval } from "../application/rag-preparation";
 import {
   authorizeOperationSource,
   type SourcePolicy,
@@ -46,36 +47,13 @@ import {
   saveOperationSource,
 } from "./source-repository";
 
-type RunnerServices = Parameters<typeof createSocialTextRunner>[0];
 type Access = SocialAccess | SocialDispatchAccess;
-type RetrievalFactory = (
-  manifest: ModelManifest,
-  service?: ServiceCapability,
-) => {
-  sources: NonNullable<SourcePolicy["retrieval"]>;
-  stage: NonNullable<RunnerServices["retrieval"]>;
-  canRetrieve(
-    tx: AppTx,
-    access: Access,
-    selection: SocialSelection,
-  ): Promise<boolean>;
-};
-const hook = Symbol.for("slowlane.social.retrieval.v1");
-const registry = globalThis as typeof globalThis & {
-  [hook]?: RetrievalFactory;
-};
-// Only the adapter factory crosses Next bundle boundaries. No actor, model,
-// approval or probe result is shared between requests.
-export function registerSocialRetrieval(factory: RetrievalFactory) {
-  if (!registry[hook])
-    Object.defineProperty(registry, hook, { value: factory });
-}
 function optionalRetrieval(
   manifest: ModelManifest,
   service?: ServiceCapability,
 ) {
   try {
-    const adapter = registry[hook]?.(manifest, service);
+    const adapter = createSocialRetrieval(manifest, service);
     if (
       typeof adapter?.sources?.assertExamples === "function" &&
       typeof adapter.stage?.reserve === "function" &&

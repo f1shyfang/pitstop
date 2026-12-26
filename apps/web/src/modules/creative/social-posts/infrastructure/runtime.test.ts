@@ -7,6 +7,7 @@ import {
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
 import { socialIdentity } from "@/modules/identity/application/social-access";
+import * as retrieval from "../application/rag-preparation";
 import * as operations from "../domain/operations";
 import * as modelRuntime from "./model-runtime";
 import { socialServices, socialWorkerRuntime } from "./runtime";
@@ -39,7 +40,6 @@ function configure() {
 describe("social service composition", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
   it("fails closed on cold and repeated construction without live probes", async () => {
@@ -61,10 +61,19 @@ describe("social service composition", () => {
     }
     expect(transport).not.toHaveBeenCalled();
   });
+  it("constructs fresh retrieval adapters directly for each request without startup registration", () => {
+    configure();
+    const first = socialServices("x");
+    const second = socialServices("x");
+    expect(first.retrieval?.stage.reserve).toBeTypeOf("function");
+    expect(first.policy.retrieval).toBe(first.retrieval?.sources);
+    expect(second.retrieval?.canRetrieve).toBeTypeOf("function");
+    expect(second.retrieval).not.toBe(first.retrieval);
+  });
   it("isolates faulty retrieval factories from the approved text model", () => {
     configure();
     const factory = vi
-      .fn()
+      .spyOn(retrieval, "createSocialRetrieval")
       .mockImplementationOnce(() => {
         throw new Error("retrieval unavailable");
       })
@@ -72,8 +81,7 @@ describe("social service composition", () => {
         sources: {},
         stage: {},
         canRetrieve: async () => true,
-      });
-    vi.stubGlobal(Symbol.for("slowlane.social.retrieval.v1"), factory);
+      } as unknown as ReturnType<typeof retrieval.createSocialRetrieval>);
     for (let i = 0; i < 2; i++) {
       const runtime = socialServices("x");
       expect(runtime.model.available("x", "brand_only")).toBe(true);
