@@ -28,6 +28,8 @@ The offer test saves the same exact wording with a future date (2099-12-31) and 
 
 ### Optional complete text-field controls
 
+To repeat just this matrix in a fresh instance, set `VERIFY_BRAND_FIELDS=only` on the drive. It creates a new workspace and checks the empty profile, then runs the field and concurrency cases. It omits CORE and the second sign-in.
+
 Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to add all15 text-field
 save/cancel/oversize-rejection checks and an actual concurrent-tab stale/rebase
 journey after CORE/second-session setup. The flag does not configure any provider

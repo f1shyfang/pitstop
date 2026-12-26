@@ -360,7 +360,13 @@ try {
   await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 
   let primaryId, secondaryId, profilePath;
-  await test("brand-core", async () => {
+  const fieldsOnly = process.env.VERIFY_BRAND_FIELDS === "only";
+  if (fieldsOnly && state.brand_refresh?.enabled)
+    throw Error(
+      "Field-only verification requires the default isolated profile",
+    );
+  const firstJourney = fieldsOnly ? "brand-field-setup" : "brand-core";
+  await test(firstJourney, async () => {
     primaryId = await createWorkspace(primaryName);
     profilePath = `/api/brand/${primaryId}/profile`;
     await page.goto(`${state.url}/brand`);
@@ -370,6 +376,7 @@ try {
     if (empty.revision !== 0 || empty.fields.name !== undefined)
       throw Error("New workspace Brand profile was not empty");
     await capture("brand-empty-profile");
+    if (fieldsOnly) return;
     await action("open Name and cancel draft", async () => {
       await nameField.click();
       const d = page.getByRole("dialog");
@@ -857,11 +864,11 @@ try {
 
   if (!primaryId || !profilePath) {
     results.push({
-      id: "brand-second-session",
+      id: fieldsOnly ? "brand-field-controls" : "brand-second-session",
       status: "blocked",
       error: "Primary workspace setup did not complete.",
     });
-  } else {
+  } else if (!fieldsOnly) {
     await test("brand-second-session", async () => {
       secondSessionContext = await browser.newContext({
         viewport: { width: 1440, height: 1000 },
@@ -1009,7 +1016,7 @@ try {
     });
   }
 
-  if (process.env.VERIFY_BRAND_FIELDS === "1") {
+  if (primaryId && (fieldsOnly || process.env.VERIFY_BRAND_FIELDS === "1")) {
     await test("brand-field-controls", async () => {
       if (!primaryId || !profilePath)
         throw Error("Brand primary setup is missing");

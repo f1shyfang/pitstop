@@ -48,7 +48,7 @@ export async function verifyBrandFields({
       JSON.stringify({ fields: rows }, null, 2),
     );
   for (const [label, key, limit] of fields) {
-    await page.goto(`${origin}/brand`);
+    // The caller opens Brand and each saved field below triggers a real reload.
     await expect(fieldButton(page, label)).toBeVisible();
     const before = await api(profilePath);
     await action(`Cancel ${label} edit`, async () => {
