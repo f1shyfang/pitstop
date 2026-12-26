@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { type AppTx, closeDb, getDb } from "@/lib/db";
+import { type AppTx, getDb } from "@/lib/db";
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
+import {
+  capacityUrl,
+  openPilotCapacityFixture,
+  type PilotCapacityFixture,
+} from "./pilot-capacity-native.test-fixture";
 import { installPilotPolicyInTransaction } from "./pilot-repository";
 
 const actorState = vi.hoisted(() => ({
@@ -16,12 +19,13 @@ const actorState = vi.hoisted(() => ({
 vi.mock("@/lib/auth/actor", () => ({ requireActor: async () => actorState }));
 
 const databaseUrl =
-  process.env.PILOT_INTELLIGENCE_OWNER_FAULT_TEST_DATABASE_URL;
+  capacityUrl ?? process.env.PILOT_INTELLIGENCE_OWNER_FAULT_TEST_DATABASE_URL;
 const suite = databaseUrl ? describe : describe.skip;
 suite("native Intelligence FirstOwner deferred COMMIT failure", () => {
-  const schema = `pilot_owner_fault_${randomUUID().replaceAll("-", "")}`;
+  let schema: string;
   const ownerId = randomUUID();
   const workspaceId = randomUUID();
+  let fixture: PilotCapacityFixture | undefined;
   let admin: ReturnType<typeof postgres>;
   let postCompetitors: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/route").POST;
 
@@ -30,71 +34,14 @@ suite("native Intelligence FirstOwner deferred COMMIT failure", () => {
       throw new Error(
         "PILOT_INTELLIGENCE_OWNER_FAULT_TEST_DATABASE_URL_required",
       );
-    const target = new URL(databaseUrl);
-    if (
-      target.hostname !== "127.0.0.1" ||
-      target.port !== "55484" ||
-      target.pathname !== "/test_identitycanonical_20261105"
-    )
-      throw new Error("refusing_unapproved_pilot_fault_fixture");
-    const bootstrap = postgres(databaseUrl, {
-      max: 1,
-      prepare: false,
-      onnotice: () => {},
-    });
-    const identity =
-      await bootstrap`SELECT current_database() AS db,current_user AS role`;
-    expect(identity).toEqual([
-      { db: "test_identitycanonical_20261105", role: "backend_test" },
-    ]);
-    await bootstrap.unsafe(`CREATE SCHEMA "${schema}"`);
-    await bootstrap.end();
-    admin = postgres(databaseUrl, {
-      max: 5,
-      prepare: false,
-      onnotice: () => {},
-      connection: { search_path: `"${schema}",public` },
-    });
-    const scoped = new URL(databaseUrl);
-    scoped.searchParams.set("options", `-c search_path=${schema},public`);
-    vi.stubEnv("DATABASE_URL", scoped.toString());
+    fixture = await openPilotCapacityFixture(databaseUrl);
+    schema = fixture.namespace;
+    admin = fixture.client;
     vi.stubEnv("APP_ORIGIN", "https://local.test");
     vi.stubEnv(
       "INTELLIGENCE_IDEMPOTENCY_HMAC_KEY",
       "native-failure-hmac-key-with-at-least-32-bytes",
     );
-
-    const migrationsDirectory = fileURLToPath(
-      new URL("../../../../drizzle/", import.meta.url),
-    );
-    const journal = JSON.parse(
-      await readFile(`${migrationsDirectory}meta/_journal.json`, "utf8"),
-    ) as { entries: { tag: string }[] };
-    for (const entry of journal.entries) {
-      const migration = (
-        await readFile(`${migrationsDirectory}${entry.tag}.sql`, "utf8")
-      )
-        .replaceAll("public.", `"${schema}".`)
-        .replaceAll('"public".', `"${schema}".`);
-      await admin.unsafe(migration);
-    }
-    const billing = await admin<
-      { present: boolean }[]
-    >`SELECT to_regclass(${`${schema}.billing_pilot_grants`}) IS NOT NULL AS present`;
-    if (!billing[0]?.present) {
-      await admin.unsafe(
-        "alter table identity_operations add column if not exists purpose varchar(32) not null default 'workspace_create'; alter table creative_media add column if not exists quota_ledger_family varchar(8)",
-      );
-      const pilotSchema = await readFile(
-        new URL("./pilot-schema.sql", import.meta.url),
-        "utf8",
-      );
-      await admin.unsafe(
-        pilotSchema
-          .replaceAll("public.", `"${schema}".`)
-          .replaceAll('"public".', `"${schema}".`),
-      );
-    }
 
     const db = getDb();
     await admin`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${`pilot-commit-failure-${ownerId}`})`;
@@ -181,13 +128,9 @@ suite("native Intelligence FirstOwner deferred COMMIT failure", () => {
   }, 60000);
 
   afterAll(async () => {
-    await closeDb();
-    if (admin) {
-      await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
-      await admin.end();
-    }
+    await fixture?.close();
     vi.unstubAllEnvs();
-  });
+  }, 30000);
 
   it("does not turn callback success into a denial or keep any writes when deferred COMMIT fails", async () => {
     const key = "deferred-commit-failure-key-0001";

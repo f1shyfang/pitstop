@@ -1,16 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import { type AppTx, closeDb, getDb } from "@/lib/db";
+import { type AppTx, getDb } from "@/lib/db";
 import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { PilotCompetitorRecoverySource } from "@/modules/billing/application/pilot-ports";
 import {
@@ -31,6 +26,11 @@ import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructu
 import { createPilotCompetitorRecoverySource } from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source";
 import recoverySource from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source.json";
 import {
+  capacityUrl,
+  openPilotCapacityFixture,
+  type PilotCapacityFixture,
+} from "./pilot-capacity-native.test-fixture";
+import {
   grantPilotWorkspaceInTransaction,
   installPilotPolicyInTransaction,
 } from "./pilot-repository";
@@ -43,20 +43,19 @@ const actorState = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/actor", () => ({ requireActor: async () => actorState }));
 
-const databaseUrl = process.env.PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL;
+const databaseUrl =
+  capacityUrl ?? process.env.PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL;
 const nativeSuite = databaseUrl ? describe : describe.skip;
 
 nativeSuite("native existing-grant competitor recovery baseline", () => {
-  const schema = `pilot_recovery_${randomUUID().replaceAll("-", "")}`;
+  let schema: string;
   const ownerId = randomUUID();
   const workspaceId = randomUUID();
   const enrollmentOperationId = randomUUID();
   const activeLegacyCompetitorId = randomUUID();
   const archivedLegacyCompetitorId = randomUUID();
-  let bootstrap: ReturnType<typeof postgres>;
+  let fixture: PilotCapacityFixture | undefined;
   let admin: ReturnType<typeof postgres>;
-  let schemaCreated = false;
-  let migrationsTempDir: string | undefined;
   let competitorPost: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/route").POST;
   let competitorPatch: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]/route").PATCH;
   let competitorDelete: typeof import("@/app/api/intelligence/workspaces/[workspaceId]/competitors/[competitorId]/route").DELETE;
@@ -65,100 +64,31 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
   beforeAll(async () => {
     if (!databaseUrl)
       throw new Error("PILOT_COMPETITOR_RECOVERY_TEST_DATABASE_URL_required");
-    const target = new URL(databaseUrl);
-    if (
-      target.hostname !== "127.0.0.1" ||
-      target.port !== "55484" ||
-      target.pathname !== "/test_identitycanonical_20261105"
-    )
-      throw new Error("refusing_unapproved_pilot_recovery_fixture");
-    bootstrap = postgres(databaseUrl, {
-      max: 5,
-      prepare: false,
-      onnotice: () => {},
-    });
-    const identity = await bootstrap<
-      { db: string; role: string; address: string; port: number; oid: number }[]
-    >`SELECT current_database() AS db,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::int FROM pg_database WHERE datname=current_database()) AS oid`;
-    expect(identity).toEqual([
-      {
-        db: "test_identitycanonical_20261105",
-        role: "backend_test",
-        address: "127.0.0.1",
-        port: 55484,
-        oid: 126576,
-      },
-    ]);
-    const extensions = await bootstrap<
-      { vector: boolean; pgcrypto: boolean }[]
-    >`SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AS vector,EXISTS(SELECT 1 FROM pg_extension WHERE extname='pgcrypto') AS pgcrypto`;
-    expect(extensions[0]).toEqual({ vector: true, pgcrypto: true });
-
-    await bootstrap.unsafe(`CREATE SCHEMA "${schema}"`);
-    schemaCreated = true;
-    const scoped = new URL(databaseUrl);
-    scoped.searchParams.set("options", `-c search_path=${schema},public`);
-    admin = postgres(scoped.toString(), {
-      max: 5,
-      prepare: false,
-      connection: { search_path: `"${schema}",public` },
-      onnotice: () => {},
-    });
-    vi.stubEnv("DATABASE_URL", scoped.toString());
+    const journal = JSON.parse(
+      await readFile(
+        new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { entries: { tag: string }[] };
+    const baseline = journal.entries.findIndex(
+      (entry) => entry.tag === "0022_pilot_competitor_recovery",
+    );
+    expect(journal.entries[baseline - 1]?.tag).toBe(
+      "0021_pilot_competitor_archive_lineage",
+    );
+    fixture = await openPilotCapacityFixture(databaseUrl, baseline);
+    schema = fixture.namespace;
+    admin = fixture.client;
     vi.stubEnv("APP_ORIGIN", "https://local.test");
     vi.stubEnv(
       "INTELLIGENCE_IDEMPOTENCY_HMAC_KEY",
       "native-recovery-idempotency-hmac-key-32-bytes",
     );
 
-    const migrationsDirectory = fileURLToPath(
-      new URL("../../../../drizzle/", import.meta.url),
-    );
-    migrationsTempDir = await mkdtemp(
-      join(tmpdir(), "pilot-recovery-migrations-"),
-    );
-    await mkdir(join(migrationsTempDir, "meta"), { recursive: true });
-    const journalText = await readFile(
-      `${migrationsDirectory}meta/_journal.json`,
-      "utf8",
-    );
-    const journal = JSON.parse(journalText) as { entries: { tag: string }[] };
-    for (const { tag } of journal.entries) {
-      const migration = (
-        await readFile(`${migrationsDirectory}${tag}.sql`, "utf8")
-      )
-        .replace(
-          /^CREATE EXTENSION IF NOT EXISTS (?:vector|pgcrypto);\s*/gimu,
-          "",
-        )
-        .replaceAll("public.", `"${schema}".`)
-        .replaceAll('"public".', `"${schema}".`);
-      await writeFile(join(migrationsTempDir, `${tag}.sql`), migration);
-    }
-    const baselineJournal = JSON.parse(journalText) as {
-      entries: unknown[];
-    };
-    baselineJournal.entries = baselineJournal.entries.slice(0, -1);
-    await writeFile(
-      join(migrationsTempDir, "meta/_journal.json"),
-      JSON.stringify(baselineJournal),
-    );
-    const migrationDb = drizzle(admin);
-    await migrate(migrationDb, {
-      migrationsFolder: migrationsTempDir,
-      migrationsSchema: schema,
-      migrationsTable: "__drizzle_migrations",
-    });
-    await migrate(migrationDb, {
-      migrationsFolder: migrationsTempDir,
-      migrationsSchema: schema,
-      migrationsTable: "__drizzle_migrations",
-    });
     const baselineHistory = await admin.unsafe(
       `SELECT count(*)::int AS count FROM "${schema}".__drizzle_migrations`,
     );
-    expect(baselineHistory).toEqual([{ count: journal.entries.length - 1 }]);
-
+    expect(baselineHistory).toEqual([{ count: baseline }]);
     await admin`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${`pilot-recovery-owner-${ownerId}`})`;
     await admin.begin(async (tx) => {
       await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Storage-only grant recovery',${ownerId})`;
@@ -308,17 +238,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       WHERE n.nspname=${schema} AND NOT t.tgisinternal
       ORDER BY rel.relname,t.tgname
     `;
-    await writeFile(join(migrationsTempDir, "meta/_journal.json"), journalText);
-    await migrate(migrationDb, {
-      migrationsFolder: migrationsTempDir,
-      migrationsSchema: schema,
-      migrationsTable: "__drizzle_migrations",
-    });
-    await migrate(migrationDb, {
-      migrationsFolder: migrationsTempDir,
-      migrationsSchema: schema,
-      migrationsTable: "__drizzle_migrations",
-    });
+    await fixture.upgrade(baseline + 1);
     expect(await snapshotRows()).toEqual(priorRows);
     const relationOidsAfter = await admin<{ relname: string; oid: number }[]>`
       SELECT c.relname,c.oid::int AS oid FROM pg_class c
@@ -397,6 +317,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         AND c.conname='billing_pilot_opening_headers_recovery_operation_fk'
     `;
     expect(recoveryConstraint).toEqual([{ count: 1 }]);
+    await fixture.upgrade();
     const migrationHistory = await admin.unsafe(
       `SELECT count(*)::int AS count FROM "${schema}".__drizzle_migrations`,
     );
@@ -419,18 +340,9 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
   }, 120000);
 
   afterAll(async () => {
-    await closeDb();
-    if (admin) {
-      await admin.end();
-    }
-    if (bootstrap && schemaCreated) {
-      await bootstrap.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
-    }
-    if (bootstrap) await bootstrap.end();
-    if (migrationsTempDir)
-      await rm(migrationsTempDir, { recursive: true, force: true });
+    await fixture?.close();
     vi.unstubAllEnvs();
-  });
+  }, 30000);
 
   it("captures the old enrollment-replay failure without altering the grant", async () => {
     const before = await admin<
@@ -446,6 +358,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       }[]
     >`SELECT g.id::text AS grant_id,g.source_operation_id::text,u.used::text,u.unavailable_reason AS reason,u.opening_header_id::text,u.opening_meter_sequence::text,(SELECT count(*)::int FROM billing_pilot_actor_slots s WHERE s.workspace_id=${workspaceId}) AS slot_count,(SELECT count(*)::int FROM billing_pilot_opening_headers h WHERE h.workspace_id=${workspaceId}) AS header_count FROM billing_pilot_grants g JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.meter='intelligence.competitors' WHERE g.workspace_id=${workspaceId}`;
     expect(before).toHaveLength(1);
+    if (!before[0]) throw new Error("Missing original competitor opening");
     expect(before[0]).toMatchObject({
       source_operation_id: enrollmentOperationId,
       used: null,
@@ -496,11 +409,11 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       }[]
     >`SELECT g.id::text AS grant_id,g.source_operation_id::text,u.used::text,u.unavailable_reason AS reason,u.opening_header_id::text,u.opening_meter_sequence::text,(SELECT count(*)::int FROM billing_pilot_actor_slots s WHERE s.workspace_id=${workspaceId}) AS slot_count,(SELECT count(*)::int FROM billing_pilot_opening_headers h WHERE h.workspace_id=${workspaceId}) AS header_count,(SELECT count(*)::int FROM intelligence_competitors c WHERE c.workspace_id=${workspaceId}) AS competitor_count FROM billing_pilot_grants g JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.meter='intelligence.competitors' WHERE g.workspace_id=${workspaceId}`;
     expect(after[0]).toMatchObject({
-      grant_id: before[0]!.grant_id,
+      grant_id: before[0].grant_id,
       source_operation_id: enrollmentOperationId,
       used: null,
       reason: "missing_source_binding",
-      opening_header_id: before[0]!.opening_header_id,
+      opening_header_id: before[0].opening_header_id,
       opening_meter_sequence: "1",
       slot_count: 1,
       header_count: 1,
@@ -795,13 +708,26 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       `DROP FUNCTION "${schema}".append_after_recovery_validation()`,
     );
 
-    // Duplicate the first valid current-inventory entry during its original
-    // INSERT transaction. The valid row passes production guards; uniqueness
-    // must reject the second row by the ordinal primary key.
-    await admin.unsafe(`
+    // The UUID sort order varies. Duplicating an active row first trips
+    // the occupancy guard. A released row reaches the ordinal primary key.
+    // Exercise both failures and verify the recovery rolls back each time.
+    for (const [classification, expected] of [
+      [
+        "used",
+        {
+          code: "23514",
+          message: "opening manifest duplicates confirmed logical occupancy",
+        },
+      ],
+      [
+        "released",
+        { code: "23505", constraint_name: "billing_pilot_opening_entries_pk" },
+      ],
+    ] as const) {
+      await admin.unsafe(`
       CREATE FUNCTION "${schema}".duplicate_recovery_entry() RETURNS trigger
       LANGUAGE plpgsql AS $$ BEGIN
-        IF NEW.backing_provenance->>'kind'='current_inventory' AND pg_trigger_depth()=1 THEN
+        IF NEW.backing_provenance->>'kind'='current_inventory' AND NEW.classification=TG_ARGV[0] AND pg_trigger_depth()=1 THEN
           INSERT INTO "${schema}".billing_pilot_opening_entries
           SELECT NEW.*;
         END IF;
@@ -809,42 +735,36 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       END $$;
       CREATE TRIGGER zzz_duplicate_recovery_entry
       AFTER INSERT ON "${schema}".billing_pilot_opening_entries
-      FOR EACH ROW EXECUTE FUNCTION "${schema}".duplicate_recovery_entry();
+      FOR EACH ROW EXECUTE FUNCTION "${schema}".duplicate_recovery_entry('${classification}');
     `);
-    const duplicateOperationId = randomUUID();
-    let duplicateError: unknown;
-    try {
-      await runRecovery(duplicateOperationId);
-    } catch (error) {
-      duplicateError = error;
-    }
-    expect(duplicateError).toMatchObject({
-      cause: {
-        code: "23505",
-        constraint_name: "billing_pilot_opening_entries_pk",
-      },
-    });
-    const afterDuplicate = await admin<
-      {
-        headers: number;
-        entries: number;
-        births: number;
-        intents: number;
-        usage_sequence: string;
-      }[]
-    >`SELECT
+      const duplicateOperationId = randomUUID();
+      await expect(runRecovery(duplicateOperationId)).rejects.toMatchObject({
+        cause: expected,
+      });
+      const afterDuplicate = await admin<
+        {
+          headers: number;
+          entries: number;
+          births: number;
+          intents: number;
+          usage_sequence: string;
+        }[]
+      >`SELECT
       (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL) AS headers,
       (SELECT count(*)::int FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_headers h ON h.id=e.header_id WHERE h.workspace_id=${workspaceId} AND h.recovery_operation_id IS NOT NULL) AS entries,
       (SELECT count(*)::int FROM billing_pilot_allocation_generations g WHERE g.workspace_id=${workspaceId} AND g.opening_header_id IN (SELECT id FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL)) AS births,
       (SELECT count(*)::int FROM identity_operations WHERE actor_user_id=${ownerId} AND operation_id=${duplicateOperationId}) AS intents,
       (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors') AS usage_sequence`;
-    expect(afterDuplicate).toEqual([
-      { headers: 0, entries: 0, births: 0, intents: 0, usage_sequence: "1" },
-    ]);
-    await admin.unsafe(
-      `DROP TRIGGER zzz_duplicate_recovery_entry ON "${schema}".billing_pilot_opening_entries`,
-    );
-    await admin.unsafe(`DROP FUNCTION "${schema}".duplicate_recovery_entry()`);
+      expect(afterDuplicate).toEqual([
+        { headers: 0, entries: 0, births: 0, intents: 0, usage_sequence: "1" },
+      ]);
+      await admin.unsafe(
+        `DROP TRIGGER zzz_duplicate_recovery_entry ON "${schema}".billing_pilot_opening_entries`,
+      );
+      await admin.unsafe(
+        `DROP FUNCTION "${schema}".duplicate_recovery_entry()`,
+      );
+    }
 
     // Exercise the exact post-stage ordering in the command's original AppTx:
     // force the completed deferred checks, then attempt an out-of-range append.
@@ -1138,6 +1058,8 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         AND source_id=${archivedLegacyCompetitorId}
     `;
     expect(archivedOrdinal).toHaveLength(1);
+    const [archived] = archivedOrdinal;
+    if (!archived) throw new Error("Missing archived opening entry");
     const forgedArchivedAllocationId = randomUUID();
     await expect(
       admin.begin(async (tx) => {
@@ -1147,7 +1069,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
           FROM billing_pilot_opening_headers WHERE id=${result.receipt.evidenceId}`;
         await tx`INSERT INTO billing_pilot_allocation_generations
           (allocation_id,generation,workspace_id,grant_id,meter,backing,opening_header_id,opening_entry_ordinal,reservation_id,birth_operation_id,state,quantity,current_effect_id,row_version)
-          SELECT ${forgedArchivedAllocationId},1,workspace_id,grant_id,'intelligence.competitors','opening_capacity',${result.receipt.evidenceId},${archivedOrdinal[0]!.entry_ordinal},NULL,id,'released',1,NULL,1
+          SELECT ${forgedArchivedAllocationId},1,workspace_id,grant_id,'intelligence.competitors','opening_capacity',${result.receipt.evidenceId},${archived.entry_ordinal},NULL,id,'released',1,NULL,1
           FROM billing_pilot_opening_headers WHERE id=${result.receipt.evidenceId}`;
       }),
     ).rejects.toThrow(
