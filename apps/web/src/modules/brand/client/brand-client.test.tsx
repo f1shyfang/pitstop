@@ -371,7 +371,7 @@ afterEach(() => {
 });
 
 describe("Brand promotion expiry", () => {
-  async function mountOffer() {
+  async function mountOffer({ delayProfile = false } = {}) {
     vi.useFakeTimers();
     const pending = mockFetch();
     const promotion = { text: "Two for one", lastDay: "2026-03-08" };
@@ -392,11 +392,58 @@ describe("Brand promotion expiry", () => {
     };
     render(<BrandProfileHost />);
     await act(async () => {
-      pending[0].resolve(jsonResponse(profile));
+      if (!delayProfile) pending[0].resolve(jsonResponse(profile));
       pending[1].resolve(jsonResponse(context));
     });
     return { pending, profile, context };
   }
+
+  it("rechecks context at midnight even while the profile is still loading", async () => {
+    const { pending, profile, context } = await mountOffer({
+      delayProfile: true,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(pending).toHaveLength(3);
+    expect(pending[2].path).toBe("/api/brand/workspace-a/context");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_000);
+      pending[0].resolve(jsonResponse(profile));
+    });
+    expect(screen.queryByText(/Active through/)).toBeNull();
+    await act(async () =>
+      pending[2].resolve(
+        jsonResponse({
+          ...context,
+          promotion: null,
+          promotionExpiresAt: null,
+          observedAt: context.promotionExpiresAt,
+        }),
+      ),
+    );
+    expect(screen.getByText(/Expired through 2026-03-08/)).toBeTruthy();
+  });
+
+  it("waits for the remaining server interval if a recheck still reports active", async () => {
+    const { pending, context } = await mountOffer();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      pending[2].resolve(
+        jsonResponse({ ...context, observedAt: "2026-03-09T03:59:59.750Z" }),
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(249);
+    });
+    expect(pending).toHaveLength(3);
+    expect(screen.getByText(/Active through/)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(pending).toHaveLength(4);
+    expect(pending[3].path).toBe("/api/brand/workspace-a/context");
+  });
 
   it("cancels the pending expiry when the owner clears the offer", async () => {
     const { pending, profile, context } = await mountOffer();

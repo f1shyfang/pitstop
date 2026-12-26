@@ -311,6 +311,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   const [contextRecord, setContextRecord] = useState<{
     key: string;
     context: BrandContextView;
+    receivedAt: number;
   } | null>(null);
   const contextRevisionFloor = useRef({ key: workspaceKey, revision: 0 });
   const readbackLock = useRef(false);
@@ -369,7 +370,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
               context.revision,
             ),
           };
-        setContextRecord({ key, context });
+        setContextRecord({ key, context, receivedAt: performance.now() });
         setContextRead({ key, loading: false, error: "" });
       } catch {
         if (
@@ -456,19 +457,22 @@ function useBrandProfile({ workspace, request }: ClientProps) {
       ? contextRecord.context
       : null;
   useEffect(() => {
-    if (!context?.promotion || !context.promotionExpiresAt) return;
-    // Use the server clock for the delay. Fetch fresh context at expiry
-    // without replacing the saved profile or any in-progress edits.
-    const delay =
-      Date.parse(context.promotionExpiresAt) - Date.parse(context.observedAt);
-    if (!Number.isFinite(delay) || delay <= 0) return;
+    // Profile and context load in parallel. Start the expiry clock as soon
+    // as context arrives, even if the profile is still awaiting its response.
+    if (contextRecord?.key !== workspaceKey) return;
+    const { context: observed, receivedAt } = contextRecord;
+    if (!observed.promotion || !observed.promotionExpiresAt) return;
+    const lifetime =
+      Date.parse(observed.promotionExpiresAt) - Date.parse(observed.observedAt);
+    if (!Number.isFinite(lifetime) || lifetime <= 0) return;
+    const delay = Math.max(0, lifetime - (performance.now() - receivedAt));
     // Longer timers overflow the browser's signed 32-bit delay.
     const timer = window.setTimeout(
       () => void reloadContext(),
       Math.min(delay, 2_147_483_647),
     );
     return () => window.clearTimeout(timer);
-  }, [context, reloadContext]);
+  }, [contextRecord, reloadContext, workspaceKey]);
   const command = async <T,>(
     path: string,
     method: string,
