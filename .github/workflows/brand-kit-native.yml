@@ -238,6 +238,19 @@ jobs:
             src/modules/publishing/infrastructure/calendar-read.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Advertising runner claims, late results and owner changes
+        if: matrix.suite == 'core'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          test -n "$TEST_DATABASE_URL"
+          test -n "$TEST_DATABASE_NAME"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/operations-native.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Advertising draft edits, owner capacity and archive recovery
         if: matrix.suite == 'core'
         timeout-minutes: 4
@@ -251,6 +264,36 @@ jobs:
           pnpm --filter @repo/web exec vitest run \
             src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Advertising cancellation, remote stop and Publishing connection ownership
+        if: matrix.suite == 'core'
+        timeout-minutes: 6
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          ADVERTISING_STOP_NATIVE_REQUIRED: "true"
+          ADVERTISING_STOP_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_CONNECTION_NATIVE_REQUIRED: "true"
+          PILOT_CONNECTION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PUBLISHING_CREDENTIAL_NATIVE_REQUIRED: "true"
+          PUBLISHING_CREDENTIAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$ADVERTISING_STOP_TEST_DATABASE_URL"
+          test -n "$PILOT_CONNECTION_TEST_DATABASE_URL"
+          test -n "$PUBLISHING_CREDENTIAL_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/repository-account-status.postgres.integration.test.ts \
+            src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts \
+            src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-publishing-connection.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/metrics-owner.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-connection-schema.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Guido Pilot admission, cancellation and dataset access
         if: matrix.suite == 'core'
         timeout-minutes: 5
