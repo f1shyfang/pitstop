@@ -25,6 +25,7 @@ import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { removeMemberWithDb } from "@/modules/identity/application/workspaces";
 import { userId } from "@/modules/identity/domain/ids";
+import { creativeRecoveryAllocation } from "@/test/creative-recovery-allocation";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
 import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
@@ -40,8 +41,11 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_r6_20261029";
-const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
+const allocation = creativeRecoveryAllocation();
+const databaseName =
+  allocation?.target.database ?? "slowlane_test_mvp_creative_c2_r6_20261029";
+const expectedUrl =
+  allocation?.url ?? `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
 const auditFaultTrigger = "creative_m2a_reject_cleanup_audit";
@@ -658,8 +662,39 @@ function loadAuthority(): NativeAuthority {
   return grant;
 }
 
-const authority = nativeEnabled ? loadAuthority() : undefined;
-const nativeDescribe = nativeEnabled ? describe : describe.skip;
+function disposableRecoveryFixture(
+  target: NonNullable<typeof allocation>["target"],
+) {
+  for (const [name, expected] of Object.entries(canonicalHashes)) {
+    if (sha256(readFileSync(resolve(webRoot, "drizzle", name))) !== expected)
+      throw new Error(
+        `Creative recovery canonical migration pin mismatch: ${name}.`,
+      );
+  }
+  const start = Date.now();
+  return {
+    target,
+    window: {
+      workUntil: new Date(start + 180_000).toISOString(),
+      cleanupUntil: new Date(start + 200_000).toISOString(),
+      expiresAt: new Date(start + 200_000).toISOString(),
+      maximumSuiteMs: 180_000,
+      maximumCaseMs: 30_000,
+      maximumCleanupMs: 20_000,
+    },
+    cleanup: {
+      allowFixtureControlCreation: true,
+      allowFixtureControlRemoval: true,
+    },
+  };
+}
+
+const authority = allocation
+  ? disposableRecoveryFixture(allocation.target)
+  : nativeEnabled
+    ? loadAuthority()
+    : undefined;
+const nativeDescribe = authority ? describe : describe.skip;
 const originalJobToken = process.env.INTERNAL_JOB_TOKEN;
 const originalJobScopes = process.env.INTERNAL_JOB_SCOPES;
 const appName = `${purpose}-app`;
@@ -1736,7 +1771,7 @@ async function waitForObservedLockWait(
   }
   expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
   expect(row.datname).toBe(databaseName);
-  expect(row.usename).toBe("slowlane_test");
+  expect(row.usename).toBe(requireAuthority().target.sessionUser);
   expect(row.application_name).toBe(expectedApplicationName);
   const directRootBlocker = row.blockers.map(Number).includes(blocker.pid);
   const nextBlockerPid = directRootBlocker ? blocker.pid : intermediate?.pid;
@@ -1760,7 +1795,7 @@ async function waitForObservedLockWait(
     pid: blocker.pid,
     backend_start: blocker.backendStart,
     datname: databaseName,
-    usename: "slowlane_test",
+    usename: requireAuthority().target.sessionUser,
     application_name: blockerName,
   });
   expect(Number(holder!.datid)).toBe(Number(requireAuthority().target.oid));
@@ -1832,7 +1867,7 @@ async function waitForAuditInsertSleep(leaseUntil: Date) {
   );
   expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
   expect(row.datname).toBe(databaseName);
-  expect(row.usename).toBe("slowlane_test");
+  expect(row.usename).toBe(requireAuthority().target.sessionUser);
   expect(row.application_name).toBe(appName);
   expect(row.query.toLowerCase()).toContain("identity_audit_events");
   expect(Date.parse(row.query_start)).toBeLessThan(leaseUntil.getTime());
@@ -2109,7 +2144,7 @@ async function insertDeleteReceipt(
     objectVersion,
   });
   await app.unsafe(
-    "UPDATE creative_media SET storage_version=$3 WHERE workspace_id=$1 AND id=$2",
+    "UPDATE creative_media SET storage_version=$3, byte_size=100 WHERE workspace_id=$1 AND id=$2",
     [workspaceId, id, objectVersion],
   );
   await app.unsafe(
@@ -2253,6 +2288,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           other_sessions: 0,
         });
         expect(Number(identity!.database_oid)).toBe(Number(grant.target.oid));
+        await allocation?.verify(appClient);
         registerOwnedBackend(appClient, identity!);
         await registerClientPoolBackends(appClient, appName, 5);
         const [profile] = await appClient.unsafe<
@@ -2263,9 +2299,19 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
               (SELECT count(*)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers`,
         );
         expect(profile).toEqual({ relations: 0, routines: 0, triggers: 0 });
-        for (const name of Object.keys(canonicalHashes) as Array<
-          keyof typeof canonicalHashes
-        >) {
+        // The historical fixture stops at 0006. Current recovery reads
+        // quota_ledger_family from 0014 and must exercise current constraints.
+        const migrations = allocation
+          ? (
+              JSON.parse(
+                readFileSync(
+                  resolve(webRoot, "drizzle/meta/_journal.json"),
+                  "utf8",
+                ),
+              ) as { entries: { tag: string }[] }
+            ).entries.map(({ tag }) => `${tag}.sql`)
+          : Object.keys(canonicalHashes);
+        for (const name of migrations) {
           await appClient.unsafe(
             readFileSync(resolve(webRoot, "drizzle", name), "utf8"),
           );
@@ -2469,7 +2515,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             ) ||
             Number(session.datid) !== Number(cleanupGrant.target.oid) ||
             session.datname !== databaseName ||
-            session.usename !== "slowlane_test" ||
+            session.usename !== cleanupGrant.target.sessionUser ||
             !Number.isInteger(Number(session.pid)) ||
             !session.backend_start
           )
@@ -2783,35 +2829,13 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       expect(fence).not.toBeNull();
       const objectVersion = `native-version-${randomUUID()}`;
       const providerRequestId = `native-delete-${randomUUID()}`;
-      const commandBinding = mediaDeleteBindingSha256({
-        workspaceId,
-        uploadId: id,
-        actorId,
-        reservationKey: `creative:upload:${id}`,
-        objectKey: `creative/private/${workspaceId}/uploads/${id}`,
+      await insertDeleteReceipt(
+        id,
+        leaseToken,
+        leaseUntil,
+        fence!,
         objectVersion,
-      });
-      await app.unsafe(
-        "UPDATE creative_media SET storage_version=$3 WHERE workspace_id=$1 AND id=$2",
-        [workspaceId, id, objectVersion],
-      );
-      await app.unsafe(
-        `INSERT INTO creative_media_effects
-        (workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,object_version,provider_request_id,command_binding_sha256,outcome,recovery_lease_token,recovery_lease_until,recovery_fence)
-       VALUES ($1,$2,$3,'delete',$4,$5,$6,$7,$8,'deleted',$9,$10,$11)`,
-        [
-          workspaceId,
-          id,
-          actorId,
-          `creative:upload:${id}`,
-          `creative/private/${workspaceId}/uploads/${id}`,
-          objectVersion,
-          providerRequestId,
-          commandBinding,
-          leaseToken,
-          leaseUntil.toISOString(),
-          fence,
-        ],
+        providerRequestId,
       );
       const mediaBefore = await captureRow(app, id);
       const effectBefore = await captureEffect(app, id);
@@ -3382,7 +3406,11 @@ if (nativeRequested && !nativeEnabled) {
   );
 }
 
-const offlineGuardDescribe = nativeRequested ? describe.skip : describe;
+// The offline guard tests require zero database authority. Register them
+// in the normal offline run, independently of the disposable native run.
+function offlineGuardDescribe(name: string, run: () => void) {
+  if (!allocation) (nativeRequested ? describe.skip : describe)(name, run);
+}
 offlineGuardDescribe(
   "Creative C2 native guard offline negative controls",
   () => {
@@ -3394,7 +3422,9 @@ offlineGuardDescribe(
       const wrapped = new Error(
         "Failed query: INSERT INTO identity_audit_events",
         {
-          cause: new Error("database statement failed", { cause: driverFault }),
+          cause: new Error("database statement failed", {
+            cause: driverFault,
+          }),
         },
       );
       expect(findAuditFaultCause(wrapped)).toEqual({

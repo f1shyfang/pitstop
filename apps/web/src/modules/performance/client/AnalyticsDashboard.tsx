@@ -9,6 +9,11 @@ import {
   defaultRange,
   usePerformanceRequest,
 } from "./api";
+import {
+  formatMinorUnits,
+  PerformanceTotals,
+  platforms,
+} from "./PerformanceTotals";
 
 type Conversion = {
   source_event_id: string;
@@ -70,15 +75,6 @@ function handoffMessage(decision: Decision): string | null {
     return "Planning handoff is in progress.";
   return "The accepted recommendation is awaiting verified Planning handoff status. No draft destination has been confirmed.";
 }
-
-const platforms = [
-  "all",
-  "meta",
-  "youtube",
-  "instagram",
-  "tiktok",
-  "linkedin",
-] as const;
 
 function HandoffRecovery({
   decision,
@@ -381,39 +377,6 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
     setUncertain((previous) => (previous === scopeKey ? previous : null));
   }, [scopeKey]);
 
-  function formatMinorUnits(amount: string, currency: string): string {
-    const formatter = new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-    });
-    const places = formatter.resolvedOptions().maximumFractionDigits ?? 0;
-    const minor = BigInt(amount);
-    const scale = BigInt(10) ** BigInt(places);
-    const negative = minor < BigInt(0);
-    const absolute = negative ? -minor : minor;
-    const whole = absolute / scale;
-    const fraction =
-      places === 0 ? "" : (absolute % scale).toString().padStart(places, "0");
-    const grouped = new Intl.NumberFormat(undefined, {
-      useGrouping: true,
-      maximumFractionDigits: 0,
-    }).format(whole);
-    let integerWritten = false;
-    return formatter
-      .formatToParts(negative ? BigInt(-1) : BigInt(1))
-      .map((part) => {
-        if (part.type === "integer") {
-          if (integerWritten) return "";
-          integerWritten = true;
-          return grouped;
-        }
-        if (part.type === "group") return "";
-        if (part.type === "fraction") return fraction;
-        return part.value;
-      })
-      .join("");
-  }
-
   async function recomputeLearning() {
     if (!current() || platform === "all") return;
     setBusy(true);
@@ -645,19 +608,7 @@ function Report({ preferenceKey }: { preferenceKey: string }) {
           </p>
         ) : (
           <>
-            <div className="referral-totals">
-              {summary.totals.map((item) => (
-                <div key={item.metric}>
-                  <h3>{item.metric}</h3>
-                  <strong>{item.value ?? "—"}</strong>
-                  <p>
-                    {item.value === null
-                      ? (item.reason ?? "Coverage is incomplete")
-                      : "Verified total"}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <PerformanceTotals summary={summary} />
             <p className="muted">
               Range {new Date(summary.range.from).toLocaleDateString()}–
               {new Date(summary.range.to).toLocaleDateString()} ·{" "}

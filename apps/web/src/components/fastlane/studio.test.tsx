@@ -475,6 +475,269 @@ describe("Studio script revision editor", () => {
   });
 });
 
+describe("Saved variant previews", () => {
+  beforeEach(() => {
+    request.mockReset();
+    Object.assign(authState, {
+      sessionId: "session-test",
+      isLoaded: true,
+      isSignedIn: true,
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    authState.sessionId = "session-test";
+  });
+
+  function setup(
+    variants: Record<string, unknown>[],
+    readJob = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
+    record = { ...creative, formatKey: "ai", modeKey: "ai:image" },
+  ) {
+    request.mockImplementation(async (path, init) => {
+      if (path.includes("/creative/creatives?")) return { creatives: [record] };
+      if (path.endsWith(`/creative/creatives/${record.id}`))
+        return { creative: record };
+      if (path.endsWith(`/creative/creatives/${record.id}/variants`))
+        return {
+          variants: variants.map((variant) => ({
+            creativeId: record.id,
+            createdAt: record.createdAt,
+            lifecycle: "draft",
+            input: {},
+            ...variant,
+          })),
+        };
+      if (path.includes("/creative/media?")) return { media: [] };
+      if (path.includes("/creative/sets?")) return { sets: [] };
+      if (path.includes("/creative/jobs/")) return readJob(path, init);
+      throw new Error("Unexpected preview request");
+    });
+  }
+
+  async function openSaved() {
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByLabelText("Saved variant");
+    return view;
+  }
+
+  const imageVariants = ["first", "second"].map((id) => ({
+    id,
+    job: {
+      id: `job-${id}`,
+      executionState: "output_verified",
+      settlementState: "captured",
+    },
+  }));
+  function result(id: string, token: string) {
+    return {
+      job: {
+        id,
+        operation: "image",
+        executionState: "output_verified",
+        settlementState: "captured",
+        outputs: [
+          {
+            mime: "image/png",
+            url: `https://private.test/${token}`,
+            expiresInSeconds: 300,
+          },
+        ],
+      },
+    };
+  }
+
+  it.each(["variant", "session"])(
+    "ignores a late private output after the %s changes",
+    async (change) => {
+      const pending = Promise.withResolvers<unknown>();
+      const read = vi
+        .fn()
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(
+          result(change === "variant" ? "job-second" : "job-first", "current"),
+        );
+      setup(imageVariants, read);
+      const view = await openSaved();
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      if (change === "variant") {
+        fireEvent.change(screen.getByLabelText("Saved variant"), {
+          target: { value: "second" },
+        });
+      } else {
+        authState.sessionId = "session-replaced";
+        view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+      }
+      const download = () =>
+        screen
+          .getByRole("link", { name: "Download output" })
+          .getAttribute("href");
+      await waitFor(() =>
+        expect(download()).toBe("https://private.test/current"),
+      );
+      await act(async () => pending.resolve(result("job-first", "obsolete")));
+      expect(download()).toBe("https://private.test/current");
+      expect(read.mock.calls[0][1].signal.aborted).toBe(true);
+    },
+  );
+
+  it("rejects another job's link, then allows a verified refresh", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(result("job-other", "foreign"))
+      .mockResolvedValueOnce(result("job-first", "recovered"));
+    setup(imageVariants, read);
+    await openSaved();
+    await screen.findByText(
+      "Result access is unavailable. Refresh to try again.",
+    );
+    expect(screen.queryByRole("link", { name: "Download output" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh result access" }),
+    );
+    expect(
+      (
+        await screen.findByRole("link", { name: "Download output" })
+      ).getAttribute("href"),
+    ).toBe("https://private.test/recovered");
+  });
+
+  it("clears the private link during refresh and keeps it hidden on denial", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(result("job-first", "initial"))
+      .mockReturnValueOnce(pending.promise);
+    setup(imageVariants, read);
+    await openSaved();
+    await screen.findByRole("link", { name: "Download output" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh result access" }),
+    );
+    expect(screen.queryByRole("link", { name: "Download output" })).toBeNull();
+    await act(async () => pending.reject(new Error("private diagnostic")));
+    await screen.findByText(
+      "Result access is unavailable. Refresh to try again.",
+    );
+    expect(screen.queryByText("private diagnostic")).toBeNull();
+    expect(
+      screen.queryByRole("img", { name: "Generated output 1" }),
+    ).toBeNull();
+  });
+
+  const first = { assetId: "00000000-0000-4000-8000-000000000001", version: 7 };
+  const second = {
+    assetId: "00000000-0000-4000-8000-000000000002",
+    version: 2,
+  };
+  const last = { assetId: "00000000-0000-4000-8000-000000000003", version: 11 };
+  const slideshow = {
+    formatKey: "slideshow",
+    modeKey: "slideshow",
+    media: [last],
+    sets: [
+      {
+        setId: "00000000-0000-4000-8000-000000000004",
+        version: 5,
+        members: [second, first],
+      },
+    ],
+  };
+
+  it("reopens a draft carousel with the saved caption, direct image and set members in exact order", async () => {
+    setup(
+      [
+        {
+          id: "ordered",
+          input: slideshow,
+          annotation: { caption: "From the coast", revision: 1 },
+        },
+        { id: "other", input: { ...slideshow, media: [first], sets: [] } },
+      ],
+      undefined,
+      creative,
+    );
+    const view = await openSaved();
+    const next = () => screen.getByRole("button", { name: "Next slide" });
+    const back = () => screen.getByRole("button", { name: "Previous slide" });
+    const slide = (position: number, source: typeof first) => {
+      const image = screen.getByRole("img", {
+        name: `Draft slide ${position} of 3`,
+      });
+      expect(image.getAttribute("src")).toBe(
+        `/api/workspaces/workspace-1/creative/media/${source.assetId}/preview?version=${source.version}`,
+      );
+    };
+    expect(
+      screen.getByText("From the coast", { selector: "figcaption" }),
+    ).toBeTruthy();
+    slide(1, last);
+    expect(back()).toHaveProperty("disabled", true);
+    fireEvent.click(next());
+    slide(2, second);
+    fireEvent.click(next());
+    slide(3, first);
+    expect(next()).toHaveProperty("disabled", true);
+    fireEvent.click(back());
+    slide(2, second);
+    fireEvent.change(screen.getByLabelText("Saved variant"), {
+      target: { value: "other" },
+    });
+    expect(
+      screen
+        .getByRole("img", { name: "Draft slide 1 of 1" })
+        .getAttribute("src"),
+    ).toContain(first.assetId);
+    expect(
+      screen.queryByText("From the coast", { selector: "figcaption" }),
+    ).toBeNull();
+    view.unmount();
+    await openSaved();
+    slide(1, last);
+    expect(screen.queryByRole("link", { name: "Download output" })).toBeNull();
+  });
+
+  it("retries an unavailable slide at its saved revision without substituting a different image", async () => {
+    setup([{ id: "ordered", input: slideshow }], undefined, creative);
+    await openSaved();
+    const image = screen.getByRole("img", { name: "Draft slide 1 of 3" });
+    const source = image.getAttribute("src");
+    fireEvent.error(image);
+    expect(
+      screen.queryByRole("img", { name: "Draft slide 1 of 3" }),
+    ).toBeNull();
+    expect(screen.getByText(/saved image is unavailable/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry slide" }));
+    const retried = screen.getByRole("img", { name: "Draft slide 1 of 3" });
+    expect(retried).not.toBe(image);
+    expect(retried.getAttribute("src")).toBe(source);
+    fireEvent.error(retried);
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(
+      screen
+        .getByRole("img", { name: "Draft slide 2 of 3" })
+        .getAttribute("src"),
+    ).toContain(second.assetId);
+  });
+
+  it.each([
+    { ...slideshow, media: [first] },
+    {
+      ...slideshow,
+      sets: [{ ...slideshow.sets[0], members: [{ ...first, version: 0 }] }],
+    },
+    { ...slideshow, modeKey: "video" },
+  ])("refuses inconsistent slideshow input before preview", async (input) => {
+    setup([{ id: "invalid", input }], undefined, creative);
+    await openSaved();
+    expect(
+      screen.getByText("The saved slide selection is invalid."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Draft slide/ })).toBeNull();
+  });
+});
+
 describe("reopened Custom source drafts", () => {
   afterEach(() => {
     cleanup();
