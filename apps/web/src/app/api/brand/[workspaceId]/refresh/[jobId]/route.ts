@@ -3,7 +3,6 @@ import {
   BrandError,
   conflictError,
 } from "../../../../../../modules/brand/domain/errors";
-import type { BrandExtractionSuggestion } from "../../../../../../modules/brand/domain/model";
 import {
   idempotencyKey,
   readJson,
@@ -130,15 +129,18 @@ export async function POST(
           "Stored refresh suggestions could not be validated.",
           503,
         );
-      const selected = suggestions.data.filter((item) =>
-        parsed.data.selectedSuggestionIds.includes(item.id),
-      ) as BrandExtractionSuggestion[];
-      if (selected.length !== parsed.data.selectedSuggestionIds.length)
-        throw new BrandError(
-          "validation",
-          "Selected suggestions do not belong to this refresh result.",
-          400,
-        );
+      // Both receipt lookup and storage must bind the submitted order, even
+      // when the member selected fields in a different order from the page.
+      const selected = parsed.data.selectedSuggestionIds.map((id) => {
+        const matches = suggestions.data.filter((item) => item.id === id);
+        if (matches.length !== 1)
+          throw new BrandError(
+            "validation",
+            "Selected suggestions do not belong to this refresh result.",
+            400,
+          );
+        return matches[0];
+      });
       const result = await service.applyExtraction({
         workspaceId: authorizedId,
         actorId: actor.userId,

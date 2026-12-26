@@ -255,7 +255,10 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importConversions(request: Request): Promise<Response> {
       try {
-        const body = validate(conversionsImportSchema, await readBody(request));
+        const body = await readSignedImportBody(
+          request,
+          conversionsImportSchema,
+        );
         const grant = await imports.authorize(
           request,
           "conversions",

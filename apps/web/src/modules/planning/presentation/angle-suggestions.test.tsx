@@ -275,6 +275,7 @@ it("keeps memory-only exact retries usable when storage is unavailable", async (
   });
   render(<AngleSuggestions {...props()} />);
   await screen.findByText(/Reload recovery is unavailable/);
+  await screen.findByText(/No saved angle requests/);
   click("Suggest 5 angles");
   await screen.findByText(/outcome is uncertain/);
   click("Retry exact command");

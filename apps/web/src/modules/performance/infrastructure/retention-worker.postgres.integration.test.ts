@@ -5,7 +5,13 @@ import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
-import { runPerformanceJobsCli } from "../presentation/jobs";
+import {
+  defaultPerformanceConnections,
+  performanceJobAuthority,
+  runPerformanceJobsCli,
+} from "../presentation/jobs";
+import { rotateLockedRetentionJob } from "./repository";
+import { runPerformanceJobsWithCapability } from "./worker";
 
 const boundary = vi.hoisted(() => ({ db: null as AppDb | null }));
 vi.mock("@/lib/db", async (original) => ({
@@ -223,5 +229,157 @@ describe.skipIf(!databaseUrl)(
         await q`SELECT id FROM performance_learnings WHERE workspace_id=${wid}`,
       ).toHaveLength(0);
     });
+
+    it("rejects ownerless workspaces and rechecks a departed owner between discovery and claim", async () => {
+      const { workspaceId: wid, actor } = await h.ownerFixture();
+      const q = h.client;
+      // The migrated schema forbids committing an owner without membership.
+      await expect(
+        q`DELETE FROM identity_memberships WHERE workspace_id=${wid} AND user_id=${actor.userId}`,
+      ).rejects.toMatchObject({
+        code: "23503",
+        constraint_name: "identity_workspaces_owner_membership_fk",
+      });
+      const successor = randomUUID();
+      await q`INSERT INTO users(id,clerk_user_id) VALUES(${successor},${`retention-${successor}`})`;
+      const key = () =>
+        q`SELECT idempotency_key FROM performance_request_keys WHERE workspace_id=${wid}`;
+      await q`INSERT INTO performance_request_keys(workspace_id,actor_id,operation,idempotency_key,payload_hash,expires_at)
+          VALUES (${wid},${actor.userId},'import','expired',${"d".repeat(64)},now()-interval '1 day')`;
+      const runId = `retention:${wid}`;
+      const stale = await runPerformanceJobsWithCapability({
+        capability: performanceJobAuthority.authorizeCli(),
+        connections: defaultPerformanceConnections(),
+        authority: {
+          ...performanceJobAuthority,
+          async listRetentionScopes(...args) {
+            const scopes = await performanceJobAuthority.listRetentionScopes(
+              ...args,
+            );
+            expect(scopes).toContainEqual({
+              workspaceId: wid,
+              initiatorUserId: actor.userId,
+            });
+            await q.begin(async (tx) => {
+              await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${wid},${successor})`;
+              await tx`UPDATE identity_workspaces SET owner_user_id=${successor} WHERE id=${wid}`;
+              await tx`DELETE FROM identity_memberships WHERE workspace_id=${wid} AND user_id=${actor.userId}`;
+            });
+            return scopes;
+          },
+        },
+      });
+      expect(stale.outcomes).toContainEqual(
+        expect.objectContaining({ runId, status: "failed" }),
+      );
+      expect(await key()).toHaveLength(1);
+      expect(
+        await q`SELECT id FROM performance_retention_jobs WHERE workspace_id=${wid}`,
+      ).toHaveLength(0);
+      expect((await runPerformanceJobsCli()).outcomes).toContainEqual({
+        runId,
+        status: "done",
+      });
+      expect(await key()).toHaveLength(0);
+      expect(
+        await q`SELECT initiator_user_id FROM performance_retention_jobs WHERE workspace_id=${wid}`,
+      ).toEqual([{ initiator_user_id: successor }]);
+    });
+
+    it("excludes protected jobs from discovery and preserves them on late lock recovery", async () => {
+      const { workspaceId, actor } = await h.ownerFixture();
+      const q = h.client;
+      const capability = performanceJobAuthority.authorizeCli();
+      const scope = { workspaceId, initiatorUserId: actor.userId };
+      const read = () =>
+        q`SELECT * FROM performance_retention_jobs WHERE workspace_id=${workspaceId}`;
+      for (const status of ["blocked", "running", "queued", "done"]) {
+        await q`INSERT INTO performance_retention_jobs(workspace_id,initiator_user_id,run_date,status,lease_until,next_attempt_at)
+          VALUES (${workspaceId},${actor.userId},current_date,${status},
+            CASE WHEN ${status}='running' THEN now()+interval '1 hour' ELSE NULL END,
+            CASE WHEN ${status}='queued' THEN now()+interval '1 hour' ELSE now() END)
+          ON CONFLICT(workspace_id,run_date) DO UPDATE SET status=excluded.status,
+            lease_until=excluded.lease_until,next_attempt_at=excluded.next_attempt_at`;
+        const before = await read();
+        expect(
+          await performanceJobAuthority.listRetentionScopes(capability, 20),
+        ).not.toContainEqual(scope);
+        const deadline = Date.now() + 5000;
+        await performanceJobAuthority.withWorkspace(
+          capability,
+          scope,
+          (transaction) =>
+            rotateLockedRetentionJob({ ...scope, transaction, deadline }),
+          deadline,
+        );
+        expect(await read()).toEqual(before);
+      }
+    });
+
+    it("moves past five persistently locked workspaces and retries each after release", async () => {
+      const q = h.client;
+      const workspaces: string[] = [];
+      for (let i = 0; i < 6; i++)
+        workspaces.push((await h.ownerFixture()).workspaceId);
+      const capability = performanceJobAuthority.authorizeCli();
+      const scopes = await performanceJobAuthority.listRetentionScopes(
+        capability,
+        6,
+      );
+      expect(scopes.map((s) => s.workspaceId).sort()).toEqual(
+        workspaces.sort(),
+      );
+      const locked = scopes.slice(0, 5).map((s) => s.workspaceId);
+      const later = scopes[5].workspaceId;
+      const token = "e".repeat(64);
+      for (const workspace of workspaces) {
+        const source = randomUUID(),
+          ns = randomUUID();
+        await q`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
+          VALUES(${source},${workspace},'retention','meta','active',${ns})`;
+        await q`INSERT INTO performance_touchpoints(workspace_id,source_id,source_event_id,revision,payload_hash,namespace_id,token_hash,placement_id,clicked_at,consent_generation,expires_at)
+          VALUES(${workspace},${source},'expired',1,${token},${ns},${token},${randomUUID()},now()-interval '40 days',1,now()-interval '1 day')`;
+      }
+      const remaining = async () =>
+        (
+          await q`SELECT workspace_id FROM performance_touchpoints WHERE workspace_id IN ${q(workspaces)}`
+        )
+          .map((r) => r.workspace_id)
+          .sort();
+      await q.begin(async (lock) => {
+        await lock`SELECT id FROM performance_touchpoints WHERE workspace_id IN ${q(locked)} FOR UPDATE`;
+        const first = await runPerformanceJobsCli();
+        expect(first.outcomes).toEqual(
+          locked.map((id) =>
+            expect.objectContaining({
+              runId: `retention:${id}`,
+              status: "failed",
+            }),
+          ),
+        );
+        expect(await remaining()).toEqual(workspaces);
+        expect((await runPerformanceJobsCli()).outcomes).toContainEqual({
+          runId: `retention:${later}`,
+          status: "done",
+        });
+        for (let i = 0; i < 2; i++) {
+          const retry = await runPerformanceJobsCli();
+          expect(retry.outcomes).toHaveLength(5);
+          expect(
+            retry.outcomes.every((outcome) => outcome.status === "failed"),
+          ).toBe(true);
+        }
+        expect(await remaining()).toEqual([...locked].sort());
+        expect(
+          await q`SELECT id FROM performance_retention_jobs WHERE workspace_id IN ${q(locked)} AND status='queued' AND attempts=0 AND fence=0`,
+        ).toHaveLength(5);
+      });
+      const released = await runPerformanceJobsCli();
+      expect(released.outcomes).toHaveLength(5);
+      expect(
+        released.outcomes.every((outcome) => outcome.status === "done"),
+      ).toBe(true);
+      expect(await remaining()).toEqual([]);
+    }, 30_000);
   },
 );

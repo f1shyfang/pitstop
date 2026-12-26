@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { BrandProfile } from "@/modules/brand/domain/model";
 import {
@@ -157,6 +158,8 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
+  const readAudiences = usePlanningFetch("resource-denied");
+  const canManageAudiences = useWorkspace().selectedWorkspace?.role === "owner";
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const loadSequenceRef = useRef(0);
@@ -172,6 +175,8 @@ export function Strategy({
   const [audienceLoadError, setAudienceLoadError] = useState("");
   const [campaignLoadError, setCampaignLoadError] = useState("");
   const [goalLoadError, setGoalLoadError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startIntent = useRef<{ audienceId: string; key: string } | null>(null);
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
     const requestGeneration = generation;
@@ -186,7 +191,7 @@ export function Strategy({
       planningFetch<unknown>("/api/planning/objective").then((value) =>
         checkedGoal(value, workspaceId),
       ),
-      planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+      readAudiences<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
     if (
@@ -208,7 +213,7 @@ export function Strategy({
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [generation, workspaceId, isCurrent, planningFetch]);
+  }, [generation, workspaceId, isCurrent, planningFetch, readAudiences]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
@@ -222,6 +227,8 @@ export function Strategy({
     setGoalLoadError("");
   }, [generation]);
   useEffect(() => {
+    setStarting(false);
+    startIntent.current = null;
     if (path === "/strategy" || path === "/strategy/new") void load();
   }, [path, load]);
   useEffect(
@@ -260,18 +267,52 @@ export function Strategy({
     }
   };
 
-  const startCampaign = async (audienceId?: string) => {
+  const archiveAudience = async (audience: Audience) => {
+    const requestGeneration = generation;
+    try {
+      await planningFetch(`/api/planning/audiences/${audience.id}/archive`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey() },
+        body: JSON.stringify({ expectedVersion: audience.version }),
+      });
+      if (!isCurrent(requestGeneration)) return;
+      audienceWriteEpochRef.current += 1;
+      setAudiencesList((current) =>
+        current.map((item) =>
+          item.id === audience.id ? { ...item, active: false } : item,
+        ),
+      );
+    } catch (cause) {
+      if (!isCurrent(requestGeneration)) return;
+      notify(
+        cause instanceof Error
+          ? cause.message
+          : "Audience could not be archived.",
+      );
+    }
+  };
+
+  const startCampaign = async (audienceId: string) => {
+    if (starting) return;
+    setStarting(true);
+    // Retry a lost response with the same key until the user leaves this entry.
+    if (startIntent.current?.audienceId !== audienceId)
+      startIntent.current = { audienceId, key: idempotencyKey() };
+    const intent = startIntent.current;
     try {
       const campaign = await planningFetch<Campaign>(
         "/api/planning/campaigns",
         {
           method: "POST",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ ...(audienceId ? { audienceId } : {}) }),
+          headers: { "Idempotency-Key": intent.key },
+          body: JSON.stringify({ audienceId }),
         },
       );
-      router.push(`/strategy/campaign/${campaign.id}`);
+      if (isCurrent(generation) && startIntent.current === intent)
+        router.push(`/strategy/campaign/${campaign.id}`);
     } catch (cause) {
+      if (!isCurrent(generation) || startIntent.current !== intent) return;
+      setStarting(false);
       notify(
         cause instanceof Error ? cause.message : "Campaign could not start.",
       );
@@ -291,8 +332,35 @@ export function Strategy({
       <AudienceCampaignStart
         audienceId={path.split("/")[2] ?? ""}
         start={startCampaign}
+        starting={starting}
       />
     );
+  const audienceEditor = canManageAudiences ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addAudience();
+      }}
+    >
+      <label>
+        New audience
+        <input
+          value={newAudience}
+          disabled={loading}
+          onChange={(event) => setNewAudience(event.target.value)}
+          required
+          maxLength={120}
+        />
+      </label>
+      <Button type="submit" disabled={loading}>
+        Add audience
+      </Button>
+    </form>
+  ) : !loading &&
+    !audienceLoadError &&
+    !audiencesList.some((audience) => audience.active) ? (
+    <p>Ask the workspace owner to add an audience.</p>
+  ) : null;
   if (path === "/strategy/new")
     return (
       <>
@@ -313,32 +381,16 @@ export function Strategy({
               .map((audience) => (
                 <div className="info-row" key={audience.id}>
                   <strong>{audience.label}</strong>
-                  <Button onClick={() => void startCampaign(audience.id)}>
+                  <Button
+                    disabled={starting}
+                    onClick={() => void startCampaign(audience.id)}
+                  >
                     Plan for this audience
                   </Button>
                 </div>
               ))
           )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </section>
       </>
     );
@@ -442,64 +494,25 @@ export function Strategy({
             Audiences are managed by Intelligence and linked to campaign drafts
             by stable ID.
           </p>
+          {audienceLoadError && <p role="alert">{audienceLoadError}</p>}
           {audiencesList.map((audience) => (
             <div className="info-row" key={audience.id}>
               <strong>{audience.label}</strong>
               {audience.active && (
-                <Button
-                  onClick={async () => {
-                    try {
-                      await planningFetch(
-                        `/api/planning/audiences/${audience.id}/archive`,
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: JSON.stringify({
-                            expectedVersion: audience.version,
-                          }),
-                        },
-                      );
-                      setAudiencesList(
-                        audiencesList.map((item) =>
-                          item.id === audience.id
-                            ? { ...item, active: false }
-                            : item,
-                        ),
-                      );
-                    } catch (cause) {
-                      notify(
-                        cause instanceof Error
-                          ? cause.message
-                          : "Audience could not be archived.",
-                      );
-                    }
-                  }}
-                >
-                  Archive
-                </Button>
+                <div className="inline">
+                  <Button href={`/strategy/${audience.id}/plan`}>
+                    Start campaign
+                  </Button>
+                  {canManageAudiences && (
+                    <Button onClick={() => void archiveAudience(audience)}>
+                      Archive
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           ))}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addAudience();
-            }}
-          >
-            <label>
-              New audience
-              <input
-                value={newAudience}
-                disabled={loading}
-                onChange={(event) => setNewAudience(event.target.value)}
-                required
-                maxLength={120}
-              />
-            </label>
-            <Button type="submit" disabled={loading}>
-              Add audience
-            </Button>
-          </form>
+          {audienceEditor}
         </Modal>
       )}
     </>
@@ -509,15 +522,21 @@ export function Strategy({
 function AudienceCampaignStart({
   audienceId,
   start,
+  starting,
 }: {
   audienceId: string;
-  start: (id?: string) => Promise<void>;
+  start: (id: string) => Promise<void>;
+  starting: boolean;
 }) {
   return (
     <section className="surface section-space">
       <h2>Start a campaign</h2>
       <p>Start with this audience and save a draft as you plan.</p>
-      <Button className="dark" onClick={() => void start(audienceId)}>
+      <Button
+        className="dark"
+        disabled={starting}
+        onClick={() => void start(audienceId)}
+      >
         Open planner
       </Button>
     </section>
@@ -534,6 +553,9 @@ function Planner({
   campaignId: string;
   notify: (s: string) => void;
 }) {
+  // A switched workspace or an archived audience can make an individual
+  // resource unavailable. Recheck membership without remounting that route.
+  const readResource = usePlanningFetch("resource-denied");
   const planningFetch = usePlanningFetch();
   const { request: workspaceRequest } = useWorkspaceApi();
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
@@ -691,40 +713,53 @@ function Planner({
     },
     [],
   );
+  const detailRevision = useRef(0);
   const load = useCallback(async () => {
+    const revision = ++detailRevision.current;
+    const current = () =>
+      detailRevision.current === revision && isCurrent(generation);
     setBusy(true);
     setError("");
     try {
       const [campaignResult, audienceResult, goalResult] =
         await Promise.allSettled([
-          planningFetch<Campaign>(`/api/planning/campaigns/${campaignId}`),
-          planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+          readResource<Campaign>(`/api/planning/campaigns/${campaignId}`),
+          readResource<{ items: Audience[] }>("/api/planning/audiences"),
           planningFetch<{ text: string } | null>("/api/planning/objective"),
         ]);
+      if (!current()) return;
       if (campaignResult.status === "rejected") {
         throw campaignResult.reason;
       }
       const loaded = campaignResult.value;
       if (audienceResult.status === "fulfilled")
         setAudiencesList(audienceResult.value.items);
-      else
-        setError("Campaign saved. Audience details are unavailable right now.");
+      else setError("Audience details are unavailable right now.");
       applyCampaign(
         loaded,
         goalResult.status === "fulfilled" ? (goalResult.value?.text ?? "") : "",
       );
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Campaign could not load.",
-      );
+      if (current())
+        setError(
+          cause instanceof Error ? cause.message : "Campaign could not load.",
+        );
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
-  }, [campaignId, planningFetch, applyCampaign]);
+  }, [
+    campaignId,
+    planningFetch,
+    readResource,
+    applyCampaign,
+    generation,
+    isCurrent,
+  ]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      detailRevision.current += 1;
       briefRequestRevisionRef.current += 1;
       angleRequestRevisionRef.current += 1;
     };
@@ -782,7 +817,7 @@ function Planner({
       const query = new URLSearchParams({ audienceId });
       if (cursor !== null) query.set("cursor", cursor);
       try {
-        const result = await planningFetch<{
+        const result = await readResource<{
           items: PlanningAngle[];
           nextCursor: string | null;
         }>(`/api/planning/angles?${query.toString()}`);
@@ -826,7 +861,7 @@ function Planner({
       generation,
       isAngleRequestCurrent,
       isAngleScopeCurrent,
-      planningFetch,
+      readResource,
       workspaceId,
     ],
   );
