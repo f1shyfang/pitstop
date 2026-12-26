@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
 import {
   openResearchFixture,
   type ResearchFixture,
@@ -411,6 +414,96 @@ describe.skipIf(!url)(
           stage === "callback" ? empty : connected,
         );
       },
+    );
+
+    it.each(["commit", "rollback"])(
+      "keeps the sole session reserved after caller timeout until a late %s",
+      async (outcome) => {
+        if (!url) throw new Error("Expected attested credential fixture");
+        const f = await setup();
+        const pool = postgres(url, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 5,
+          connection: { search_path: h.namespace, statement_timeout: 5000 },
+        });
+        const database = drizzle(pool, { schema });
+        const release = Promise.withResolvers<void>();
+        let entered = false;
+        let settled = false;
+        let attempts = 0;
+        let pending: Promise<unknown> | undefined;
+        // Hold the real transaction at the driver boundary after the store's
+        // final check, before the driver sends COMMIT or ROLLBACK.
+        locator.db = new Proxy(database, {
+          get(target, key) {
+            if (key !== "transaction") return Reflect.get(target, key);
+            return (run: Parameters<AppDb["transaction"]>[0]) => {
+              attempts++;
+              pending = target
+                .transaction(async (tx) => {
+                  const result = await run(tx);
+                  entered = true;
+                  await release.promise;
+                  if (outcome === "rollback")
+                    throw new Error("controlled rollback");
+                  return result;
+                })
+                .finally(() => {
+                  settled = true;
+                });
+              return pending;
+            };
+          },
+        });
+        const read = async () => {
+          const [counts] =
+            await h.client`select (select count(*)::int from advertising_oauth_states where workspace_id=${f.workspaceId}) as states,
+        (select count(*)::int from identity_audit_events where workspace_id=${f.workspaceId} and action='advertising.oauth.started') as audits`;
+          return counts;
+        };
+        const safety = setTimeout(() => release.resolve(), 5000);
+        try {
+          const [session] =
+            await pool`select pg_backend_pid() as pid,current_schema() as name, current_setting('statement_timeout') as budget`;
+          expect(session.name).toBe(h.namespace);
+          await expect(shortStart(f)).rejects.toMatchObject({
+            status: 504,
+            fields: { outcome: "unknown" },
+          });
+          expect(entered).toBe(true);
+          expect(settled).toBe(false);
+          expect(await read()).toEqual({ states: 0, audits: 0 });
+          let reused = false;
+          const queued =
+            pool`select pg_backend_pid() as pid,current_schema() as name,current_setting('statement_timeout') as budget`.then(
+              (result) => {
+                reused = true;
+                return result;
+              },
+            );
+          const [held] =
+            await h.client`select state, query from pg_stat_activity where pid=${session.pid}`;
+          expect(held.state).toBe("idle in transaction");
+          expect(held.query).toContain("set_config('statement_timeout'");
+          expect(reused).toBe(false);
+          expect(settled).toBe(false);
+          release.resolve();
+          expect(await queued).toEqual([session]);
+          expect(settled).toBe(true);
+          expect(attempts).toBe(1);
+          const count = outcome === "commit" ? 1 : 0;
+          expect(await read()).toEqual({ states: count, audits: count });
+          expect(f.transport).not.toHaveBeenCalled();
+        } finally {
+          locator.db = h.db;
+          clearTimeout(safety);
+          release.resolve();
+          await pending?.catch(() => undefined);
+          await pool.end({ timeout: 5 });
+        }
+      },
+      15000,
     );
 
     it("cancels an audit write blocked behind a second session and restores the prior flow", async () => {

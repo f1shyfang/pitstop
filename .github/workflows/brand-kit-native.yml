@@ -178,12 +178,14 @@ jobs:
         run: >-
           docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci
           -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;'
-      - name: Performance retention lease expiry, cancellation and rollback
+      - name: Performance retention and Publishing job lease expiry and rollback
         if: matrix.suite == 'core'
         timeout-minutes: 6
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           PERFORMANCE_RETENTION_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+          PUBLISHING_FINISH_NATIVE_REQUIRED: "true"
+          PUBLISHING_FINISH_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
           CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
         shell: bash
         run: |
@@ -196,8 +198,10 @@ jobs:
           export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
           PERFORMANCE_RETENTION_POSTMASTER_START="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT pg_postmaster_start_time()::text")"
           export PERFORMANCE_RETENTION_POSTMASTER_START
+          export PUBLISHING_FINISH_POSTMASTER_START="$PERFORMANCE_RETENTION_POSTMASTER_START"
           env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
             src/modules/performance/infrastructure/retention-lease-clock.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/job-finish-lease.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Creative distribution provenance and media recovery lease fences
         if: matrix.suite == 'creative-deletion'
@@ -536,7 +540,7 @@ jobs:
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           src/modules/planning/infrastructure/brand-consumer.integration.test.ts
           --no-file-parallelism
-      - name: Identity actor preferences, membership, invitations and workspace recovery
+      - name: Identity actor provisioning, preferences, membership, invitations and workspace recovery
         if: matrix.suite == 'core'
         timeout-minutes: 6
         env:
@@ -562,6 +566,7 @@ jobs:
             src/modules/identity/application/actor-preferences.postgres.integration.test.ts \
             src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts \
             src/modules/identity/application/invitation-create.test.ts \
+            src/lib/auth/actor-canonical.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Opt-in actual public website extractor acceptance
         if: ${{ matrix.suite == 'core' && !cancelled() && steps.dependencies.outcome == 'success' }}
