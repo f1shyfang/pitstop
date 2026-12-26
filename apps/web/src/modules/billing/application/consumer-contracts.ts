@@ -81,7 +81,6 @@ function validateConfiguredInputSchema(
   input: Record<string, unknown>,
   rawSchema: unknown,
   rawOutputPolicy: unknown,
-  outputCount = 1,
 ): Record<string, unknown> {
   if (
     !plainRecord(rawSchema) ||
@@ -97,7 +96,7 @@ function validateConfiguredInputSchema(
     !Array.isArray(rawSchema.required) ||
     !plainRecord(rawOutputPolicy) ||
     rawOutputPolicy.mode !== "fixed" ||
-    rawOutputPolicy.outputCount !== outputCount ||
+    rawOutputPolicy.outputCount !== 1 ||
     Object.keys(rawOutputPolicy).some(
       (key) => key !== "mode" && key !== "outputCount",
     )
@@ -401,10 +400,11 @@ export async function issueConfiguredActionQuoteInTransaction<
       "A current approved paid subscription is required to quote generation",
     );
 
-  const units = approvedPrice(
-    subscription.snapshot,
-    input.action,
+  const { price, units } = approvedAction(subscription.snapshot, input.action);
+  validateConfiguredInputSchema(
     input.inputs,
+    price.inputSchema,
+    price.outputPolicy,
   );
   const canonicalInputs = canonicalize(input.inputs);
   if (Buffer.byteLength(canonicalInputs, "utf8") > 32 * 1024)
@@ -432,11 +432,7 @@ export async function issueConfiguredActionQuoteInTransaction<
   };
 }
 
-function approvedPrice(
-  snapshot: Snapshot,
-  actionName: string,
-  inputs: Record<string, unknown>,
-) {
+function approvedAction(snapshot: Snapshot, actionName: string) {
   const action =
     snapshot.pricedActions?.[actionName] ??
     (actionName === "creative.static" || actionName === "creative.video"
@@ -470,13 +466,7 @@ function approvedPrice(
       "The configured action is not included in the approved plan",
     );
 
-  validateConfiguredInputSchema(
-    inputs,
-    price.inputSchema,
-    price.outputPolicy,
-    actionName === "creative.social.generate" ? 3 : 1,
-  );
-  return units;
+  return { price, units };
 }
 
 async function persistQuote(
@@ -950,6 +940,40 @@ const socialActions = {
   validate: "creative.social.validate",
 } as const satisfies Record<SocialRequestKey["purpose"], string>;
 
+// The probe, quote and reserve must accept the same server-generated payload.
+// Testing a sample hash would let an enum restrict quotes to just that sample.
+const socialInputSchema = z.strictObject({
+  type: z.literal("object"),
+  additionalProperties: z.literal(false),
+  required: z.tuple([z.literal("requestHash")]),
+  properties: z.strictObject({
+    requestHash: z.strictObject({
+      type: z.literal("string"),
+      minLength: z.literal(64),
+      maxLength: z.literal(64),
+    }),
+  }),
+});
+const socialOutputPolicy = z.strictObject({
+  mode: z.literal("fixed"),
+  outputCount: z.union([z.literal(1), z.literal(3)]),
+});
+
+function socialPrice(
+  snapshot: Snapshot,
+  action: (typeof socialActions)[keyof typeof socialActions],
+) {
+  const { price, units } = approvedAction(snapshot, action);
+  const output = socialOutputPolicy.safeParse(price.outputPolicy);
+  if (
+    !socialInputSchema.safeParse(price.inputSchema).success ||
+    !output.success ||
+    output.data.outputCount !== (action === socialActions.full ? 3 : 1)
+  )
+    unavailable("The social request or output policy is invalid");
+  return units;
+}
+
 export interface SocialBilling {
   billing_social_actions(
     tx: AppTx,
@@ -1129,9 +1153,7 @@ export function createSocialBillingPort(
       if (!isCurrentPaidSubscription(sub)) return [];
       try {
         for (const action of new Set(Object.values(socialActions))) {
-          const units = approvedPrice(sub.snapshot, action, {
-            requestHash: "0".repeat(64),
-          });
+          const units = socialPrice(sub.snapshot, action);
           if (units > BigInt(account.available)) return [];
         }
       } catch (error) {
@@ -1147,7 +1169,7 @@ export function createSocialBillingPort(
       const sub = await currentSubscription(tx, scope.accountId);
       if (!isCurrentPaidSubscription(sub))
         unavailable("Social pricing is unavailable");
-      const units = approvedPrice(sub.snapshot, intent.action, intent.inputs);
+      const units = socialPrice(sub.snapshot, intent.action);
       const quote = await persistQuote(
         tx,
         context,
@@ -1188,7 +1210,7 @@ export function createSocialBillingPort(
       const sub = await currentSubscription(tx, scope.accountId);
       if (!isCurrentPaidSubscription(sub))
         unavailable("Social pricing is unavailable");
-      const cost = approvedPrice(sub.snapshot, intent.action, intent.inputs);
+      const cost = socialPrice(sub.snapshot, intent.action);
       const reservation = await ledger.reserveInTransaction(tx, context, {
         action: intent.action,
         idempotencyKey: intent.idempotencyKey,
