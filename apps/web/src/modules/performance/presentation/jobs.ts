@@ -17,6 +17,7 @@ import {
   runPersistedConsentJob,
 } from "../infrastructure/consent-jobs";
 import { createDefaultMetricsRuntime } from "../infrastructure/metrics-runtime";
+import { listPlanningReceiptRepairs } from "../infrastructure/planning-receipt-recovery";
 import {
   assertConfiguredMetricsDispatch,
   listRetentionWorkspaceScopes,
@@ -78,6 +79,13 @@ export const performanceJobAuthority: PerformanceJobCapabilityPort = {
       workspaceId: String(row.workspace_id),
       initiatorUserId: String(row.initiator_user_id),
     }));
+  },
+  listPlanningReceiptRepairs(capability, limit, deadline) {
+    return listPlanningReceiptRepairs(
+      capability as ServiceCapability,
+      limit,
+      deadline,
+    );
   },
   async listRetentionScopes(capability, limit, deadline) {
     assertServiceCapability(

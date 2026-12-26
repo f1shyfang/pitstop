@@ -269,3 +269,28 @@ describe("Brand quote handler", () => {
     );
   });
 });
+
+it("preserves exact disabled catalog modes without a capability adapter", async () => {
+  const { handler, identity } = makeHandler({ order: [] });
+  const response = await handler.GETCapabilities(
+    new Request("https://app.test/api/creative/capabilities"),
+  );
+  expect(response.status).toBe(200);
+  expect(identity.withWorkspaceRead).toHaveBeenCalledOnce();
+  const capabilities = (await response.json()).data.capabilities;
+  expect(capabilities).toHaveLength(47);
+  expect(capabilities).toContainEqual(
+    expect.objectContaining({
+      formatKey: "wall-of-text",
+      modeKey: "image",
+      available: false,
+    }),
+  );
+  expect(capabilities).toContainEqual(
+    expect.objectContaining({
+      formatKey: "custom",
+      modeKey: "image",
+      available: false,
+    }),
+  );
+});

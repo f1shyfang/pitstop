@@ -1,4 +1,3 @@
-import { formats as studioFormats } from "@/components/fastlane/data";
 import { getDb } from "@/lib/db";
 import {
   requireServiceCapability,
@@ -33,6 +32,7 @@ import type {
   CreativeIdentityPort,
   CreativeRepository,
 } from "../domain/contracts";
+import { studioCapabilities } from "../domain/studio-catalog";
 import { createAnnotationHandlers } from "../presentation/annotation-handlers";
 import {
   createCreativeCollectionHandlers,
@@ -216,13 +216,33 @@ export function getCreativeRuntime() {
     const sql = createAppCreativeSql();
     const openAI = createOpenAIProviderFromEnv();
     const replicate = createReplicateProviderFromEnv();
-    const videoCapability = replicate.preflight({
-      operation: "video",
+    const videoMetadata = {
+      operation: "video" as const,
       model: "replicate-video",
       clientReference: "creative:capability-metadata",
       prompt: "Validate configured capability metadata",
+    };
+    const videoCapability = replicate.preflight({
+      ...videoMetadata,
       options: {},
     });
+    // Local preflight limits the public controls to options the configured
+    // video adapter accepts under their exact Studio names.
+    const videoOptions = Object.entries({
+      aspectRatio: "9:16",
+      language: "en",
+      durationSeconds: 15,
+      captionStyle: "Classic",
+      mentionBrand: true,
+    }).flatMap(([key, value]) =>
+      videoCapability.ok &&
+      replicate.preflight({
+        ...videoMetadata,
+        options: { [key]: value },
+      }).ok
+        ? [key]
+        : [],
+    );
     const privateStorage = (() => {
       try {
         return createR2PrivateMediaStorageFromEnv();
@@ -392,77 +412,23 @@ export function getCreativeRuntime() {
           };
         },
         async list() {
-          const models = openAI
-            .capabilities()
-            .filter(
-              (capability) =>
-                capability.model === OPENAI_BRAND_IMAGE_MODEL_KEY &&
-                capability.operation === "image",
-            )
-            .map((capability) => ({
-              id: capability.model,
-              label: "Brand reference image",
-              operation: capability.operation,
-            }));
-          if (videoCapability.ok)
-            models.push(
-              ...replicate
-                .capabilities()
-                .filter(
-                  (capability) =>
-                    capability.operation === "video" &&
-                    capability.model === "replicate-video",
-                )
-                .map((capability) => ({
-                  id: capability.model,
-                  label: "Configured video",
-                  operation: capability.operation,
-                })),
-            );
-          return studioFormats.flatMap((format) => {
-            const formatKey = format.slug.split("?")[0];
-            const modeKeys =
-              formatKey === "ai"
-                ? ["ai:image", "ai:video"]
-                : formatKey === "wall-of-text"
-                  ? ["image"]
-                  : formatKey === "slideshow"
-                    ? ["slideshow"]
-                    : ["video"];
-            return modeKeys.map((modeKey) => {
-              const operation =
-                modeKey === "ai:image" || modeKey === "image"
-                  ? "image"
-                  : "video";
-              const supportedModels = models.filter(
-                (model) => model.operation === operation,
-              );
-              const available =
-                terminalConfigured &&
-                formatKey === "ai" &&
-                (modeKey === "ai:image" || modeKey === "ai:video") &&
-                supportedModels.length > 0;
-              return {
-                formatKey,
-                modeKey,
-                available,
-                ...(available
-                  ? {}
-                  : {
-                      reason:
-                        formatKey === "wall-of-text"
-                          ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
-                          : formatKey === "ai" && modeKey === "ai:image"
-                            ? "Image generation is not configured for this workspace."
-                            : formatKey === "ai" && modeKey === "ai:video"
-                              ? "Video generation is not configured for this workspace."
-                              : "This generation format is unavailable.",
-                    }),
-                models: supportedModels,
-                options: [],
-              };
-            });
-          });
+          const image = {
+            id: OPENAI_BRAND_IMAGE_MODEL_KEY,
+            label: "Brand reference image",
+            operation: "image" as const,
+          };
+          const video = {
+            id: "replicate-video",
+            label: "Configured video",
+            operation: "video" as const,
+          };
+          return studioCapabilities(
+            [image, video].filter(
+              ({ operation, id }) =>
+                providerFor({ operation, model: id }) !== null,
+            ),
+            videoOptions,
+          );
         },
       },
       billing: createGenerationBillingAdapter(mediaBilling),
