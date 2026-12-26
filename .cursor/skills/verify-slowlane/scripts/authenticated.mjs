@@ -16,6 +16,11 @@ import { verifyInstagramCompatibleScheduling } from "./instagram/scheduling.mjs"
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
 import { verifyPilotUsage } from "./pilot-usage.mjs";
 import {
+  archiveApprovedBrief,
+  challengeApprovedBrief,
+  changeCalendarSchedule,
+} from "./planning-publishing-followup.mjs";
+import {
   verifyPublishingConnections,
   verifyServiceHttpAuthentication,
 } from "./publishing-connections.mjs";
@@ -161,6 +166,13 @@ async function action(label, fn, target = page) {
   });
   await fn();
   actions.push({ label, phase: "after", path: new URL(target.url()).pathname });
+}
+function requirePassed(id) {
+  if (!results.some((entry) => entry.id === id && entry.status === "passed")) {
+    const blocked = Error(`Required journey did not pass: ${id}`);
+    blocked.blocked = true;
+    throw blocked;
+  }
 }
 async function test(id, fn) {
   const focus = process.env.VERIFY_FOCUS;
@@ -781,12 +793,20 @@ try {
         "Owned controlled R2 SDK bytes and browser transport; no live R2 request.",
     });
   });
+  const goalText = "Reach first-time marketers with useful launch advice";
+  const manualAngles = Array.from({ length: 5 }, (_, index) => ({
+    name: `Angle ${runId} ${index + 1}`,
+    description: `Distinct verified proposition ${index + 1}`,
+    provenance: "manual",
+  }));
+  const campaignPath = () => new URL(campaignURL).pathname;
+  const campaignDetail = () =>
+    api(`/api/planning/campaigns/${campaignPath().split("/").pop()}`);
+  let selectedAngles, reviewTab;
   await test("planning-create-audience-campaign", async () => {
     await page.goto(`${state.url}/strategy`);
     await button("Change").click();
-    await textbox("Goal").fill(
-      "Reach first-time marketers with useful launch advice",
-    );
+    await textbox("Goal").fill(goalText);
     await button("Save goal").click();
     await expect(textbox("Goal")).not.toBeVisible();
     await link("New campaign").click();
@@ -812,15 +832,17 @@ try {
   await test("planning-five-angles-persist", async () => {
     if (!campaignURL) throw Error("campaign creation failed");
     await page.goto(campaignURL);
-    for (let i = 1; i <= 5; i++) {
-      const name = `Angle ${runId} ${i}`;
+    for (const [index, { name, description }] of manualAngles.entries()) {
+      await expect(button("Save and continue")).toBeDisabled();
       await textbox("Angle name").fill(name);
-      await textbox("What it says").fill(`Distinct verified proposition ${i}`);
-      await action(`Add angle ${i}`, () => button("Add angle").click());
+      await textbox("What it says").fill(description);
+      await action(`Add angle ${index + 1}`, () => button("Add angle").click());
       const check = page.getByRole("checkbox", { name: new RegExp(name) });
       await expect(check).toBeVisible();
-      await check.check();
+      await expect(check).toBeChecked();
+      await expect(check).toBeEnabled();
     }
+    await expect(button("Save and continue")).toBeEnabled();
     await capture("five-angles-before-save");
     await action("Save and continue", () =>
       button("Save and continue").click(),
@@ -838,19 +860,24 @@ try {
         exact: true,
       }),
     ).toBeVisible();
-    const detail = await api(
-      "/api/planning/campaigns/" +
-        new URL(campaignURL).pathname.split("/").pop(),
-    );
+    const detail = await campaignDetail();
+    const angles = await api(`/api/planning/angles?audienceId=${audienceId}`);
     await saveRead("campaign-five-angles", detail);
-    if (
-      detail.angleIds?.length !== 5 ||
-      new Set(detail.angleIds).size !== 5 ||
-      detail.audienceId !== audienceId
-    )
-      throw Error("Five distinct selected angles/audience did not persist");
+    await saveRead("manual-angles", angles);
+    expect(detail).toMatchObject({
+      audienceId,
+      currentStep: 2,
+      state: "draft",
+    });
+    expect(new Set(detail.angleIds).size).toBe(5);
+    selectedAngles = detail.angleIds.map((id) =>
+      angles.items.find((item) => item.id === id),
+    );
+    expect(selectedAngles).toMatchObject(
+      manualAngles.map((angle) => ({ ...angle, audienceId, active: true })),
+    );
   });
-  await test("planning-review-completion", async () => {
+  await test("planning-review-draft-resume", async () => {
     if (!campaignURL) throw Error("campaign missing");
     await page.goto(campaignURL);
     await button("organic").click();
@@ -887,11 +914,72 @@ try {
     await expect(
       page.getByRole("heading", { name: "Review your draft", exact: true }),
     ).toBeVisible();
-    await button("Save draft").click();
+    const choices = page.locator(".planner-step dl dd");
+    const verifyChoices = async () => {
+      await expect(choices).toHaveCount(8);
+      await expect(choices.nth(0)).toHaveText(goalText);
+      await expect(choices.nth(1)).toHaveText(audienceName);
+      await expect(choices.nth(2).getByRole("listitem")).toContainText(
+        manualAngles.map(({ name, description }) => `${name}: ${description}`),
+      );
+      await expect(choices.nth(3)).toHaveText("organic");
+      if (producer) {
+        await expect(choices.nth(4)).toContainText(
+          controlledInstagram
+            ? "Controlled browser Page"
+            : "Synthetic YouTube channel",
+        );
+      }
+      await expect(choices.nth(5)).toHaveText("mix");
+      await expect(choices.nth(6)).toHaveText("three_weekly");
+      await expect(choices.nth(7)).toHaveText("On");
+    };
+    await verifyChoices();
+    await capture("review-ordered-draft");
+    const [saved] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "PATCH" &&
+          new URL(r.url()).pathname ===
+            `/api/planning/campaigns/${campaignPath().split("/").pop()}`,
+      ),
+      action("Save draft at Review", () => button("Save draft").click()),
+    ]);
+    expect(saved.status()).toBe(200);
+    const { version } = (await saved.json()).data;
+    await page.goto(`${state.url}/strategy`);
+    const draftLink = page.locator(`a[href="${campaignPath()}"]`);
+    await expect(draftLink).toContainText(`draft · version ${version}`);
+    await capture("campaign-draft-list");
+    await action("Resume saved draft from Strategy", () => draftLink.click());
+    await page.waitForURL(campaignURL);
+    await verifyChoices();
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "Review your draft", exact: true }),
-    ).toBeVisible();
+    await verifyChoices();
+    const detail = await campaignDetail();
+    await saveRead("resumed-draft", detail);
+    expect(detail).toMatchObject({
+      state: "draft",
+      version,
+      audienceId,
+      currentStep: 5,
+      objectiveText: goalText,
+      channel: "organic",
+      format: "mix",
+      pace: "three_weekly",
+      spokenCaptions: true,
+      angleIds: selectedAngles.map((angle) => angle.id),
+    });
+    if (producer?.accountId) {
+      expect(detail.accountRefs).toMatchObject([
+        { kind: "organic", id: producer.accountId },
+      ]);
+    }
+  });
+  await test("planning-review-completion", async () => {
+    if (!campaignURL) throw Error("campaign missing");
+    await page.goto(campaignURL);
+    await expect(button("Submit brief for review")).toBeEnabled();
     const profile = await api(`/api/brand/${workspaceId}/profile`);
     await saveRead("brand-profile-before-review", profile);
     const responsePromise = page.waitForResponse(
@@ -920,32 +1008,75 @@ try {
         new URL(campaignURL).pathname.split("/").pop(),
     );
     await saveRead("planning-review-state", saved);
-    if (
-      response.status() === 503 &&
-      body.error?.code === "PROVIDER_UNAVAILABLE"
-    ) {
-      await expect(
-        page.locator("[role=alert]").filter({
-          hasText:
-            "Current audience, angle, and Publishing account validation is unavailable.",
-        }),
-      ).toBeVisible();
-      if (saved.state !== "draft")
-        throw Error("Rejected review advanced beyond draft");
-      const blocked = Error(
-        "Brand reference verified. Review remains blocked by the unbound production createVerifiedSnapshot adapter (503); draft retained.",
-      );
-      blocked.blocked = true;
-      throw blocked;
-    }
     if (response.status() !== 200)
       throw Error(
         `Brief review failed: HTTP ${response.status()} ${JSON.stringify(body.error)}`,
       );
-    if (saved.state !== "review")
-      throw Error("Review transition did not persist");
+    expect(saved.state).toBe("review");
+    expect(saved.reviewBriefId).toBeTruthy();
+    expect(saved.reviewBriefId).toBe(body.data.briefId);
+    const brief = await api(`/api/planning/briefs/${saved.reviewBriefId}`);
+    await saveRead("immutable-brief", brief);
+    expect(brief).toMatchObject({
+      id: saved.reviewBriefId,
+      campaignId: saved.id,
+      sourceCampaignVersion: submitted.expectedVersion,
+      brandKnowledgeRevision: profile.revision,
+      snapshot: {
+        audience: { id: audienceId, label: audienceName },
+        objective: { text: goalText },
+        angles: manualAngles.map((angle, i) => ({
+          ...angle,
+          id: saved.angleIds[i],
+        })),
+        accounts: saved.accountRefs,
+        channel: saved.channel,
+        format: saved.format,
+        pace: saved.pace,
+        spokenCaptions: saved.spokenCaptions,
+      },
+    });
+    await expect(
+      page.getByRole("heading", { name: "Brief submitted for review" }),
+    ).toBeVisible();
+    await expect(page.locator(".planner-step ol li strong")).toHaveText(
+      manualAngles.map((angle) => angle.name),
+    );
+    await capture("brief-before-navigation");
+    await page.goto(`${state.url}/home`);
+    await expect(
+      page.getByRole("heading", { name: "1 campaign brief to review" }),
+    ).toBeVisible();
+    await capture("home-needs-review");
+    await action("Open Strategy from Home", () =>
+      link("Open Strategy").click(),
+    );
+    await link("Calendar").click();
+    const queue = page.getByRole("region", { name: "Undated review queue" });
+    const queued = queue.locator(`a[href="${campaignPath()}"]`);
+    await expect(queued).toBeVisible();
+    await page.reload();
+    await expect(queued).toBeVisible();
+    await expect(queue).toContainText(`Revision ${brief.revision}`);
+    const queuedBriefs = await api("/api/planning/review-queue?view=calendar");
+    await saveRead("review-queue", queuedBriefs);
+    expect(queuedBriefs.items).toMatchObject([
+      { id: brief.id, campaignId: saved.id },
+    ]);
+    await capture("calendar-review-queue");
+    await action("Open queued brief", () => queued.click());
+    await page.waitForURL(campaignURL);
+    await page.reload();
+    await expect(
+      page.getByText(
+        `Immutable brief revision ${brief.revision} from campaign version ${brief.sourceCampaignVersion}`,
+        { exact: false },
+      ),
+    ).toBeVisible();
+    expect(await api(`/api/planning/briefs/${brief.id}`)).toEqual(brief);
   });
   await test("planning-approval-availability", async () => {
+    requirePassed("planning-review-completion");
     if (!campaignURL) throw Error("campaign missing");
     await page.goto(campaignURL);
     const saved = await api(
@@ -960,13 +1091,62 @@ try {
       blocked.blocked = true;
       throw blocked;
     }
-    await action("Approve brief", () => button("Approve brief").click());
+    if (state.publishing_reschedule) {
+      reviewTab = await context.newPage();
+      reviewTab.setDefaultTimeout(browserTimeout);
+      await reviewTab.goto(campaignURL);
+      await expect(
+        reviewTab.getByRole("button", { name: "Approve brief" }),
+      ).toBeEnabled();
+    }
+    const [approval] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname ===
+            `/api/planning/campaigns/${saved.id}/approve`,
+      ),
+      action("Approve brief", () => button("Approve brief").click()),
+    ]);
+    expect(approval.status()).toBe(200);
+    expect(approval.request().postDataJSON()).toMatchObject({
+      expectedVersion: saved.version,
+      briefId: saved.reviewBriefId,
+    });
+    await expect(
+      page.getByRole("heading", { name: "Brief approved" }),
+    ).toBeVisible();
     await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Brief approved" }),
+    ).toBeVisible();
     const approved = await api(`/api/planning/campaigns/${saved.id}`);
     await saveRead("approved-campaign", approved);
     expect(approved.state).toBe("approved");
     expect(approved.reviewBriefId).toBe(saved.reviewBriefId);
   });
+  // Compiling another route in next dev may reload the original review tab.
+  // Challenge the stale approval before navigating away from Planning.
+  if (state.publishing_reschedule) {
+    await test("planning-revise-reject-stale", async () => {
+      try {
+        requirePassed("planning-approval-availability");
+        if (!reviewTab) throw Error("Missing original brief review tab");
+        await challengeApprovedBrief({
+          page,
+          reviewTab,
+          expect,
+          api,
+          action,
+          capture,
+          saveRead,
+          campaignDetail,
+        });
+      } finally {
+        await reviewTab?.close();
+      }
+    });
+  }
   await test("planning-audience-entry-incomplete-calendar", async () => {
     if (!audienceId) throw Error("audience missing");
     await page.goto(`${state.url}/strategy/${audienceId}/plan`);
@@ -1015,6 +1195,8 @@ try {
   });
   if (!controlledInstagram) {
     await test("publishing-review-confirm-calendar", async () => {
+      if (state.publishing_reschedule)
+        requirePassed("planning-revise-reject-stale");
       if (!producer)
         throw Error(
           "Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey",
@@ -1114,7 +1296,16 @@ try {
           .click(),
       );
       const reviewed = await (await reviewReply).json();
-      expect(reviewed.data.snapshot.campaignId).toBe(campaignId);
+      expect(reviewed.data.snapshot).toMatchObject({
+        campaignId,
+        accountId: producer.accountId,
+        mode: "youtube_shorts",
+        audience: "public",
+        disclosures: ["synthetic_media"],
+        timeZone: "UTC",
+        providerOptions: { madeForKids: false, notifySubscribers: false },
+      });
+      expect(reviewed.data.snapshot.scheduledAt.slice(0, 16)).toBe(local);
       expect(reviewed.data.snapshot.caption).toBe(
         "Edited launch announcement — approved for the selected channel",
       );
@@ -1155,6 +1346,8 @@ try {
         .getByRole("combobox", { name: "Display timezone" })
         .selectOption("UTC");
       const date = scheduledPlacement.scheduledAt.slice(0, 10);
+      if (date.slice(0, 7) !== new Date().toISOString().slice(0, 7))
+        await page.getByTitle("Next month").click();
       const day = page.getByRole("button", {
         name: new RegExp(`^${date}(, Today)?$`),
       });
@@ -1230,6 +1423,33 @@ try {
       status: "not-run",
       reason:
         "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied.",
+    });
+  }
+  if (state.publishing_reschedule) {
+    await test("publishing-calendar-reschedule-cancel", async () => {
+      requirePassed("publishing-review-confirm-calendar");
+      await changeCalendarSchedule({
+        page,
+        expect,
+        api,
+        action,
+        capture,
+        saveRead,
+        scheduledPlacement,
+        workspaceId,
+      });
+    });
+    await test("planning-archive-read-only", async () => {
+      requirePassed("planning-revise-reject-stale");
+      requirePassed("publishing-calendar-reschedule-cancel");
+      await archiveApprovedBrief({
+        page,
+        expect,
+        action,
+        saveRead,
+        campaignURL,
+        campaignDetail,
+      });
     });
   }
   await test("relay-home-send-reopen", async () => {
@@ -1435,7 +1655,9 @@ try {
       storage: producer
         ? "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked"
         : "omitted",
-      publishing: "durable future job only; no worker or live social dispatch",
+      publishing: state.publishing_reschedule
+        ? "isolated future schedule, rescheduling and cancellation enabled; no worker or live social dispatch"
+        : "durable future job only; no worker or live social dispatch",
     },
     focus: process.env.VERIFY_FOCUS || "all",
     notRun: ["external media generation/publication"],
