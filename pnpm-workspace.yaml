@@ -11,5 +11,5 @@ minimumReleaseAgeExclude:
   - "@ai-sdk/react@4.0.160"
 
 overrides:
-  # cli-config 0.3.1 pins Zod 4.1.11, affected by GHSA-mrhx-c7xc-m3w5.
-  "@vercel/cli-config@0.3.1>zod": 4.6.7
+  # cli-config 0.3.1 bundles vulnerable Zod in its public entry point (GHSA-mrhx-c7xc-m3w5).
+  "@vercel/oidc@4.0.0>@vercel/cli-config": 0.3.8
