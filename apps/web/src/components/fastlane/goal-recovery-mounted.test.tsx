@@ -111,7 +111,7 @@ function bootstrap() {
 }
 function setup(
   objective: (init?: RequestInit) => Promise<Response>,
-  brand = () =>
+  brand: () => Response | Promise<Response> = () =>
     response({ workspaceId: fixture.identity.workspace, fields: {} }),
 ) {
   const paths: string[] = [];
@@ -223,9 +223,10 @@ describe("Goal recovery with mounted Identity and Planning transport", () => {
   ])(
     "keeps free text without presets for an empty or mismatched Brand profile %#",
     async (profile) => {
+      const reply = Promise.withResolvers<Response>();
       const paths = setup(
         async () => response(null),
-        () => response(profile),
+        () => reply.promise,
       );
       render(
         <WorkspaceProvider>
@@ -234,13 +235,14 @@ describe("Goal recovery with mounted Identity and Planning transport", () => {
       );
       await open();
       expect(paths).toContain("/api/brand/workspace-a/profile");
+      await act(async () => reply.resolve(response(profile)));
       expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
         "value",
         "Mine",
       );
       expect(
-        screen.queryByRole("button", { name: /Get more|Grow awareness/ }),
-      ).toBeNull();
+        screen.queryAllByRole("button", { name: /Get more|Grow awareness/ }),
+      ).toHaveLength(0);
     },
   );
   it("reviews real 409 envelopes and saves only after explicit review at the new CAS version", async () => {
