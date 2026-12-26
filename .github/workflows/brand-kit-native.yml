@@ -237,6 +237,7 @@ jobs:
             src/modules/intelligence/infrastructure/erasure-suppression.postgres.integration.test.ts \
             src/modules/intelligence/infrastructure/content-retention.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/calendar-read.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
             src/modules/planning/infrastructure/relay-worker-recovery.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept

@@ -1,6 +1,6 @@
 # Performance consumer contracts and wiring status
 
-This file records the exact consumer types exported by this branch and the runtime owner bindings still required. Names/signatures below mirror the current TypeScript sources. Billing now resolves analytics access through its approved catalog on the caller's AppTx; Publishing source/placement implementations and Identity's erasure hook remain upstream runtime work.
+This file records the exact consumer types exported by this branch and the runtime owner bindings still required. Names/signatures below mirror the current TypeScript sources. Billing now resolves analytics access through its approved catalog on the caller's AppTx; Publishing verifies YouTube placements for signed touchpoint imports. Advertising placement authority remains open.
 
 ## Billing entitlement
 
@@ -43,10 +43,10 @@ type PerformanceConnectionLookupPort = {
 Performance exports `PerformancePlacementPort` from `domain/contracts.ts`:
 
 ```ts
-assertPlacement(context: PerformanceActorContext, placementId: string): Promise<void>;
+assertPlacements(context: PerformanceActorContext, sourceId: string, clicks: readonly {placementId: string; clickedAt: Date}[]): Promise<void>;
 ```
 
-Publishing/Advertising must verify the stable placement is in the actor's active workspace connection. The handler returns 503 for touchpoint imports until this resolver is supplied.
+The signed touchpoint handler uses the current workspace owner service context to verify the configured YouTube Analytics account and credential binding under the import transaction. Publishing checks every distinct placement against the current approved, published YouTube Shorts snapshot on that account. Approval, scheduled time and the local observation of a public result must precede or match the click time. The YouTube worker stamps the published placement with the database clock. This conservative bound can exclude clicks while public confirmation is pending. An unknown or unrelated placement rejects the entire batch. Coverage-only imports still require an active binding. Sources without a supported placement authority, including Meta, remain unavailable (503). Operators must supply a matching source token namespace and grant. This path does not provision an external event producer.
 
 ## Conversion and touchpoint imports
 
