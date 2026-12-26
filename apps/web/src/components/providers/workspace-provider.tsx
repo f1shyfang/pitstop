@@ -16,6 +16,7 @@ import type {
   WorkspaceSummary,
 } from "@/lib/api/contracts";
 import { ApiError, apiFetch, NetworkError } from "@/lib/client/api-fetch";
+import { WorkspaceRenameScope } from "@/modules/identity/client/workspace-rename-recovery";
 import { WorkspaceFence } from "./workspace-fence";
 
 export type WorkspaceState = {
@@ -614,7 +615,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     updatePreferenceVersion,
     current,
   };
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      <WorkspaceRenameScope identity={value} subject={authBinding.subject}>
+        {children}
+      </WorkspaceRenameScope>
+    </Context.Provider>
+  );
 }
 
 export function useWorkspace(): WorkspaceState {
