@@ -10,6 +10,14 @@ const videoAsset = {
   version: 1,
 };
 
+const slideshowInput = {
+  formatKey: "slideshow",
+  modeKey: "slideshow",
+  operation: "video" as const,
+  prompt: "First slide: Café.\nSecond slide:  Take a seat.",
+  media: [imageAsset],
+};
+
 describe("generation format input validation", () => {
   it("canonicalizes a supported AI image request without copying caller source references", () => {
     const result = validateGenerationFormatInput({
@@ -170,4 +178,102 @@ describe("generation format input validation", () => {
       }),
     ).toMatchObject({ ok: false });
   });
+
+  it.each(["Classic", "Outline", "Yellow Pop", "Off"])(
+    "preserves multiline slideshow copy and the %s caption setting",
+    (captionStyle) => {
+      expect(
+        validateGenerationFormatInput({
+          ...slideshowInput,
+          prompt: `  ${slideshowInput.prompt}  `,
+          options: { captionStyle, language: "fr" },
+        }),
+      ).toMatchObject({
+        ok: true,
+        value: {
+          prompt: slideshowInput.prompt,
+          options: { captionStyle, language: "fr" },
+          requiresMedia: true,
+        },
+      });
+    },
+  );
+
+  it.each([
+    ["durationSeconds", 15],
+    ["audio", null],
+    ["audio", false],
+    ["audio", { assetId: imageAsset.assetId, version: 2 }],
+  ])(
+    "rejects unsupported slideshow option %s even when explicitly empty",
+    (key, value) => {
+      expect(
+        validateGenerationFormatInput({
+          ...slideshowInput,
+          options: { [key]: value },
+        }),
+      ).toEqual({
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: `Option ${key} is not supported for this format mode.`,
+        },
+      });
+    },
+  );
+
+  it("rejects the same slideshow source selected both directly and inside a set", () => {
+    expect(
+      validateGenerationFormatInput({
+        ...slideshowInput,
+        sets: [
+          {
+            setId: "30000000-0000-4000-8000-000000000003",
+            version: 4,
+            members: [{ ...imageAsset, version: imageAsset.version + 1 }],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { message: "Duplicate media or set references are not allowed." },
+    });
+  });
+
+  it.each(["cutting-fruit", "on-a-walk", "netflix-documentary"])(
+    "preserves supplied words and caption settings in the %s video input",
+    (formatKey) => {
+      const options = {
+        captionStyle: "Off",
+        durationSeconds: 30,
+        language: "es",
+      };
+      expect(
+        validateGenerationFormatInput({
+          formatKey,
+          modeKey: "video",
+          operation: "video",
+          prompt: "¡Hola!\nA second line.",
+          options,
+        }),
+      ).toMatchObject({
+        ok: true,
+        value: { formatKey, prompt: "¡Hola!\nA second line.", options },
+      });
+      expect(
+        validateGenerationFormatInput({
+          formatKey,
+          modeKey: "video",
+          operation: "video",
+          prompt: "¡Hola!\nA second line.",
+          options: { ...options, audio: true },
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: {
+          message: "Option audio is not supported for this format mode.",
+        },
+      });
+    },
+  );
 });
