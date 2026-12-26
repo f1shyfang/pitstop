@@ -163,6 +163,9 @@ function MetricsSourceControl({
 }) {
   const workspace = useWorkspace(),
     request = usePerformanceRequest();
+  const readSources = usePerformanceRequest("resource-denied");
+  const readSourcesRef = useRef(readSources);
+  readSourcesRef.current = readSources;
   const requestRef = useRef(request);
   requestRef.current = request;
   const guard = useRef(scopeCurrent);
@@ -192,6 +195,10 @@ function MetricsSourceControl({
       ]) === JSON.stringify(expected.current)
     );
   }, [enabled]);
+  const [accessDenied, setAccessDenied] = useState(false);
+  // Owners can read sources while account access is separately unavailable.
+  // A successful concurrent source read must not cause an automatic retry.
+  const [optionsUnavailable, setOptionsUnavailable] = useState(false);
   const [sources, setSources] = useState<Source[]>([]),
     [sourceCursor, setSourceCursor] = useState<string | null>(null),
     [options, setOptions] = useState<Option[]>([]),
@@ -261,7 +268,7 @@ function MetricsSourceControl({
       }
       try {
         const parsed = pageSchema.safeParse(
-          await requestRef.current<unknown>(
+          await readSourcesRef.current<unknown>(
             cursorValue
               ? `${sourcesPath}?cursor=${encodeURIComponent(cursorValue)}`
               : sourcesPath,
@@ -353,12 +360,30 @@ function MetricsSourceControl({
               ],
         );
         setSourceCursor(result.nextCursor);
+        setAccessDenied(false);
         setListPhase("ready");
         setLastRead(sequence);
       } catch (error) {
         if (valid()) {
           setListPhase("error");
           setLastRead(0);
+          if (
+            error instanceof ApiError &&
+            (error.status === 403 || error.status === 404)
+          ) {
+            setSources([]);
+            setSourceCursor(null);
+            optionEpoch.current++;
+            setAccessDenied(true);
+            setMessage("");
+            setOptions([]);
+            setCursor(null);
+            setAccount("");
+            setListError(
+              "Source access is unavailable. Refresh sources to try again.",
+            );
+            return;
+          }
           setListError(
             error instanceof Error
               ? error.message
@@ -390,9 +415,9 @@ function MetricsSourceControl({
     setOptions([]);
     setAccount("");
     setCursor(null);
-    if (!canManage) return;
+    if (!canManage || accessDenied || optionsUnavailable) return;
     const controller = new AbortController();
-    requestRef
+    readSourcesRef
       .current<{ items: Option[]; nextCursor: string | null }>(
         `/api/workspaces/:workspaceId/performance/source-options?provider=${provider}`,
         { signal: controller.signal },
@@ -409,28 +434,25 @@ function MetricsSourceControl({
           setCursor(result.nextCursor);
         }
       })
-      .catch((error) => {
+      .catch(() => {
         if (
           current() &&
           !controller.signal.aborted &&
           epoch === optionEpoch.current
         )
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : "Account choices unavailable",
-          );
+          setOptionsUnavailable(true);
       });
     return () => controller.abort();
-  }, [provider, canManage, current]);
+  }, [provider, canManage, current, accessDenied, optionsUnavailable]);
   async function loadMore() {
     if (!current() || !cursor || busyRef.current || intentRef.current) return;
     const selectedProvider = provider,
       epoch = optionEpoch.current;
+    setMessage("");
     busyRef.current = true;
     setBusy(true);
     try {
-      const result = await requestRef.current<{
+      const result = await readSourcesRef.current<{
         items: Option[];
         nextCursor: string | null;
       }>(
@@ -454,12 +476,17 @@ function MetricsSourceControl({
       ]);
       setCursor(result.nextCursor);
     } catch (error) {
-      if (current() && epoch === optionEpoch.current)
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Account choices unavailable",
-        );
+      if (!current() || epoch !== optionEpoch.current) return;
+      if (
+        error instanceof ApiError &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        setOptionsUnavailable(true);
+        setOptions([]);
+        setCursor(null);
+        setAccount("");
+      } else
+        setMessage("Could not load more accounts. Try More accounts again.");
     } finally {
       if (current()) {
         busyRef.current = false;
@@ -753,6 +780,7 @@ function MetricsSourceControl({
               onChange={(event) => {
                 setMessage("");
                 setAccount("");
+                setOptionsUnavailable(false);
                 setProvider(event.target.value as "youtube" | "meta");
               }}
             >
@@ -815,7 +843,10 @@ function MetricsSourceControl({
       <button
         type="button"
         disabled={reading || intent?.phase === "pending" || !enabled}
-        onClick={() => void loadSources()}
+        onClick={() => {
+          setOptionsUnavailable(false);
+          void loadSources();
+        }}
       >
         Refresh sources
       </button>
@@ -826,6 +857,11 @@ function MetricsSourceControl({
         <p role="status">Loading Analytics sources…</p>
       )}
       {listError && <p role="alert">{listError}</p>}
+      {canManage && optionsUnavailable && !accessDenied && (
+        <p role="status">
+          Account choices are unavailable. Refresh sources to try again.
+        </p>
+      )}
       {intent && (
         <section aria-label="Source command recovery">
           <p>

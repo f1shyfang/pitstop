@@ -4,9 +4,16 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import {
+  captureAllocation,
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/test/capture-native.test-fixture";
+
+const canonical = captureAllocation();
 const TEST_DATABASE = "slowlane_test_provisioning_projection_20261026";
 const connectionString =
-  process.env.SLOWLANE_PROVISIONING_PROJECTION_DATABASE_URL;
+  canonical ?? process.env.SLOWLANE_PROVISIONING_PROJECTION_DATABASE_URL;
 const expectedDatabaseOid =
   process.env.SLOWLANE_PROVISIONING_PROJECTION_EXPECTED_DATABASE_OID;
 const native = describe.skipIf(!connectionString)(
@@ -17,7 +24,8 @@ const native = describe.skipIf(!connectionString)(
     let observer: ReturnType<typeof postgres> | undefined;
     let barriers: ReturnType<typeof postgres> | undefined;
     let schemaCreated = false;
-    const schema = `provisioning_capture_${randomUUID().replaceAll("-", "")}`;
+    let fixture: ResearchFixture | undefined;
+    let schema = `provisioning_capture_${randomUUID().replaceAll("-", "")}`;
     const appName = `provisioning-capture-${schema.slice(-16)}`;
     const appUrl = () => {
       if (!connectionString)
@@ -33,24 +41,6 @@ const native = describe.skipIf(!connectionString)(
         throw new Error(
           "Native projection tests require the guarded database URL.",
         );
-      const url = new URL(connectionString);
-      if (
-        !["postgres:", "postgresql:"].includes(url.protocol) ||
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
-        url.username !== "slowlane_test" ||
-        url.pathname !== `/${TEST_DATABASE}` ||
-        url.search ||
-        url.hash
-      )
-        throw new Error(
-          "Projection tests require the exact loopback database, role, port, and a URL without query or fragment.",
-        );
-      if (!expectedDatabaseOid || !/^[1-9]\d*$/.test(expectedDatabaseOid))
-        throw new Error(
-          "Projection tests require a positive root-verified database OID.",
-        );
-
       const baseOptions = {
         max: 1,
         prepare: false,
@@ -62,16 +52,38 @@ const native = describe.skipIf(!connectionString)(
         },
         onnotice: () => {},
       } as const;
-      admin = postgres(connectionString, baseOptions);
-      const [identity] = await admin<
-        {
-          database_name: string;
-          database_oid: string;
-          database_owner: string;
-          current_role: string;
-          version_num: number;
-        }[]
-      >`
+      if (canonical) {
+        fixture = await openResearchFixture(canonical);
+        schema = fixture.namespace;
+      } else {
+        const url = new URL(connectionString);
+        if (
+          !["postgres:", "postgresql:"].includes(url.protocol) ||
+          url.hostname !== "127.0.0.1" ||
+          url.port !== "55432" ||
+          url.username !== "slowlane_test" ||
+          url.pathname !== `/${TEST_DATABASE}` ||
+          url.search ||
+          url.hash
+        )
+          throw new Error(
+            "Projection tests require the exact loopback database, role, port, and a URL without query or fragment.",
+          );
+        if (!expectedDatabaseOid || !/^[1-9]\d*$/.test(expectedDatabaseOid))
+          throw new Error(
+            "Projection tests require a positive root-verified database OID.",
+          );
+
+        admin = postgres(connectionString, baseOptions);
+        const [identity] = await admin<
+          {
+            database_name: string;
+            database_oid: string;
+            database_owner: string;
+            current_role: string;
+            version_num: number;
+          }[]
+        >`
         select current_database() as database_name,
           d.oid::text as database_oid,
           d.datdba::regrole::text as database_owner,
@@ -79,19 +91,20 @@ const native = describe.skipIf(!connectionString)(
           current_setting('server_version_num')::integer as version_num
         from pg_database d where d.datname=current_database()
       `;
-      if (
-        identity?.database_name !== TEST_DATABASE ||
-        identity.database_oid !== expectedDatabaseOid ||
-        identity.database_owner !== "slowlane_test" ||
-        identity.current_role !== "slowlane_test" ||
-        identity.version_num !== 180006
-      )
-        throw new Error(
-          "Projection test database identity, owner, role, OID, or PostgreSQL 18.6 version did not match the root-approved target.",
-        );
+        if (
+          identity?.database_name !== TEST_DATABASE ||
+          identity.database_oid !== expectedDatabaseOid ||
+          identity.database_owner !== "slowlane_test" ||
+          identity.current_role !== "slowlane_test" ||
+          identity.version_num !== 180006
+        )
+          throw new Error(
+            "Projection test database identity, owner, role, OID, or PostgreSQL 18.6 version did not match the root-approved target.",
+          );
 
-      await admin.unsafe(`create schema "${schema}"`);
-      schemaCreated = true;
+        await admin.unsafe(`create schema "${schema}"`);
+        schemaCreated = true;
+      }
       const appOptions = {
         ...baseOptions,
         max: 8,
@@ -118,6 +131,10 @@ const native = describe.skipIf(!connectionString)(
         },
       });
 
+      const [session] =
+        await db`SELECT current_schema() AS namespace,current_setting('application_name') AS app`;
+      expect(session).toEqual({ namespace: schema, app: appName });
+      if (fixture) return;
       for (let version = 0; version <= 12; version++) {
         const migrationNames = [
           "",
@@ -150,7 +167,7 @@ const native = describe.skipIf(!connectionString)(
           .filter(Boolean))
           await db.unsafe(statement);
       }
-    }, 60_000);
+    }, 120_000);
 
     async function closeDbModule() {
       try {
@@ -173,6 +190,7 @@ const native = describe.skipIf(!connectionString)(
           if (client) await client.end({ timeout: 5 });
         }),
       );
+      await fixture?.close();
       if (admin) {
         if (schemaCreated)
           await admin.unsafe(`drop schema if exists "${schema}" cascade`);
@@ -659,7 +677,7 @@ const native = describe.skipIf(!connectionString)(
         };
         const assertStructuralPrefixExcluded = async (
           label: string,
-          quoteSnapshot: unknown,
+          quoteSnapshot: postgres.JSONValue,
           fenceVersion = 1,
         ) => {
           const prefixOrderId = randomUUID();
@@ -674,7 +692,7 @@ const native = describe.skipIf(!connectionString)(
                 billing_authorization_expires_at,fulfillment_state,payment_state,
                 recovery_state,version)
             select ${prefixOrderId},workspace_id,creator_actor_id,offer_id,
-              offer_version,quote_price_minor,currency,${JSON.stringify({
+              offer_version,quote_price_minor,currency,${observerDb.json({
                 supplierId: "projection-supplier",
                 platform: "tiktok",
                 priceMinor: 1200,
@@ -685,7 +703,7 @@ const native = describe.skipIf(!connectionString)(
             from provisioning_orders where id=${orderId}
           `;
           await observerDb`
-            update provisioning_orders set quote_snapshot=${JSON.stringify(quoteSnapshot)}::jsonb
+            update provisioning_orders set quote_snapshot=${observerDb.json(quoteSnapshot)}::jsonb
             where id=${prefixOrderId}
           `;
           await observerDb`
@@ -707,7 +725,7 @@ const native = describe.skipIf(!connectionString)(
                 processing_status)
             values(${prefixEvidenceId},'supplier',
               ${`${prefixSupplierOperationId}:1`},${"a".repeat(64)},
-              ${JSON.stringify({
+              ${observerDb.json({
                 operationId: prefixSupplierOperationId,
                 status: "delivered",
                 evidenceRef: prefixEvidenceRef,
@@ -722,7 +740,7 @@ const native = describe.skipIf(!connectionString)(
               values(${workspaceId},${prefixOrderId},
                 'provisioning.payment.capture_lookup',
                 ${`quote-prefix-${label}-${randomUUID()}`},
-                ${JSON.stringify({
+                ${observerDb.json({
                   operationId: prefixHandoffOperationId,
                   supplierEvidenceId: prefixEvidenceId,
                   supplierEvidenceRef: prefixEvidenceRef,
@@ -1601,7 +1619,7 @@ const native = describe.skipIf(!connectionString)(
             (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
           values(${workspaceId},${orderId},'provisioning.supplier.lookup',
             ${supplierLookupIdempotency},
-            ${JSON.stringify({ operationId: supplierOperationId })}::jsonb,
+            ${observerDb.json({ operationId: supplierOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 second')
         `;
         const supplierLookupJob = await runnerStore.claimNext({
@@ -2089,7 +2107,7 @@ const native = describe.skipIf(!connectionString)(
             (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
           values(${workspaceId},${deniedOrdinaryOrderId},'provisioning.supplier.lookup',
             ${deniedOrdinaryOutboxKey},
-            ${JSON.stringify({ operationId: deniedOrdinaryOperationId })}::jsonb,
+            ${observerDb.json({ operationId: deniedOrdinaryOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 minute')
         `;
         const currentOwnerLookupKey = `current-owner-lookup-${randomUUID()}`;
@@ -2268,7 +2286,7 @@ const native = describe.skipIf(!connectionString)(
           priceMinor: 1200,
           currency: "USD",
         };
-        const invalidQuotePrefixes: [string, unknown][] = [
+        const invalidQuotePrefixes: [string, postgres.JSONValue][] = [
           ["array-shape", [validQuote]],
           [
             "missing-supplier",
@@ -2317,7 +2335,7 @@ const native = describe.skipIf(!connectionString)(
               (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
             values(${workspaceId},${invalidPrefixOrderId},'provisioning.payment.capture_lookup',
               ${`malformed-capture-lookup-${randomUUID()}`},
-              ${JSON.stringify({
+              ${observerDb.json({
                 operationId: `not-a-uuid-${index}`,
                 supplierEvidenceId,
                 supplierEvidenceRef,

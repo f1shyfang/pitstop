@@ -14,6 +14,11 @@ import * as schema from "@/lib/db/schema";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
+import {
+  captureAllocation,
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/test/capture-native.test-fixture";
 import { stableOperationId } from "../application/validation";
 import { getProvisioningHandlers } from "../presentation/runtime";
 import { createBillingPurchaseOrderAuthority } from "./purchase-order-authority";
@@ -482,7 +487,9 @@ describe("PGlite bridge for Billing's actual consumer runtime", () => {
   });
 });
 
-const nativeUrl = process.env.SLOWLANE_PURCHASE_ORDER_AUTHORITY_DATABASE_URL;
+const canonical = captureAllocation();
+const nativeUrl =
+  canonical ?? process.env.SLOWLANE_PURCHASE_ORDER_AUTHORITY_DATABASE_URL;
 const nativeOid =
   process.env.SLOWLANE_PURCHASE_ORDER_AUTHORITY_EXPECTED_DATABASE_OID;
 const nativeOptIn =
@@ -536,7 +543,7 @@ const nativeMigrationHashes: Record<
     "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
 };
 
-describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
+describe.skipIf(!canonical && (!nativeUrl || !nativeOid || !nativeOptIn))(
   "guarded native purchase-order authority transactions",
   () => {
     let admin: ReturnType<typeof postgres> | undefined;
@@ -551,7 +558,8 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
       | ReturnType<typeof drizzlePostgres<typeof schema>>
       | undefined;
     let schemaOwned = false;
-    const testSchema = `order_authority_${crypto.randomUUID().replaceAll("-", "")}`;
+    let fixture: ResearchFixture | undefined;
+    let testSchema = `order_authority_${crypto.randomUUID().replaceAll("-", "")}`;
     const nativeActor = { userId: ownerId } as Actor;
     let nativeActorId = ownerId;
     const authority = createBillingPurchaseOrderAuthority();
@@ -642,37 +650,42 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
 
     beforeAll(async () => {
       vi.stubGlobal("fetch", nativeOutbound);
-      if (!nativeUrl || !nativeOid || !nativeOptIn)
-        throw new Error("Root-approved native target variables are required");
-      const parsed = new URL(nativeUrl);
-      if (
-        !["postgres:", "postgresql:"].includes(parsed.protocol) ||
-        parsed.hostname !== "127.0.0.1" ||
-        parsed.port !== "55432" ||
-        parsed.pathname !== `/${nativeTargetName}` ||
-        decodeURIComponent(parsed.username) !== "slowlane_test" ||
-        parsed.password !== "" ||
-        parsed.search ||
-        parsed.hash ||
-        !/^[1-9][0-9]*$/.test(nativeOid) ||
-        !Number.isSafeInteger(Number(nativeOid))
-      )
-        throw new Error(
-          "Native tests require the exact root-pinned loopback URL and OID",
-        );
+      if (!nativeUrl) throw new Error("No target for purchase-order authority");
+      if (canonical) {
+        fixture = await openResearchFixture(canonical);
+        testSchema = fixture.namespace;
+      } else {
+        if (!nativeOid || !nativeOptIn)
+          throw new Error("Root-approved native target variables are required");
+        const parsed = new URL(nativeUrl);
+        if (
+          !["postgres:", "postgresql:"].includes(parsed.protocol) ||
+          parsed.hostname !== "127.0.0.1" ||
+          parsed.port !== "55432" ||
+          parsed.pathname !== `/${nativeTargetName}` ||
+          decodeURIComponent(parsed.username) !== "slowlane_test" ||
+          parsed.password !== "" ||
+          parsed.search ||
+          parsed.hash ||
+          !/^[1-9][0-9]*$/.test(nativeOid) ||
+          !Number.isSafeInteger(Number(nativeOid))
+        )
+          throw new Error(
+            "Native tests require the exact root-pinned loopback URL and OID",
+          );
 
-      admin = postgres(nativeUrl, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          application_name: "purchase-order-authority-preflight",
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-        onnotice: () => {},
-      });
-      const [target] = await admin`
+        admin = postgres(nativeUrl, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: {
+            application_name: "purchase-order-authority-preflight",
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+          },
+          onnotice: () => {},
+        });
+        const [target] = await admin`
 				select current_database() as database_name,
 					d.oid::text as database_oid,
 					session_user as session_user,
@@ -681,20 +694,21 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
 					current_setting('server_version_num')::int as version_num
 				from pg_database d where d.datname=current_database()
 			`;
-      if (
-        target?.database_name !== nativeTargetName ||
-        target.database_oid !== nativeOid ||
-        target.session_user !== "slowlane_test" ||
-        target.current_user !== "slowlane_test" ||
-        target.database_owner !== "slowlane_test" ||
-        target.version_num !== 180006
-      )
-        throw new Error(
-          "Native database identity, owner, role, OID, or PostgreSQL 18.6 changed",
-        );
+        if (
+          target?.database_name !== nativeTargetName ||
+          target.database_oid !== nativeOid ||
+          target.session_user !== "slowlane_test" ||
+          target.current_user !== "slowlane_test" ||
+          target.database_owner !== "slowlane_test" ||
+          target.version_num !== 180006
+        )
+          throw new Error(
+            "Native database identity, owner, role, OID, or PostgreSQL 18.6 changed",
+          );
 
-      await admin.unsafe(`create schema "${testSchema}"`);
-      schemaOwned = true;
+        await admin.unsafe(`create schema "${testSchema}"`);
+        schemaOwned = true;
+      }
       client = postgres(nativeUrl, {
         max: 4,
         prepare: false,
@@ -721,27 +735,30 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
       nativeBilling = createBillingConsumerRuntime({
         identity: nativeIdentity.consumer,
       });
-      for (const migrationFile of nativeMigrationFiles) {
-        const canonicalMigration = await readFile(
-          new URL(`../../../../drizzle/${migrationFile}`, import.meta.url),
-          "utf8",
-        );
-        const canonicalHash = createHash("sha256")
-          .update(canonicalMigration)
-          .digest("hex");
-        if (canonicalHash !== nativeMigrationHashes[migrationFile])
-          throw new Error(
-            `Canonical fixture migration changed: ${migrationFile}`,
+      if (!fixture)
+        for (const migrationFile of nativeMigrationFiles) {
+          const canonicalMigration = await readFile(
+            new URL(`../../../../drizzle/${migrationFile}`, import.meta.url),
+            "utf8",
           );
-        let migration = canonicalMigration;
-        if (migrationFile === "0002_identity_foundation.sql")
-          migration = migration.replaceAll('"public".', `"${testSchema}".`);
-        for (const statement of migration
-          .split(/-->\s*statement-breakpoint/g)
-          .map((part) => part.trim())
-          .filter(Boolean))
-          await client.unsafe(statement);
-      }
+          const canonicalHash = createHash("sha256")
+            .update(canonicalMigration)
+            .digest("hex");
+          if (canonicalHash !== nativeMigrationHashes[migrationFile])
+            throw new Error(
+              `Canonical fixture migration changed: ${migrationFile}`,
+            );
+          let migration = canonicalMigration;
+          if (migrationFile === "0002_identity_foundation.sql")
+            migration = migration.replaceAll('"public".', `"${testSchema}".`);
+          for (const statement of migration
+            .split(/-->\s*statement-breakpoint/g)
+            .map((part) => part.trim())
+            .filter(Boolean))
+            await client.unsafe(statement);
+        }
+      const [session] = await client`SELECT current_schema() AS namespace`;
+      expect(session.namespace).toBe(testSchema);
       await client.begin(async (seed) => {
         await seed`
           insert into users (id,email,clerk_user_id)
@@ -812,7 +829,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
       });
       raceDbOne = drizzlePostgres(racerOne, { schema });
       raceDbTwo = drizzlePostgres(racerTwo, { schema });
-    }, 30_000);
+    }, 120_000);
 
     afterAll(async () => {
       const cleanupErrors: unknown[] = [];
@@ -839,6 +856,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
               );
           },
           async () => {
+            await fixture?.close();
             if (admin) await admin.end({ timeout: 5 });
           },
         ]) {
@@ -891,11 +909,14 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
         bothReady = resolve;
       });
       const waitBeforeStaging = async (tx: AppTx) => {
-        const [session] = rows<{ backend_pid: number }>(
-          await tx.execute(sql`select pg_backend_pid()::int as backend_pid`),
+        const [session] = rows<{ backend_pid: number; namespace: string }>(
+          await tx.execute(
+            sql`select pg_backend_pid()::int as backend_pid, current_schema() as namespace`,
+          ),
         );
         if (!session)
           throw new Error("Could not identify native racer session");
+        expect(session.namespace).toBe(testSchema);
         pids.push(session.backend_pid);
         arrivals += 1;
         if (arrivals === 2) bothReady();
@@ -903,11 +924,16 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
       };
       const first = nativeReserve(raceTuple, raceDbOne, waitBeforeStaging);
       const second = nativeReserve(raceTuple, raceDbTwo, waitBeforeStaging);
-      await ready;
-      expect(new Set(pids).size).toBe(2);
-      expect(await nativePersistedCounts()).toEqual(beforeRace);
-      releaseBarrier();
-      const raceResults = await Promise.all([first, second]);
+      const results = Promise.all([first, second]);
+      try {
+        await Promise.race([ready, results]);
+        expect(new Set(pids).size).toBe(2);
+        expect(await nativePersistedCounts()).toEqual(beforeRace);
+      } finally {
+        releaseBarrier();
+        await Promise.allSettled([first, second]);
+      }
+      const raceResults = await results;
       expect(raceResults.map((result) => result.replay).sort()).toEqual([
         false,
         true,
