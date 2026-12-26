@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clean, context } from "../testing/fixtures";
+import { createSocialTextModel } from "./ai";
+import { loadSocialModelConfig } from "./model-runtime";
+
+const policy = {
+  version: "models-1",
+  approvedBy: "reviewer",
+  promptVersion: "social-prompts-v1",
+  schemaVersion: "social-schemas-v1",
+  tokenizerVersion: "utf8-bytes-v1",
+  budgetVersion: "social-limits-v1",
+  contextWindow: 32000,
+  framingTokenReserve: 100,
+  generator: {
+    id: "vendor/write",
+    servedId: "write-release",
+    provider: "vendor",
+  },
+  checker: {
+    id: "vendor/check",
+    servedId: "check-release",
+    provider: "vendor",
+  },
+};
+const brand = context({ mode: "brand_only", examples: [] });
+const evidence = {
+  version: policy.version,
+  generate: {
+    modelId: policy.generator.id,
+    servedModelId: policy.generator.servedId,
+    responseId: "gen",
+    output: {
+      schemaVersion: 1,
+      variants: [1, 2, 3].map((slot) => ({
+        slot,
+        text: `Example ${slot}`,
+        angle: "a",
+        rationale: "r",
+        proposedFactRefs: [],
+        proposedPatternRefs: [],
+      })),
+    },
+  },
+  prepare: {
+    modelId: policy.checker.id,
+    servedModelId: policy.checker.servedId,
+    responseId: "prep",
+    output: {
+      conflictsCompleted: true,
+      relevanceCompleted: true,
+      conflicts: [],
+      relevance: [],
+    },
+  },
+  validate: {
+    modelId: policy.checker.id,
+    servedModelId: policy.checker.servedId,
+    responseId: "check",
+    output: clean(brand),
+  },
+};
+const transport = vi.fn<typeof fetch>();
+function config() {
+  const value = loadSocialModelConfig();
+  if (!value) throw new Error("Expected a valid test configuration");
+  return value;
+}
+function generated(modelId?: string) {
+  return Response.json({
+    response: { id: "gateway-id", modelId },
+    content: [{ type: "text", text: JSON.stringify(evidence.generate.output) }],
+    finishReason: { unified: "stop" },
+    usage: { inputTokens: { total: 20 }, outputTokens: { total: 10 } },
+  });
+}
+
+describe("social Gateway composition", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", transport);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "private-test-key");
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", JSON.stringify(policy));
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_EVIDENCE", JSON.stringify(evidence));
+    vi.stubEnv("SOCIAL_GENERATION_EMBEDDING", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    transport.mockReset();
+  });
+
+  it("validates local evidence for all structured stages without a request", () => {
+    for (const patch of [
+      { version: "other" },
+      { generate: { ...evidence.generate, servedModelId: "other" } },
+      { prepare: { ...evidence.prepare, output: {} } },
+      { validate: { ...evidence.validate, output: { claimsCompleted: true } } },
+    ]) {
+      vi.stubEnv(
+        "SOCIAL_GENERATION_MODEL_EVIDENCE",
+        JSON.stringify({ ...evidence, ...patch }),
+      );
+      expect(loadSocialModelConfig()).toBeNull();
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a model too small for validation headroom before advertising", () => {
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({ ...policy, contextWindow: 6001 }),
+    );
+    expect(loadSocialModelConfig()).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("requires room for a complete candidate on the selected platform", () => {
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({ ...policy, contextWindow: 16000 }),
+    );
+    expect(loadSocialModelConfig("x")).not.toBeNull();
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("probes locally and dispatches text without any embedding adapter", async () => {
+    const settings = config();
+    expect(settings.embedding).toBeUndefined();
+    expect(JSON.stringify(settings)).not.toContain("private-test-key");
+    const model = createSocialTextModel(settings);
+    expect(model.available()).toBe(true);
+    await expect(model.embedQuery("permitted", "allowed")).rejects.toThrow(
+      "MODEL_POLICY_UNAVAILABLE",
+    );
+    expect(transport).not.toHaveBeenCalled();
+    transport.mockResolvedValueOnce(generated("write-release"));
+    expect(await model.generate(brand)).toMatchObject({
+      status: "response",
+      observation: {
+        modelId: "vendor/write",
+        servedModelId: "write-release",
+        responseId: "gateway-id",
+      },
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(transport.mock.calls[0][1]?.body));
+    expect(body).toMatchObject({
+      providerOptions: {
+        gateway: { has: ["structured-output"], only: ["vendor"] },
+      },
+      responseFormat: { type: "json" },
+      maxOutputTokens: 6000,
+    });
+  });
+
+  it.each([undefined, "other"])(
+    "fences an unverified served identity (%s) without retry",
+    async (id) => {
+      transport.mockResolvedValueOnce(generated(id));
+      expect(await createSocialTextModel(config()).generate(brand)).toEqual({
+        status: "provider_unknown",
+      });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps transport errors private and never retries", async () => {
+    transport.mockRejectedValueOnce(new Error("private-test-key"));
+    expect(await createSocialTextModel(config()).generate(brand)).toEqual({
+      status: "provider_unknown",
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires the approved embedding identity and exact dimensions", async () => {
+    vi.stubEnv("DATASET_EMBEDDING_MODEL", "vector");
+    vi.stubEnv(
+      "SOCIAL_GENERATION_EMBEDDING",
+      JSON.stringify({
+        version: policy.version,
+        id: "openai/vector",
+        provider: "openai",
+        servedId: "vector",
+        dimensions: 3,
+      }),
+    );
+    expect(config().embedding).toBeUndefined();
+    const proof = {
+      modelId: "openai/vector",
+      servedModelId: "vector",
+      responseId: "embed",
+      output: { dimensions: 3 },
+    };
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({
+        ...evidence,
+        embedding: { ...proof, output: { dimensions: 4 } },
+      }),
+    );
+    expect(config().embedding).toBeUndefined();
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({ ...evidence, embedding: proof }),
+    );
+    const model = createSocialTextModel(config());
+    expect(transport).not.toHaveBeenCalled();
+    for (const [modelId, vector, status] of [
+      ["other", [1, 0, 0], "provider_unknown"],
+      ["vector", [1], "invalid_response"],
+      ["vector", [1, 0, 0], "response"],
+    ] as const) {
+      transport.mockResolvedValueOnce(
+        Response.json({
+          response: { id: "embedding-id", modelId },
+          embeddings: [vector],
+          usage: { tokens: 2 },
+        }),
+      );
+      const result = await model.embedQuery("query", "allowed");
+      expect(result.status).toBe(status);
+      if (result.status === "response")
+        expect(result.observation.servedModelId).toBe("vector");
+    }
+    expect(transport).toHaveBeenCalledTimes(3);
+  });
+});

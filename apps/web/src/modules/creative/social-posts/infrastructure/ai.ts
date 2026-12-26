@@ -7,6 +7,7 @@ import {
   Output,
 } from "ai";
 import { z } from "zod";
+import { socialLimits } from "../application/ports";
 import {
   assertContextIntegrity,
   canonical,
@@ -24,6 +25,7 @@ import {
   factSchema,
   generationSchema,
   type ModelValidation,
+  type Platform,
   type Preparation,
   preparationSchema,
   ruleSchema,
@@ -34,7 +36,13 @@ import { localChecks, modelFindings } from "../domain/validation";
 
 export type ModelManifest = {
   version: string;
+  promptVersion?: string;
+  schemaVersion?: string;
+  budgetVersion?: string;
   inputBudgetVersion: string;
+  generationServedId?: string;
+  checkerServedId?: string;
+  embeddingServedId?: string;
   generationId: string;
   checkerId: string;
   embeddingId: string;
@@ -103,6 +111,10 @@ export function admission(
   budgeter?: InputBudgeter,
 ): number {
   if (
+    !Number.isSafeInteger(outputTokens) ||
+    outputTokens <= 0 ||
+    !Number.isSafeInteger(candidateReserve) ||
+    candidateReserve < 0 ||
     !Number.isSafeInteger(manifest.framingTokenReserve) ||
     manifest.framingTokenReserve < 1 ||
     !Number.isSafeInteger(manifest.contextWindow) ||
@@ -121,7 +133,10 @@ export function admission(
   if (!Number.isSafeInteger(input) || input < 0)
     throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
   const bound = input + manifest.framingTokenReserve + candidateReserve;
-  if (bound > 16000 || bound + outputTokens > manifest.contextWindow)
+  if (
+    bound > socialLimits.inputTokens ||
+    bound + outputTokens > manifest.contextWindow
+  )
     throw new SocialPostError("CONTEXT_TOO_LARGE", 422);
   return bound;
 }
@@ -141,7 +156,7 @@ export function validationHeadroom(
     manifest,
     renderValidation(context, ""),
     validationSchema,
-    6000,
+    socialLimits.outputTokens.validate,
     4 * cap(context.brief.platform),
     budgeter,
   );
@@ -166,16 +181,48 @@ export function createSocialTextModel(config: {
   manifest: ModelManifest;
   generator: LanguageModel;
   checker: LanguageModel;
-  embedding: EmbeddingModel;
+  embedding?: EmbeddingModel;
   inputBudgeter?: InputBudgeter;
 }) {
+  const available = (platform: Platform = "x") => {
+    const { manifest, generator, checker } = config;
+    if (
+      !config.enabled ||
+      !manifest.version.trim() ||
+      !manifest.generationId.trim() ||
+      !manifest.checkerId.trim() ||
+      !generator ||
+      typeof generator === "string" ||
+      typeof generator.doGenerate !== "function" ||
+      !checker ||
+      typeof checker === "string" ||
+      typeof checker.doGenerate !== "function"
+    )
+      return false;
+    try {
+      // Startup checks the shortest platform. The selection gate may specify
+      // the actual platform. Confirmation still checks the entire context.
+      admission(
+        manifest,
+        { system: validationPolicy, prompt: "" },
+        validationSchema,
+        socialLimits.outputTokens.validate,
+        4 * cap(platform),
+        config.inputBudgeter,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const ready = () => {
-    if (!config.enabled)
+    if (!available())
       throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
   };
   async function call<T>(
     model: LanguageModel,
     modelId: string,
+    servedId: string | undefined,
     rendered: Rendered,
     schema: z.ZodType<T>,
     maxOutputTokens: number,
@@ -204,6 +251,8 @@ export function createSocialTextModel(config: {
           ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
           : AbortSignal.timeout(timeout),
       });
+      if (result.response.modelId !== (servedId ?? modelId))
+        return { status: "provider_unknown" };
       const seen = observation(
         modelId,
         result.response.id,
@@ -218,7 +267,10 @@ export function createSocialTextModel(config: {
         return { status: "invalid_response", observation: seen };
       }
     } catch (error) {
-      if (NoObjectGeneratedError.isInstance(error) && error.response)
+      if (
+        NoObjectGeneratedError.isInstance(error) &&
+        error.response?.modelId === (servedId ?? modelId)
+      )
         return {
           status: "invalid_response",
           observation: observation(
@@ -233,16 +285,7 @@ export function createSocialTextModel(config: {
   }
   return {
     manifest: config.manifest,
-    available: () =>
-      config.enabled &&
-      !!config.generator &&
-      !!config.checker &&
-      !!config.manifest.generationId &&
-      !!config.manifest.checkerId &&
-      (config.inputBudgeter?.version ?? "utf8-bytes-v1") ===
-        config.manifest.inputBudgetVersion &&
-      config.manifest.framingTokenReserve > 0 &&
-      config.manifest.contextWindow > 0,
+    available,
     async prepare(
       raw: PreparationInput,
       signal?: AbortSignal,
@@ -274,9 +317,10 @@ export function createSocialTextModel(config: {
       return call(
         config.checker,
         config.manifest.checkerId,
+        config.manifest.checkerServedId,
         rendered,
         preparationSchema,
-        4000,
+        socialLimits.outputTokens.prepare,
         45_000,
         (r) => {
           relevantExamples(
@@ -340,9 +384,10 @@ export function createSocialTextModel(config: {
       return call(
         config.generator,
         config.manifest.generationId,
+        config.manifest.generationServedId,
         rendered,
         generationSchema,
-        6000,
+        socialLimits.outputTokens.generate,
         60_000,
         (r) => {
           validateCandidates(r, context, change?.slot);
@@ -358,6 +403,8 @@ export function createSocialTextModel(config: {
     ): Promise<ModelOutcome<ModelValidation>> {
       ready();
       assertContextIntegrity(context);
+      if (context.modelManifestVersion !== config.manifest.version)
+        throw new SocialPostError("MODEL_MANIFEST_STALE");
       if (processing !== "allowed")
         throw new SocialPostError("PROCESSING_NOT_PERMITTED", 422);
       if (localChecks(context, text).length)
@@ -365,9 +412,10 @@ export function createSocialTextModel(config: {
       return call(
         config.checker,
         config.manifest.checkerId,
+        config.manifest.checkerServedId,
         renderValidation(context, text),
         validationSchema,
-        6000,
+        socialLimits.outputTokens.validate,
         60_000,
         (r) => {
           modelFindings(context, text, r);
@@ -384,8 +432,11 @@ export function createSocialTextModel(config: {
       if (processing !== "allowed" || !query.trim() || codePoints(query) > 2000)
         throw new SocialPostError("INVALID_QUERY", 422);
       if (
-        !Number.isInteger(config.manifest.dimensions) ||
-        config.manifest.dimensions < 1
+        !config.embedding ||
+        !config.manifest.embeddingId.trim() ||
+        !Number.isSafeInteger(config.manifest.dimensions) ||
+        config.manifest.dimensions < 1 ||
+        config.manifest.dimensions > 10_000
       )
         throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
       if (signal?.aborted) throw new SocialPostError("CANCELLED");
@@ -393,14 +444,24 @@ export function createSocialTextModel(config: {
         const result = await embed({
           model: config.embedding,
           value: query,
+          dimensions: config.manifest.dimensions,
           maxRetries: 0,
           abortSignal: signal
             ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
             : AbortSignal.timeout(15_000),
         });
-        const seen = observation(config.manifest.embeddingId, undefined, {
-          inputTokens: result.usage.tokens,
-        });
+        const identity = result.providerMetadata?.social;
+        if (
+          config.manifest.embeddingServedId &&
+          identity?.modelId !== config.manifest.embeddingServedId
+        )
+          return { status: "provider_unknown" };
+        const seen = observation(
+          config.manifest.embeddingId,
+          typeof identity?.id === "string" ? identity.id : undefined,
+          { inputTokens: result.usage.tokens },
+          typeof identity?.modelId === "string" ? identity.modelId : undefined,
+        );
         if (
           result.embedding.length !== config.manifest.dimensions ||
           result.embedding.some((n) => !Number.isFinite(n)) ||

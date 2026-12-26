@@ -34,7 +34,7 @@ const manifest: ModelManifest = {
   contextWindow: 32000,
   framingTokenReserve: 32,
 };
-function model(output: unknown) {
+function model(output: unknown, servedId = manifest.generationId) {
   return new MockLanguageModelV4({
     doGenerate: async () => ({
       content: [{ type: "text", text: JSON.stringify(output) }],
@@ -52,7 +52,7 @@ function model(output: unknown) {
       response: {
         id: "provider-response-1",
         timestamp: new Date("2026-10-29T10:00:00Z"),
-        modelId: "fixture/generator",
+        modelId: servedId,
       },
     }),
   });
@@ -74,7 +74,7 @@ const validSet = {
 };
 function adapter(
   generator = model(validSet),
-  checker = model(clean(context())),
+  checker = model(clean(context()), manifest.checkerId),
   enabled = true,
 ) {
   const embedding = new MockEmbeddingModelV4({
@@ -209,11 +209,17 @@ describe("social-post Vercel AI SDK adapter", () => {
   });
   it("requires every checker section and source comparison", async () => {
     const c = context();
-    const a = adapter(undefined, model({ ...clean(c), originality: [] }));
+    const a = adapter(
+      undefined,
+      model({ ...clean(c), originality: [] }, manifest.checkerId),
+    );
     expect((await a.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
       "invalid_response",
     );
-    const b = adapter(undefined, model({ claimsCompleted: true, claims: [] }));
+    const b = adapter(
+      undefined,
+      model({ claimsCompleted: true, claims: [] }, manifest.checkerId),
+    );
     expect((await b.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
       "invalid_response",
     );
@@ -254,7 +260,7 @@ describe("social-post Vercel AI SDK adapter", () => {
           objective: "unrelated",
         })),
       };
-    const a = adapter(undefined, model(output));
+    const a = adapter(undefined, model(output, manifest.checkerId));
     const result = await a.ai.prepare({
       brief: c.brief,
       briefProcessing: "allowed",
@@ -524,7 +530,7 @@ describe("durable social text runner", () => {
       },
     });
     const single = { schemaVersion: 1, variants: [validSet.variants[1]] };
-    const a = adapter(model(single), model({ bad: true }));
+    const a = adapter(model(single), model({ bad: true }, manifest.checkerId));
     vi.spyOn(t.ai.ai, "generate").mockImplementation(a.ai.generate);
     vi.spyOn(t.ai.ai, "validate").mockImplementation(a.ai.validate);
     await t.enqueue();
@@ -623,7 +629,7 @@ describe("durable social text runner", () => {
         objective: "same",
       })),
     };
-    const a = adapter(undefined, model(preparation));
+    const a = adapter(undefined, model(preparation, manifest.checkerId));
     vi.spyOn(t.ai.ai, "prepare").mockImplementation(a.ai.prepare);
     await t.enqueue();
     if (t.source.work.purpose !== "recovery_prepare")
