@@ -1832,10 +1832,13 @@ export async function runRetentionSweep(input: {
       RETURNING id,fence`;
     if (!job)
       return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
+    // The daily job is already exclusive. Skipping a locked fact can make
+    // a partial batch look complete. Fail fast and retry the whole transaction
+    // on the next worker pass instead of closing the day with expired data.
     const expiredClicks =
       await sql`SELECT id,namespace_id,token_hash,clicked_at FROM performance_touchpoints
       WHERE workspace_id=${input.workspaceId} AND expires_at <= now() ORDER BY expires_at,id
-      FOR UPDATE SKIP LOCKED LIMIT 500`;
+      FOR UPDATE NOWAIT LIMIT 500`;
     for (const click of expiredClicks) {
       await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash)
         VALUES(${input.workspaceId},${click.namespace_id},${click.token_hash})
@@ -1870,7 +1873,7 @@ export async function runRetentionSweep(input: {
     const expiredTokens =
       await sql`SELECT id,source_id,source_event_id,token_namespace_id,token_hash FROM performance_conversion_revisions
       WHERE workspace_id=${input.workspaceId} AND occurred_at < now()-interval '30 days'
-        AND token_hash IS NOT NULL ORDER BY occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+        AND token_hash IS NOT NULL ORDER BY occurred_at,id FOR UPDATE NOWAIT LIMIT 500`;
     for (const conversion of expiredTokens) {
       const namespaceId = String(conversion.token_namespace_id);
       const tokenHash = String(conversion.token_hash);
@@ -1914,7 +1917,7 @@ export async function runRetentionSweep(input: {
             AND r.occurred_at >= now()-interval '30 days')
         AND NOT EXISTS (SELECT 1 FROM performance_touchpoints t
           WHERE t.workspace_id=e.workspace_id AND t.namespace_id=e.namespace_id AND t.token_hash=e.token_hash)
-      ORDER BY e.updated_at,e.namespace_id,e.token_hash FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY e.updated_at,e.namespace_id,e.token_hash FOR UPDATE NOWAIT LIMIT 500`;
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
@@ -1929,7 +1932,7 @@ export async function runRetentionSweep(input: {
     }
     const expiredDecisions = await sql`SELECT id FROM performance_decisions
       WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '374 days'
-      ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY created_at,id FOR UPDATE NOWAIT LIMIT 500`;
     if (expiredDecisions.length) {
       const ids = sql.array(expiredDecisions.map((row) => String(row.id)));
       await sql`DELETE FROM performance_handoff_outbox WHERE workspace_id=${input.workspaceId}
@@ -1951,7 +1954,7 @@ export async function runRetentionSweep(input: {
       await sql`SELECT h.source_id,h.source_event_id FROM performance_conversion_heads h
       JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
       WHERE h.workspace_id=${input.workspaceId} AND r.occurred_at < now()-interval '374 days'
-      ORDER BY r.occurred_at,h.source_id,h.source_event_id FOR UPDATE OF h SKIP LOCKED LIMIT 500`;
+      ORDER BY r.occurred_at,h.source_id,h.source_event_id FOR UPDATE OF h NOWAIT LIMIT 500`;
     if (expiredConversions.length) {
       const sourceIds = expiredConversions.map((row) => String(row.source_id));
       const eventIds = expiredConversions.map((row) =>
@@ -1995,7 +1998,7 @@ export async function runRetentionSweep(input: {
       WHERE r.workspace_id=${input.workspaceId} AND r.interval_end < now()-interval '374 days'
         AND NOT EXISTS (SELECT 1 FROM performance_learnings l
           WHERE l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids))
-      ORDER BY r.interval_end,r.id FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY r.interval_end,r.id FOR UPDATE NOWAIT LIMIT 500`;
     if (expiredMetricRevisions.length) {
       const ids = sql.array(
         expiredMetricRevisions.map((row) => String(row.id)),
