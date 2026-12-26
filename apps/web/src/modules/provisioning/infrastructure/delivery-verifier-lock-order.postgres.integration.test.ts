@@ -1437,9 +1437,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           createHash("sha256").update(rootPackageBytes).digest("hex") !==
             "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9" ||
           createHash("sha256").update(appPackageBytes).digest("hex") !==
-            "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8" ||
+            "875c410373fe5bf7529c8a33c27fb6c5a0feb3afedaf144c7deaccca28b10d43" ||
           createHash("sha256").update(workspaceLockBytes).digest("hex") !==
-            "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd"
+            "318489f2c12c891ee15fb16c3d8fc901d62201b67b592950988945774edf04a0"
         )
           throw new Error("Toolchain pins did not match the approved runtime");
         const gitRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -1581,7 +1581,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         }
         const versionPins = [
           ["postgres", "3.4.9"],
-          ["drizzle-orm", "0.44.7"],
+          ["drizzle-orm", "0.45.4"],
           ["vitest", "4.1.12"],
           ["typescript", "5.9.3"],
         ] as const;
