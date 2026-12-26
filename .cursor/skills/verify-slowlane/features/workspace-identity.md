@@ -33,4 +33,9 @@ Preconditions: real designated Clerk test account signed in to this isolated ins
 
 ## Focused recovery
 
-Run the authenticated helper with `VERIFY_FOCUS=settings,support,goal,rename` on a fresh default instance. The workspace chooser uses the row containing the selection button because the details panel repeats the current name. The goal check saves free text in Strategy, reloads it, verifies the persisted version and compares Home. The rename check opens a second tab in the same authenticated session, saves a competing name, requires explicit review of the retained draft and verifies the final name after reload. These checks do not cover separate sessions, goal presets or live providers.
+Run the authenticated helper with `VERIFY_FOCUS=settings,support,goal,rename` on a fresh default instance. The workspace chooser uses the row containing the selection button because the details panel repeats the current name. The goal and rename checks sign in again through the real Clerk form in a fresh browser context and verify that the same disposable user has two distinct sessions. No credentials or session IDs are saved as evidence.
+
+- **Goal.** Save free text first, then set a Brand name through the UI and choose its Strategy preset. For both saves, check the reloaded Strategy summary, Home, the reopened editor in the other session and each session's read-only objective version.
+- **Rename.** Use the second session to save a competing name. Check that the original draft survives the conflict, requires explicit review and appears in both sessions after the reviewed save and reload.
+
+These checks use one account. They do not exercise a second member or live content providers.

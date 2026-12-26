@@ -3,6 +3,8 @@
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import type { BrandProfile } from "@/modules/brand/domain/model";
 import {
   idempotencyKey,
   usePlanningFetch,
@@ -93,6 +95,63 @@ export function GoalRecovery(props: Props) {
         );
       }}
     />
+  );
+}
+
+function GoalPresets({
+  workspaceId,
+  draft,
+  onSelect,
+}: {
+  workspaceId: string;
+  draft: string;
+  onSelect: (value: string) => void;
+}) {
+  const { request } = useWorkspaceApi();
+  const [brand, setBrand] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const profile = await request<BrandProfile>(
+          "/api/brand/:workspaceId/profile",
+          {
+            signal: controller.signal,
+          },
+        );
+        const name = profile.fields.name?.value;
+        if (
+          !controller.signal.aborted &&
+          profile.workspaceId === workspaceId &&
+          typeof name === "string"
+        )
+          setBrand(name.trim());
+      } catch {
+        // Presets are optional. Free text works without Brand data.
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [request, workspaceId]);
+  if (!brand) return null;
+  return (
+    <div className="goal-options">
+      {[
+        `Get more leads for ${brand}`,
+        `Get more sales for ${brand}`,
+        `Grow awareness of ${brand}`,
+      ].map((text) => (
+        <button
+          key={text}
+          type="button"
+          className={draft === text ? "selected" : ""}
+          aria-pressed={draft === text}
+          onClick={() => onSelect(text)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -393,6 +452,11 @@ function GoalEditor({
             onChange={(event) => setDraft(event.target.value)}
           />
         </label>
+        <GoalPresets
+          workspaceId={workspaceId}
+          draft={draft}
+          onSelect={setDraft}
+        />
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {busy && <p role="status">Checking goal save…</p>}
