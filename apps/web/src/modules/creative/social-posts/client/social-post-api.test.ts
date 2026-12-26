@@ -130,3 +130,85 @@ it("does not copy substituted text or repeat a paid request on failure", async (
   expect(writeText).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+const superseded = {
+  operationId: "op",
+  purpose: "full",
+  phase: "completed",
+  version: 4,
+  superseded: true,
+};
+it("accepts only the metadata-only superseded result", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  fetcher.mockResolvedValueOnce(Response.json(superseded));
+  await expect(api.status("op")).resolves.toEqual(superseded);
+  for (const patch of [
+    { checks: {} },
+    { setId: "old" },
+    { variants: [] },
+    { purpose: "prepare" },
+    { phase: "queued" },
+  ]) {
+    fetcher.mockResolvedValueOnce(Response.json({ ...superseded, ...patch }));
+    await expect(api.status("op")).rejects.toThrow();
+  }
+});
+it("rejects a current run containing stale checks or a selection outside the returned set", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const rows = [1, 2, 3].map((slot) => ({
+    slot,
+    revisionId: `r${slot}`,
+    variantId: `v${slot}`,
+    body: "ok",
+    selection: { setId: "set", version: 2, variantId: "v1", revisionId: "r1" },
+  }));
+  const state = {
+    phase: "completed",
+    purpose: "full",
+    operationId: "op",
+    version: 4,
+    setId: "set",
+    variants: rows,
+    checks: { r1: "valid", r2: "blocked", r3: "valid" },
+  };
+  for (const change of [
+    { checks: { ...state.checks, old: "valid" } },
+    { checks: { r1: "valid" } },
+    {
+      variants: rows.map((r) => ({
+        ...r,
+        selection: { ...r.selection, revisionId: "r2" },
+      })),
+    },
+  ]) {
+    fetcher.mockResolvedValueOnce(Response.json({ ...state, ...change }));
+    await expect(api.status("op")).rejects.toMatchObject({
+      code: "CONTEXT_STALE",
+    });
+  }
+});
+it("downloads only the exact checked text including Unicode and newlines", async () => {
+  const text = "Café ⛽\nSecond line\n";
+  const createObjectURL = vi.fn((_blob: Blob) => "blob:post");
+  const click = vi.fn();
+  vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+  vi.stubGlobal("document", { createElement: () => ({ click }) });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ text: text.trim() }))
+      .mockResolvedValueOnce(Response.json({ text })),
+  );
+  const chosen = { revisionId: "r", variantId: "v", setId: "s", version: 1 };
+  await expect(api.output("export", chosen, text)).rejects.toThrow(
+    "SELECTION_CONFLICT",
+  );
+  expect(click).not.toHaveBeenCalled();
+  await api.output("export", chosen, text);
+  const blob = createObjectURL.mock.calls[0][0];
+  expect(Buffer.from(await blob.arrayBuffer())).toEqual(Buffer.from(text));
+  expect(click).toHaveBeenCalledTimes(1);
+});

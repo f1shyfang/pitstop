@@ -10,6 +10,14 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { SocialPostEditor } from "./social-post-editor";
 
+const identity = vi.hoisted(() => ({
+  actorId: "actor",
+  id: "studio",
+  status: "ready",
+}));
+vi.mock("../../client/workspace-client", () => ({
+  useWorkspace: () => identity,
+}));
 const workspaceId = "studio";
 const subject = { brandId: "brand", productId: null, speakerId: null };
 const brief = {
@@ -48,6 +56,8 @@ const click = async (name: string) => {
 };
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  identity.actorId = "actor";
   vi.unstubAllGlobals();
 });
 function fixture(mode = "brand_only") {
@@ -66,13 +76,15 @@ function fixture(mode = "brand_only") {
       return send(body ? brief : { selection: { subject, platform: "x" } });
     if (path.endsWith("-quote")) {
       operationId = body.operationId;
-      purpose = path.includes("preparation")
-        ? "prepare"
-        : path.includes("validation")
-          ? "validate"
-          : body.refine
-            ? "refine"
-            : "full";
+      purpose = path.includes("recovery-preparation")
+        ? "recovery_prepare"
+        : path.includes("preparation")
+          ? "prepare"
+          : path.includes("validation")
+            ? "validate"
+            : body.refine
+              ? "refine"
+              : "full";
       return send({
         quoteId: "quote",
         operationId,
@@ -90,6 +102,7 @@ function fixture(mode = "brand_only") {
     if (
       path === "runs" ||
       path.endsWith("/preparations") ||
+      path.endsWith("/recovery-preparations") ||
       path.endsWith("/validations")
     )
       return send(job);
@@ -121,6 +134,34 @@ function fixture(mode = "brand_only") {
               ? { checks: { r1: "blocked" } }
               : {}),
       });
+    if (path.startsWith("variants/") && !body) {
+      const variant = variants.find((v) => path.endsWith(v.variantId));
+      if (!variant) throw Error("missing variant");
+      return send({
+        ...variant,
+        setId: "set",
+        selection: initial,
+        contextId: "confirmed",
+        accepted: false,
+        validation: { id: "ok", state: "valid", warningIds: [] },
+      });
+    }
+    if (purpose === "refine" && path.startsWith("runs/") && !body) {
+      return send({
+        ...job,
+        operationId: path.slice(5),
+        purpose: "full",
+        phase: "completed",
+        version: 5,
+        setId: "set",
+        variants: variants.map((v) => ({
+          ...v,
+          ...(v.slot === 1 ? { revisionId: "new", body: "Refined post" } : {}),
+          selection: { ...selected, version: 2, revisionId: "new" },
+        })),
+        checks: { new: "valid", r2: "blocked", r3: "valid" },
+      });
+    }
     if (path.startsWith("preparations/"))
       return send({
         previewId: "preview",
@@ -380,4 +421,142 @@ it("removes reviewed references if permission is revoked on confirmation", async
   expect(
     screen.queryByRole("button", { name: "Get generation quote" }),
   ).toBeNull();
+}, 12000);
+
+it("recovers only the existing run after a lost paid POST and reload without storing draft text or consent", async () => {
+  const { server } = fixture();
+  await fill();
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await click("Confirm sources");
+  await click("Get generation quote");
+  server
+    .mockRejectedValueOnce(new TypeError("lost response"))
+    .mockRejectedValueOnce(new Error("offline"));
+  await approve("Generate 3 posts");
+  await screen.findByRole("alert");
+  expect(
+    screen.queryByRole("checkbox", {
+      name: "I approve this cost and processing",
+    }),
+  ).toBeNull();
+  const submitted = server.mock.calls.filter(([url]) => url.endsWith("/runs"));
+  const { operationId } = JSON.parse(String(submitted[0][1].body));
+  const stored = JSON.stringify(sessionStorage);
+  expect(stored).toContain(operationId);
+  expect(stored).not.toMatch(
+    /consent|quoteId|topic|Draft number|Business summary|signature|instruction/i,
+  );
+  cleanup();
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByDisplayValue("Draft number 1.", {}, { timeout: 3500 });
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/runs")),
+  ).toHaveLength(1);
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/generation-quote")),
+  ).toHaveLength(1);
+  expect(
+    server.mock.calls.some(([url]) => url.includes(`runs/${operationId}?`)),
+  ).toBe(true);
+  cleanup();
+  identity.actorId = "other";
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByRole("radio", { name: "Brand only" });
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
+}, 12000);
+
+it("clears obsolete revision controls when a refinement is superseded", async () => {
+  const { server } = fixture();
+  await generate();
+  fireEvent.change(
+    await screen.findByRole("textbox", { name: "Refinement instruction" }),
+    { target: { value: "shorter" } },
+  );
+  await click("Get refinement quote");
+  let id = "";
+  server
+    .mockImplementationOnce(async (_url, init) => {
+      id = JSON.parse(String(init.body)).operationId;
+      return Response.json({
+        operationId: id,
+        purpose: "refine",
+        phase: "completed",
+        version: 5,
+        checks: {},
+      });
+    })
+    .mockImplementationOnce(async () =>
+      Response.json({
+        operationId: id,
+        purpose: "refine",
+        phase: "completed",
+        version: 5,
+        superseded: true,
+      }),
+    );
+  await approve("Refine post");
+  await screen.findByText(/superseded/i, {}, { timeout: 3500 });
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Refresh status" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Export text" })).toBeNull();
+}, 12000);
+
+it("invalidates acceptance when refresh returns contradictory selections at one version", async () => {
+  const { server } = fixture();
+  await generate();
+  await click("Accept revision");
+  await waitFor(() => expect(button("Copy post").disabled).toBe(false));
+  for (const [i, v] of variants.entries()) {
+    server.mockResolvedValueOnce(
+      Response.json({
+        ...v,
+        setId: "set",
+        contextId: "confirmed",
+        validation: { id: "ok", state: "valid", warningIds: [] },
+        accepted: i === 0,
+        selection:
+          i === 1
+            ? { ...selected, variantId: "v2", revisionId: "r2" }
+            : selected,
+      }),
+    );
+  }
+  await click("Refresh drafts");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "draft changed",
+  );
+  expect(button("Copy post").disabled).toBe(true);
+}, 12000);
+
+it("requires the original recovery selection before confirming or adopting refreshed sources", async () => {
+  const { server } = fixture();
+  await generate();
+  fireEvent.click(await screen.findByText("Refresh historical sources"));
+  await click("Get recovery quote");
+  await approve("Prepare recovery");
+  await click("Review sources");
+  server.mockResolvedValueOnce(
+    Response.json({
+      ...variants[0],
+      setId: "set",
+      contextId: "confirmed",
+      selection: { ...selected, version: 2 },
+      accepted: false,
+      validation: null,
+    }),
+  );
+  await click("Confirm and adopt");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "draft changed",
+  );
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/confirm")),
+  ).toHaveLength(1);
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/context-adoption")),
+  ).toHaveLength(0);
 }, 12000);
