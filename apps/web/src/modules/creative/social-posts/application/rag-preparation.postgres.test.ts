@@ -381,6 +381,14 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             ),
           ),
         ).rejects.toThrow("SOURCE_QUARANTINED");
+        // Check revocation while the embedding attempt is still current.
+        await client`update dataset_recordings set permissions=permissions-'downstreamUse' where id=${secondary}`;
+        await expect(
+          db.transaction((tx) =>
+            worker.stage.recheck(tx, id, context, candidates),
+          ),
+        ).rejects.toThrow("SOURCE_QUARANTINED");
+        await client`update dataset_recordings set permissions=permissions || '{"downstreamUse":"allowed"}'::jsonb where id=${secondary}`;
         const result = {
           preparation: {
             conflictsCompleted: true,
