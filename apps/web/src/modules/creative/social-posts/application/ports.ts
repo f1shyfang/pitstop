@@ -169,3 +169,28 @@ export interface SocialReadiness {
     selection: SocialSelection,
   ): Promise<boolean>;
 }
+
+// Minimum interactive grants. These do not replace live workspace, subject,
+// source, binding or funding checks. Retirement alone can outlive unbinding.
+export const socialActionGrants = {
+  read: ["read"],
+  createBrief: ["write"],
+  editOrSelect: ["read", "write"],
+  capabilities: ["read", "generate"],
+  paid: ["read", "generate"],
+  confirm: ["read", "write", "generate"],
+  retire: ["write"],
+  administer: ["manage_grants"],
+} as const satisfies Record<string, readonly SocialPermission[]>;
+
+// A proof applies to one mode only. Persist independent consumer timestamps
+// and compare the expected identity before deriving enabledModes for v1.
+export type SocialModeHealth = Omit<SocialHealth, "enabledModes"> & {
+  readonly platform: SocialSelection["platform"];
+  readonly identity: import("../domain/contracts").SocialModelIdentity;
+};
+
+// A locator for verified, late evidence. It confers no settlement authority.
+export type SocialLateEvidenceLocator = SocialSettlementLocator &
+  Pick<SocialAttemptReceipt, "attemptId" | "lease" | "operationVersion"> &
+  Pick<SocialOperationBinding, "inputHash" | "requestHash">;

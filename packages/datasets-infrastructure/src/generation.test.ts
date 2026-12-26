@@ -184,6 +184,60 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
       );
     }
   });
+  it("fuses duplicate social bodies once without mixing source permissions or changing non-social ranks", async () => {
+    await pg.exec("BEGIN");
+    try {
+      // Only the original matches the keyword. Only the copy is indexed.
+      await pg.query(
+        "UPDATE dataset_revisions SET observed=$2::jsonb WHERE post_id=$1",
+        [
+          ids.linkedin,
+          JSON.stringify({
+            platform: "x",
+            body: "Ａ ＷＲＩＴＩＮＧ\tＬＥＳＳＯＮ",
+            completeness: "complete",
+          }),
+        ],
+      );
+      await pg.query(
+        "DELETE FROM dataset_embeddings WHERE revision_id=(SELECT current_revision_id FROM dataset_posts WHERE id=$1)",
+        [ids.good],
+      );
+      const scope = {
+        workspaceId: workspace,
+        platform: "x" as const,
+        embeddingModel: "fixture/model-v1",
+      };
+      const input = { ...scope, query: "writing", vector: [1, 0, 0] };
+      expect(
+        await socialRetrievalAvailable(tx, {
+          ...scope,
+          dimensions: 3,
+          callLimit: 1,
+        }),
+      ).toBe(false);
+      const ranked = await rankSocialGenerationExamples(tx, {
+        ...input,
+        dimensions: 3,
+      });
+      expect(ranked).toHaveLength(1);
+      expect(ranked[0].score).toBeCloseTo(2 / 61);
+      expect(ranked[0].row.id).toBe(ids.linkedin);
+      expect(ranked[0].row.source_permissions).toMatchObject([
+        { recordingId: recordings.linkedin },
+      ]);
+      expect(await rankGenerationExamples(tx, input)).toHaveLength(2);
+      await expect(
+        rankSocialGenerationExamples(tx, {
+          ...input,
+          dimensions: 3,
+          exclusions: [ids.linkedin],
+        }),
+      ).rejects.toThrow("GENERATION_SEMANTIC_UNAVAILABLE");
+    } finally {
+      await pg.exec("ROLLBACK");
+    }
+  });
   it("requires every source recording to permit model processing", async () => {
     await pg.query(
       "INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics) VALUES ($1,$2,$3,1,'extra-private-source','[]'::jsonb,'[]'::jsonb)",
