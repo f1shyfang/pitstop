@@ -660,9 +660,11 @@ export async function withPilotFirstOwnerCapacityInTransaction<T>(
           VALUES
             (${allocationId}::uuid,1,${actualCurrent.workspaceId}::uuid,${grant.id}::uuid,'intelligence.competitors','pilot_reservation',${reservationId}::uuid,${operationId}::uuid,'held',1,1)
         `);
+        // Transactions can reach the owner lock out of start order. Keep the
+        // usage projection monotonic across reserve, capture and archive.
         const changed = rows<{ version: bigint }>(
           await actualTx.execute(sql`
-            UPDATE billing_pilot_usage SET held=held+1,known_held_lower_bound=known_held_lower_bound+1,version=version+1,updated_at=now()
+            UPDATE billing_pilot_usage SET held=held+1,known_held_lower_bound=known_held_lower_bound+1,version=version+1,updated_at=GREATEST(updated_at,clock_timestamp())
             WHERE grant_id=${grant.id}::uuid AND workspace_id=${actualCurrent.workspaceId}::uuid
               AND meter='intelligence.competitors' AND version=${usage.version}
               AND totals_state='verified' AND used+held< meter_limit
@@ -1150,7 +1152,7 @@ async function settleFirstOwnerEffect(
     `);
     const updated = rows<{ version: bigint }>(
       await tx.execute(sql`
-        UPDATE billing_pilot_usage SET used=used+1,held=held-1,known_used_lower_bound=known_used_lower_bound+1,known_held_lower_bound=known_held_lower_bound-1,version=version+1,updated_at=now()
+        UPDATE billing_pilot_usage SET used=used+1,held=held-1,known_used_lower_bound=known_used_lower_bound+1,known_held_lower_bound=known_held_lower_bound-1,version=version+1,updated_at=GREATEST(updated_at,clock_timestamp())
         WHERE grant_id=${view.grantId}::uuid AND workspace_id=${current.workspaceId}::uuid
           AND meter='intelligence.competitors' AND totals_state='verified' AND held>=1
           AND version=${BigInt(record.usageVersion) + BigInt(1)}
@@ -1176,7 +1178,7 @@ async function settleFirstOwnerEffect(
     }
     const updated = rows<{ version: bigint }>(
       await tx.execute(sql`
-        UPDATE billing_pilot_usage SET used=used-1,known_used_lower_bound=known_used_lower_bound-1,version=version+1,updated_at=now()
+        UPDATE billing_pilot_usage SET used=used-1,known_used_lower_bound=known_used_lower_bound-1,version=version+1,updated_at=GREATEST(updated_at,clock_timestamp())
         WHERE grant_id=${view.grantId}::uuid AND workspace_id=${current.workspaceId}::uuid
           AND meter='intelligence.competitors' AND totals_state='verified' AND used>=1
           AND version=${record.usageVersion}
