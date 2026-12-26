@@ -639,7 +639,7 @@ describe("reopened Custom source drafts", () => {
   it("reopens the exact authorized source and reloads the saved caption and feedback revision", async () => {
     setup();
     const notify = vi.fn();
-    const view = render(<Studio path="/studio/library" notify={notify} />);
+    render(<Studio path="/studio/library" notify={notify} />);
     fireEvent.click(
       await screen.findByRole("button", { name: /Custom source/ }),
     );
@@ -1791,5 +1791,45 @@ describe("retained persona draft lifecycle", () => {
     expect(
       screen.getByRole("button", { name: "Archive persona" }),
     ).toBeTruthy();
+  });
+});
+
+describe("Workspace social editor", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+  it("waits for opt-in on Create and resets on workspace switch", async () => {
+    request.mockResolvedValue({ capabilities: [], creatives: [] });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ available: false, modes: [] }, { status: 503 }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const previous = identityWorkspace.snapshot;
+    try {
+      const page = render(<Studio path="/studio/create" notify={vi.fn()} />);
+      expect(fetcher).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Create social post" }),
+      );
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+      expect(fetcher.mock.calls[0][0]).toBe(
+        `/api/creative/social-posts/capabilities?workspaceId=${previous.selectedWorkspace.id}`,
+      );
+      identityWorkspace.snapshot = {
+        ...previous,
+        generation: previous.generation + 1,
+        selectedWorkspace: { id: "other", name: "Other" },
+      };
+      page.rerender(<Studio path="/studio/create" notify={vi.fn()} />);
+      expect(
+        screen.getByRole("button", { name: "Create social post" }),
+      ).toBeTruthy();
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      identityWorkspace.snapshot = previous;
+    }
   });
 });
