@@ -1608,18 +1608,25 @@ export function createPlanningIdentityPorts(
           const thread = await repo.getThread(workspaceId, threadId);
           if (!thread)
             throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
-          const before = parseOptionalPositiveInteger(
-            command.query.get("beforeSequence"),
-          );
-          const after = parseOptionalPositiveInteger(
-            command.query.get("afterSequence"),
-          );
+          const before = optionalSequence(command.query, "beforeSequence");
+          const after = optionalSequence(command.query, "afterSequence");
+          if (
+            (before !== undefined && after !== undefined) ||
+            command.query.getAll("pageSize").length > 1
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Use one direction and one page size for chat history.",
+              422,
+            );
           const page = await repo.listMessages({
             workspaceId,
             threadId,
             beforeSequence: before,
             afterSequence: after,
-            limit: 50,
+            limit: command.query.has("pageSize")
+              ? boundedPageSize(command.query.get("pageSize"))
+              : 50,
           });
           const items = await filterPilotRelayMessagesForViewerInTransaction(
             tx,
@@ -1754,6 +1761,8 @@ export function createPlanningIdentityPorts(
             body.expectedVersion,
             "expectedVersion",
           );
+          if (!(await repo.getThread(workspaceId, threadId)))
+            throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
           const updated = await repo.renameThread({
             workspaceId,
             actorId: actor.userId,
@@ -2517,12 +2526,25 @@ function positiveInteger(
     );
   return Number(value);
 }
-function parseOptionalPositiveInteger(
-  value: string | null,
+function optionalSequence(
+  query: URLSearchParams,
+  field: "beforeSequence" | "afterSequence",
 ): number | undefined {
-  if (value === null) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const values = query.getAll(field);
+  if (values.length === 0) return undefined;
+  const sequence = Number(values[0]);
+  if (
+    values.length !== 1 ||
+    !/^\d+$/u.test(values[0]) ||
+    !Number.isSafeInteger(sequence) ||
+    (field === "beforeSequence" && sequence === 0)
+  )
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Invalid chat history position.",
+      422,
+    );
+  return sequence;
 }
 function parseUuidArray(value: unknown, field: string, max: number): string[] {
   if (!Array.isArray(value) || value.length > max)
