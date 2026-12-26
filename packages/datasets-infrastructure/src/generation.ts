@@ -22,6 +22,12 @@ export const generationEligibleSql =
  )`;
 const sourcePermissions = `(SELECT jsonb_agg(jsonb_build_object('recordingId', source.id, 'permissionVersion', source.permission_version) ORDER BY source.id) FROM
   (SELECT DISTINCT gs.id,gs.permission_version FROM dataset_evidence ge JOIN dataset_recordings gs ON gs.id=ge.recording_id AND gs.workspace_id=ge.workspace_id WHERE ge.post_id=e.id AND ge.workspace_id=e.workspace_id) source)`;
+const socialPermissions = `(SELECT jsonb_agg(jsonb_build_object(
+  'recordingId',r.id,'permissionVersion',r.permission_version,
+  'recordingGeneration',r.generation,'evidenceId',s.id,'evidenceGeneration',s.generation)
+  ORDER BY s.id) FROM dataset_evidence s JOIN dataset_recordings r
+  ON r.workspace_id=s.workspace_id AND r.id=s.recording_id
+  WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id)`;
 const scopeSchema = z.strictObject({
   workspaceId: z.uuid(),
   platform: z.enum(["linkedin", "x"]),
@@ -29,24 +35,99 @@ const scopeSchema = z.strictObject({
 export async function loadGenerationExamples(
   tx: GenerationReadTx,
   raw: z.infer<typeof scopeSchema> & { postIds: string[] },
+  options?: { social: true },
 ): Promise<Row[]> {
   const input = scopeSchema
     .extend({ postIds: z.array(z.uuid()).min(1).max(100) })
     .parse(raw);
   return tx.query(
-    `WITH eligible AS (${generationEligibleSql})
-    SELECT e.*, ${sourcePermissions} AS source_permissions FROM eligible e WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
+    `WITH eligible AS (${options?.social ? socialEligibleSql : generationEligibleSql})
+    SELECT e.*, ${options?.social ? socialPermissions : sourcePermissions} AS source_permissions FROM eligible e WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
     AND e.id IN (SELECT jsonb_array_elements_text($3::jsonb)::uuid) ORDER BY e.id`,
     [input.workspaceId, input.platform, JSON.stringify(input.postIds)],
   );
 }
-export async function rankGenerationExamples(
+// Social preparation has a smaller body cap and requires a live semantic
+// index. Keep the existing Dataset answer and corpus contracts independent.
+const GENERATION_SOURCE_EVIDENCE_LIMIT = 100;
+const socialEligibleSql =
+  generationEligibleSql +
+  `
+ AND jsonb_typeof(r.observed->'body')='string'
+ AND length(r.observed->>'body') <= 5000 AND btrim(r.observed->>'body') <> ''
+ AND jsonb_typeof(r.patterns)='object'
+ AND coalesce(jsonb_typeof(r.observed->'author'),'null') IN ('string','null')
+ AND coalesce(jsonb_typeof(r.observed->'handle'),'null') IN ('string','null')
+ AND NOT EXISTS (SELECT 1 FROM dataset_evidence se WHERE se.workspace_id=p.workspace_id AND se.post_id=p.id OFFSET ${GENERATION_SOURCE_EVIDENCE_LIMIT})
+ AND NOT EXISTS (
+   SELECT 1 FROM dataset_evidence se
+   JOIN dataset_recordings sr ON sr.id=se.recording_id AND sr.workspace_id=se.workspace_id
+   WHERE se.workspace_id=p.workspace_id AND se.post_id=p.id
+     AND (sr.cancelled OR sr.generation <> se.generation OR se.generation<1 OR sr.permission_version<1)
+ )`;
+const socialIndex = scopeSchema.extend({
+  embeddingModel: z.string().trim().min(1).max(200),
+  dimensions: z.number().int().min(1).max(10000),
+});
+
+// A positive norm alone does not guarantee usable pgvector cosine results.
+// Extreme float32 values can yield NaN even for the self-distance.
+const validCosine = "(b.vector <=> b.vector) BETWEEN 0 AND 2";
+
+// Probe only. The owner reserves a call atomically at the paid embedding step.
+export async function socialRetrievalAvailable(
   tx: GenerationReadTx,
-  raw: z.infer<typeof scopeSchema> & {
-    query: string;
-    vector: number[];
-    embeddingModel: string;
-  },
+  raw: z.input<typeof socialIndex> & { callLimit: number },
+): Promise<boolean> {
+  const input = socialIndex
+    .extend({ callLimit: z.number().int().positive() })
+    .parse(raw);
+  const [result] = await tx.query(
+    `WITH eligible AS (${socialEligibleSql}), candidates AS (
+       SELECT e.revision_id FROM eligible e
+       WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
+     )
+     SELECT EXISTS (SELECT 1 FROM candidates OFFSET 1)
+       AND EXISTS (SELECT 1 FROM candidates c JOIN dataset_embeddings b
+         ON b.revision_id=c.revision_id AND b.workspace_id=$1
+         WHERE b.model=$3 AND vector_dims(b.vector)=$4 AND ${validCosine})
+       AND NOT EXISTS (SELECT 1 FROM dataset_budget
+         WHERE workspace_id=$1 AND calls>=least(call_limit,$5)) AS ready`,
+    [
+      input.workspaceId,
+      input.platform,
+      input.embeddingModel,
+      input.dimensions,
+      input.callLimit,
+    ],
+  );
+  return result?.ready === true;
+}
+
+type RankInput = z.infer<typeof scopeSchema> & {
+  query: string;
+  vector: number[];
+  embeddingModel: string;
+};
+
+export function rankGenerationExamples(tx: GenerationReadTx, raw: RankInput) {
+  return rankExamples(tx, raw, false);
+}
+
+export async function rankSocialGenerationExamples(
+  tx: GenerationReadTx,
+  raw: RankInput & { dimensions: number },
+) {
+  const { dimensions, ...input } = raw;
+  if (!Number.isSafeInteger(dimensions) || dimensions !== input.vector.length)
+    throw new Error("INVALID_GENERATION_VECTOR");
+  return rankExamples(tx, input, true);
+}
+
+async function rankExamples(
+  tx: GenerationReadTx,
+  raw: RankInput,
+  social: boolean,
 ): Promise<Array<{ row: Row; score: number }>> {
   const input = scopeSchema
     .extend({
@@ -59,7 +140,8 @@ export async function rankGenerationExamples(
     throw new Error("INVALID_GENERATION_QUERY");
   if (!input.vector.some((n) => n !== 0))
     throw new Error("INVALID_GENERATION_VECTOR");
-  const base = `WITH eligible AS (${generationEligibleSql}) SELECT e.*, ${sourcePermissions} AS source_permissions FROM eligible e
+  const eligibility = social ? socialEligibleSql : generationEligibleSql;
+  const base = `WITH eligible AS (${eligibility}) SELECT e.*, ${social ? socialPermissions : sourcePermissions} AS source_permissions FROM eligible e
     WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2`;
   const keyword = await tx.query(
     `${base}
@@ -67,10 +149,13 @@ export async function rankGenerationExamples(
     ORDER BY ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
     [input.workspaceId, input.platform, input.query],
   );
+  const cosineGuard = social
+    ? ` AND ${validCosine} AND ($4::vector <=> $4::vector) BETWEEN 0 AND 2`
+    : "";
   const semantic = await tx.query(
     `${base}
-    AND EXISTS (SELECT 1 FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5)
-    ORDER BY (SELECT b.vector <=> $4::vector FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5),e.id LIMIT 100`,
+    AND EXISTS (SELECT 1 FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard})
+    ORDER BY (SELECT b.vector <=> $4::vector FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard}),e.id LIMIT 100`,
     [
       input.workspaceId,
       input.platform,
@@ -79,6 +164,8 @@ export async function rankGenerationExamples(
       input.vector.length,
     ],
   );
+  if (social && semantic.length === 0)
+    throw new Error("GENERATION_SEMANTIC_UNAVAILABLE");
   const scores = new Map<string, { row: Row; score: number }>();
   for (const list of [keyword, semantic])
     list.forEach((row, index) => {
@@ -95,7 +182,6 @@ export async function rankGenerationExamples(
 }
 
 export const GENERATION_SOURCE_POST_LIMIT = 5;
-const GENERATION_SOURCE_EVIDENCE_LIMIT = 100;
 export const generationSourceIdentitySchema = z.strictObject({
   postId: z.uuid(),
   revisionId: z.uuid(),
