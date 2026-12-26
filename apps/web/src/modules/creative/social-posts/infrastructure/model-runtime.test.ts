@@ -129,6 +129,38 @@ describe("social Gateway composition", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it("requires matching v2 checker evidence and the entire LinkedIn reserve", () => {
+    const v2 = { ...policy, promptVersion: "social-prompts-v2" };
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", JSON.stringify(v2));
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({
+        ...evidence,
+        promptVersion: v2.promptVersion,
+      }),
+    );
+    expect(loadSocialModelConfig("linkedin")).not.toBeNull();
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({
+        ...v2,
+        contextWindow: 21000,
+      }),
+    );
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    expect(loadSocialModelConfig("x")).not.toBeNull();
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({
+        ...v2,
+        framingTokenReserve: 1000,
+      }),
+    );
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("requires room for a complete candidate on the selected platform", () => {
     vi.stubEnv(
       "SOCIAL_GENERATION_MODEL_MANIFEST",

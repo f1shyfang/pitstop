@@ -33,6 +33,9 @@ function verified({ text, evidence }: Policy) {
   const result = z
     .strictObject({
       version: z.literal(text.version),
+      ...(text.promptVersion === "social-prompts-v2"
+        ? { promptVersion: z.literal(text.promptVersion) }
+        : {}),
       generate: stage(
         text.generator,
         generationSchema.refine(

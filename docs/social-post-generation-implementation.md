@@ -40,8 +40,31 @@ Supply SOCIAL_DEPLOYMENT_ID, SOCIAL_POLICY_VERSION,
 SOCIAL_SETTLEMENT_POLICY_VERSION and a positive SOCIAL_HEALTH_MAX_AGE_SECONDS.
 Use the approved SOCIAL_GENERATION_MODEL_MANIFEST and matching
 SOCIAL_GENERATION_MODEL_EVIDENCE with Gateway credentials. Check the mandatory
-input size and validation reserve for each mode. The current UTF-8 budget
-excludes LinkedIn. X still needs an exact context check at confirmation.
+input size and validation reserve for each mode. The original
+`social-prompts-v1` UTF-8 budget still excludes LinkedIn. To pilot LinkedIn,
+review a new manifest version and pin `promptVersion` to `social-prompts-v2`
+in **both** the manifest and the matching synthetic evidence. Never reuse
+the old version, model evidence or worker health for a changed prompt.
+Keep `utf8-bytes-v1`, `social-limits-v1` and `social-schemas-v1`. This
+configuration alone grants no access or rollout approval.
+
+Only the v2 LinkedIn checker changes. It receives the brief's editorial
+fields, every fact ID, scope, statement, qualifier and validity window,
+the same externally permitted rules and all comparison IDs, authors and
+bodies. The server retains the full signed context for authorization and
+replay. Each of three separate checks reserves 12,000 bytes for 3,000
+normalized code points including JSON escaping. At most 4,000 input bytes
+remain for policy, schema, framing and evidence under the 16,000 input cap.
+Allow another 6,000 output tokens within the approved model window.
+Both platforms check exact context at confirmation and again before
+generation. If a context cannot fit, return to review before proceeding.
+Never drop mandatory evidence or truncate a draft to make it fit.
+
+The local `linkedin.postgres.test.ts` fixture exercises Brand-only drafting
+through export with simulated Clerk and Gateway calls. The SDK tests check
+full-length retrieval candidates. Both modes still require separate
+[staging evidence and rollback checks](social-generation-runbook.md).
+
 The deployed worker and settlement consumer must pass fresh checks for that
 deployment, model, stage plan and settlement policy. Missing, stale and future
 evidence blocks admission. Approve each workspace and mode separately.
