@@ -24,6 +24,8 @@ Require all five scenarios to execute. A skipped suite provides no release evide
 | Independent stop | Disable only the workspace's `rag` rollout. GET removes that choice. An explicitly requested `brand_only` journey completes with zero Dataset allowance consumed. |
 | Queued retrieval during shutdown | Disable retrieval with an older RAG operation queued. With one worker slot, serve a newer text-only request, preserve workspace health and release the cancelled hold without consuming Dataset allowance. |
 
+Before rollout, verify [erasure after Dataset revocation](https://github.com/f1shyfang/pitstop/pull/224#discussion_r5060239036), [ranking when excluded recordings occupy the first results](https://github.com/f1shyfang/pitstop/pull/225#discussion_r5060230332) and [allowance handling when exclusions leave too few examples](https://github.com/f1shyfang/pitstop/pull/225#discussion_r5060230374). These review findings need separate evidence beyond the five local cases.
+
 ## Release record for `rag`
 
 Each item is pending until the responsible owner attaches dated evidence for the tested build. Store references and non-sensitive counts here. Keep credentials, prompts, excerpts and private outputs out of logs and release notes.

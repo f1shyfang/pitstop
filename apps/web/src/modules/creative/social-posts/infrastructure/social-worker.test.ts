@@ -75,11 +75,24 @@ it("does not open a database for an invalid service scope", async () => {
 it("maintains cleanup during rollout stop", async () => {
   const service = serviceCapabilityForCli("creative.jobs.run");
   vi.stubEnv("SOCIAL_DEPLOYMENT_ID", undefined);
-  const transaction = vi.fn(async (run) => run({}));
+  const tx = { execute: vi.fn().mockResolvedValue([{ installed: true }]) };
+  const transaction = vi.fn(async (run) => run(tx));
   await expect(
     createSocialWorker({ transaction }, vi.fn())(service, 4),
   ).resolves.toEqual({ claimed: 0, completed: 0 });
-  expect(purgeSocialPartials).toHaveBeenCalledWith({}, service, 4);
+  expect(purgeSocialPartials).toHaveBeenCalledWith(tx, service, 4);
+});
+
+it("leaves the shared Creative runner available before migration 0060", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  vi.stubEnv("SOCIAL_DEPLOYMENT_ID", undefined);
+  const tx = { execute: vi.fn().mockResolvedValue([{ installed: false }]) };
+  const transaction = vi.fn(async (run) => run(tx));
+  vi.mocked(purgeSocialPartials).mockClear();
+  await expect(
+    createSocialWorker({ transaction }, vi.fn())(service),
+  ).resolves.toEqual({ claimed: 0, completed: 0 });
+  expect(purgeSocialPartials).not.toHaveBeenCalled();
 });
 
 async function seed(
