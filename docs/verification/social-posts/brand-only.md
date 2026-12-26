@@ -6,8 +6,8 @@ limited to one explicitly named internal workspace with retrieval disabled.
 
 ## Local evidence
 
-The tested integration base is `a61cc81f`, combining readiness
-`c21ce4cc` and Studio `e1674409`. The suite creates disposable native
+The integration base is `main` at `e34b8676`, including the worker upgrade
+fix in #226, readiness in #227 and Studio in #228. The suite creates disposable native
 databases, applies the migrations and exercises the real server, repositories,
 scheduler and credit ledger. Only the external Clerk session and Gateway
 transport are simulated. Synthetic facts and test prices confer no approval.
@@ -34,6 +34,13 @@ The [operator runbook](../../social-generation-runbook.md) describes the
 separate opt-in authenticated browser check. A skipped browser case is a
 missing release prerequisite. No live model or commercial approval follows
 from these local tests.
+
+Before rollout, verify that a partial brief edit preserves omitted fields and
+that both the original run and a replayed refinement remain readable after
+refinement. Track the [brief edit](https://github.com/f1shyfang/pitstop/pull/223#discussion_r5060237356),
+[run status](https://github.com/f1shyfang/pitstop/pull/223#discussion_r5060237396)
+and [replay](https://github.com/f1shyfang/pitstop/pull/223#discussion_r5060237455)
+review findings separately from the four local cases.
 
 ## Release record
 
