@@ -180,6 +180,25 @@ jobs:
           pnpm --filter @repo/web exec vitest run \
             src/modules/creative/infrastructure/generated-output-deletion.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Pilot enrollment, competitor capacity and grant recovery
+        if: matrix.suite == 'research'
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_ENROLLMENT_NATIVE_REQUIRED: "true"
+          PILOT_ENROLLMENT_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_CAPACITY_CANONICAL_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$PILOT_CAPACITY_CANONICAL_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-first-owner-capacity.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-first-owner-capacity.commit-failure.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-competitor-recovery.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-competitor-recovery-contract.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Research and Planning canonical workflows and Billing scope regressions
         if: matrix.suite == 'research'
         timeout-minutes: 15
