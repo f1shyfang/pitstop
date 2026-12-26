@@ -48,7 +48,14 @@ the old version, model evidence or worker health for a changed prompt.
 Keep `utf8-bytes-v1`, `social-limits-v1` and `social-schemas-v1`. This
 configuration alone grants no access or rollout approval.
 
-Only the v2 LinkedIn checker changes. It receives the brief's editorial
+For v2, the worker persists `social-prompts-v2:<version>` as the manifest
+identity for both platforms. For example, enter `models-2` in the manifest,
+evidence and optional embedding configuration and use
+`social-prompts-v2:models-2` in settlement history. Allow at most 200
+characters including the prefix. Legacy v1 identities stay unchanged.
+Wait for fresh worker health before using the new identity.
+
+Only the LinkedIn checker payload changes in v2. It receives the brief's editorial
 fields, every fact ID, scope, statement, qualifier and validity window,
 the same externally permitted rules and all comparison IDs, authors and
 bodies. The server retains the full signed context for authorization and

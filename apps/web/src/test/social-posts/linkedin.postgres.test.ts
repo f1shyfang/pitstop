@@ -21,14 +21,22 @@ it.runIf(nativeEnabled)(
           key,
           JSON.stringify({
             ...JSON.parse(process.env[key] ?? "{}"),
-            version: "v2",
+            // Simulate accidental reuse of the original deployment label.
+            version: "v1",
             promptVersion: "social-prompts-v2",
           }),
         );
       }
       // Previous worker health cannot authorize the new fixture manifest.
       expect((await capabilities(t.workspaceId)).status).toBe(503);
-      await db`update creative_social_health set model_manifest_version='v2'`;
+      const { serviceCapabilityForCli } = await import("@/lib/jobs/service");
+      const { runSocialBatch } = await import(
+        "@/modules/creative/social-posts/infrastructure/social-worker"
+      );
+      await runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
+      expect(
+        await db`select model_manifest_version from creative_social_health`,
+      ).toEqual([{ model_manifest_version: "social-prompts-v2:v1" }]);
       expect(await (await capabilities(t.workspaceId)).json()).toEqual({
         available: true,
         modes: ["brand_only"],

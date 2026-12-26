@@ -140,7 +140,9 @@ describe("social Gateway composition", () => {
         promptVersion: v2.promptVersion,
       }),
     );
-    expect(loadSocialModelConfig("linkedin")).not.toBeNull();
+    expect(loadSocialModelConfig("linkedin")?.manifest.version).toBe(
+      "social-prompts-v2:models-1",
+    );
     vi.stubEnv(
       "SOCIAL_GENERATION_MODEL_MANIFEST",
       JSON.stringify({
@@ -156,6 +158,21 @@ describe("social Gateway composition", () => {
         ...v2,
         framingTokenReserve: 1000,
       }),
+    );
+    expect(loadSocialModelConfig("linkedin")).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a v2 identity that cannot fit a persisted context or receipt", () => {
+    const version = "m".repeat(200);
+    const promptVersion = "social-prompts-v2";
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_MANIFEST",
+      JSON.stringify({ ...policy, version, promptVersion }),
+    );
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({ ...evidence, version, promptVersion }),
     );
     expect(loadSocialModelConfig("linkedin")).toBeNull();
     expect(transport).not.toHaveBeenCalled();
