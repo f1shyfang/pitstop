@@ -16,4 +16,6 @@ On `37ed5e2bdc4d5f95756bc0d6bc7c03406811e1e8`, route generation, TypeScript, sco
 
 On `370150678acd425e357cc3d1ce4f96332ce888f8`, the shared insight suite retains the three insertion points from the read-only corrections and all four insertion points from this change. Reapplying the rest of the citation patch to `7081002298a258c2d7bfaff8028d4065f5ea4c72` and combining those insertions in a separate index reproduced tree `c14893335b3ad9b9df1e98abad2c529841e91618`. Type generation, TypeScript, scoped Biome and 513 portable tests in 31 suites passed together, including enriched and expired records with signed history disabled. The scoped check retained three warnings.
 
+A follow-up review reproduced a blocked save after rereading an already selected, unchanged citation. A verified exact match now restores the existing selection without a second click. A changed revision still requires explicit selection, and inconsistent content at the same revision keeps saving disabled. Both regression cases passed in a local run of 666 portable tests across 31 suites. The source checksums include this fix. Archived logs describe the earlier runs above.
+
 The tests used controlled authentication and network boundaries. They do not prove live providers, deployed signing keys, removal from backups or new sharing. The existing retention and capability gates still apply.

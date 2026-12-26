@@ -82,6 +82,7 @@ type Props = {
   current: () => boolean;
   onReading: (token: object, reading: boolean, id: string) => void;
   onUnavailable: (id: string, reason: "expired" | "removed" | "access") => void;
+  onVerified?: (row: ManualCitation) => void;
   onSelect: (row: ManualCitation) => void;
   canSelect?: (id: string) => boolean;
   onKeyUnavailable?: () => void;
@@ -299,6 +300,8 @@ export function ManualCitationHistory(props: Props) {
         throw Error(
           "Current source could not be verified. Reload history and review it again.",
         );
+      if (!reviewCurrent(row)) return;
+      live.current.onVerified?.(row);
       setReview({
         row,
         changed:

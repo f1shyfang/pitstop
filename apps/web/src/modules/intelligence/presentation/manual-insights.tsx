@@ -1651,6 +1651,20 @@ function ManualInsights({
                   setCitationReading(false);
                 }
               }}
+              onVerified={(row) => {
+                // An exact reread can restore a selection but never replace it.
+                if (
+                  view.current.editor?.sources.some(
+                    (ref) =>
+                      ref.evidenceId === row.id &&
+                      ref.revision === row.current_revision,
+                  )
+                )
+                  setEvidence((rows) => [
+                    ...rows.filter((item) => item.id !== row.id),
+                    row,
+                  ]);
+              }}
               onUnavailable={(id, reason) => {
                 if (!current()) return;
                 setEvidence((rows) => rows.filter((row) => row.id !== id));

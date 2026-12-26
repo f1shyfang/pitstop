@@ -3877,3 +3877,41 @@ it.each(["newer list", "ineligible detail", "retained review"] as const)(
     expect(screen.getByDisplayValue("My retained new draft")).toBeTruthy();
   },
 );
+
+it.each(["unchanged", "unverified"] as const)(
+  "restores a selected citation only after a verified reread (%s)",
+  async (outcome) => {
+    const normal = implementation();
+    let rechecking = false;
+    h.transport.mockImplementation(async (path, init) => {
+      if (path.includes("/evidence?view=manual&"))
+        return { items: [pickerOld], nextCursor: null };
+      if (path.endsWith(`/evidence/${pickerOld.id}`))
+        return rechecking && outcome === "unverified"
+          ? { ...pickerOld, excerpt: "Inconsistent same-revision text" }
+          : pickerOld;
+      return normal(path, init);
+    });
+    await pickerNew();
+    await act(async () => click("Browse manual customer history"));
+    await pickerCommitChoice(3);
+    const save = screen.getByRole("button", { name: "Save insight" });
+    expect(save).toHaveProperty("disabled", false);
+
+    rechecking = true;
+    await act(async () => click("Review source"));
+    expect(pickerWrites()).toHaveLength(0);
+    if (outcome === "unverified") {
+      expect(save).toHaveProperty("disabled", true);
+      return;
+    }
+    expect(screen.queryByText(/unavailable or changed/)).toBeNull();
+    expect(save).toHaveProperty("disabled", false);
+    await act(async () => click("Save insight"));
+    await screen.findByText("Insight saved.");
+    expect(pickerWrites()).toHaveLength(1);
+    expect(JSON.parse(pickerWrites()[0][1].body).sources).toEqual([
+      { evidenceId: pickerOld.id, revision: 3 },
+    ]);
+  },
+);
