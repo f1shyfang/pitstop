@@ -918,27 +918,27 @@ export class PlanningPostgresRepository {
       );
       const referenceKey = (reference: CampaignAccountRef) =>
         `${reference.kind}:${reference.id.toLowerCase()}:${reference.sourceVersion}`;
-      const requestedKeys = patch.accountRefs.map(referenceKey).sort();
-      const storedKeys = storedResult.rows
-        .map((reference) =>
+      const storedKeys = new Set(
+        storedResult.rows.map((reference) =>
           referenceKey({
             kind: reference.kind,
             id: reference.id,
             sourceVersion: reference.source_version,
           }),
-        )
-        .sort();
-      const retainedExactSet =
-        requestedKeys.length === storedKeys.length &&
-        requestedKeys.every((key, index) => key === storedKeys[index]);
-      if (!retainedExactSet) {
+        ),
+      );
+      // Draft edits can keep a stale selection. Review checks every binding.
+      const changed = patch.accountRefs.filter(
+        (reference) => !storedKeys.has(referenceKey(reference)),
+      );
+      if (changed.length) {
         if (!input.resolveOrganicAccounts)
           throw new PlanningError(
             "DEPENDENCY_UNAVAILABLE",
             "Publishing account verification is not available. The draft was not changed.",
             503,
           );
-        await input.resolveOrganicAccounts(patch.accountRefs);
+        await input.resolveOrganicAccounts(changed);
       }
     }
     const targetStep = audienceChanged

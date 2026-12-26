@@ -50,7 +50,7 @@ const replacement = "20000000-0000-4000-8000-000000000002";
 
 function mountCampaign(
   status: number,
-  inaccessible: "campaign" | "audiences" | "angles" = "campaign",
+  inaccessible: "campaign" | "audiences" | "angles" | "accounts" = "campaign",
 ) {
   const member = {
     id: "primary",
@@ -82,7 +82,8 @@ function mountCampaign(
             id: "missing",
             version: 1,
             state: "draft",
-            currentStep: 1,
+            currentStep: inaccessible === "accounts" ? 3 : 1,
+            channel: inaccessible === "accounts" ? "organic" : null,
             audienceId: inaccessible === "angles" ? archived : null,
             angleIds: [],
             accountRefs: [],
@@ -98,6 +99,11 @@ function mountCampaign(
         { status },
       );
     }
+    if (path === "/api/planning/accounts?kind=organic&workspaceId=primary")
+      return Response.json(
+        { error: { code: "NOT_FOUND", message: "Account inaccessible." } },
+        { status },
+      );
     if (path === "/api/planning/audiences?workspaceId=primary") {
       if (inaccessible === "audiences")
         return Response.json(
@@ -173,6 +179,20 @@ describe("Direct campaign access with mounted workspace membership", () => {
     expect(audience).toHaveProperty("value", replacement);
     expect(screen.queryByText("Audience not found.")).toBeNull();
     expect(calls).toMatchObject({ bootstraps: 3, campaigns: 1 });
+  });
+
+  it("rechecks membership after account lookup denial and drops the draft on removal", async () => {
+    const calls = mountCampaign(404, "accounts");
+    await screen.findByText(/Organic accounts are unavailable/);
+    await waitFor(() => expect(calls.bootstraps).toBe(2));
+    expect(calls.campaigns).toBe(1);
+    calls.member = false;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh account choices" }),
+    );
+    await screen.findByText("No workspace selected");
+    expect(calls).toMatchObject({ bootstraps: 3, campaigns: 1 });
+    expect(screen.queryByText("Choose real connected accounts")).toBeNull();
   });
 
   it.each([403, 404])(

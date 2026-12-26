@@ -1678,6 +1678,162 @@ describe.skipIf(!databaseUrl)(
       };
     }
 
+    it("removes a second account without advancing a stale selection or admitting unverified additions", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const { campaign, draft, brandRef } = await readyManualDraft();
+      const path = `campaigns/${campaign.id}`;
+      const detail = async () => data(mounted("GET", path));
+      const { accountRefs } = await detail();
+      const removedId = randomUUID();
+      // A second historical selection no longer exists in Publishing.
+      await fixture.client`INSERT INTO planning_campaign_accounts
+        (workspace_id,campaign_id,kind,account_id,source_version)
+        VALUES (${workspaceId},${campaign.id},'organic',${removedId},'historical')`;
+      expect((await detail()).accountRefs).toHaveLength(2);
+      vi.stubEnv("GOOGLE_CLIENT_ID", "");
+      const edited = await data(
+        mounted("PATCH", path, {
+          expectedVersion: draft.version,
+          accountRefs,
+        }),
+      );
+      expect(await detail()).toMatchObject({
+        version: edited.version,
+        accountRefs,
+      });
+      expect(
+        (
+          await mounted("PATCH", path, {
+            expectedVersion: edited.version,
+            accountRefs: [
+              ...accountRefs,
+              { kind: "organic", id: removedId, sourceVersion: "historical" },
+            ],
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await mounted("POST", `${path}/review`, {
+            expectedVersion: edited.version,
+            brandRef,
+          })
+        ).status,
+      ).toBe(409);
+      expect(await detail()).toMatchObject({
+        state: "draft",
+        version: edited.version,
+        accountRefs,
+      });
+    }, 30000);
+
+    it("retains exact organic references on draft edits while paid or stale choices block review", async () => {
+      const { campaign, draft, brandRef, connection } =
+        await readyManualDraft();
+      const path = `campaigns/${campaign.id}`;
+      const detail = async () => data(mounted("GET", path));
+      const { accountRefs } = await detail();
+      expect(accountRefs).toEqual([
+        {
+          kind: "organic",
+          id: connection.accountId,
+          sourceVersion: expect.any(String),
+        },
+      ]);
+      const calls = connection.calls.length;
+      const both = await data(
+        mounted("PATCH", path, {
+          expectedVersion: draft.version,
+          accountRefs,
+          channel: "both",
+          currentStep: 3,
+        }),
+      );
+      expect(await detail()).toMatchObject({
+        channel: "both",
+        currentStep: 3,
+        accountRefs,
+      });
+      expect(
+        (
+          await mounted("GET", "accounts", undefined, randomUUID(), {
+            kind: "paid",
+          })
+        ).status,
+      ).toBe(503);
+      expect(
+        (
+          await mounted("POST", `${path}/review`, {
+            expectedVersion: both.version,
+            brandRef,
+          })
+        ).status,
+      ).toBe(503);
+      // Remove provider configuration to invalidate the live capability while
+      // retaining the exact workspace, connection and saved account ID.
+      vi.stubEnv("GOOGLE_CLIENT_ID", "");
+      const choices = await data(
+        mounted("GET", "accounts", undefined, randomUUID(), {
+          kind: "organic",
+        }),
+      );
+      const current = choices.items.find(
+        (item: { id: string }) => item.id === connection.accountId,
+      );
+      expect(current.usable).toBe(false);
+      expect(current.version).not.toBe(accountRefs[0].sourceVersion);
+      const edited = await data(
+        mounted("PATCH", path, {
+          expectedVersion: both.version,
+          accountRefs,
+          channel: "organic",
+          currentStep: 5,
+        }),
+      );
+      expect(await detail()).toMatchObject({
+        state: "draft",
+        channel: "organic",
+        version: edited.version,
+        accountRefs,
+      });
+      expect(
+        (
+          await mounted("POST", `${path}/review`, {
+            expectedVersion: edited.version,
+            brandRef,
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await mounted("PATCH", path, {
+            expectedVersion: edited.version,
+            accountRefs: [
+              { ...accountRefs[0], sourceVersion: current.version },
+            ],
+          })
+        ).status,
+      ).toBe(422);
+      expect(await detail()).toMatchObject({
+        state: "draft",
+        version: edited.version,
+        accountRefs,
+      });
+      await data(
+        mounted("PATCH", path, {
+          expectedVersion: edited.version,
+          accountRefs: [],
+          currentStep: 3,
+        }),
+      );
+      expect(await detail()).toMatchObject({
+        state: "draft",
+        accountRefs: [],
+        currentStep: 3,
+      });
+      expect(connection.calls).toHaveLength(calls);
+    }, 30000);
+
     it("persists the mounted manual goal, angles and exact brief lifecycle through owner approval and revision", async () => {
       if (!fixture) throw new Error("Missing Planning fixture");
       const {
