@@ -212,3 +212,41 @@ export class SocialPostError extends Error {
     this.name = "SocialPostError";
   }
 }
+
+// The workspace and the approving owner come from the authenticated scope.
+// Version zero means insert only. A client cannot grant owner authority.
+export const socialGrantChangeSchema = z.strictObject({
+  actorId: z.uuid(),
+  expectedVersion: z.int().min(0).max(2147483646),
+  read: z.boolean(),
+  write: z.boolean(),
+  generate: z.boolean(),
+});
+
+// V1 requests keep their original full-manifest input hash. New requests
+// identify the exact approved model inputs relevant to their mode.
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const socialModelIdentitySchema = z.discriminatedUnion("mode", [
+  z.strictObject({
+    version: z.literal(2),
+    mode: z.literal("brand_only"),
+    textHash: digest,
+  }),
+  z.strictObject({
+    version: z.literal(2),
+    mode: z.literal("rag"),
+    textHash: digest,
+    retrievalHash: digest,
+  }),
+]);
+export type SocialModelIdentity = z.infer<typeof socialModelIdentitySchema>;
+
+// Only safe metadata may survive a change of context. This schema cannot
+// carry old variant bodies, findings or selection authority.
+export const supersededRunSchema = z.strictObject({
+  operationId: key,
+  purpose: z.enum(["full", "refine"]),
+  phase: z.literal("completed"),
+  version: z.int().nonnegative(),
+  superseded: z.literal(true),
+});
