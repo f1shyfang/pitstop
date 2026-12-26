@@ -87,15 +87,15 @@ async function seed(
   client: ReturnType<typeof postgres>,
   topic: string,
   platform: "x" | "linkedin" = "x",
+  stopOlderRag = false,
 ) {
   const workspaceId = randomUUID(),
-    actorId = randomUUID(),
-    operationId = randomUUID();
+    actorId = randomUUID();
   const membershipId = randomUUID(),
     clerkUserId = randomUUID(),
     datasetWorkspaceId = randomUUID(),
     profileId = randomUUID();
-  const id = { workspaceId, actorId, operationId };
+  const id = { workspaceId, actorId, operationId: randomUUID() };
   const actor = {
     userId: actorId,
     clerkUserId,
@@ -124,39 +124,6 @@ async function seed(
     examples: _examples,
     ...input
   } = contextInput();
-  const prep: PreparationInput = {
-    ...input,
-    id: operationId,
-    mode: "brand_only",
-    candidates: [],
-    bindingVersion: "1",
-    brief: { workspaceId, id: briefId, revision, headVersion, ...fields },
-  };
-  const work = { purpose: "prepare" as const };
-  const {
-    actor: _actor,
-    workspaceId: _workspace,
-    ...request
-  } = socialTextKey(access, operationId, prep, work, manifest);
-  const binding: SocialOperationBinding = {
-    ...id,
-    inputHash: request.inputHash,
-    requestHash: hash("billing"),
-    quoteId: randomUUID(),
-    contextId: operationId,
-    briefRevision: revision,
-    briefHeadVersion: 1,
-    bindingVersion: 1,
-    mode: "brand_only",
-    platform,
-    subject: fields.subject,
-    modelManifestVersion: manifest.version,
-    stagePlanVersion: prep.stagePlanVersion,
-    policyVersion: prep.policyVersion,
-    purpose: "prepare",
-    use: "generation",
-    target: null,
-  };
   await client.begin(async (tx) => {
     await tx`INSERT INTO users(id,clerk_user_id) VALUES(${actorId},${clerkUserId})`;
     await tx`INSERT INTO identity_workspaces(id,owner_user_id,name) VALUES(${workspaceId},${actorId},'test')`;
@@ -168,8 +135,8 @@ async function seed(
     await tx`INSERT INTO brand_profiles(id,workspace_id) VALUES(${profileId},${workspaceId})`;
     await tx`INSERT INTO brand_social_defaults(workspace_id,profile_id,approved_by,platform,modes,rule_policy_version,mandatory_rule_ids,version)
  VALUES(${workspaceId},${profileId},${actorId},${platform},ARRAY['brand_only'],'v1',ARRAY[]::text[],1)`;
-    await tx`INSERT INTO creative_social_rollouts(workspace_id,deployment_id,brand_only,approved_by,approved_at)
- VALUES(${workspaceId},${deploymentId},true,${actorId},now())`;
+    await tx`INSERT INTO creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at)
+ VALUES(${workspaceId},${deploymentId},true,${stopOlderRag},${actorId},now())`;
   });
   await db.transaction(async (tx) => {
     await saveBrief(tx, id, {
@@ -178,28 +145,72 @@ async function seed(
       expectedHeadVersion: 0,
       fields,
     });
-    await savePreparation(tx, id, prep);
-    await saveOperationSource(tx, access, binding, work);
   });
-  const reservationId = randomUUID();
-  await client`UPDATE creative_social_operation_bindings SET reservation_id=${reservationId} WHERE workspace_id=${workspaceId}`;
-  const state = {
-    id: operationId,
-    phase: "queued",
-    version: 1,
-    purpose: "prepare",
-    lease: "",
-    deadline: Date.now() + 600000,
-    checks: {},
-    admitted: [],
-  };
-  await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,reservation_id,request,state)
+  const modes = stopOlderRag
+    ? (["rag", "brand_only"] as const)
+    : (["brand_only"] as const);
+  for (const mode of modes) {
+    const operationId = mode === "rag" ? randomUUID() : id.operationId;
+    const prep: PreparationInput = {
+      ...input,
+      id: operationId,
+      mode,
+      candidates: [],
+      bindingVersion: "1",
+      brief: { workspaceId, id: briefId, revision, headVersion, ...fields },
+    };
+    const work = { purpose: "prepare" as const };
+    const {
+      actor: _actor,
+      workspaceId: _workspace,
+      ...request
+    } = socialTextKey(access, operationId, prep, work, manifest);
+    const binding: SocialOperationBinding = {
+      ...id,
+      operationId,
+      inputHash: request.inputHash,
+      requestHash: hash("billing"),
+      quoteId: randomUUID(),
+      contextId: operationId,
+      briefRevision: revision,
+      briefHeadVersion: 1,
+      bindingVersion: 1,
+      mode,
+      platform,
+      subject: fields.subject,
+      modelManifestVersion: manifest.version,
+      stagePlanVersion: prep.stagePlanVersion,
+      policyVersion: prep.policyVersion,
+      purpose: "prepare",
+      use: "generation",
+      target: null,
+    };
+    await db.transaction(async (tx) => {
+      await savePreparation(tx, id, prep);
+      await saveOperationSource(tx, access, binding, work);
+    });
+    const reservationId = randomUUID();
+    await client`UPDATE creative_social_operation_bindings SET reservation_id=${reservationId} WHERE workspace_id=${workspaceId} AND operation_id=${operationId}`;
+    const state = {
+      id: operationId,
+      phase: "queued",
+      version: 1,
+      purpose: "prepare",
+      lease: "",
+      deadline: Date.now() + (mode === "rag" ? 300000 : 600000),
+      checks: {},
+      admitted: [],
+    };
+    await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,reservation_id,request,state)
  VALUES(${workspaceId},${actorId},${operationId},${reservationId},${JSON.stringify(request)},${JSON.stringify(state)})`;
+  }
+  if (stopOlderRag)
+    await client`UPDATE creative_social_rollouts SET rag=false WHERE workspace_id=${workspaceId}`;
   return workspaceId;
 }
 
 it.runIf(url && new URL(url).pathname === "/test_social_w")(
-  "drains two tenants despite an older broken platform, rejecting revocation and fencing provider uncertainty",
+  "drains active modes despite a stopped RAG queue and broken platform, rejecting revocation and fencing uncertainty",
   async () => {
     const target = new URL(url ?? "");
     if (
@@ -227,7 +238,7 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             ),
           });
           unavailable = await seed(db, session, "offline", "linkedin");
-          workspaceId = await seed(db, session, "one");
+          workspaceId = await seed(db, session, "one", "x", true);
         } finally {
           await session.end();
         }
@@ -308,7 +319,8 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
               };
             });
           // LinkedIn owns the oldest job but has no viable deployment. Even
-          // with one slot, X must receive health and run its own oldest job.
+          // with one slot, X must skip an older stopped RAG job in the same
+          // workspace and run the approved brand-only job.
           expect(await start()(service, 1)).toEqual({
             claimed: 1,
             completed: 1,
@@ -324,6 +336,11 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
               socialHealth(tx, workspaceId, manifest.version, Date.now() + 10),
             ),
           ).toMatchObject({ enabledModes: ["brand_only"] });
+          const [stopped] = await client`
+ SELECT o.state->>'phase' AS phase FROM creative_social_text_operations o
+ JOIN creative_social_operation_bindings b USING(workspace_id,actor_id,operation_id)
+ WHERE o.workspace_id=${workspaceId} AND b.mode='rag'`;
+          expect(stopped.phase).toBe("queued");
           await seed(db, client, "two");
           await seed(db, client, "unknown");
           const revoked = await seed(db, client, "revoked");
@@ -338,6 +355,7 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             "completed",
             "queued",
             "queued",
+            "queued",
             "reconciliation_pending",
           ]);
           const health = (now: number) =>
@@ -348,6 +366,18 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             enabledModes: ["brand_only"],
           });
           expect(await health(Date.now() + 61000)).toBeNull();
+          // A stopped mode is still eligible for expiry without dispatch.
+          await client`UPDATE creative_social_text_operations
+ SET state=jsonb_set(state,'{deadline}','1'::jsonb)
+ WHERE workspace_id=${workspaceId} AND state->>'phase'='queued'`;
+          expect(await start()(service, 1)).toEqual({
+            claimed: 1,
+            completed: 1,
+          });
+          const [expired] = await client`SELECT state->>'phase' AS phase
+ FROM creative_social_text_operations WHERE workspace_id=${workspaceId} AND state->>'deadline'='1'`;
+          expect(expired.phase).toBe("expired");
+          expect(sent).toEqual(["one", "two", "unknown"]);
           expect(
             await db.transaction((tx) =>
               socialHealth(tx, unavailable, manifest.version),
