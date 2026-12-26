@@ -26,15 +26,32 @@ with `FOUNDATION_UNAVAILABLE`, `available: false`, `modes: []` and known missing
 owner keys. Readiness performs no reservation, provider call or dispatch.
 A generation request must independently recheck its exact inputs and rights.
 
-**Deployment status.** All three port factories have merged. This checkout
-enables no modes by default. Server startup must supply
-`installSocialGenerationServices` in `presentation/capabilities.ts` with the
-Brand attestation reader, approved model configuration, Creative source
-authorizer and durable Billing evidence reader. The current application has
-no such startup binding. Brand profile text cannot establish purpose grants,
-and the merged Billing port supplies no production prices. The route stays
-unavailable without these prerequisites. The configured path is tested with
-controlled evidence, database responses and model adapters.
+### Deployment prerequisites
+
+Web and worker routes import retrieval directly. The worker also imports
+cleanup in its own bundle. Each service validates the job capability in the
+same module graph that issued it. Configuration and workspace authorization
+are evaluated for every request.
+No mode is enabled by default. Apply schema 0061 through the reviewed release
+process. Require an active Identity binding, current social generate grant,
+owner-attested default platform and Brand subject, and approved prices.
+
+Supply SOCIAL_DEPLOYMENT_ID, SOCIAL_POLICY_VERSION,
+SOCIAL_SETTLEMENT_POLICY_VERSION and a positive SOCIAL_HEALTH_MAX_AGE_SECONDS.
+Use the approved SOCIAL_GENERATION_MODEL_MANIFEST and matching
+SOCIAL_GENERATION_MODEL_EVIDENCE with Gateway credentials. Check the mandatory
+input size and validation reserve for each mode. The current UTF-8 budget
+excludes LinkedIn. X still needs an exact context check at confirmation.
+The deployed worker and settlement consumer must pass fresh checks for that
+deployment, model, stage plan and settlement policy. Missing, stale and future
+evidence blocks admission. Approve each workspace and mode separately.
+
+For retrieval also approve SOCIAL_GENERATION_EMBEDDING and matching served
+identity, Dataset index dimensions, source permissions and call allowance.
+Never infer relevance from index readiness. Require two to five reviewed
+examples. Disabling retrieval preserves independently eligible text generation.
+Test revocation, stop and reconciliation in staging before any rollout.
+Keep settlement and cleanup operating when new dispatch is disabled.
 
 ## Historical checkpoint
 

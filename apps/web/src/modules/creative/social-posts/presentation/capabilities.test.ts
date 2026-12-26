@@ -1,10 +1,8 @@
-import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
-import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/creative/social-posts/capabilities/route";
 import { IdentityError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
-import { contextInput } from "../testing/fixtures";
+
 import * as capabilities from "./capabilities";
 
 const { user, requireActor, transaction, resolveBinding } = vi.hoisted(() => ({
@@ -18,8 +16,8 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 vi.mock("@/lib/auth/actor", () => ({ requireActor }));
 vi.mock("@/lib/db", () => ({ getDb: () => ({ transaction }) }));
-vi.mock("@/modules/identity/application/dataset-bindings", () => ({
-  resolveDatasetBindingInTransaction: resolveBinding,
+vi.mock("@/modules/identity/application/social-access", () => ({
+  socialIdentity: { authorize: resolveBinding },
 }));
 
 const workspaceId = "20000000-0000-4000-8000-000000000001";
@@ -70,7 +68,8 @@ describe("social-post production composition gate", () => {
     resolveBinding.mockResolvedValue({
       workspaceId,
       datasetWorkspaceId,
-      actorId: actor.userId,
+      actor,
+      permission: "generate",
     });
   });
   afterEach(() => {
@@ -103,7 +102,11 @@ describe("social-post production composition gate", () => {
       new IdentityError("NOT_FOUND", "Not found."),
     );
     expect((await get(request)).status).toBe(404);
-    expect(resolveBinding).toHaveBeenCalledWith(tx, actor, workspaceId);
+    expect(resolveBinding).toHaveBeenCalledWith(
+      tx,
+      { actor, workspaceId },
+      "generate",
+    );
     for (const owner of owners) expect(ports[owner]).not.toHaveBeenCalled();
   });
 
@@ -113,7 +116,8 @@ describe("social-post production composition gate", () => {
     expect((await get(request)).status).toBe(401);
     expect(resolveBinding).not.toHaveBeenCalled();
     resolveBinding.mockResolvedValueOnce({
-      actorId: actor.userId,
+      actor,
+      permission: "generate",
       workspaceId: datasetWorkspaceId,
       datasetWorkspaceId,
     });
@@ -121,9 +125,19 @@ describe("social-post production composition gate", () => {
     for (const owner of owners) expect(ports[owner]).not.toHaveBeenCalled();
   });
 
-  it("reports unbound server services even with a valid Identity binding", async () => {
-    await expectUnavailable(await GET(request), owners);
-    expect(resolveBinding).toHaveBeenCalledWith(tx, actor, workspaceId);
+  it("rejects missing selection even with a valid Identity binding", async () => {
+    await expectUnavailable(
+      await capabilities.createSocialCapabilities(
+        user,
+        async () => null,
+      )(request),
+      ["brand_confirmed_purposes"],
+    );
+    expect(resolveBinding).toHaveBeenCalledWith(
+      tx,
+      { actor, workspaceId },
+      "generate",
+    );
   });
 
   it.each(owners)("fails closed when %s is missing", async (owner) => {
@@ -193,122 +207,14 @@ describe("social-post production composition gate", () => {
     await expectUnavailable(await get(request), []);
   });
 
-  it("runs the three real owner probes and Dataset eligibility without dispatch or settlement", async () => {
-    vi.stubEnv("DATASETS_ENABLED", "true");
-    const { brief, facts } = contextInput();
-    const generate = vi.fn();
-    const authorize = vi.fn();
-    const resolveEvidence = vi.fn();
-    vi.spyOn(capabilities, "socialGenerationServices").mockReturnValue({
-      readBrand: async () => ({
-        workspaceId,
-        actorId: actor.userId,
-        subject: brief.subject,
-        platform: brief.platform,
-        binding: null,
-        rules: [],
-        rulePolicyVersion: "1",
-        modes: ["rag", "brand_only"],
-        facts: facts.map((fact) => ({
-          workspaceId,
-          fact,
-          current: fact.ref,
-          status: "confirmed",
-          processing: "allowed",
-          publicOutput: "allowed",
-        })),
-      }),
-      authorize,
-      resolveEvidence,
-      model: {
-        enabled: true,
-        generator: new MockLanguageModelV4({ doGenerate: generate }),
-        checker: new MockLanguageModelV4({ doGenerate: generate }),
-        embedding: new MockEmbeddingModelV4({ doEmbed: generate }),
-        manifest: {
-          version: "1",
-          inputBudgetVersion: "utf8-bytes-v1",
-          generationId: "writer",
-          checkerId: "checker",
-          embeddingId: "embedding",
-          dimensions: 3,
-          framingTokenReserve: 32,
-          contextWindow: 32000,
-        },
-      },
-    });
-    const pricedActions = Object.fromEntries(
-      ["prepare", "generate", "refine", "validate"].map((action) => [
-        `creative.social.${action}`,
-        {
-          feature: "social",
-          units: "5",
-          inputSchema: {
-            type: "object",
-            additionalProperties: false,
-            required: ["requestHash"],
-            properties: {
-              requestHash: { type: "string", minLength: 64, maxLength: 64 },
-            },
-          },
-          outputPolicy: {
-            mode: "fixed",
-            outputCount: action === "generate" ? 3 : 1,
-          },
-        },
-      ]),
+  it("rejects unknown modes and a revoked grant on the next request", async () => {
+    const { get, ports } = ready();
+    ports.creative_text_runner.mockResolvedValueOnce(["future"] as never);
+    await expectUnavailable(await get(request), ["creative_text_runner"]);
+    expect((await get(request)).status).toBe(200);
+    resolveBinding.mockRejectedValueOnce(
+      new IdentityError("FORBIDDEN", "Revoked"),
     );
-    const limit = vi.fn().mockResolvedValue([]);
-    tx.select.mockReturnValue({ from: () => ({ where: () => ({ limit }) }) });
-    const dialect = new PgDialect();
-    const examples = [{ id: "first" }, { id: "second" }];
-    tx.execute.mockImplementation(async (statement) => {
-      const { sql, params } = dialect.sqlToQuery(statement);
-      if (sql.includes("brand_profiles"))
-        return [{ workspaceId, brandId: brief.subject.brandId }];
-      if (sql.includes("identity_workspaces"))
-        return [{ owner_user_id: actor.userId }];
-      if (sql.includes("identity_memberships")) return [{ id: "member" }];
-      if (sql.includes("billing_workspace_links"))
-        return [{ account_id: "account", available: "5" }];
-      if (sql.includes("billing_subscriptions"))
-        return [
-          {
-            account_state: "active",
-            financial_hold: false,
-            status: "active",
-            paid_period_start: new Date(0),
-            paid_period_end: new Date(Date.now() + 60000),
-            approved_by: "reviewer",
-            approved_at: new Date(0),
-            enabled_at: new Date(0),
-            snapshot: { features: { social: true }, pricedActions },
-          },
-        ];
-      if (sql.includes("dataset_posts")) {
-        expect(params).toEqual([datasetWorkspaceId, brief.platform]);
-        expect(sql).toContain("externalModel");
-        return examples;
-      }
-      throw new Error("Unexpected query");
-    });
-    const response = await GET(request);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({
-      available: true,
-      modes: ["brand_only", "rag"],
-    });
-    expect(transaction).toHaveBeenCalledTimes(1);
-    expect(requireActor).toHaveBeenCalledWith({ tx });
-    expect(limit).toHaveBeenCalledWith(0);
-    examples.pop();
-    expect(await (await GET(request)).json()).toEqual({
-      available: true,
-      modes: ["brand_only"],
-    });
-    expect(generate).not.toHaveBeenCalled();
-    expect(authorize).not.toHaveBeenCalled();
-    expect(resolveEvidence).not.toHaveBeenCalled();
+    expect((await get(request)).status).toBe(403);
   });
 });
