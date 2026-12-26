@@ -100,7 +100,16 @@ export function createSocialCapabilities(
           access.permission !== "generate"
         )
           return unavailable(["identity_workspace_bridge"]);
-        await socialIdentity.authorize(tx, scope, "read");
+        const read = await socialIdentity.authorize(tx, scope, "read");
+        if (
+          read.permission !== "read" ||
+          read.actor.userId !== actor.userId ||
+          read.workspaceId !== scope.workspaceId ||
+          read.datasetWorkspaceId !== access.datasetWorkspaceId ||
+          read.bindingVersion !== access.bindingVersion ||
+          read.membershipVersion !== access.membershipVersion
+        )
+          return unavailable(["identity_workspace_bridge"]);
         const ports = await bind(tx, access);
         return ports
           ? probe(tx, scope, ports)
