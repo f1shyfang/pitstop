@@ -17,11 +17,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SQL = "apps/web/drizzle/*.sql"
 JOURNAL = "apps/web/drizzle/meta/_journal.json"
-LOCKS = {SQL: "E", JOURNAL: "E", "pnpm-lock.yaml": "F",
+SNAPSHOT = "apps/web/drizzle/meta/0048_snapshot.json"
+LOCKS = {SQL: "E", JOURNAL: "E", SNAPSHOT: "E", "pnpm-lock.yaml": "F",
          "apps/web/src/modules/creative/social-posts/domain/contracts.ts": "F"}
-WAVES = {"A": 0, "freeze": 0, **dict.fromkeys("BCH", 1),
-         **dict.fromkeys("DEFI", 2), "G": 3, "J": 3}
-TSC = "pnpm --dir apps/web exec tsc --noEmit --incremental false"
+WAVES = {"0": 0, **dict.fromkeys("ABCDEFGH", 1)}
+TSC = "pnpm --filter web exec tsc --noEmit --incremental false"
+VITEST = "pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2"
 URL = r"https://github\.com/f1shyfang/pitstop/pull/[1-9][0-9]*"
 
 
@@ -36,17 +37,18 @@ def digest(obj):
 
 def write(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
+    temp = path.with_suffix(f".{os.getpid()}.tmp")
     temp.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
     temp.replace(path)
 
 
 def validate(manifest):
     require(re.fullmatch("[a-f0-9]{40}", manifest["baseline"]), "pin the baseline")
+    require(re.fullmatch("[a-f0-9]{40}", manifest["track_base"]), "pin the track base")
     require(manifest["locks"] == LOCKS, "reserved file locks changed")
     nodes = {n["id"]: n for n in manifest["nodes"]}
     require(len(manifest["nodes"]) == len(nodes) and nodes.keys() == WAVES.keys(),
-            "expected one node per pickup item and freeze")
+            "expected gate 0 and tracks A through H")
     owners, branches = {}, set()
     for i, n in nodes.items():
         require(n["wave"] == WAVES[i] and n["artifact_path"] == i + ".json", f"{i}: wave/path")
@@ -54,24 +56,22 @@ def validate(manifest):
         require(re.fullmatch(r"MichaelF/[a-z0-9-]+", branch) and branch not in branches,
                 f"{i}: unsafe or duplicate branch")
         branches.add(branch)
-        for key in ("model_hint", "reasoning_effort", "goal", "verify_cmd"):
+        for key in ("model_hint", "reasoning_effort", "goal"):
             require(isinstance(n[key], str) and n[key].strip(), f"{i}: missing {key}")
         deps = n["depends_on"]
-        required = {"A": set(), "freeze": {"A"}, "J": set("DEF")}.get(i, {"freeze"})
-        require(isinstance(deps, list) and len(set(deps)) == len(deps)
-                and required <= set(deps) and all(d in nodes and WAVES[d] <= WAVES[i] for d in deps),
-                f"{i}: invalid dependencies")
-        if i == "A":
-            require(not deps and not n["owned_paths"], "A is read-only")
-        if n["wave"] == 0:
-            require(manifest["baseline"] in n["verify_cmd"] and n["head"] in n["verify_cmd"],
-                    "Wave 0 verification must match pinned commits")
-            require(re.fullmatch(URL, n["pr_url"]), "missing Wave 0 PR")
-            require(re.fullmatch("[0-9a-f]{40}", n["head"]), "missing pinned head")
-        elif i != "C":
-            commands = n["verify_cmd"].split(" && ")
-            require(TSC in commands and any(c.startswith("pnpm --dir apps/web exec vitest run ")
-                                            for c in commands), f"{i}: verification missing")
+        require(deps == ([] if i == "0" else ["0"]), f"{i}: invalid dependencies")
+        if i == "0":
+            require(not n["owned_paths"] and n["pr_url"] == "https://github.com/f1shyfang/pitstop/pull/231"
+                    and re.fullmatch("[a-f0-9]{40}", n["merged_head"]), "expected read-only #231")
+        if i == "H":
+            require(all(p.startswith("docs/") and p.endswith(".md") for p in n["owned_paths"]),
+                    "H is a documentation track")
+        else:
+            require(n["suites"] and all(
+                suite["files"] and all(re.fullmatch(r"src/[a-zA-Z0-9_./-]+", f)
+                                       and ".." not in f for f in suite["files"])
+                and suite.get("database") in (None, "q", "s", "a", "l", "r2", "w")
+                for suite in n["suites"]), f"{i}: missing or unsafe test targets")
         require(isinstance(n["owned_paths"], list) and isinstance(n["forbidden_paths"], list),
                 f"{i}: invalid path lists")
         for path in n["owned_paths"] + n["forbidden_paths"]:
@@ -80,17 +80,16 @@ def validate(manifest):
                     f"{i}: paths must be literal, normalized files")
         for path in n["owned_paths"]:
             require(path not in owners and path not in n["forbidden_paths"]
-                    and (not path.startswith("apps/web/drizzle/") or path in (SQL, JOURNAL)),
+                    and (not path.startswith("apps/web/drizzle/") or path in (SQL, JOURNAL, SNAPSHOT)),
                     f"{i}: conflicting ownership of {path}")
             owners[path] = i
         for path, owner in LOCKS.items():
             require(path in n["owned_paths" if i == owner else "forbidden_paths"],
                     f"{i}: incorrect lock for {path}")
-    pending = set(nodes)
-    while pending:
-        ready = {i for i in pending if pending.isdisjoint(nodes[i]["depends_on"])}
-        require(ready, "dependency cycle")
-        pending -= ready
+    require([(m["wave"], m["id"], m["status"]) for m in manifest["manual"]] ==
+            [(2, "brand_only", "blocked"), (2, "rag", "blocked"),
+             (2, "release", "blocked"), (3, "exploration", "deferred")],
+            "manual pilots and release must remain gated")
     return nodes
 
 
@@ -111,72 +110,84 @@ def check_content(cwd, node, base, head, files):
     def read(ref, path):
         return json.loads(git(cwd, "show", f"{ref}:{path}"))
 
-    if node["id"] == "freeze":
-        spec = git(cwd, "show", f"{head}:docs/social-post-ports.md")
-        for key in ("brand_confirmed_purposes", "creative_text_runner", "billing_social_actions"):
-            require(f"{key}: Probe" in spec, f"missing contract probe: {key}")
-    if node["id"] == "C":
-        path = node["owned_paths"][0]
-        before, after = read(base, path), read(head, path)
-        require(after["full_plan_criterion_scope"] == before["full_plan_criterion_scope"]
-                and len(after["obligations"]) == 112
-                and [(r["id"], r["criterion_refs"]) for r in after["obligations"]] ==
-                    [(r["id"], r["criterion_refs"]) for r in before["obligations"]],
-                "preserve obligation IDs and criterion mapping")
+    if node["id"] == "0":
+        git(cwd, "merge-base", "--is-ancestor", node["merged_head"], base)
+        git(cwd, "merge-base", "--is-ancestor", base, "origin/main")
+        runbook = git(cwd, "show", f"{base}:docs/social-generation-runbook.md")
+        for key in ("0061", "brand_only", "rag", "VERIFY_SOCIAL_SPEND_APPROVED",
+                    "VERIFY_SOCIAL_MAX_UNITS", "Stop and recovery"):
+            require(key in runbook, f"missing runbook control: {key}")
     if node["id"] == "E":
         sql = sorted(p for p in files if p.endswith(".sql"))
-        if sql or JOURNAL in files:
+        if sql or JOURNAL in files or SNAPSHOT in files:
             old, new = read(base, JOURNAL)["entries"], read(head, JOURNAL)["entries"]
             added = new[len(old):]
-            require(sql and new[:len(old)] == old and
+            require(sql == ["apps/web/drizzle/0062_linkedin_outbound.sql"] and SNAPSHOT in files and new[:len(old)] == old and
                     [f"apps/web/drizzle/{e['tag']}.sql" for e in added] == sql and
-                    all(int(e["tag"][:4]) > int(old[-1]["tag"][:4]) and
+                    all(int(e["tag"][:4]) == int(old[-1]["tag"][:4]) + j + 1 and
+                        e["when"] > new[len(old) + j - 1]["when"] and
                         e["idx"] == len(old) + j for j, e in enumerate(added)) and
                     not git(cwd, "ls-tree", "--name-only", base, "--", *sql),
                     "only append new numbered migrations with matching journal entries")
 
 
-def prerequisites(i, args):
-    if i in ("F", "G"):
-        url = urlsplit(os.getenv("TEST_DATABASE_URL", ""))
-        require(url.scheme in ("postgres", "postgresql")
-                and url.hostname in {"localhost", "127.0.0.1", "::1"}
-                and re.fullmatch(r"/(slowlane_test_[a-zA-Z0-9_]+|billing_test|slowlane_backend_20261025)", url.path),
-                "missing or unsafe isolated TEST_DATABASE_URL")
-        database = (url.hostname, url.port, url.path)
-        if i == "F":
-            return digest(database)
-    if i == "G":
-        require(args.fixtures, "missing approved Meta fixture evidence")
-        evidence = json.loads(args.fixtures.read_text())
-        require(isinstance(evidence, dict), "expected Meta evidence object")
-        for key in ("native_identity", "vault_keyring", "meta_protocol", "confidential_flow"):
-            require(isinstance(evidence.get(key), str) and evidence[key].strip(),
-                    f"missing fixture evidence for {key}")
-        return digest([database, evidence])
-    return None
+def control_url():
+    url = urlsplit(os.getenv("TEST_DATABASE_URL_UNPOOLED", ""))
+    require(url.scheme in ("postgres", "postgresql") and url.hostname == "127.0.0.1"
+            and url.port and url.path == "/test_social_q" and not url.query and not url.fragment,
+            "set isolated TEST_DATABASE_URL_UNPOOLED for 127.0.0.1:PORT/test_social_q")
+    return url
 
 
-def check_native(i, data):
-    cases = [case for suite in data["testResults"] if ".postgres.integration." in suite["name"]
-             for case in suite["assertionResults"]]
-    if i == "G":
-        cases = [c for c in cases if "Advertising Meta native acceptance" in c["fullName"]]
-    require(len({c["fullName"] for c in cases}) >= (7 if i == "G" else 1)
-            and all(c["status"] == "passed" for c in cases), "incomplete native coverage")
+def commands(n):
+    if n["id"] == "H":
+        return
+    yield "pnpm --filter web exec next typegen", None
+    yield TSC, None
+    for suite in n["suites"]:
+        yield VITEST + " " + " ".join(suite["files"]), suite.get("database")
 
 
-def integration_base(deps):
-    main = git(ROOT, "rev-parse", "origin/main")
-    for i in "DEF":
-        proof = deps[i]
-        require(proof["status"] == "verified" and any(
-            path.endswith(".ts") and ".test." not in path for path in proof["touched_files"]
-        ), f"{i}: missing verified implementation")
-        # Also covers squash merges. Reject later drift until reverified.
-        require(not git(ROOT, "diff", "--name-only", proof["head"], main, "--",
-                        *proof["touched_files"]), f"{i}: verified files missing or changed on origin/main")
-    return main
+def check_tests(data, targets):
+    files = data["testResults"]
+    for target in targets:
+        def matches(name):
+            path = "/" + name.replace(chr(92), "/").lstrip("/")
+            return "/" + target in path if target.endswith("/") else path.endswith("/" + target)
+        require(any(matches(suite["name"]) for suite in files), f"missing suite {target}")
+    cases = [case for suite in files for case in suite["assertionResults"]]
+    require(cases and all(case["status"] == "passed" for case in cases)
+            and all(s["assertionResults"] for s in files), "missing, skipped or failed tests")
+    return len(cases)
+
+
+def check_main(manifest, report):
+    """Verify inclusion of the tested commits and their exact file contents."""
+    nodes = validate(manifest)
+    main = git(ROOT, "rev-parse", "--verify", "origin/main^{commit}")
+    base = manifest["track_base"]
+    git(ROOT, "merge-base", "--is-ancestor", base, manifest["baseline"])
+    git(ROOT, "merge-base", "--is-ancestor", manifest["baseline"], main)
+    heads = {}
+    for i, n in nodes.items():
+        row = report[i].copy()
+        checksum = row.pop("artifact_hash")
+        head = row["head"]
+        require(digest(row) == checksum and row["id"] == i and row["branch"] == n["branch"]
+                and row["base"] == base and row["status"] == "verified" and not row["blockers"]
+                and re.fullmatch("[0-9a-f]{40}", head)
+                and (head == base if i == "0" else head != base), f"{i}: invalid verification")
+        git(ROOT, "merge-base", "--is-ancestor", base, head)
+        git(ROOT, "merge-base", "--is-ancestor", head, main)
+        files = git(ROOT, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")[:-1]
+        require(files == row["touched_files"], f"{i}: changed file list")
+        check_paths(n, files)
+        check_content(ROOT, n, base, head, files)
+        if i != "0":
+            require(files and not git(ROOT, "diff", "--name-only", head, main, "--", *files),
+                    f"{i}: verified files changed on main")
+        heads[i] = head
+    return {"main": main, "track_base": base, "heads": heads, "status": "integrated"}
 
 
 def cached(path, expected):
@@ -203,33 +214,34 @@ def run_node(n, deps, args):
     if blocked:
         return dict(result, blockers=["waiting for " + ", ".join(blocked)])
     try:
-        fixture = prerequisites(i, args)
-        if i == "J":
-            base = integration_base(deps)
-        pinned = n["wave"] == 0
-        cwd = ROOT if pinned else (args.trees / i).resolve()
+        pinned = i == "0"
+        cwd = (args.trees / i).resolve()
         require(cwd.is_dir(), f"missing worktree {cwd}")
-        inputs = [n, base, {d: r["artifact_hash"] for d, r in deps.items()}, fixture]
+        native = any(s.get("database") for s in n.get("suites", []))
+        fixture = control_url().port if native else None
+        inputs = [n, base, {d: r["input_hash"] for d, r in deps.items()}, fixture,
+                  digest(Path(__file__).read_text()),
+                  hashlib.sha256(args.worker.read_bytes()).hexdigest() if args.worker and not pinned else None]
 
         def snapshot():
+            require(git(cwd, "rev-parse", "--show-toplevel") == str(cwd)
+                    and git(cwd, "branch", "--show-current") == ("" if pinned else n["branch"]),
+                    f"expected isolated {n['branch']} worktree")
+            require(not git(cwd, "status", "--porcelain"), "commit or isolate dirty worktree")
+            head = git(cwd, "rev-parse", "HEAD")
             if pinned:
-                head = git(cwd, "rev-parse", "--verify", n["head"] + "^{commit}")
-            else:
-                require(git(cwd, "rev-parse", "--show-toplevel") == str(cwd)
-                        and git(cwd, "branch", "--show-current") == n["branch"],
-                        f"expected isolated {n['branch']} worktree")
-                require(not git(cwd, "status", "--porcelain"), "commit or isolate dirty worktree")
-                head = git(cwd, "rev-parse", "HEAD")
-            if i != "A":
-                git(cwd, "merge-base", "--is-ancestor", base, head)
-                paths = git(cwd, "diff", "--no-renames", "--name-only", "-z", base, head)
-                result["touched_files"] = paths.split("\0")[:-1]
-                check_paths(n, result["touched_files"])
+                require(head == base, "gate must test the pinned merge")
+            git(cwd, "merge-base", "--is-ancestor", base, head)
+            paths = git(cwd, "diff", "--no-renames", "--name-only", "-z", base, head)
+            result["touched_files"] = paths.split("\0")[:-1]
+            check_paths(n, result["touched_files"])
             result.update(head=head, base=base, input_hash=digest([inputs, head]))
             return args.state / i / result["input_hash"] / n["artifact_path"]
 
         path = snapshot()
         match = {k: result[k] for k in ("id", "branch", "head", "base", "touched_files", "input_hash")}
+        if pinned:
+            check_content(cwd, n, base, base, [])
         hit = cached(path, match)
         if hit:
             if result["pr_url"] and result["pr_url"] != hit["pr_url"]:
@@ -243,31 +255,36 @@ def run_node(n, deps, args):
                 dict(node=n, dependencies=deps, input_hash=result["input_hash"], base=base)))
             require(proc.returncode == 0, f"worker exited {proc.returncode}")
             path = snapshot()
-        require(i == "A" or result["touched_files"], "no committed track changes")
-        check_content(cwd, n, base, result["head"], result["touched_files"])
+        require(pinned or result["touched_files"], "no committed track changes")
+        if not pinned:
+            check_content(cwd, n, base, result["head"], result["touched_files"])
         result["status"] = "failed"
-        for cmd in n["verify_cmd"].split(" && "):
+        git(cwd, "diff", "--check", base, "HEAD")
+        result["verify_output"] = f"git diff --check {base} HEAD passed\n"
+        result["tests_passed"] = 0
+        args.state.mkdir(parents=True, exist_ok=True)
+        for cmd, db in commands(n):
+            env = os.environ.copy()
+            env.pop("TEST_DATABASE_URL_UNPOOLED", None)
+            if db:
+                env["TEST_DATABASE_URL_UNPOOLED"] = control_url()._replace(
+                    path="/test_social_" + db).geturl()
             argv = shlex.split(cmd)
-            native = i in ("G", "F") and "vitest" in argv
-            args.state.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(dir=args.state.resolve()) as tmp:
                 report = Path(tmp) / "vitest.json"
-                if native:
+                if "vitest" in argv:
                     argv.extend(["--reporter=json", f"--outputFile={report}"])
-                proc = subprocess.run(argv, cwd=cwd, text=True, capture_output=True)
-                raw_report = report.read_text() if report.exists() else ""
-            output = proc.stdout + proc.stderr
-            for key in ("TEST_DATABASE_URL", "DATABASE_URL", "DATABASE_URL_UNPOOLED"):
-                if os.getenv(key):
-                    output = output.replace(os.environ[key], "[redacted]")
-            result["verify_output"] += f"$ {cmd} (exit {proc.returncode})\n" + output[-6000:]
-            require(proc.returncode == 0, "verification failed")
-            if i == "A":
-                require(proc.stdout.strip() == n["expected_tree"], "merge tree changed")
-            if native:
-                data = json.loads(raw_report)
-                check_native(i, data)
-                result["verify_output"] += f"Passed {data['numPassedTests']} tests including native cases.\n"
+                proc = subprocess.run(argv, cwd=cwd, text=True, capture_output=True, env=env)
+                result["verify_output"] += f"$ {cmd} (exit {proc.returncode})\n"
+                if proc.returncode:
+                    # Keep credentials, prompts and fixture data out of shared artifacts.
+                    print(proc.stdout, proc.stderr, file=sys.stderr)
+                    raise ValueError(f"verification failed: {cmd}")
+                if "vitest" in argv:
+                    targets = cmd.removeprefix(VITEST).split()
+                    count = check_tests(json.loads(report.read_text()), targets)
+                    result["tests_passed"] += count
+                    result["verify_output"] += f"{count} tests passed\n"
         require(snapshot() == path, "verification changed revision")
         result["status"] = "verified"
     except (ValueError, KeyError, TypeError, OSError, IndexError) as exc:
@@ -297,28 +314,58 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "manifest.json")
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--check-main", action="store_true",
+                        help="verify checkpoint heads against fetched origin/main, without rerunning workers")
     parser.add_argument("--through", type=int, choices=range(4), default=0)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--trees", type=Path, default=ROOT.parent / "pitstop-tracks")
     parser.add_argument("--state", type=Path, default=ROOT.parent / "pitstop-state")
     parser.add_argument("--worker", type=Path, help="trusted executable reading JSON from stdin")
-    parser.add_argument("--fixtures", type=Path)
+    parser.add_argument("--prepare", action="store_true", help="create missing isolated worktrees")
+    parser.add_argument("--only", choices=list("ABCDEFGH"), action="append")
     parser.add_argument("--pr", action="append", default=[], help="ID=https://github.com/.../pull/N")
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text())
     nodes = validate(manifest)
-    args.baseline = manifest["baseline"]
+    args.baseline = manifest["track_base"]
+    if args.check_main:
+        require(not (args.run or args.prepare or args.worker or args.only or args.pr or args.through),
+                "use --check-main separately")
+        report = json.loads(args.manifest.with_name("checkpoint.json").read_text())
+        integration = check_main(manifest, report)
+        write(args.state / "main.json", {**report, "integration": integration})
+        print("verified integration", integration["main"])
+        return 0
     require(args.jobs > 0, "use at least one job")
     args.prs = dict(p.split("=", 1) for p in args.pr)
-    require(all(i in nodes and re.fullmatch(URL, url) for i, url in args.prs.items()), "invalid PR")
+    require(all(i in nodes and i != "0" and re.fullmatch(URL, url) for i, url in args.prs.items()), "invalid PR")
+    if args.only:
+        selected = {i: n for i, n in nodes.items() if i == "0" or i in args.only}
+    else:
+        selected = {i: n for i, n in nodes.items() if n["wave"] <= args.through}
+    if args.prepare:
+        for i, n in selected.items():
+            dest = args.trees.resolve() / i
+            if not dest.exists():
+                branch = n["branch"]
+                if i == "0":
+                    git(ROOT, "worktree", "add", "--detach", str(dest), args.baseline)
+                elif git(ROOT, "branch", "--list", branch):
+                    git(ROOT, "worktree", "add", str(dest), branch)
+                else:
+                    git(ROOT, "worktree", "add", "-b", branch, str(dest), args.baseline)
     if not args.run:
         for i, n in nodes.items():
             print(n["wave"], i, n["branch"], "after", ", ".join(n["depends_on"]) or "start")
+        for step in manifest["manual"]:
+            print(step["wave"], step["id"], step["status"])
         return 0
     if args.worker:
         args.worker = args.worker.resolve(strict=True)
-    selected = {i: n for i, n in nodes.items() if n["wave"] <= args.through}
     done = schedule(selected, args.jobs, lambda n, deps: run_node(n, deps, args))
+    for step in manifest["manual"]:
+        if not args.only and step["wave"] <= args.through:
+            done[step["id"]] = step
     write(args.state / "report.json", done)
     for i, r in done.items():
         print(i, r["status"], *r["blockers"])
