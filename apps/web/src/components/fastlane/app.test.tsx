@@ -118,7 +118,10 @@ vi.mock("@/modules/performance/client/HomeSummary", () => ({
 }));
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: () => `test-key-${++fixture.keySequence}`,
-  usePlanningWorkspace: () => ({ generation: fixture.state.generation }),
+  usePlanningWorkspace: () => ({
+    generation: fixture.state.generation,
+    isCurrent: (generation: number) => generation === fixture.state.generation,
+  }),
   usePlanningFetch: () => fixture.planningFetch,
 }));
 vi.mock("./brand", () => ({ Brand: () => null }));
