@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Strategy } from "./strategy";
 
@@ -283,6 +284,61 @@ describe("Strategy audience loading and creation", () => {
     setGeneration(1);
     setWorkspaceId("workspace-1");
     resetIdempotencyKey();
+  });
+
+  it("links only active audience cards to their planner without creating a draft", async () => {
+    planningFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/planning/objective") return null;
+      if (path === "/api/planning/audiences")
+        return {
+          items: [
+            { id: "active-id", label: "Active", active: true, version: 1 },
+            { id: "past-id", label: "Past", active: false, version: 2 },
+          ],
+        };
+      return { items: [] };
+    });
+    render(<Strategy path="/strategy" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "2 audiences" }));
+    expect(
+      screen.getByRole("link", { name: "Start campaign" }).getAttribute("href"),
+    ).toBe("/strategy/active-id/plan");
+    expect(
+      planningFetch.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+  });
+
+  it("blocks a second start while a draft is being created and allows retry after failure", async () => {
+    const start = deferred<unknown>();
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === "/api/planning/objective") return null;
+        if (path === "/api/planning/campaigns" && init?.method === "POST")
+          return start.promise;
+        return { items: [] };
+      },
+    );
+    const notify = vi.fn();
+    render(<Strategy path="/strategy/active-id/plan" notify={notify} />);
+    const open = screen.getByRole("button", { name: "Open planner" });
+    fireEvent.click(open);
+    expect(open).toHaveProperty("disabled", true);
+    fireEvent.click(open);
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    await act(async () => {
+      start.reject(new Error("Unavailable"));
+    });
+    expect(open).toHaveProperty("disabled", false);
+    expect(notify).toHaveBeenCalledWith("Unavailable");
+    await act(async () => {
+      fireEvent.click(open);
+    });
+    const keys = planningFetch.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => init.headers["Idempotency-Key"]);
+    expect(keys).toEqual(["intent-1", "intent-1"]);
   });
 
   it("blocks creation during the initial load and retains loaded audiences when adding one", async () => {
@@ -786,6 +842,41 @@ describe("Planner angle pagination", () => {
   function readPath(path: string) {
     return new URL(path, "http://localhost");
   }
+
+  it.each(["aborted", "outdated"])(
+    "ignores an %s initial detail read after reopening a campaign",
+    async (kind) => {
+      const earlier = deferred<ReturnType<typeof campaign>>();
+      let reads = 0;
+      planningFetch.mockImplementation(async (path: string) => {
+        if (path === campaignPath)
+          return ++reads === 1
+            ? earlier.promise
+            : campaign({ version: 2, currentStep: 4 });
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective") return null;
+        return { items: [], nextCursor: null };
+      });
+      render(
+        <StrictMode>
+          <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />
+        </StrictMode>,
+      );
+      await screen.findByRole("heading", { name: "Choose format and pace" });
+      expect(reads).toBe(2);
+      await act(async () => {
+        if (kind === "aborted")
+          earlier.reject(
+            new DOMException("signal is aborted without reason", "AbortError"),
+          );
+        else earlier.resolve(campaign());
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "Choose format and pace" }),
+      ).toBeTruthy();
+    },
+  );
 
   it("mounts verified suggestion acceptance without saving or replacing dirty campaign angle choices", async () => {
     const aid = "10000000-0000-4000-8000-000000000001",

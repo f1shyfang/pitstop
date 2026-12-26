@@ -172,6 +172,8 @@ export function Strategy({
   const [audienceLoadError, setAudienceLoadError] = useState("");
   const [campaignLoadError, setCampaignLoadError] = useState("");
   const [goalLoadError, setGoalLoadError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startIntent = useRef<{ audienceId: string; key: string } | null>(null);
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
     const requestGeneration = generation;
@@ -222,6 +224,8 @@ export function Strategy({
     setGoalLoadError("");
   }, [generation]);
   useEffect(() => {
+    setStarting(false);
+    startIntent.current = null;
     if (path === "/strategy" || path === "/strategy/new") void load();
   }, [path, load]);
   useEffect(
@@ -260,18 +264,27 @@ export function Strategy({
     }
   };
 
-  const startCampaign = async (audienceId?: string) => {
+  const startCampaign = async (audienceId: string) => {
+    if (starting) return;
+    setStarting(true);
+    // Retry a lost response with the same key until the user leaves this entry.
+    if (startIntent.current?.audienceId !== audienceId)
+      startIntent.current = { audienceId, key: idempotencyKey() };
+    const intent = startIntent.current;
     try {
       const campaign = await planningFetch<Campaign>(
         "/api/planning/campaigns",
         {
           method: "POST",
-          headers: { "Idempotency-Key": idempotencyKey() },
-          body: JSON.stringify({ ...(audienceId ? { audienceId } : {}) }),
+          headers: { "Idempotency-Key": intent.key },
+          body: JSON.stringify({ audienceId }),
         },
       );
-      router.push(`/strategy/campaign/${campaign.id}`);
+      if (isCurrent(generation) && startIntent.current === intent)
+        router.push(`/strategy/campaign/${campaign.id}`);
     } catch (cause) {
+      if (!isCurrent(generation) || startIntent.current !== intent) return;
+      setStarting(false);
       notify(
         cause instanceof Error ? cause.message : "Campaign could not start.",
       );
@@ -291,6 +304,7 @@ export function Strategy({
       <AudienceCampaignStart
         audienceId={path.split("/")[2] ?? ""}
         start={startCampaign}
+        starting={starting}
       />
     );
   if (path === "/strategy/new")
@@ -313,7 +327,10 @@ export function Strategy({
               .map((audience) => (
                 <div className="info-row" key={audience.id}>
                   <strong>{audience.label}</strong>
-                  <Button onClick={() => void startCampaign(audience.id)}>
+                  <Button
+                    disabled={starting}
+                    onClick={() => void startCampaign(audience.id)}
+                  >
                     Plan for this audience
                   </Button>
                 </div>
@@ -446,37 +463,42 @@ export function Strategy({
             <div className="info-row" key={audience.id}>
               <strong>{audience.label}</strong>
               {audience.active && (
-                <Button
-                  onClick={async () => {
-                    try {
-                      await planningFetch(
-                        `/api/planning/audiences/${audience.id}/archive`,
-                        {
-                          method: "POST",
-                          headers: { "Idempotency-Key": idempotencyKey() },
-                          body: JSON.stringify({
-                            expectedVersion: audience.version,
-                          }),
-                        },
-                      );
-                      setAudiencesList(
-                        audiencesList.map((item) =>
-                          item.id === audience.id
-                            ? { ...item, active: false }
-                            : item,
-                        ),
-                      );
-                    } catch (cause) {
-                      notify(
-                        cause instanceof Error
-                          ? cause.message
-                          : "Audience could not be archived.",
-                      );
-                    }
-                  }}
-                >
-                  Archive
-                </Button>
+                <div className="inline">
+                  <Button href={`/strategy/${audience.id}/plan`}>
+                    Start campaign
+                  </Button>
+                  <Button
+                    onClick={async () => {
+                      try {
+                        await planningFetch(
+                          `/api/planning/audiences/${audience.id}/archive`,
+                          {
+                            method: "POST",
+                            headers: { "Idempotency-Key": idempotencyKey() },
+                            body: JSON.stringify({
+                              expectedVersion: audience.version,
+                            }),
+                          },
+                        );
+                        setAudiencesList(
+                          audiencesList.map((item) =>
+                            item.id === audience.id
+                              ? { ...item, active: false }
+                              : item,
+                          ),
+                        );
+                      } catch (cause) {
+                        notify(
+                          cause instanceof Error
+                            ? cause.message
+                            : "Audience could not be archived.",
+                        );
+                      }
+                    }}
+                  >
+                    Archive
+                  </Button>
+                </div>
               )}
             </div>
           ))}
@@ -509,15 +531,21 @@ export function Strategy({
 function AudienceCampaignStart({
   audienceId,
   start,
+  starting,
 }: {
   audienceId: string;
-  start: (id?: string) => Promise<void>;
+  start: (id: string) => Promise<void>;
+  starting: boolean;
 }) {
   return (
     <section className="surface section-space">
       <h2>Start a campaign</h2>
       <p>Start with this audience and save a draft as you plan.</p>
-      <Button className="dark" onClick={() => void start(audienceId)}>
+      <Button
+        className="dark"
+        disabled={starting}
+        onClick={() => void start(audienceId)}
+      >
         Open planner
       </Button>
     </section>
@@ -534,6 +562,9 @@ function Planner({
   campaignId: string;
   notify: (s: string) => void;
 }) {
+  // An open campaign from a different workspace legitimately returns 404.
+  // Recheck membership without endlessly remounting that same missing route.
+  const readCampaign = usePlanningFetch("resource-denied");
   const planningFetch = usePlanningFetch();
   const { request: workspaceRequest } = useWorkspaceApi();
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
@@ -691,16 +722,21 @@ function Planner({
     },
     [],
   );
+  const detailRevision = useRef(0);
   const load = useCallback(async () => {
+    const revision = ++detailRevision.current;
+    const current = () =>
+      detailRevision.current === revision && isCurrent(generation);
     setBusy(true);
     setError("");
     try {
       const [campaignResult, audienceResult, goalResult] =
         await Promise.allSettled([
-          planningFetch<Campaign>(`/api/planning/campaigns/${campaignId}`),
+          readCampaign<Campaign>(`/api/planning/campaigns/${campaignId}`),
           planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
           planningFetch<{ text: string } | null>("/api/planning/objective"),
         ]);
+      if (!current()) return;
       if (campaignResult.status === "rejected") {
         throw campaignResult.reason;
       }
@@ -714,17 +750,26 @@ function Planner({
         goalResult.status === "fulfilled" ? (goalResult.value?.text ?? "") : "",
       );
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Campaign could not load.",
-      );
+      if (current())
+        setError(
+          cause instanceof Error ? cause.message : "Campaign could not load.",
+        );
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
-  }, [campaignId, planningFetch, applyCampaign]);
+  }, [
+    campaignId,
+    planningFetch,
+    readCampaign,
+    applyCampaign,
+    generation,
+    isCurrent,
+  ]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      detailRevision.current += 1;
       briefRequestRevisionRef.current += 1;
       angleRequestRevisionRef.current += 1;
     };
