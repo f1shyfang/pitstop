@@ -14,6 +14,7 @@ import { CustomAttachment } from "@/modules/creative/presentation/custom-attachm
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
+import { SocialPostEditor } from "@/modules/creative/social-posts/client/social-post-editor";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
 import { type Format, formats, studioTabs } from "./data";
@@ -283,7 +284,12 @@ function StudioWorkspace({
           }}
         />
       ) : path === "/studio/create" ? (
-        <Catalog />
+        <>
+          {workspace.status === "ready" && workspace.id && (
+            <SocialPostEditor workspaceId={workspace.id} scope={api} />
+          )}
+          <Catalog />
+        </>
       ) : (
         <>
           <section className="studio-hero">

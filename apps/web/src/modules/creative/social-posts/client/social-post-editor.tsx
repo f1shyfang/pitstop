@@ -1,0 +1,938 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Icon } from "@/components/fastlane/ui";
+import type { CreativeWorkspaceApi } from "../../client/workspace-client";
+import {
+  type BriefFields,
+  failureText,
+  type Mode,
+  type Preview,
+  type Run,
+  type Selection,
+  SocialApiError,
+  type Sources,
+  socialPostApi,
+  type Ticket,
+  type Variant,
+} from "./social-post-api";
+
+const row = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 10,
+  alignItems: "center",
+} as const;
+const stack = { display: "grid", gap: 16, minWidth: 0 } as const;
+const grid = {
+  display: "grid",
+  gap: 14,
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))",
+};
+const modes = { brand_only: "Brand only", rag: "Brand + examples" };
+const start = {
+  prepare: "Start preparation",
+  full: "Generate 3 posts",
+  refine: "Refine post",
+  validate: "Validate revision",
+  recovery_prepare: "Prepare recovery",
+};
+const fields = {
+  audience: "Audience",
+  topic: "Topic",
+  objective: "Objective",
+  takeaway: "Takeaway",
+};
+const blank: BriefFields = {
+  audience: "",
+  topic: "",
+  objective: "",
+  takeaway: "",
+};
+type Post = Variant & {
+  check: string;
+  accepted: boolean;
+  historical?: boolean;
+};
+type Draft = { base: string; body: string };
+type Props = {
+  workspaceId: string;
+  scope: Pick<CreativeWorkspaceApi, "isCurrent" | "signal">;
+};
+
+export function SocialPostEditor(props: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section
+      aria-label="Social posts"
+      className="form-panel"
+      style={{
+        ...stack,
+        marginBottom: 24,
+        background: "var(--surface)",
+        boxShadow: "var(--card-shadow)",
+        overflowWrap: "anywhere",
+      }}
+    >
+      <div style={{ ...row, justifyContent: "space-between" }}>
+        <div>
+          <span className="label">
+            <Icon name="send" size={15} /> Social posts
+          </span>
+          <h2 style={{ marginTop: 6 }}>Write from a brand brief</h2>
+          <p style={{ marginTop: 4 }}>
+            Review sources and compare three drafts before choosing a post.
+          </p>
+        </div>
+        {!open && (
+          <Button className="dark" onClick={() => setOpen(true)}>
+            Create social post
+          </Button>
+        )}
+      </div>
+      {open && (
+        <Editor
+          key={props.workspaceId}
+          {...props}
+          close={() => setOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
+  const api = useMemo(
+    () => socialPostApi(workspaceId, scope),
+    [scope, workspaceId],
+  );
+  const [sources, setSources] = useState<Sources>();
+  const [choice, setChoice] = useState<Mode>();
+  const [brief, setBrief] = useState(blank);
+  const [ticket, setTicket] = useState<Ticket>();
+  const [consent, setConsent] = useState(false);
+  const [run, setRun] = useState<Run>();
+  const [polling, setPolling] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
+  const [contextId, setContext] = useState<string>();
+  const [selection, setSelection] = useState<Selection>();
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [instruction, setInstruction] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const executing = useRef(false);
+  const deny = useCallback((cause: unknown) => {
+    if (cause instanceof DOMException && cause.name === "AbortError") return;
+    if (cause instanceof SocialApiError && cause.code === "QUOTE_EXPIRED")
+      setTicket(undefined);
+    setError(failureText(cause));
+    setMessage("");
+    if (
+      cause instanceof SocialApiError &&
+      ([401, 403, 404].includes(cause.status) ||
+        cause.code === "SOURCE_QUARANTINED")
+    ) {
+      setSources(undefined);
+      setPosts([]);
+      setPreview(undefined);
+      setDrafts({});
+      setTicket(undefined);
+      setRun(undefined);
+      setPolling(false);
+    }
+    if (
+      cause instanceof SocialApiError &&
+      [
+        "REVISION_CONFLICT",
+        "SELECTION_CONFLICT",
+        "STALE_SELECTION",
+        "VALIDATION_REQUIRED",
+        "ACCEPTANCE_REQUIRED",
+        "CONTEXT_STALE",
+      ].includes(cause.code)
+    ) {
+      setPosts((old) =>
+        old.map((p) => ({ ...p, accepted: false, check: "stale" })),
+      );
+      setTicket(undefined);
+    }
+  }, []);
+  useEffect(() => {
+    let current = true;
+    api.sources().then(
+      (result) => {
+        if (current) setSources(result);
+      },
+      (cause) => {
+        if (current) deny(cause);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, deny]);
+
+  async function perform(action: () => Promise<void>) {
+    if (executing.current) return;
+    executing.current = true;
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await action();
+    } catch (cause) {
+      deny(cause);
+    } finally {
+      executing.current = false;
+      setBusy(false);
+    }
+  }
+  const update = useCallback((status: Run) => {
+    setRun(status);
+    if (status.phase !== "completed") {
+      if (
+        status.purpose === "validate" &&
+        ["cancelled", "failed", "expired"].includes(status.phase)
+      )
+        setPosts((old) =>
+          old.map((post) =>
+            post.check === "running"
+              ? { ...post, check: "unavailable", accepted: false }
+              : post,
+          ),
+        );
+      return;
+    }
+    if (status.variants?.length) {
+      const variants = status.variants;
+      setSelection(variants[0].selection);
+      setPosts((previous) => {
+        const incoming = variants.map((p) => ({
+          ...p,
+          check: status.checks[p.revisionId] ?? "unavailable",
+          accepted: false,
+        }));
+        return [
+          ...previous.filter(
+            (p) => !incoming.some((v) => p.variantId === v.variantId),
+          ),
+          ...incoming,
+        ].sort((a, b) => a.slot - b.slot);
+      });
+      setInstruction("");
+    } else if (status.purpose === "validate") {
+      setPosts((previous) =>
+        previous.map((v) =>
+          status.checks[v.revisionId]
+            ? { ...v, check: status.checks[v.revisionId], accepted: false }
+            : v,
+        ),
+      );
+    }
+  }, []);
+  // Poll only the existing operation. Text being edited lives separately
+  // from server snapshots so an arriving status cannot discard keystrokes.
+  useEffect(() => {
+    if (!polling || !run || busy) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.status(run.operationId);
+        if (!current) return;
+        if (result.purpose !== run.purpose || result.version < run.version)
+          throw new SocialApiError("CONTEXT_STALE");
+        update(result);
+        if (!["queued", "generating", "validating"].includes(result.phase))
+          setPolling(false);
+      } catch (cause) {
+        if (current) {
+          setPolling(false);
+          deny(cause);
+        }
+      }
+    }, 900);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [api, busy, deny, polling, run, update]);
+
+  const active =
+    !!run &&
+    ["queued", "generating", "validating", "reconciliation_pending"].includes(
+      run.phase,
+    );
+  // A replayed enqueue or cancellation can already be completed. Only
+  // the status endpoint returns the drafts. Keep retrying that same read
+  // available if the first status request failed.
+  const needsResult =
+    run?.phase === "completed" &&
+    (run.purpose === "full" || run.purpose === "refine") &&
+    !run.variants?.length;
+  const locked = busy || active || needsResult || polling || !!ticket;
+  const selected = posts.find(
+    (post) =>
+      post.variantId === selection?.variantId &&
+      post.revisionId === selection?.revisionId,
+  );
+  const dirty = posts.some((post) => drafts[post.variantId]);
+  const pendingReview =
+    run?.phase === "completed" &&
+    (run.purpose === "prepare" || run.purpose === "recovery_prepare") &&
+    !preview;
+  function price(request: () => Promise<Ticket>) {
+    void perform(async () => {
+      setConsent(false);
+      setTicket(await request());
+    });
+  }
+  function changeDraft(post: Post, body: string) {
+    setMessage("");
+    setDrafts((current) => {
+      const next = { ...current };
+      if (body === post.body) delete next[post.variantId];
+      else
+        next[post.variantId] = {
+          base: current[post.variantId]?.base ?? post.revisionId,
+          body,
+        };
+      return next;
+    });
+  }
+  async function refresh() {
+    const rows = await Promise.all(posts.map((p) => api.read(p.variantId)));
+    const current = rows[0].selection;
+    if (
+      rows.some(
+        (r, index) =>
+          r.variantId !== posts[index].variantId ||
+          r.selection.version !== current.version ||
+          r.setId !== current.setId,
+      )
+    )
+      throw new SocialApiError("SELECTION_CONFLICT");
+    setSelection(current);
+    setPosts(
+      rows.map((r, index) => ({
+        ...r,
+        slot: posts[index].slot,
+        check: r.validation?.state ?? "unchecked",
+        historical: r.contextId !== contextId,
+      })),
+    );
+  }
+  async function submit() {
+    if (!ticket || !consent) return;
+    const state = await api.submit(ticket, consent);
+    setConsent(false);
+    setTicket(undefined);
+    setRun(state);
+    setPolling(true);
+    if (state.purpose === "prepare" || state.purpose === "recovery_prepare")
+      setPreview(undefined);
+    if (
+      state.purpose === "validate" &&
+      !["cancelled", "failed", "expired"].includes(state.phase)
+    )
+      setPosts((old) =>
+        old.map((p) =>
+          p.revisionId === ticket.resource
+            ? { ...p, check: "running", accepted: false }
+            : p,
+        ),
+      );
+  }
+  async function review() {
+    if (!run || !choice || !sources) return;
+    const next = await api.preview(run.operationId, choice);
+    if (
+      next.brief.platform !== sources.platform ||
+      next.brief.subject.brandId !== sources.subject.brandId ||
+      next.brief.subject.productId !== sources.subject.productId ||
+      next.brief.subject.speakerId !== sources.subject.speakerId
+    )
+      throw new SocialApiError("CONTEXT_STALE");
+    setPreview(next);
+  }
+  async function confirm() {
+    if (!preview) return;
+    const confirmed = await api.confirm(preview);
+    if (run?.purpose === "recovery_prepare") {
+      if (!selected || !selection || dirty)
+        throw new SocialApiError("SELECTION_CONFLICT");
+      const next = await api.adopt(
+        selected,
+        confirmed.contextId,
+        selection.version,
+      );
+      setSelection(next.selection);
+      setPosts((old) =>
+        old.map((p) =>
+          p.variantId === selected.variantId
+            ? {
+                ...p,
+                ...next,
+                accepted: false,
+                check: "unchecked",
+                historical: true,
+              }
+            : p,
+        ),
+      );
+      setMessage(
+        "Context adopted. Validate the saved revision before acceptance.",
+      );
+      setPreview(undefined);
+    } else setContext(confirmed.contextId);
+    setRun(undefined);
+  }
+  const status = run?.phase.replaceAll("_", " ");
+  const actionsDisabled =
+    locked ||
+    dirty ||
+    pendingReview ||
+    (run?.purpose === "recovery_prepare" && !!preview);
+  const canUse = !!selected && !actionsDisabled && selected.check === "valid";
+  return (
+    <>
+      {!sources && !error && (
+        <div role="status">Checking workspace access…</div>
+      )}
+      {sources && (
+        <>
+          <div
+            style={{
+              ...row,
+              borderTop: "1px solid var(--line)",
+              paddingTop: 16,
+            }}
+          >
+            <strong>{sources.platform === "x" ? "X" : "LinkedIn"}</strong>
+            <small className="muted">Brand {sources.subject.brandId}</small>
+            {sources.subject.productId && (
+              <small>Product {sources.subject.productId}</small>
+            )}
+            {sources.subject.speakerId && (
+              <small>Speaker {sources.subject.speakerId}</small>
+            )}
+            {choice && <span className="label">{modes[choice]}</span>}
+          </div>
+          {!contextId && !pendingReview && !preview && !active && (
+            <div className="form-panel">
+              <h3>1. Define the brief</h3>
+              <fieldset
+                disabled={locked}
+                style={{
+                  border: 0,
+                  padding: 0,
+                  margin: "15px 0 0",
+                  minWidth: 0,
+                }}
+              >
+                <legend className="label">Source mode</legend>
+                <div style={row}>
+                  {sources.modes.map((value) => (
+                    <label
+                      key={value}
+                      style={{ ...row, margin: "8px 16px 0 0" }}
+                    >
+                      <input
+                        type="radio"
+                        name="source-mode"
+                        style={{
+                          width: 17,
+                          height: 17,
+                          accentColor: "var(--accent)",
+                          margin: 0,
+                        }}
+                        checked={choice === value}
+                        onChange={() => setChoice(value)}
+                      />
+                      {modes[value]}
+                    </label>
+                  ))}
+                </div>
+                <div style={grid}>
+                  {(Object.keys(fields) as (keyof BriefFields)[]).map(
+                    (field) => (
+                      <label key={field}>
+                        {fields[field]}
+                        <input
+                          type="text"
+                          value={brief[field]}
+                          maxLength={2000}
+                          onChange={(event) =>
+                            setBrief({ ...brief, [field]: event.target.value })
+                          }
+                        />
+                      </label>
+                    ),
+                  )}
+                </div>
+              </fieldset>
+              <p style={{ margin: "8px 0 14px" }}>
+                A quote saves your brief. Processing starts only after you
+                approve the price.
+              </p>
+              {!ticket && (
+                <Button
+                  className="dark"
+                  disabled={
+                    locked ||
+                    !choice ||
+                    Object.values(brief).some((s) => !s.trim())
+                  }
+                  onClick={() =>
+                    choice && price(() => api.prepare(sources, choice, brief))
+                  }
+                >
+                  Get preparation quote
+                </Button>
+              )}
+            </div>
+          )}
+          {run && (
+            <div
+              className="inline-notice"
+              style={{ ...row, justifyContent: "space-between" }}
+            >
+              <span role="status">
+                {run.phase === "reconciliation_pending"
+                  ? "Submission uncertain. Check its status before starting again."
+                  : run.phase === "failed" &&
+                      choice === "rag" &&
+                      run.purpose === "prepare"
+                    ? "Preparation failed. Check example availability and access."
+                    : `Run ${status}`}
+              </span>
+              {pendingReview && (
+                <Button
+                  disabled={busy || polling}
+                  onClick={() => void perform(review)}
+                >
+                  Review sources
+                </Button>
+              )}
+              {(active || needsResult) && !polling && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setError("");
+                    setPolling(true);
+                  }}
+                >
+                  Refresh status
+                </Button>
+              )}
+              {active && run.phase !== "reconciliation_pending" && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(async () => {
+                      const next = await api.cancel(run);
+                      update(next);
+                      setPolling(next.phase === "completed");
+                    })
+                  }
+                >
+                  Cancel run
+                </Button>
+              )}
+            </div>
+          )}
+          {preview && (!posts.length || run?.purpose === "recovery_prepare") ? (
+            <div className="form-panel" style={stack}>
+              <h3>2. Review sources</h3>
+              <div>
+                <strong>{preview.brief.topic}</strong>
+                <p>
+                  {preview.brief.audience} · {preview.brief.objective}
+                </p>
+                <p>{preview.brief.takeaway}</p>
+              </div>
+              <div>
+                {preview.facts.map((f) => (
+                  <p key={f.statement}>
+                    {f.statement} {f.qualifiers.join(" · ")}
+                  </p>
+                ))}
+              </div>
+              {preview.rules.length > 0 && (
+                <div>
+                  <span className="label">Rules</span>
+                  {preview.rules.map((rule) => (
+                    <p key={rule.externalText ?? rule.enforcement}>
+                      {rule.externalText ??
+                        "A private rule will be checked locally."}
+                    </p>
+                  ))}
+                </div>
+              )}
+              {preview.examples.length > 0 && (
+                <div>
+                  <span className="label">Examples for inspiration</span>
+                  {preview.examples.map((example) => (
+                    <p key={example.body}>{example.body}</p>
+                  ))}
+                </div>
+              )}
+              <div style={row}>
+                {run?.purpose === "recovery_prepare" ? (
+                  <Button
+                    disabled={locked || dirty}
+                    onClick={() => void perform(confirm)}
+                  >
+                    Confirm and adopt
+                  </Button>
+                ) : !contextId ? (
+                  <Button
+                    className="dark"
+                    disabled={locked}
+                    onClick={() => void perform(confirm)}
+                  >
+                    Confirm sources
+                  </Button>
+                ) : (
+                  <Button
+                    className="dark"
+                    disabled={locked}
+                    onClick={() => price(() => api.generate(contextId))}
+                  >
+                    Get generation quote
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {posts.length > 0 && selection && (
+            <>
+              <div style={{ ...row, justifyContent: "space-between" }}>
+                <h3>3. Choose a post</h3>
+                <Button disabled={locked} onClick={() => void perform(refresh)}>
+                  Refresh drafts
+                </Button>
+              </div>
+              <div style={grid}>
+                {posts.map((post) => {
+                  const draft = drafts[post.variantId],
+                    text = draft?.body ?? post.body;
+                  const changed = !!draft && draft.base !== post.revisionId;
+                  const chosen = selected?.variantId === post.variantId;
+                  return (
+                    <div
+                      key={post.variantId}
+                      className="form-panel"
+                      style={{
+                        minWidth: 0,
+                        borderColor: chosen ? "var(--accent)" : undefined,
+                      }}
+                    >
+                      <div style={{ ...row, justifyContent: "space-between" }}>
+                        <span className="label">
+                          {chosen ? "Selected" : `Draft ${post.slot}`}
+                        </span>
+                        <strong
+                          style={{
+                            fontSize: 13,
+                            color:
+                              post.check === "valid"
+                                ? "var(--ink)"
+                                : "var(--accent)",
+                          }}
+                        >
+                          {draft
+                            ? "Unsaved"
+                            : post.accepted
+                              ? "Accepted"
+                              : post.check}
+                        </strong>
+                      </div>
+                      <label>
+                        Post {post.slot}
+                        <textarea
+                          rows={6}
+                          value={text}
+                          disabled={busy || !!ticket}
+                          onChange={(e) => changeDraft(post, e.target.value)}
+                        />
+                      </label>
+                      <small className="muted">
+                        {Array.from(text).length} /{" "}
+                        {sources.platform === "x" ? 280 : 3000}
+                      </small>
+                      {changed && (
+                        <p>
+                          The saved revision changed. Keep your text or discard
+                          the edit.
+                        </p>
+                      )}
+                      <div style={{ ...row, marginTop: 12 }}>
+                        {draft ? (
+                          <>
+                            {changed ? (
+                              <Button
+                                disabled={locked}
+                                onClick={() =>
+                                  setDrafts({
+                                    ...drafts,
+                                    [post.variantId]: {
+                                      ...draft,
+                                      base: post.revisionId,
+                                    },
+                                  })
+                                }
+                              >
+                                Keep my edit
+                              </Button>
+                            ) : (
+                              <Button
+                                disabled={locked}
+                                onClick={() =>
+                                  void perform(async () => {
+                                    const revision = await api.edit(
+                                      post,
+                                      text,
+                                      selection.version,
+                                    );
+                                    setSelection(revision.selection);
+                                    setPosts((old) =>
+                                      old.map((p) =>
+                                        p.variantId === post.variantId
+                                          ? {
+                                              ...p,
+                                              ...revision,
+                                              body: text,
+                                              accepted: false,
+                                              check: "unchecked",
+                                            }
+                                          : p,
+                                      ),
+                                    );
+                                    changeDraft(post, post.body);
+                                  })
+                                }
+                              >
+                                Save changes
+                              </Button>
+                            )}
+                            <Button
+                              disabled={busy}
+                              onClick={() => changeDraft(post, post.body)}
+                            >
+                              Discard changes
+                            </Button>
+                          </>
+                        ) : (
+                          !chosen && (
+                            <Button
+                              disabled={!!actionsDisabled}
+                              onClick={() =>
+                                void perform(async () => {
+                                  const next = await api.select(
+                                    selection.setId,
+                                    post.revisionId,
+                                    selection.version,
+                                  );
+                                  setSelection(next.selection);
+                                  setPosts((old) =>
+                                    old.map((p) => ({ ...p, accepted: false })),
+                                  );
+                                  setInstruction("");
+                                })
+                              }
+                            >
+                              Select post {post.slot}
+                            </Button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {selected && (
+                <div className="form-panel" style={stack}>
+                  <h3>
+                    Post {selected.slot} ·{" "}
+                    {selected.accepted ? "Accepted" : "Review"}
+                  </h3>
+                  {selected.check === "blocked" && (
+                    <strong role="status">
+                      Validation blocked. Edit this post and validate again.
+                    </strong>
+                  )}
+                  <div style={row}>
+                    {!selected.accepted && (
+                      <Button
+                        className="dark"
+                        disabled={!canUse}
+                        onClick={() =>
+                          void perform(async () => {
+                            const next = await api.accept(
+                              selected.revisionId,
+                              selection.version,
+                            );
+                            if (
+                              next.revisionId !== selected.revisionId ||
+                              next.selection.version !== selection.version
+                            )
+                              throw new SocialApiError("SELECTION_CONFLICT");
+                            setPosts((old) =>
+                              old.map((p) =>
+                                p.revisionId === selected.revisionId
+                                  ? { ...p, accepted: true }
+                                  : p,
+                              ),
+                            );
+                          })
+                        }
+                      >
+                        Accept revision
+                      </Button>
+                    )}
+                    {(["copy", "export"] as const).map((action) => (
+                      <Button
+                        key={action}
+                        disabled={!canUse || !selected.accepted}
+                        onClick={() =>
+                          void perform(async () => {
+                            await api.output(action, selection, selected.body);
+                            setMessage(
+                              action === "copy"
+                                ? "Copied to clipboard"
+                                : "Text download started",
+                            );
+                          })
+                        }
+                      >
+                        {action === "copy" ? "Copy post" : "Export text"}
+                      </Button>
+                    ))}
+                    <Button
+                      disabled={!!actionsDisabled}
+                      onClick={() =>
+                        price(() =>
+                          api.check(selected.revisionId, selection.version),
+                        )
+                      }
+                    >
+                      Get validation quote
+                    </Button>
+                  </div>
+                  {contextId && !selected.historical && (
+                    <div>
+                      <label>
+                        Refinement instruction
+                        <input
+                          type="text"
+                          value={instruction}
+                          disabled={locked}
+                          maxLength={2000}
+                          onChange={(e) => setInstruction(e.target.value)}
+                        />
+                      </label>
+                      <Button
+                        disabled={!!actionsDisabled || !instruction.trim()}
+                        onClick={() =>
+                          price(() =>
+                            api.generate(contextId, {
+                              revisionId: selected.revisionId,
+                              expectedSelectionVersion: selection.version,
+                              instruction,
+                            }),
+                          )
+                        }
+                      >
+                        Get refinement quote
+                      </Button>
+                    </div>
+                  )}
+                  <details>
+                    <summary>Refresh historical sources</summary>
+                    <p style={{ marginBottom: 12 }}>
+                      Keep the wording and inspiration, then review the new
+                      facts. Adoption clears acceptance and requires validation.
+                    </p>
+                    <Button
+                      disabled={!!actionsDisabled}
+                      onClick={() =>
+                        price(() =>
+                          api.check(
+                            selected.revisionId,
+                            selection.version,
+                            true,
+                          ),
+                        )
+                      }
+                    >
+                      Get recovery quote
+                    </Button>
+                  </details>
+                </div>
+              )}
+            </>
+          )}
+
+          {ticket && (
+            <div
+              style={{
+                ...stack,
+                borderTop: "1px solid var(--line)",
+                paddingTop: 16,
+              }}
+            >
+              <div style={row}>
+                <strong>
+                  {ticket.units} {ticket.units === "1" ? "credit" : "credits"}
+                </strong>
+                <small>
+                  Quote expires {new Date(ticket.expiresAt).toLocaleString()}
+                </small>
+              </div>
+              <label className="checkbox-row" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  disabled={busy}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                I approve this cost and processing
+              </label>
+              <div style={row}>
+                <Button
+                  className="dark"
+                  disabled={!consent || busy}
+                  onClick={() => void perform(submit)}
+                >
+                  {start[ticket.purpose]}
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setTicket(undefined);
+                    setConsent(false);
+                  }}
+                >
+                  Dismiss quote
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {error && (
+        <div className="inline-notice" role="alert">
+          {error}
+        </div>
+      )}
+      {message && <div role="status">{message}</div>}
+      <div>
+        <Button disabled={busy || active || polling || dirty} onClick={close}>
+          Close editor
+        </Button>
+      </div>
+    </>
+  );
+}
