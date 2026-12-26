@@ -1,5 +1,10 @@
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
 import type { CreativeTransaction } from "../domain/contracts";
+import { createPostgresGenerationAccess } from "../infrastructure/generation-access";
+import type { CreativeSql } from "../infrastructure/postgres-creative-repository";
+import { createPostgresGenerationRepository } from "../infrastructure/postgres-generation-repository";
 import {
   createGenerationRunner,
   createGenerationService,
@@ -10,6 +15,7 @@ import {
   type GenerationRepository,
   GenerationUnavailableError,
   GenerationValidationError,
+  generationRequestSchema,
 } from "./generation-jobs";
 
 const workspaceId = "10000000-0000-4000-8000-000000000001";
@@ -54,6 +60,316 @@ const request = {
   media: [],
   sets: [],
 };
+
+describe("slideshow and words-over-clip generation inputs", () => {
+  it("freezes ordered slideshow inputs across approval replay and preserves words-over-clip quote inputs", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(
+          new URL("../../../../drizzle/0006_creative.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      // The quote repository also reads later funding and preparation columns.
+      await db.exec(`
+        ALTER TABLE creative_quotes
+          ADD COLUMN generation_funding_protocol text,
+          ADD COLUMN pilot_grant_id uuid,
+          ADD COLUMN pilot_policy_version text,
+          ADD COLUMN pilot_policy_hash text,
+          ADD COLUMN brand_preparation_id uuid
+      `);
+      const sql: CreativeSql = {
+        async unsafe<T extends Record<string, unknown>>(
+          query: string,
+          values: readonly unknown[] = [],
+        ) {
+          return (await db.query<T>(query, [...values])).rows;
+        },
+        async begin(run) {
+          return run(this);
+        },
+        async withServiceWorkspace(_workspaceId, _actorId, run) {
+          return run(this);
+        },
+      };
+      const creativeId = request.creativeId;
+      const setId = "20000000-0000-4000-8000-000000000001";
+      const image = (version: number) => ({
+        assetId: `30000000-0000-4000-8000-00000000000${version}`,
+        version,
+      });
+      const media = [image(2), image(1)] as const;
+      const members = [image(4), image(3)] as const;
+      const caption = "  Café — opening frame\nClosing frame:  Merci!  ";
+      await sql.unsafe(
+        `INSERT INTO creative_creatives(id,workspace_id,created_by,updated_by,title,format_key,mode_key)
+         VALUES($1,$2,$3,$3,'Slideshow','slideshow','slideshow')`,
+        [creativeId, workspaceId, actorId],
+      );
+      await sql.unsafe(
+        `INSERT INTO creative_variants(id,workspace_id,creative_id,created_by) VALUES($1,$2,$3,$4)`,
+        [variantId, workspaceId, creativeId, actorId],
+      );
+      await sql.unsafe(
+        `INSERT INTO creative_annotation_revisions(id,workspace_id,variant_id,revision,caption,edited_by)
+         VALUES($1,$2,$3,1,$4,$5)`,
+        [annotationRevisionId, workspaceId, variantId, caption, actorId],
+      );
+      for (const asset of [media[1], media[0], members[1], members[0]]) {
+        await sql.unsafe(
+          `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,context,
+             declared_bytes,byte_size,mime,checksum_sha256,width,height,status,upload_state,quota_state,expires_at,version)
+           VALUES($1,$2,$3,$1::uuid::text,'storage-v1','slideshow_member',
+             128,128,'image/png',repeat('a',64),16,16,'ready','complete','committed',now()+interval '1 year',$4)`,
+          [asset.assetId, workspaceId, actorId, asset.version],
+        );
+      }
+      await sql.unsafe(
+        `INSERT INTO creative_sets(id,workspace_id,created_by,name,media_type,version)
+         VALUES($1,$2,$3,'End cards','image',5)`,
+        [setId, workspaceId, actorId],
+      );
+      await sql.unsafe(
+        `INSERT INTO creative_set_members(workspace_id,set_id,media_id,media_version,position)
+         VALUES($1,$2,$3,$4,1),($1,$2,$5,$6,0)`,
+        [
+          workspaceId,
+          setId,
+          members[1].assetId,
+          members[1].version,
+          members[0].assetId,
+          members[0].version,
+        ],
+      );
+
+      const now = new Date("2026-12-01T00:00:00Z");
+      const reserveForApproval = vi.fn(async () => ({
+        status: "reserved" as const,
+        reservationId: "test-reservation",
+      }));
+      const access = createPostgresGenerationAccess(sql);
+      const tx = {
+        ...sql,
+        appTx: {},
+        workspaceContext: { workspaceId, actor: { userId: actorId } },
+      } as unknown as CreativeTransaction;
+      const useCase = createGenerationService({
+        repository: createPostgresGenerationRepository(sql),
+        access,
+        capabilities: {
+          resolve: vi.fn(async () => ({
+            enabled: true,
+            version: "test-renderer-v1",
+          })),
+        },
+        billing: {
+          quote: vi.fn(async () => ({
+            quoteId: "test-billing-quote",
+            price: {},
+            expiresAt: new Date("2026-12-02T00:00:00Z"),
+          })),
+          reserveForApproval,
+          reserve: vi.fn(),
+          capture: vi.fn(),
+          release: vi.fn(),
+          lookup: vi.fn(),
+        },
+        now: () => now,
+      });
+      const generationRequest = generationRequestSchema.parse({
+        ...request,
+        operation: "video",
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        prompt: "  Café opens.\nThen:  Merci!  ",
+        options: { captionStyle: "Off", language: "fr" },
+        media,
+        sets: [{ setId, version: 5, members }],
+      });
+      const prepare = (input = generationRequest) =>
+        useCase.prepareQuote({ tx, workspaceId, actorId, request: input });
+      const prepared = await prepare();
+      expect((await prepare()).inputHash).toBe(prepared.inputHash);
+      expect(
+        (await prepare({ ...generationRequest, media: [...media].reverse() }))
+          .inputHash,
+      ).not.toBe(prepared.inputHash);
+      await expect(
+        prepare({
+          ...generationRequest,
+          sets: [{ setId, version: 5, members: [...members].reverse() }],
+        }),
+      ).rejects.toThrow("Selected media set members changed");
+      await expect(
+        prepare({
+          ...generationRequest,
+          media: [{ ...media[0], version: 9 }, media[1]],
+        }),
+      ).rejects.toThrow("Selected media changed or is unavailable");
+
+      const issued = await useCase.issueQuote(prepared, tx);
+      const quote = await useCase.persistQuote(tx, issued);
+      const quoteId = quote.quoteId;
+      if (!quoteId) throw new Error("Test quote was not saved");
+      const approval = {
+        tx,
+        workspaceId,
+        actorId,
+        quoteId,
+        approved: true,
+        idempotencyKey: "slideshow-approval-replay",
+      };
+      const job = await db.transaction(async (transaction) =>
+        useCase.approve({
+          ...approval,
+          tx: {
+            ...tx,
+            async unsafe<T extends Record<string, unknown>>(
+              query: string,
+              values: readonly unknown[] = [],
+            ) {
+              return (await transaction.query<T>(query, [...values])).rows;
+            },
+          },
+        }),
+      );
+      await expect(useCase.approve(approval)).resolves.toEqual({
+        ...job,
+        reused: true,
+      });
+      expect(reserveForApproval).toHaveBeenCalledTimes(1);
+
+      const { rows } = await db.query<{
+        input_snapshot: Record<string, unknown>;
+        input_hash: string;
+      }>(
+        "SELECT input_snapshot,input_hash FROM creative_jobs WHERE quote_id=$1",
+        [quoteId],
+      );
+      expect(rows).toEqual([
+        { input_snapshot: prepared.snapshot, input_hash: prepared.inputHash },
+      ]);
+      const [storedJob] = rows;
+      if (!storedJob) throw new Error("Approved job snapshot is missing");
+      const snapshot = storedJob.input_snapshot;
+      const imageMetadata = ({
+        assetId,
+        version,
+      }: ReturnType<typeof image>) => ({
+        id: assetId,
+        version,
+        mime: "image/png",
+        durationMs: null,
+      });
+      expect(snapshot).toMatchObject({
+        formatKey: "slideshow",
+        modeKey: "slideshow",
+        prompt: "Café opens.\nThen:  Merci!",
+        options: { captionStyle: "Off", language: "fr" },
+        references: {
+          annotation: { id: annotationRevisionId, caption },
+          media: media.map(imageMetadata),
+          sets: [
+            { id: setId, version: 5, members: members.map(imageMetadata) },
+          ],
+        },
+      });
+      await expect(
+        access.revalidateBeforeDispatch({ workspaceId, actorId, snapshot }),
+      ).resolves.toBe(true);
+
+      const clipId = "30000000-0000-4000-8000-000000000005";
+      await sql.unsafe(
+        `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,context,
+           declared_bytes,byte_size,mime,checksum_sha256,width,height,duration_ms,status,upload_state,quota_state,expires_at,version)
+         VALUES($1,$2,$3,'clip','storage-v1','composer',
+           512,512,'video/mp4',repeat('b',64),720,1280,15000,'ready','complete','committed',now()+interval '1 year',6)`,
+        [clipId, workspaceId, actorId],
+      );
+      const clipQuote = await prepare(
+        generationRequestSchema.parse({
+          formatKey: "on-a-walk",
+          modeKey: "video",
+          operation: "video",
+          model: "test-clip",
+          prompt: "Walk with me.\nCafé at the corner.",
+          options: { captionStyle: "Outline", durationSeconds: 15 },
+          media: [{ assetId: clipId, version: 6 }],
+        }),
+      );
+      expect(clipQuote.snapshot).toMatchObject({
+        prompt: "Walk with me.\nCafé at the corner.",
+        references: {
+          media: [
+            { id: clipId, version: 6, mime: "video/mp4", durationMs: 15_000 },
+          ],
+          sets: [],
+        },
+      });
+      expect(clipQuote.snapshot).toHaveProperty("options", {
+        captionStyle: "Outline",
+        durationSeconds: 15,
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it.each([
+    ["slideshow", "slideshow"],
+    ["wall-of-text", "video"],
+    ["cutting-fruit", "video"],
+    ["on-a-walk", "video"],
+    ["netflix-documentary", "video"],
+  ] as const)(
+    "blocks unavailable %s before source authorization or billing",
+    async (formatKey, modeKey) => {
+      const resolveAndAuthorize = vi.fn();
+      const quote = vi.fn();
+      const useCase = createGenerationService({
+        repository: {} as GenerationRepository,
+        access: { resolveAndAuthorize, revalidateBeforeDispatch: vi.fn() },
+        capabilities: {
+          resolve: vi.fn(async () => ({
+            enabled: false,
+            version: "unavailable",
+            reason: "This generation format is unavailable.",
+          })),
+        },
+        billing: {
+          quote,
+          reserve: vi.fn(),
+          capture: vi.fn(),
+          release: vi.fn(),
+          lookup: vi.fn(),
+        },
+      });
+      const input = {
+        tx: {} as CreativeTransaction,
+        workspaceId,
+        actorId,
+        request: generationRequestSchema.parse({
+          operation: "video",
+          formatKey,
+          modeKey,
+          model: "replicate-video",
+          prompt: "Keep this caption.\nKeep this line too.",
+          options: { captionStyle: "Outline" },
+          media: [
+            { assetId: "30000000-0000-4000-8000-000000000001", version: 2 },
+          ],
+        }),
+      };
+      await expect(useCase.prepareQuote(input)).rejects.toBeInstanceOf(
+        GenerationUnavailableError,
+      );
+      expect(resolveAndAuthorize).not.toHaveBeenCalled();
+      expect(quote).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("generation quote snapshot", () => {
   it("requires the access adapter to return the exact annotation revision for a selected variant", async () => {
@@ -493,6 +809,23 @@ describe("generation quote snapshot", () => {
     expect(getOrCreateBrandPreparation).not.toHaveBeenCalled();
     expect(billingQuote).not.toHaveBeenCalled();
   });
+
+  it.each([false, null, "source"])(
+    "rejects explicit audio=%s in a words-over-clip request",
+    (audio) => {
+      const parsed = generationRequestSchema.safeParse({
+        operation: "video",
+        formatKey: "on-a-walk",
+        modeKey: "video",
+        model: "test-clip",
+        prompt: "Keep the wording.",
+        options: { captionStyle: "Off", audio },
+      });
+      expect(parsed.error?.issues).toMatchObject([
+        { code: "unrecognized_keys", path: ["options"], keys: ["audio"] },
+      ]);
+    },
+  );
 });
 describe("Brand context dispatch", () => {
   it("passes the frozen captured Brand context through the real runner provider boundary", async () => {
