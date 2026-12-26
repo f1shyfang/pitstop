@@ -74,7 +74,9 @@ export function reviewCopy(copy: string, draft: IndustryProfile): Advice[] {
     }
   }
   function literals(values: string[]) {
-    return values
+    // Prefer the complete configured phrase over a shorter built-in prefix.
+    return [...values]
+      .sort((a, b) => b.length - a.length)
       .map((value) => value.replace(/[.*+?^$()|[\]\\]/g, "\\$&"))
       .join("|");
   }
@@ -90,7 +92,7 @@ export function reviewCopy(copy: string, draft: IndustryProfile): Advice[] {
     proof,
     words(["guaranteed", "the best", ...profile.claimsToVerify]),
   );
-  flag("evidence", proof, /\b\d+(?:\.\d+)?\s*(?:%|[x×]\b)/giu);
+  flag("evidence", proof, /\b\d+(?:\.\d+)?\s*(?:%|[x×](?![\p{L}\p{N}_]))/giu);
   flag(
     "confidentiality",
     "Is this detail cleared for public use?",

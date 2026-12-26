@@ -42,3 +42,14 @@ it("distinguishes neutral comparisons, unrelated sentences and substrings", () =
   ).toEqual(["competitor", "evidence"]);
   expect(reviewCopy("Cures", suggestProfile("general"))).toEqual([]);
 });
+
+it("highlights the complete industry claim and multiplication signs before spaces or punctuation", () => {
+  const copy =
+    "Guaranteed return. Save 3× more or gain 2.5×. Our 2xlarge setup.";
+  const advice = reviewCopy(copy, suggestProfile("finance"));
+  expect(advice.map(({ start, end }) => copy.slice(start, end))).toEqual([
+    "Guaranteed return",
+    "3×",
+    "2.5×",
+  ]);
+});
