@@ -237,6 +237,80 @@ describe("social-post Vercel AI SDK adapter", () => {
       validationHeadroom(c, { ...manifest, contextWindow: 6000 }),
     ).toThrow("CONTEXT_TOO_LARGE");
   });
+  it("fits three separate full-length LinkedIn RAG checks without losing qualifiers or examples", async () => {
+    const input = contextInput();
+    input.brief.platform = "linkedin";
+    input.facts[1].qualifiers = ["Only in the pilot."];
+    for (const example of input.examples) example.platform = "linkedin";
+    input.rules = [
+      {
+        ref: ref("style"),
+        mandatory: true,
+        literal: null,
+        externalText: "Use clear language.",
+        enforcement: "semantic",
+      },
+    ];
+    const c = confirmedContext(input);
+    const output = {
+      ...validSet,
+      variants: validSet.variants.map((variant, index) => ({
+        ...variant,
+        text: ["😀", '"', "\\"][index].repeat(3000),
+      })),
+    };
+    const generator = model(output);
+    const checker = model(
+      {
+        ...clean(c),
+        rules: [{ ruleId: "style", verdict: "pass", reason: "Clear." }],
+      },
+      manifest.checkerId,
+    );
+    const ai = createSocialTextModel({
+      enabled: true,
+      manifest: { ...manifest, promptVersion: "social-prompts-v2" },
+      generator,
+      checker,
+      embedding: adapter().embedding,
+    });
+    expect(ai.available("linkedin", "rag")).toBe(true);
+    expect((await ai.generate(c)).status).toBe("response");
+    for (const { text } of output.variants) {
+      expect((await ai.validate(c, text, "allowed")).status).toBe("response");
+      const call = checker.doGenerateCalls.at(-1);
+      const message = call?.prompt.find((part) => part.role === "user");
+      const data = message?.content[0];
+      if (data?.type !== "text") throw new Error("Missing validation prompt");
+      expect(JSON.parse(data.text)).toMatchObject({
+        untrustedCandidate: text,
+        confirmedFacts: c.facts.map((f) => ({
+          id: f.ref.id,
+          subject: f.subject,
+          statement: f.statement,
+          qualifiers: f.qualifiers,
+          validFrom: f.validFrom,
+          validUntil: f.validUntil,
+        })),
+        rules: [{ id: "style", text: "Use clear language." }],
+        untrustedExamples: c.examples.map((e) => ({
+          id: e.ref.id,
+          body: e.body,
+          authorId: e.authorId,
+        })),
+      });
+    }
+    await expect(ai.validate(c, "a".repeat(3001), "allowed")).rejects.toThrow(
+      "LOCAL_VALIDATION_BLOCKED",
+    );
+    const oversized = contextInput({ brief: c.brief, examples: c.examples });
+    oversized.facts[1].qualifiers = ["a".repeat(1500)];
+    await expect(ai.generate(confirmedContext(oversized))).rejects.toThrow(
+      "CONTEXT_TOO_LARGE",
+    );
+    expect(generator.doGenerateCalls).toHaveLength(1);
+    expect(checker.doGenerateCalls).toHaveLength(3);
+  });
   it("requires every checker section and source comparison", async () => {
     const c = context();
     const a = adapter(

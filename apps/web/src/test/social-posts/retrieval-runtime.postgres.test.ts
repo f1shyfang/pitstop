@@ -183,7 +183,7 @@ function configure(url: string, rag: boolean) {
 export const signIn = (id: string | null) => {
   session.userId = id;
 };
-export async function tenant(db: Sql) {
+export async function tenant(db: Sql, platform: "x" | "linkedin" = "x") {
   const actorId = randomUUID(),
     clerkId = `user_${randomUUID()}`,
     workspaceId = randomUUID(),
@@ -237,7 +237,7 @@ export async function tenant(db: Sql) {
       expectedRevision: 1,
       identity: decision,
       business_summary: decision,
-      platform: "x",
+      platform,
       productId: null,
       speakerId: null,
       modes,
@@ -258,7 +258,16 @@ export async function tenant(db: Sql) {
     expect(res.status, `${action} ${value.error?.code ?? ""}`).toBe(200);
     return value;
   };
-  return { workspaceId, actorId, clerkId, account, dataset, brandId, command };
+  return {
+    workspaceId,
+    actorId,
+    clerkId,
+    account,
+    dataset,
+    brandId,
+    platform,
+    command,
+  };
 }
 
 export async function isolated(
@@ -411,7 +420,7 @@ export async function workflow(
   const brief = await command("create", "", {
     operationId: randomUUID(),
     fields: {
-      platform: "x",
+      platform: t.platform,
       subject: { brandId, productId: null, speakerId: null },
       audience: "makers",
       topic: "work",

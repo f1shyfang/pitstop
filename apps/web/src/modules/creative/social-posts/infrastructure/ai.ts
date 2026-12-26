@@ -14,6 +14,7 @@ import {
   cap,
   codePoints,
   relevantExamples,
+  textBody,
   validateCandidates,
 } from "../domain/context";
 import {
@@ -167,10 +168,45 @@ function renderGeneration(
     }),
   };
 }
-function renderValidation(context: PromptContext, text: string): Rendered {
+// The LinkedIn v2 checker needs the complete assertions and comparison text,
+// but never authorizes a source. Keep permission, revision and storage metadata
+// on the server in the signed context used by the authorization checks.
+function linkedInEvidence(context: PromptContext) {
+  const { platform, subject, audience, topic, objective, takeaway } =
+    context.brief;
+  return {
+    brief: { platform, subject, audience, topic, objective, takeaway },
+    confirmedFacts: context.facts.map((f) => ({
+      id: f.ref.id,
+      kind: f.kind,
+      subject: f.subject,
+      statement: f.statement,
+      qualifiers: f.qualifiers,
+      validFrom: f.validFrom,
+      validUntil: f.validUntil,
+    })),
+    rules: publicContext(context).rules,
+    untrustedExamples: context.examples.map((e) => ({
+      id: e.ref.id,
+      authorId: e.authorId,
+      body: e.body,
+    })),
+  };
+}
+function renderValidation(
+  context: PromptContext,
+  text: string,
+  manifest: ModelManifest,
+): Rendered {
+  const compact =
+    context.brief.platform === "linkedin" &&
+    manifest.promptVersion === "social-prompts-v2";
   return {
     system: validationPolicy,
-    prompt: canonical({ ...publicContext(context), untrustedCandidate: text }),
+    prompt: canonical({
+      ...(compact ? linkedInEvidence(context) : publicContext(context)),
+      untrustedCandidate: compact ? textBody(text) : text,
+    }),
   };
 }
 function checkValidationBudget(
@@ -180,9 +216,11 @@ function checkValidationBudget(
 ): void {
   admission(
     manifest,
-    renderValidation(context, ""),
+    renderValidation(context, "", manifest),
     validationSchema,
     socialLimits.outputTokens.validate,
+    // For locally valid, normalized text this includes both JSON encodings:
+    // quotes/backslashes cost four bytes, tabs/newlines three, other scalars ≤4.
     4 * cap(context.brief.platform),
     budgeter,
   );
@@ -506,7 +544,7 @@ export function createSocialTextModel(config: {
         config.checker,
         config.manifest.checkerId,
         config.manifest.checkerServedId,
-        renderValidation(context, text),
+        renderValidation(context, text, config.manifest),
         validationSchema,
         socialLimits.outputTokens.validate,
         60_000,
