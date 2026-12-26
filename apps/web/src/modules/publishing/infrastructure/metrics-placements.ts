@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import {
   publishingPlacements as placement,
@@ -21,8 +21,12 @@ export async function hasPublishedYouTubePlacements(
   const rows = await transaction
     .select({
       id: placement.id,
-      scheduled: snapshot.scheduledAt,
-      approved: review.createdAt,
+      // The worker stamps updated_at with clock_timestamp() when it observes
+      // the public outcome. A subsequent update can only move this bound later.
+      // Round up in PostgreSQL so a sub-millisecond delay cannot credit a click.
+      earliestMs: sql<number>`ceil(extract(epoch from greatest(
+        ${snapshot.scheduledAt}, ${review.createdAt}, ${placement.updatedAt}
+      )) * 1000)`.mapWith(Number),
     })
     .from(placement)
     .innerJoin(
@@ -54,12 +58,7 @@ export async function hasPublishedYouTubePlacements(
     )
     .orderBy(placement.id)
     .for("share");
-  const earliest = new Map(
-    rows.map((row) => [
-      row.id,
-      Math.max(row.scheduled.getTime(), row.approved.getTime()),
-    ]),
-  );
+  const earliest = new Map(rows.map((row) => [row.id, row.earliestMs]));
   return clicks.every(({ placementId, clickedAt }) => {
     const start = earliest.get(placementId.toLowerCase());
     return start !== undefined && clickedAt.getTime() >= start;

@@ -303,8 +303,8 @@ describe.skipIf(!url)(
         approved = true,
       ) {
         const id = randomUUID();
-        await q`INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,created_by,approved_digest,created_at)
-          VALUES (${id},${workspaceId},${randomUUID()},repeat('a',64),${state},${actor.userId},repeat('b',64),${at(-605100000)})`;
+        await q`INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,created_by,approved_digest,created_at,updated_at)
+          VALUES (${id},${workspaceId},${randomUUID()},repeat('a',64),${state},${actor.userId},repeat('b',64),${at(-605100000)},${at(-7 * 86400000)})`;
         await q`INSERT INTO publishing_placement_snapshots(
           workspace_id,placement_id,revision,creative_version_id,media_id,media_sha256,media_bytes,
           media_content_type,account_id,mode,caption,audience,disclosures,disclosure_policy_revision,
@@ -414,7 +414,12 @@ describe.skipIf(!url)(
           )
         ).status,
       ).toBe(404);
+      // This click is after the scheduled time but just before the worker
+      // observes a public result. Do not truncate that boundary to milliseconds.
+      const delayed = await placement(accountId, "published");
+      await q`UPDATE publishing_placements SET updated_at=updated_at + interval '1 microsecond' WHERE id=${delayed}`;
       for (const placementId of [
+        delayed,
         scheduled,
         unrelated,
         unreviewed,
