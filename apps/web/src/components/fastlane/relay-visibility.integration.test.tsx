@@ -748,3 +748,117 @@ it.each([
     });
   },
 );
+
+it("selects ready Studio media, keeps the same send key after interruption, and reloads the private preview", async () => {
+  const id = crypto.randomUUID();
+  const ref = { mediaId: id, version: 4, kind: "image" };
+  const keys: string[] = [];
+  const bodies: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/identity/bootstrap") return bootstrap();
+      if (path.includes("/creative/media?")) {
+        const item = {
+          id,
+          version: 4,
+          status: "ready",
+          context: "library",
+          mediaType: "image",
+          mimeType: "image/png",
+          bytes: 120,
+          width: 20,
+          height: 30,
+        };
+        return success({
+          media: [
+            item,
+            { ...item, id: crypto.randomUUID(), status: "staging" },
+            { ...item, id: crypto.randomUUID(), context: "persona_base" },
+          ],
+        });
+      }
+      if (path.includes("/messages?")) {
+        if (init?.method === "POST") {
+          keys.push(new Headers(init.headers).get("Idempotency-Key") ?? "");
+          bodies.push(JSON.parse(String(init.body)));
+          if (keys.length === 1) throw Error("Lost reply");
+          return success({});
+        }
+        return success({
+          items:
+            keys.length < 2
+              ? []
+              : [
+                  {
+                    id: "m",
+                    role: "user",
+                    text: "Review this asset",
+                    intent: "general",
+                    sequence: 1,
+                    media: [ref],
+                  },
+                ],
+          nextBeforeSequence: null,
+        });
+      }
+      if (path.startsWith("/api/planning/threads/"))
+        return success({
+          id: threadId,
+          title: "Private conversation",
+          version: 1,
+        });
+      throw Error("Unexpected request");
+    }),
+  );
+  render(
+    <WorkspaceProvider>
+      <Pitstop />
+    </WorkspaceProvider>,
+  );
+  const draft = await screen.findByRole("textbox", { name: "Message Guido" });
+  fireEvent.change(draft, { target: { value: "Review this asset" } });
+  const select = async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Attach workspace media" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose from Studio" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Attach image" }),
+    );
+  };
+  fireEvent.click(
+    screen.getByRole("button", { name: "Attach workspace media" }),
+  );
+  const picker = screen.getByLabelText("Upload an image or video");
+  const invalid = new File(["text"], "draft.txt", { type: "text/plain" });
+  fireEvent.change(picker, { target: { files: [invalid] } });
+  await screen.findByRole("alert");
+  expect(screen.queryByAltText("Attached workspace image")).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await select();
+  fireEvent.click(screen.getByRole("button", { name: "Remove attachment 1" }));
+  expect(screen.queryByAltText("Attached workspace image")).toBeNull();
+  await select();
+  fireEvent.keyDown(draft, { key: "Enter" });
+  await screen.findByRole("alert");
+  expect(screen.getByDisplayValue("Review this asset")).toBeTruthy();
+  fireEvent.keyDown(draft, { key: "Enter" });
+  await screen.findByText("Review this asset");
+  expect(
+    screen.queryByRole("button", { name: "Remove attachment 1" }),
+  ).toBeNull();
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+  const body = {
+    text: "Review this asset",
+    intent: "general",
+    mediaIds: [ref],
+  };
+  expect(bodies).toEqual([body, body]);
+  expect(
+    (screen.getByAltText("Attached workspace image") as HTMLImageElement).src,
+  ).toBe(
+    `${location.origin}/api/workspaces/${owner.id}/creative/media/${id}/preview?version=4`,
+  );
+});

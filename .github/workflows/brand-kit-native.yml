@@ -319,6 +319,7 @@ jobs:
           export PILOT_RESEARCH_CI_SERVER_ADDRESS
           pnpm --filter @repo/web exec vitest run \
             src/modules/planning/infrastructure/pilot-relay-admission.postgres.integration.test.ts \
+            src/modules/planning/infrastructure/message-media.postgres.integration.test.ts \
             src/modules/planning/infrastructure/pilot-relay-dataset-context.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Existing-account OAuth, recovery, shared capacity, and Metrics readiness
