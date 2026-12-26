@@ -268,7 +268,7 @@ jobs:
             src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts \
             src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
-      - name: Performance consent recovery and privacy worker
+      - name: Performance consent recovery, privacy and retention workers
         if: matrix.suite == 'core'
         timeout-minutes: 4
         env:
@@ -284,6 +284,7 @@ jobs:
           env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
             src/modules/performance/infrastructure/consent-recovery.postgres.integration.test.ts \
             src/modules/performance/infrastructure/consent-jobs.postgres.integration.test.ts \
+            src/modules/performance/infrastructure/retention-worker.postgres.integration.test.ts \
             --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         if: matrix.suite == 'core'
