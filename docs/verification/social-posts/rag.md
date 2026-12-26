@@ -4,7 +4,8 @@
 
 ## Reproduce the local checks
 
-Test the exact integrated revision containing J's retrieval registration in `apps/web/src/instrumentation.ts`, the R2 worker adapter, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
+Tested integration base `340252f1` includes J `40020132` and Studio `d9ec2e99`.
+Verify the exact integrated revision containing J's retrieval registration in `apps/web/src/instrumentation.ts`, the R2 worker adapter, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
 
 Use a disposable PostgreSQL server with pgvector. Point `TEST_DATABASE_URL_UNPOOLED` at a local control database named `test_social_qr` on `127.0.0.1` with an explicit port and no query parameters. The test role needs permission to create temporary databases. Run from the repository root.
 
@@ -40,3 +41,24 @@ Before any live evaluation, obtain explicit corpus and spend approval. Freeze th
 Stage first. Monitor queue age, ambiguous delivery, blocked sources, allowance use, cost and cleanup without sensitive text. Prove that disabling `rag` stops new admission and dispatch while preserving existing-effect settlement, erasure and any independently approved `brand_only` workflow. Obtain explicit approval for the named workspace before changing its rollout. Do not infer a broader release.
 
 See the [production integration contract](../../social-post-ports.md#production-integration-contract-track-k) for transaction guards, model budgets and retention.
+
+## Authenticated browser check
+
+Before using the browser harness, obtain workspace, corpus and funding
+approval. Use an isolated HTTPS staging host and a designated test user.
+Supply the exact VERIFY_SOCIAL_STAGE_ORIGIN and VERIFY_SOCIAL_STAGE_HOST,
+VERIFY_SOCIAL_ACTOR_ID, VERIFY_SOCIAL_WORKSPACE_ID and
+VERIFY_SOCIAL_WORKSPACE_NAME. Set VERIFY_SOCIAL_MAX_UNITS to the approved
+aggregate ceiling. Set VERIFY_TOOLS_DIR to an absolute Playwright directory
+and VERIFY_SOCIAL_EVIDENCE_DIR to a fresh private path outside the repository.
+Only after approval, use VERIFY_SOCIAL_BROWSER_MODE=rag and
+VERIFY_SOCIAL_SPEND_APPROVED=YES for this command.
+
+```sh
+pnpm --filter web exec vitest run test-harness/social-posts/rag.browser.test.ts
+```
+
+Sign in manually and select the approved workspace in Studio Create.
+Require the example preview, individual validation, exact selection, export
+and persisted acceptance. Do not attach session data or example text to the
+release record. A skipped opt-in test leaves browser acceptance pending.
