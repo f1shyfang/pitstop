@@ -2190,7 +2190,7 @@ function completedRefresh(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
-async function openCompletedRefresh() {
+async function startRefreshPolling() {
   const pending = mockFetch();
   const view = render(<BrandProfileHost />);
   await waitFor(() => expect(pending).toHaveLength(2));
@@ -2206,10 +2206,47 @@ async function openCompletedRefresh() {
     jsonResponse({ jobId: refreshId, replayed: false, status: "queued" }),
   );
   await waitFor(() => expect(pending).toHaveLength(4));
+  return { pending, view };
+}
+async function openCompletedRefresh() {
+  const { pending, view } = await startRefreshPolling();
   pending[3].resolve(jsonResponse(completedRefresh()));
   await screen.findByRole("checkbox");
   return { pending, view };
 }
+it("stops polling without cancelling the website job and checks the same job again", async () => {
+  const { pending } = await startRefreshPolling();
+  const path = `/api/brand/workspace-a/refresh/${refreshId}`;
+  expect(pending[3]).toMatchObject({ method: "GET", path });
+  fireEvent.click(getButtonByName("Stop checking"));
+  expect(pending[3].signal?.aborted).toBe(true);
+  fireEvent.click(getButtonByName("Check status"));
+  await waitFor(() => expect(pending).toHaveLength(5));
+  expect(pending[4]).toMatchObject({ method: "GET", path });
+  pending[4].resolve(jsonResponse(completedRefresh()));
+  await screen.findByRole("checkbox");
+  await act(async () =>
+    pending[3].resolve(
+      jsonResponse(
+        completedRefresh({
+          status: "running",
+          jobRevision: 1,
+          suggestions: [],
+        }),
+      ),
+    ),
+  );
+  expect(screen.getByRole("checkbox")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Stop checking" })).toBeNull();
+  expect(pending.map((item) => item.method)).toEqual([
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+    "GET",
+  ]);
+});
+
 async function resolveRefreshRead(
   pending: PendingFetch[],
   from: number,
