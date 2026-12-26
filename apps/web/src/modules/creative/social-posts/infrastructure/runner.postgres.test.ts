@@ -227,7 +227,7 @@ async function fixture(
     embedQuery: vi.fn(async () => response([1, 0], manifest.embeddingId)),
   };
   const retrieval = {
-    reserve: vi.fn(async () => "Writing"),
+    reserve: vi.fn(async (_tx: AppTx) => "Writing"),
     rank: vi.fn(async () => candidates),
     recheck: vi.fn(async () => {}),
   };
@@ -237,6 +237,7 @@ async function fixture(
     );
     return { reservationId };
   });
+  const lookup = vi.fn(async () => ({ reservationId, state: "held" as const }));
   let enabled = true;
   const restart = (
     reconcile?: (id: SocialOperationId, version: number) => Promise<void>,
@@ -258,7 +259,7 @@ async function fixture(
       },
       billing: {
         reserve,
-        lookup: async () => ({ reservationId, state: "held" }),
+        lookup,
       },
     });
   const enqueue = (tx: AppTx) => restart().enqueue(tx, key, context, quoteId);
@@ -274,6 +275,7 @@ async function fixture(
     model,
     output,
     prepared,
+    lookup,
     reserve,
     stop: () => {
       enabled = false;
@@ -319,6 +321,7 @@ describe.runIf(target && isolated(new URL(target)))(
       });
       await client.begin(async (tx) => {
         await tx`CREATE TABLE IF NOT EXISTS runner_test_holds (id uuid primary key)`;
+        await tx`CREATE TABLE IF NOT EXISTS runner_test_allowances (id uuid primary key)`;
         await tx`INSERT INTO users(id,clerk_user_id) VALUES(${actorId},${clerkUserId})`;
         await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Test',${actorId})`;
         await tx`INSERT INTO identity_memberships(id,workspace_id,user_id) VALUES(gen_random_uuid(),${workspaceId},${actorId})`;
@@ -641,6 +644,73 @@ describe.runIf(target && isolated(new URL(target)))(
       expect(t.reserve).toHaveBeenCalledTimes(1);
       expect(t.model.validate).toHaveBeenCalledTimes(1);
       expect(await t.drafts()).toHaveLength(0);
+    });
+    it.each(["INSUFFICIENT_EXAMPLES", "CONTEXT_TOO_LARGE"] as const)(
+      "records %s before embedding without consuming an allowance or attempting a call",
+      async (code) => {
+        const t = await fixture("rag", true);
+        const queued = await db.transaction(t.enqueue);
+        t.retrieval.reserve.mockImplementationOnce(async (tx) => {
+          await tx.execute(
+            sql`insert into runner_test_allowances(id) values (${t.id.operationId})`,
+          );
+          throw new SocialPostError(code, 422);
+        });
+        const state = await t.run();
+        expect(state).toMatchObject({
+          phase: "failed",
+          version: queued.version + 1,
+          admitted: [],
+          checks: {},
+          stageEvidence: { "embedding:query": "local_preflight_failure" },
+        });
+        expect(await t.run()).toEqual(state);
+        expect(t.retrieval.reserve).toHaveBeenCalledOnce();
+        expect(t.model.embedQuery).not.toHaveBeenCalled();
+        expect(t.model.prepare).not.toHaveBeenCalled();
+        expect(
+          await client`select 1 from runner_test_allowances where id=${t.id.operationId}`,
+        ).toHaveLength(0);
+        expect(
+          await client`select 1 from creative_social_attempt_receipts where operation_id=${t.id.operationId}`,
+        ).toHaveLength(0);
+        expect(await t.evidence()).toEqual([{ outcome: "confirmed_failure" }]);
+      },
+    );
+    it.each([
+      ["CONTEXT_TOO_LARGE", 503],
+      ["RETRIEVAL_UNAVAILABLE", 422],
+    ] as const)(
+      "keeps %s with status %i outside the local no-call evidence path",
+      async (code, status) => {
+        const t = await fixture("rag", true);
+        const queued = await db.transaction(t.enqueue);
+        t.retrieval.reserve.mockRejectedValueOnce(
+          new SocialPostError(code, status),
+        );
+        await expect(t.run()).rejects.toThrow(code);
+        expect(
+          await db.transaction((tx) => t.restart().lookup(tx, t.key)),
+        ).toEqual(queued);
+        expect(await t.evidence()).toHaveLength(0);
+        expect(t.model.embedQuery).not.toHaveBeenCalled();
+      },
+    );
+    it("does not issue no-call evidence against a replaced hold", async () => {
+      const t = await fixture("rag", true);
+      const queued = await db.transaction(t.enqueue);
+      t.retrieval.reserve.mockRejectedValueOnce(
+        new SocialPostError("CONTEXT_TOO_LARGE", 422),
+      );
+      t.lookup.mockResolvedValueOnce({
+        reservationId: randomUUID(),
+        state: "held",
+      });
+      await expect(t.run()).rejects.toThrow("RESERVATION_REQUIRED");
+      expect(
+        await db.transaction((tx) => t.restart().lookup(tx, t.key)),
+      ).toEqual(queued);
+      expect(await t.evidence()).toHaveLength(0);
     });
     it.each(["INSUFFICIENT_EXAMPLES", "CONTEXT_TOO_LARGE"] as const)(
       "records %s during ranking separately from a retrieval outage",
