@@ -184,6 +184,7 @@ export const socialWorkSchema = z.discriminatedUnion("purpose", [
   z.strictObject({ purpose: z.literal("full"), setId: key }),
   z.strictObject({
     purpose: z.literal("refine"),
+    expectedSelectionVersion: z.int().nonnegative(),
     setId: key,
     variantId: key,
     revisionId: key,
