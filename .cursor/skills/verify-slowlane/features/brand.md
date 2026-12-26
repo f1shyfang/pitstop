@@ -1,6 +1,6 @@
 # Brand CORE
 
-An authenticated workspace owner edits Brand knowledge through the normal app UI. The proof covers an empty profile, cancel-without-write, saved profile text, pronunciation text confirmation and invalidation after pronunciation/name edits, service text, ordered voice rules and removal, promotion expiry/clear, a text-only product save/archive, separation between two workspaces, and a fresh Clerk sign-in reading the saved pronunciation.
+An authenticated workspace owner edits Brand knowledge through the normal app UI. The proof covers an empty profile, cancel-without-write, saved profile text, pronunciation text confirmation and invalidation after pronunciation/name edits, service text, ordered Do and Don’t rules, duplicate handling, capacity and removal, active and expired promotions and clearing an offer, a text-only product save/archive, separation between two workspaces, and a fresh Clerk sign-in reading the saved pronunciation.
 
 ## Driving it with Playwright
 
@@ -20,7 +20,15 @@ The pronunciation section's current accessible heading is `How Guido says your
 names`. Keep the verifier aligned with the actual rendered heading; a stale
 selector can also prevent its hydrated failure capture.
 
+### Guidance and promotion evidence
+
+The CORE run adds both kinds of voice rule through the UI. A case and spacing variant must retain the original rule ID and text. Each list reaches ten entries, disables Add for a nonempty eleventh draft and persists its order on reload. Removing the first entry must preserve the remaining IDs, close the ordinal gap and allow another entry. Profile reads corroborate both lists. This tests the UI limit. The Brand service tests separately cover rejection above capacity.
+
+The offer test saves the same exact wording with a future date (2099-12-31) and a past date (2000-01-01), then clears it. It reads the rendered state and persisted date after each reload using the app’s current clock. These dates do not exercise the instant of expiry in a specific timezone.
+
 ### Optional complete text-field controls
+
+To repeat just this matrix in a fresh instance, set `VERIFY_BRAND_FIELDS=only` on the drive. It creates a new workspace and checks the empty profile, then runs the field and concurrency cases. It omits CORE and the second sign-in.
 
 Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to add all15 text-field
 save/cancel/oversize-rejection checks and an actual concurrent-tab stale/rebase
