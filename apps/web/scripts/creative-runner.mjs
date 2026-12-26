@@ -10,6 +10,7 @@ function options(args) {
     if (
       !["--batches", "--limit"].includes(flag) ||
       seen.has(flag) ||
+      (flag === "--limit" && raw === "1") ||
       !/^(?:[1-9]|1[0-9]|20)$/.test(raw ?? "")
     )
       throw new Error("Invalid runner arguments.");
@@ -78,7 +79,7 @@ if (
   const status = await run(process.argv.slice(2), process.env);
   if (status === 2)
     process.stderr.write(
-      "Set CREATIVE_RUNNER_URL and INTERNAL_JOB_TOKEN. Usage: creative:runner --batches 1..20 --limit 1..20\n",
+      "Set CREATIVE_RUNNER_URL and INTERNAL_JOB_TOKEN. Usage: creative:runner --batches 1..20 --limit 2..20\n",
     );
   if (status === 1)
     process.stderr.write("Creative runner invocation failed.\n");
