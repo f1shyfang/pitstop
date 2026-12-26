@@ -107,6 +107,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   );
   const [sources, setSources] = useState<Sources>();
   const [choice, setChoice] = useState<Mode>();
+  const [exclusions, setExclusions] = useState<string[]>([]);
   const [brief, setBrief] = useState(blank);
   const [ticket, setTicket] = useState<Ticket>();
   const [consent, setConsent] = useState(false);
@@ -134,6 +135,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
         cause.code === "SOURCE_QUARANTINED")
     ) {
       setSources(undefined);
+      setExclusions([]);
       setPosts([]);
       setPreview(undefined);
       setDrafts({});
@@ -345,7 +347,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }
   async function review() {
     if (!run || !choice || !sources) return;
-    const next = await api.preview(run.operationId, choice);
+    const next = await api.preview(run.operationId, choice, exclusions);
     if (
       next.brief.platform !== sources.platform ||
       next.brief.subject.brandId !== sources.subject.brandId ||
@@ -355,8 +357,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       throw new SocialApiError("CONTEXT_STALE");
     setPreview(next);
   }
+  const requiresPreparation = preview?.examples.some((e) =>
+    exclusions.includes(e.sourceId),
+  );
   async function confirm() {
-    if (!preview) return;
+    if (!preview || requiresPreparation) return;
     const confirmed = await api.confirm(preview);
     if (run?.purpose === "recovery_prepare") {
       if (!selected || !selection || dirty)
@@ -475,6 +480,14 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                 A quote saves your brief. Processing starts only after you
                 approve the price.
               </p>
+              {choice === "rag" && exclusions.length > 0 && (
+                <div style={row}>
+                  <span>Excluded examples: {exclusions.length}</span>
+                  <Button disabled={locked} onClick={() => setExclusions([])}>
+                    Clear exclusions
+                  </Button>
+                </div>
+              )}
               {!ticket && (
                 <Button
                   className="dark"
@@ -484,7 +497,8 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     Object.values(brief).some((s) => !s.trim())
                   }
                   onClick={() =>
-                    choice && price(() => api.prepare(sources, choice, brief))
+                    choice &&
+                    price(() => api.prepare(sources, choice, brief, exclusions))
                   }
                 >
                   Get preparation quote
@@ -572,9 +586,44 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
               {preview.examples.length > 0 && (
                 <div>
                   <span className="label">Examples for inspiration</span>
-                  {preview.examples.map((example) => (
-                    <p key={example.body}>{example.body}</p>
+                  <p>
+                    Use the structure for inspiration. These posts do not
+                    support claims about your brand.
+                  </p>
+                  {preview.examples.map((example, index) => (
+                    <div key={example.sourceId} style={{ marginTop: 12 }}>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{example.body}</p>
+                      {!contextId && run?.purpose === "prepare" && (
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={exclusions.includes(example.sourceId)}
+                            disabled={
+                              locked ||
+                              (exclusions.length >= 100 &&
+                                !exclusions.includes(example.sourceId))
+                            }
+                            onChange={(event) =>
+                              setExclusions(
+                                event.target.checked
+                                  ? [...exclusions, example.sourceId]
+                                  : exclusions.filter(
+                                      (id) => id !== example.sourceId,
+                                    ),
+                              )
+                            }
+                          />
+                          Exclude example {index + 1}
+                        </label>
+                      )}
+                    </div>
                   ))}
+                  {requiresPreparation && (
+                    <p>
+                      Changes require a new quote and review. Retrieval needs at
+                      least two eligible examples.
+                    </p>
+                  )}
                 </div>
               )}
               <div style={row}>
@@ -584,6 +633,17 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     onClick={() => void perform(confirm)}
                   >
                     Confirm and adopt
+                  </Button>
+                ) : requiresPreparation ? (
+                  <Button
+                    disabled={locked}
+                    onClick={() => {
+                      setPreview(undefined);
+                      setRun(undefined);
+                      setError("");
+                    }}
+                  >
+                    Return to brief with exclusions
                   </Button>
                 ) : !contextId ? (
                   <Button
