@@ -142,14 +142,13 @@ export function PdfReview({ profile, request, disabled, mutate }: Props) {
       skipped: previous.skipped + Number(corrected === null),
     }));
   }
-  async function save(field: KitField) {
+  async function save(field: KitField, options: string[]) {
     const edit = edits[field];
     if (running.current || busy || stale || !edit?.value.trim() || !preview)
       return;
     running.current = true;
     setPending(true);
     setError("");
-    const { original } = edit;
     const value = edit.value.trim();
     try {
       const response =
@@ -174,7 +173,7 @@ export function PdfReview({ profile, request, disabled, mutate }: Props) {
       ) {
         throw new Error("Check current values");
       }
-      complete(field, saved.revision, value !== original);
+      complete(field, saved.revision, !options.includes(value));
     } catch (cause) {
       failure(cause);
     } finally {
@@ -287,6 +286,8 @@ export function PdfReview({ profile, request, disabled, mutate }: Props) {
                           <label>
                             Review {kitFields[field]}
                             <textarea
+                              autoComplete="off"
+                              spellCheck={false}
                               value={edit.value}
                               maxLength={kitLimit(field)}
                               onChange={(event) =>
@@ -304,7 +305,7 @@ export function PdfReview({ profile, request, disabled, mutate }: Props) {
                             type="button"
                             className="button dark"
                             disabled={!edit.value.trim()}
-                            onClick={() => void save(field)}
+                            onClick={() => void save(field, options)}
                           >
                             {field === "voice"
                               ? "Add voice as a Do rule"

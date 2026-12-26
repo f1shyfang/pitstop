@@ -132,3 +132,21 @@ it("drops unapproved values on access loss without exposing the denial payload",
   await waitFor(() => expect(screen.queryByText("Old Workshop")).toBeNull());
   expect(screen.queryByText("private payload")).toBeNull();
 });
+
+it("counts an edited choice matching another offered value as a resolved conflict", async () => {
+  const { mutate } = setup();
+  await upload();
+  fireEvent.click(screen.getByLabelText("Old Workshop"));
+  fireEvent.change(screen.getByLabelText("Review Brand name"), {
+    target: { value: "New Workshop" },
+  });
+  mutate.mockResolvedValueOnce({
+    profile: {
+      ...profile,
+      revision: 1,
+      fields: { name: { value: "New Workshop" } },
+    },
+  });
+  click("Save Brand name");
+  await screen.findByText(/Saved 1 · Corrected 0/);
+});
