@@ -1,0 +1,36 @@
+import { expect, it } from "vitest";
+import { briefFieldsSchema, socialWorkSchema } from "./source-repository";
+
+it("allows incomplete briefs without accepting server identity or version fields", () => {
+  expect(briefFieldsSchema.parse({ topic: "A work in progress" })).toEqual({
+    topic: "A work in progress",
+  });
+  expect(
+    briefFieldsSchema.safeParse({ workspaceId: "foreign", headVersion: 1 })
+      .success,
+  ).toBe(false);
+});
+it("rejects session authority even inside an otherwise valid refinement", () => {
+  const work = {
+    purpose: "refine",
+    setId: "set",
+    variantId: "one",
+    revisionId: "parent",
+    refinement: {
+      slot: 1,
+      parentText: "draft",
+      instruction: "shorter",
+      processing: "allowed",
+    },
+  };
+  expect(socialWorkSchema.parse(work)).toEqual(work);
+  expect(
+    socialWorkSchema.safeParse({ ...work, actor: { sessionId: "no" } }).success,
+  ).toBe(false);
+  expect(
+    socialWorkSchema.safeParse({
+      ...work,
+      refinement: { ...work.refinement, sessionId: "no" },
+    }).success,
+  ).toBe(false);
+});
