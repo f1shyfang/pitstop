@@ -15,11 +15,12 @@ import type {
   BootstrapDto,
   WorkspaceSummary,
 } from "@/lib/api/contracts";
-import { apiFetch } from "@/lib/client/api-fetch";
+import { ApiError, apiFetch, NetworkError } from "@/lib/client/api-fetch";
 import { WorkspaceFence } from "./workspace-fence";
 
 export type WorkspaceState = {
   status: "loading" | "ready" | "signed_out" | "error";
+  bootstrapFailure?: "transient" | "unavailable";
   actor: ActorDto | null;
   workspaces: WorkspaceSummary[];
   selectedWorkspace: WorkspaceSummary | null;
@@ -74,6 +75,7 @@ function publicState(
 > {
   return {
     status: snapshot.status,
+    bootstrapFailure: snapshot.bootstrapFailure,
     actor: snapshot.actor,
     workspaces: snapshot.workspaces,
     selectedWorkspace: snapshot.selectedWorkspace,
@@ -398,10 +400,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           authEpoch: authBinding.epoch,
         };
         write(ready);
-      } catch {
+      } catch (cause) {
         if (!stillCurrent()) return;
+        const transient =
+          cause instanceof NetworkError ||
+          (cause instanceof ApiError &&
+            (cause.status === 408 ||
+              cause.status === 429 ||
+              cause.status >= 500));
         write({
           status: "error",
+          bootstrapFailure: transient ? "transient" : "unavailable",
           actor: null,
           workspaces: [],
           selectedWorkspace: null,

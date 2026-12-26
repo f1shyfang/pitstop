@@ -190,6 +190,46 @@ function currentProbe(): ProbeValue {
   return observed;
 }
 
+describe("WorkspaceProvider bootstrap recovery", () => {
+  it.each([
+    ["network", "transient"],
+    ["503", "transient"],
+    ["408", "transient"],
+    ["429", "transient"],
+    ["401", "unavailable"],
+    ["403", "unavailable"],
+    ["404", "unavailable"],
+    ["invalid data", "unavailable"],
+  ])(
+    "classifies %s without exposing the previous workspace",
+    async (mode, expected) => {
+      await mountReady();
+      await act(async () => {
+        const refresh = currentProbe().workspace.refresh();
+        if (mode === "network") pending[1].reject(new TypeError("Offline"));
+        else
+          pending[1].resolve(
+            jsonResponse(null, mode === "invalid data" ? 200 : Number(mode)),
+          );
+        await refresh;
+      });
+      expect(currentProbe().workspace.current()).toMatchObject({
+        status: "error",
+        actor: null,
+        selectedWorkspace: null,
+        bootstrapFailure: expected,
+      });
+      await act(async () => {
+        const refresh = currentProbe().workspace.refresh();
+        pending[2].resolve(jsonResponse(bootstrap()));
+        await refresh;
+      });
+      expect(currentProbe().workspace.status).toBe("ready");
+      expect(currentProbe().workspace.bootstrapFailure).toBeUndefined();
+    },
+  );
+});
+
 describe("WorkspaceProvider session freshness", () => {
   it("keeps a failed sign-out locked until the original session is available for retry", async () => {
     const view = await mountReady();

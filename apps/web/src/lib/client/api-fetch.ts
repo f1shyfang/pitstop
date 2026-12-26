@@ -12,21 +12,30 @@ export class ApiError extends Error {
     super(message);
   }
 }
+// Distinguish a rejected fetch from TypeErrors while decoding invalid data.
+export class NetworkError extends TypeError {}
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
   if (!path.startsWith("/api/") || path.startsWith("//"))
     throw new Error("Only same-origin API paths are supported.");
-  const response = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (cause) {
+    if (cause instanceof TypeError)
+      throw new NetworkError(cause.message, { cause });
+    throw cause;
+  }
   const envelope = (await response.json()) as ApiSuccess<T> | ApiFailure;
   if (!response.ok || "error" in envelope) {
     const error =
