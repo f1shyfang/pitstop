@@ -113,6 +113,48 @@ export function selectRevision(
     version: selection.version + 1,
   };
 }
+// Preparation and adoption both bind the saved head, never the new editor head.
+export function assertRecoveryTarget(
+  current: Revision,
+  selection: Selection,
+  next: Context,
+  live: LiveContext,
+) {
+  assertRevision(current);
+  if (selection.setId !== current.setId)
+    throw new SocialPostError("SELECTION_CONFLICT");
+  if (
+    next.use !== "revision_recovery" ||
+    next.target?.variantId !== current.variantId ||
+    next.target.revisionId !== current.id ||
+    next.target.textHash !== textHash(current.body) ||
+    next.target.selectionVersion !== selection.version
+  )
+    throw new SocialPostError("CONTEXT_USE_MISMATCH");
+  if (
+    canonical(current.context.brief) !== canonical(next.brief) ||
+    current.context.mode !== next.mode ||
+    canonical(current.context.examples.map((e) => e.ref)) !==
+      canonical(next.examples.map((e) => e.ref))
+  )
+    throw new SocialPostError("RECOVERY_SCOPE_MISMATCH");
+  if (live.workspaceId !== current.workspaceId || live.lineageQuarantined)
+    throw new SocialPostError("SOURCE_QUARANTINED");
+  for (const [refs, states, inspiration] of [
+    [current.context.facts.map((f) => f.ref), live.facts, false],
+    [current.context.rules.map((r) => r.ref), live.rules, false],
+    [current.context.examples.map((e) => e.ref), live.examples, true],
+  ] as const)
+    for (const ref of refs) {
+      const state = states.find((s) => s.ref.id === ref.id);
+      if (
+        !state?.permitted ||
+        (inspiration && (!state.eligible || !sameRef(ref, state.ref)))
+      )
+        throw new SocialPostError("SOURCE_QUARANTINED");
+    }
+}
+
 // Called under owner guards after loading the actual current variant head.
 // The owner must atomically persist revision, CAS head/selection and mutation
 // tombstone. These pure changes are not independently committed storage.
@@ -133,37 +175,7 @@ export function adoptRecovery(
   if (current.id !== input.expectedRevision || current.id === input.revisionId)
     throw new SocialPostError("REVISION_CONFLICT");
   assertLive(next, input.newLive, input.now);
-  if (
-    next.use !== "revision_recovery" ||
-    next.target?.variantId !== current.variantId ||
-    next.target.revisionId !== current.id ||
-    next.target.textHash !== textHash(current.body) ||
-    next.target.selectionVersion !== selection.version
-  )
-    throw new SocialPostError("CONTEXT_USE_MISMATCH");
-  if (
-    canonical(current.context.brief) !== canonical(next.brief) ||
-    current.context.mode !== next.mode ||
-    canonical(current.context.examples.map((e) => e.ref)) !==
-      canonical(next.examples.map((e) => e.ref))
-  )
-    throw new SocialPostError("RECOVERY_SCOPE_MISMATCH");
-  const live = input.oldLive;
-  if (live.workspaceId !== current.workspaceId || live.lineageQuarantined)
-    throw new SocialPostError("SOURCE_QUARANTINED");
-  for (const [refs, states, inspiration] of [
-    [current.context.facts.map((f) => f.ref), live.facts, false],
-    [current.context.rules.map((r) => r.ref), live.rules, false],
-    [current.context.examples.map((e) => e.ref), live.examples, true],
-  ] as const)
-    for (const ref of refs) {
-      const state = states.find((s) => s.ref.id === ref.id);
-      if (
-        !state?.permitted ||
-        (inspiration && (!state.eligible || !sameRef(ref, state.ref)))
-      )
-        throw new SocialPostError("SOURCE_QUARANTINED");
-    }
+  assertRecoveryTarget(current, selection, next, input.oldLive);
   const revision: Revision = {
     ...current,
     id: input.revisionId,

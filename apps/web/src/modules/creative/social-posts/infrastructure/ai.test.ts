@@ -1,7 +1,23 @@
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
-import { confirmedContext } from "../domain/context";
-import { clean, context, contextInput, ref } from "../testing/fixtures";
+import { drizzle } from "drizzle-orm/pglite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppDb } from "@/lib/db";
+import { migratePGliteCanonical } from "@/test/pglite-canonical-migrations";
+import { confirmedContext, textHash } from "../domain/context";
+import { createSocialTextRunner, socialTextKey } from "../domain/operations";
+import {
+  clean,
+  context,
+  contextInput,
+  live,
+  now,
+  ref,
+} from "../testing/fixtures";
 import {
   createSocialTextModel,
   type ModelManifest,
@@ -249,5 +265,439 @@ describe("social-post Vercel AI SDK adapter", () => {
     expect(result.status).toBe("response");
     expect(a.checker.doGenerateCalls).toHaveLength(1);
     expect(a.embedding.doEmbedCalls).toHaveLength(0);
+  });
+});
+
+describe("durable social text runner", () => {
+  const pg = new PGlite({ extensions: { pgcrypto, vector } });
+  const db = drizzle(pg) as unknown as AppDb;
+  const workspaceId = "70000000-0000-4000-8000-000000000001";
+  const actor = { userId: "70000000-0000-4000-8000-000000000002" } as Actor;
+  const scope = { workspaceId, actor };
+  const c = context({ brief: { ...context().brief, workspaceId } });
+  beforeAll(async () => {
+    await migratePGliteCanonical(pg, {
+      migrationsFolder: fileURLToPath(
+        new URL("../../../../../drizzle/", import.meta.url),
+      ),
+    });
+    await pg.exec(`BEGIN;
+      INSERT INTO users (id,clerk_user_id,email) VALUES ('${actor.userId}','runner','runner@example.test');
+      INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ('${workspaceId}','Runner','${actor.userId}');
+      INSERT INTO identity_memberships (workspace_id,user_id) VALUES ('${workspaceId}','${actor.userId}');
+      COMMIT;`);
+  });
+  afterAll(() => pg.close());
+
+  type Services = Parameters<typeof createSocialTextRunner>[0];
+  type Work = Parameters<typeof socialTextKey>[3];
+  function setup(
+    id: string,
+    work: Work = { purpose: "full", setId: id },
+    ctx = c,
+  ) {
+    let time = now;
+    const ai = adapter();
+    const hold = { reservationId: `hold-${id}` };
+    const reserve = vi.fn(async () => hold);
+    const lookup = vi.fn(async () => ({ ...hold, state: "held" }));
+    const key = socialTextKey(scope, id, ctx, work, manifest);
+    const source = { context: ctx, live: live(ctx), work };
+    const authorize = vi.fn(async () => source);
+    const services: Services = {
+      db,
+      model: ai.ai,
+      authorize,
+      billing: { reserve, lookup },
+      now: () => time,
+    };
+    const restart = () => createSocialTextRunner(services);
+    const runner = restart();
+    return {
+      runner,
+      services,
+      source,
+      authorize,
+      restart,
+      key,
+      hold,
+      ai,
+      reserve,
+      lookup,
+      advance: (ms: number) => {
+        time += ms;
+      },
+      enqueue: () =>
+        db.transaction((tx) => runner.enqueue(tx, key, ctx, "quote")),
+      run: () => runner.runStep(key),
+      status: () => db.transaction((tx) => runner.lookup(tx, key)),
+      result: () => db.transaction((tx) => runner.result(tx, key)),
+    };
+  }
+
+  it("probes without spending and rolls back admission with the supplied transaction", async () => {
+    const t = setup("rollback");
+    expect(
+      await db.transaction((tx) => t.runner.creative_text_runner(tx, scope)),
+    ).toEqual(["brand_only", "rag"]);
+    expect(t.lookup).not.toHaveBeenCalled();
+    expect(t.reserve).not.toHaveBeenCalled();
+    await expect(
+      db.transaction(async (tx) => {
+        await t.runner.admit(tx, t.key, c, t.hold);
+        throw new Error("abort");
+      }),
+    ).rejects.toThrow("abort");
+    expect(await t.status()).toBeNull();
+    expect(t.ai.generator.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("replays one hold and rejects changed envelopes, foreign lookups and hold substitution", async () => {
+    const t = setup("replay");
+    const queued = await t.enqueue();
+    expect(await t.enqueue()).toEqual(queued);
+    expect(t.reserve).toHaveBeenCalledTimes(1);
+    const changed = context({
+      brief: { ...c.brief, topic: "A different topic" },
+    });
+    const other = socialTextKey(
+      scope,
+      t.key.operationId,
+      changed,
+      t.source.work,
+      manifest,
+    );
+    await expect(
+      db.transaction((tx) => t.runner.lookup(tx, other)),
+    ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+    await expect(
+      db.transaction((tx) => t.runner.admit(tx, t.key, changed, t.hold)),
+    ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+    await expect(
+      db.transaction((tx) =>
+        t.runner.admit(tx, t.key, c, { reservationId: "another" }),
+      ),
+    ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+    expect(
+      await db.transaction((tx) =>
+        t.runner.lookup(tx, {
+          ...t.key,
+          actor: { userId: workspaceId } as Actor,
+        }),
+      ),
+    ).toBeNull();
+    expect(await t.status()).toEqual(queued);
+  });
+
+  it("retries only a known invalid response and resumes checks after restart with exactly one saved set", async () => {
+    const t = setup("retry");
+    await t.enqueue();
+    const invalid = adapter(model({ invalid: true }));
+    vi.spyOn(t.ai.ai, "generate").mockImplementationOnce(invalid.ai.generate);
+    expect((await t.run()).admitted[0].outcome).toBe("known_invalid_response");
+    expect(await t.result()).toBeNull();
+    const restarted = t.restart();
+    const pending = await db.transaction((tx) => restarted.pending(tx, scope));
+    const key = pending.find((k) => k.operationId === "retry");
+    expect(key).toEqual(t.key);
+    if (!key) throw new Error("missing pending key");
+    const published = await restarted.runStep(key);
+    expect(published.phase).toBe("validating");
+    expect(published.admitted[1]).toMatchObject({
+      recovery: true,
+      attempt: 2,
+      outcome: "response",
+    });
+    const saved = await t.result();
+    expect(saved).toMatchObject({ variants: validSet.variants });
+    const ids = Object.keys(published.checks);
+    expect(ids).toHaveLength(3);
+    await restarted.runStep(t.key);
+    await t.run();
+    const completed = await t.run();
+    expect(completed.phase).toBe("completed");
+    expect(Object.values(completed.checks)).toEqual([
+      "valid",
+      "valid",
+      "valid",
+    ]);
+    expect(await t.run()).toEqual(completed);
+    expect(await t.enqueue()).toEqual(completed);
+    if (!saved) throw new Error("missing result");
+    expect(await t.result()).toMatchObject(saved);
+    expect(t.reserve).toHaveBeenCalledTimes(1);
+    expect(t.ai.ai.generate).toHaveBeenCalledTimes(2);
+    expect(t.ai.checker.doGenerateCalls).toHaveLength(3);
+    expect(
+      (
+        await pg.query(
+          "select operation_id from creative_social_text_operations where operation_id='retry' and result is not null",
+        )
+      ).rows,
+    ).toHaveLength(1);
+  });
+
+  it("commits intent before network I/O and fences competing workers and late results after lease loss", async () => {
+    const t = setup("interrupted");
+    await t.enqueue();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const generate = t.ai.ai.generate;
+    const send = vi
+      .spyOn(t.ai.ai, "generate")
+      .mockImplementation(async (ctx) => {
+        started.resolve();
+        await release.promise;
+        return generate(ctx);
+      });
+    const worker = t.run();
+    await started.promise;
+    const intent = await t.status();
+    expect(intent?.admitted[0].outcome).toBe("submission_intent");
+    expect(await t.restart().runStep(t.key)).toEqual(intent);
+    t.advance(90_001);
+    const lost = await t.restart().runStep(t.key);
+    expect(lost.phase).toBe("reconciliation_pending");
+    expect(lost.admitted[0].outcome).toBe("provider_unknown");
+    release.resolve();
+    expect(await worker).toEqual(lost);
+    expect(await t.run()).toEqual(lost);
+    expect(await t.result()).toBeNull();
+    const receipt = await adapter().ai.generate(c);
+    t.services.reconcile = vi.fn(async () => receipt);
+    const resolved = await t.runner.reconcile(t.key);
+    expect(resolved.phase).toBe("validating");
+    expect(await t.runner.reconcile(t.key)).toEqual(resolved);
+    expect(await t.result()).toMatchObject({ variants: validSet.variants });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(t.services.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps provider and internal failures private until verified non-submission permits a retry", async () => {
+    const t = setup("unknown");
+    await t.enqueue();
+    t.authorize.mockRejectedValueOnce(new Error("private SQL and prompt"));
+    await expect(t.run()).rejects.toMatchObject({
+      message: "TEXT_RUNNER_UNAVAILABLE",
+      status: 503,
+    });
+    expect((await t.status())?.phase).toBe("queued");
+    const send = vi
+      .spyOn(t.ai.ai, "generate")
+      .mockRejectedValueOnce(new Error("private provider credential"));
+    const uncertain = await t.run();
+    expect(uncertain.phase).toBe("reconciliation_pending");
+    expect(await t.run()).toEqual(uncertain);
+    t.services.reconcile = async () => {
+      throw new Error("secret response");
+    };
+    expect(await t.runner.reconcile(t.key)).toEqual(uncertain);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.stringify(
+        (
+          await pg.query(
+            "select * from creative_social_text_operations where operation_id='unknown'",
+          )
+        ).rows,
+      ),
+    ).not.toMatch(/private|secret|credential/);
+    t.services.reconcile = async () => ({ status: "known_not_submitted" });
+    expect((await t.runner.reconcile(t.key)).admitted[0].outcome).toBe(
+      "known_not_submitted",
+    );
+    expect((await t.run()).phase).toBe("validating");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists just the requested refinement and never repeats generation after exhausted check retries", async () => {
+    const t = setup("refine", {
+      purpose: "refine",
+      setId: "refine",
+      variantId: "v",
+      revisionId: "r",
+      refinement: {
+        slot: 2,
+        parentText: "Original.",
+        instruction: "Make it shorter.",
+        processing: "allowed",
+      },
+    });
+    const single = { schemaVersion: 1, variants: [validSet.variants[1]] };
+    const a = adapter(model(single), model({ bad: true }));
+    vi.spyOn(t.ai.ai, "generate").mockImplementation(a.ai.generate);
+    vi.spyOn(t.ai.ai, "validate").mockImplementation(a.ai.validate);
+    await t.enqueue();
+    await t.run();
+    await t.run();
+    const done = await t.run();
+    expect(done.phase).toBe("completed");
+    expect(Object.values(done.checks)).toEqual(["unavailable"]);
+    expect(await t.result()).toMatchObject({ variants: single.variants });
+    expect(await t.run()).toEqual(done);
+    expect(a.generator.doGenerateCalls).toHaveLength(1);
+    expect(a.checker.doGenerateCalls).toHaveLength(2);
+  });
+
+  it("exhausts the single generator recovery without saving a partial set", async () => {
+    const t = setup("partial");
+    const partial = adapter(
+      model({ ...validSet, variants: validSet.variants.slice(0, 2) }),
+    );
+    vi.spyOn(t.ai.ai, "generate").mockImplementation(partial.ai.generate);
+    await t.enqueue();
+    await t.run();
+    const failed = await t.run();
+    expect(failed.phase).toBe("failed");
+    expect(await t.run()).toEqual(failed);
+    expect(partial.generator.doGenerateCalls).toHaveLength(2);
+    expect(await t.result()).toBeNull();
+  });
+
+  it("blocks a local validation without dispatch and binds it to the exact revision", async () => {
+    const t = setup("validation", {
+      purpose: "validate",
+      revisionId: "rev",
+      text: "x".repeat(281),
+      processing: "allowed",
+    });
+    await t.enqueue();
+    expect(await t.run()).toMatchObject({
+      phase: "completed",
+      checks: { rev: "blocked" },
+      admitted: [],
+    });
+    expect(await t.result()).toMatchObject({
+      validation: { findings: [{ code: "LENGTH_LIMIT" }] },
+    });
+    expect(t.ai.checker.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("checks the saved recovery target without embedding or granting generation", async () => {
+    const body = "Saved draft.";
+    const target = {
+      variantId: "v",
+      revisionId: "saved",
+      textHash: textHash(body),
+      selectionVersion: 3,
+    };
+    const recovery = context({
+      brief: c.brief,
+      use: "revision_recovery",
+      generationAdmissionUntil: null,
+      target,
+    });
+    const t = setup(
+      "recover-saved",
+      {
+        purpose: "recovery_prepare",
+        selection: {
+          version: 3,
+          setId: "saved-set",
+          variantId: "v",
+          revisionId: "saved",
+        },
+        current: {
+          workspaceId,
+          setId: "saved-set",
+          variantId: "v",
+          id: "saved",
+          body,
+          context: c,
+          parentId: null,
+          origin: "generated",
+        },
+      },
+      recovery,
+    );
+    t.services.authorize = async () => ({ ...t.source, oldLive: live(c) });
+    t.source.live.briefHeadVersion++;
+    const preparation = {
+      conflictsCompleted: true,
+      conflicts: [],
+      relevanceCompleted: true,
+      relevance: c.examples.map((e) => ({
+        exampleId: e.ref.id,
+        topic: "direct",
+        audience: "same",
+        objective: "same",
+      })),
+    };
+    const a = adapter(undefined, model(preparation));
+    vi.spyOn(t.ai.ai, "prepare").mockImplementation(a.ai.prepare);
+    await t.enqueue();
+    if (t.source.work.purpose !== "recovery_prepare")
+      throw new Error("wrong purpose");
+    t.source.work.selection.version++;
+    await expect(t.run()).rejects.toThrow("CONTEXT_USE_MISMATCH");
+    t.source.work.selection.version--;
+    expect((await t.run()).phase).toBe("completed");
+    expect(await t.result()).toEqual({ preparation });
+    expect(a.checker.doGenerateCalls).toHaveLength(1);
+    expect(t.ai.embedding.doEmbedCalls).toHaveLength(0);
+    expect(t.ai.generator.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("recovers an interrupted result commit without resubmitting", async () => {
+    const t = setup("write-failure");
+    await t.enqueue();
+    const send = vi.spyOn(t.ai.ai, "generate");
+    t.authorize
+      .mockResolvedValueOnce(t.source)
+      .mockRejectedValueOnce(new Error("private database error"));
+    await expect(t.run()).rejects.toThrow("TEXT_RUNNER_UNAVAILABLE");
+    expect((await t.status())?.admitted[0].outcome).toBe("submission_intent");
+    t.advance(90_000);
+    expect((await t.restart().runStep(t.key)).phase).toBe(
+      "reconciliation_pending",
+    );
+    t.services.reconcile = async () => send.mock.results[0].value;
+    expect((await t.runner.reconcile(t.key)).phase).toBe("validating");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await t.result()).toMatchObject({ variants: validSet.variants });
+  });
+
+  it("cancels an in-flight attempt and expires queued work without dispatch or late publication", async () => {
+    const t = setup("cancel");
+    await t.enqueue();
+    const generate = t.ai.ai.generate;
+    vi.spyOn(t.ai.ai, "generate").mockImplementationOnce(async (ctx) => {
+      const state = await t.status();
+      if (!state) throw new Error("missing operation");
+      await db.transaction((tx) => t.runner.cancel(tx, t.key, state.version));
+      return generate(ctx);
+    });
+    expect((await t.run()).phase).toBe("cancelled");
+    expect(await t.result()).toBeNull();
+    const queued = setup("expired");
+    await queued.enqueue();
+    queued.advance(600_000);
+    expect((await queued.run()).phase).toBe("expired");
+    expect(queued.ai.generator.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("denies recovery generation, changed source permissions and lost reservations before dispatch", async () => {
+    const recovery = context({
+      brief: c.brief,
+      use: "revision_recovery",
+      generationAdmissionUntil: null,
+      target: {
+        variantId: "v",
+        revisionId: "r",
+        textHash: "hash",
+        selectionVersion: 1,
+      },
+    });
+    await expect(
+      setup("recovery", undefined, recovery).enqueue(),
+    ).rejects.toThrow("CONTEXT_USE_MISMATCH");
+    const t = setup("revoked");
+    await t.enqueue();
+    t.source.live.facts[0].permitted = false;
+    await expect(t.run()).rejects.toThrow("SOURCE_QUARANTINED");
+    t.source.live.facts[0].permitted = true;
+    t.lookup.mockResolvedValueOnce({ ...t.hold, state: "released" });
+    await expect(t.run()).rejects.toThrow("RESERVATION_REQUIRED");
+    expect(t.ai.generator.doGenerateCalls).toHaveLength(0);
   });
 });
