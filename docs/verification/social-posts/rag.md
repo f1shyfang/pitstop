@@ -4,7 +4,7 @@
 
 ## Reproduce the local checks
 
-Tested integration base `e87b0dad` includes J `2ddf05f4` and Studio `cb824307`.
+Tested integration base `a61cc81f` includes J `c21ce4cc` and Studio `e1674409`.
 Verify the exact integrated revision containing the route-local R2 adapter and worker cleanup, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
 
 Use a disposable PostgreSQL server with pgvector. Point `TEST_DATABASE_URL_UNPOOLED` at a local control database named `test_social_qr` on `127.0.0.1` with an explicit port and no query parameters. The test role needs permission to create temporary databases. Run from the repository root.
@@ -14,7 +14,7 @@ git rev-parse HEAD
 pnpm --filter web exec vitest run src/test/social-posts/rag.postgres.test.ts
 ```
 
-Require all four scenarios to execute. A skipped suite provides no release evidence. The shared test fixture applies migrations to fresh databases and exercises the route-local services. It simulates the external Clerk session and Gateway HTTP responses. Identity, the owner decisions, exact-vector and keyword retrieval, worker dispatch, revision handling and Billing use the application code and native transactions. The synthetic posts carry explicit test permissions. No real corpus, provider credentials or live spend are needed.
+Require all five scenarios to execute. A skipped suite provides no release evidence. The shared test fixture applies migrations to fresh databases and exercises the route-local services. It simulates the external Clerk session and Gateway HTTP responses. Identity, the owner decisions, exact-vector and keyword retrieval, worker dispatch, revision handling and Billing use the application code and native transactions. The synthetic posts carry explicit test permissions. No real corpus, provider credentials or live spend are needed.
 
 | Scenario | Required observations |
 | --- | --- |
@@ -22,6 +22,7 @@ Require all four scenarios to execute. A skipped suite provides no release evide
 | Successful paid journey | Explicit consent, one embedding, one relevance and conflict review, exact preview confirmation, three drafts and three validation results, selection, acceptance and exact export. Repeating the preparation request does not create another hold. The two fixture actions settle once each. Revoking a recording blocks subsequent export. |
 | Revocation during preparation | Revoke external processing after ranking. Repeated worker polls cannot submit a checker request, expose candidates, publish a preview or create a second charge. Retain unresolved payment evidence for reconciliation. |
 | Independent stop | Disable only the workspace's `rag` rollout. GET removes that choice. An explicitly requested `brand_only` journey completes with zero Dataset allowance consumed. |
+| Queued retrieval during shutdown | Disable retrieval with an older RAG operation queued. With one worker slot, serve a newer text-only request, preserve workspace health and release the cancelled hold without consuming Dataset allowance. |
 
 ## Release record for `rag`
 
