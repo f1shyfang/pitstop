@@ -1534,6 +1534,41 @@ describe.skipIf(!databaseUrl)(
       );
     });
 
+    it("limits member audience access to reading the current workspace", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const created = await data(
+        mounted("POST", "audiences", { label: "Local readers" }),
+      );
+      const audience = await data(mounted("GET", "audiences"));
+      const memberId = randomUUID();
+      bound.clerkUserId = `planning-audience-${memberId}`;
+      await fixture.client`INSERT INTO users(id,clerk_user_id) VALUES(${memberId},${bound.clerkUserId})`;
+      expect((await mounted("GET", "audiences")).status).toBe(404);
+      await fixture.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${memberId})`;
+      expect(await data(mounted("GET", "audiences"))).toEqual(audience);
+      expect(
+        (await mounted("POST", "audiences", { label: "New audience" })).status,
+      ).toBe(403);
+      expect(
+        (
+          await mounted("PATCH", `audiences/${created.id}`, {
+            label: "Changed",
+            expectedVersion: created.version,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await mounted("POST", `audiences/${created.id}/archive`, {
+            expectedVersion: created.version,
+          })
+        ).status,
+      ).toBe(403);
+      expect(await data(mounted("GET", "audiences"))).toEqual(audience);
+      await fixture.client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${memberId}`;
+      expect((await mounted("GET", "audiences")).status).toBe(404);
+    });
+
     it("records one creation per selected-audience or Performance draft by a current member", async () => {
       if (!fixture) throw new Error("Missing Planning fixture");
       const audience = await post("audiences", {

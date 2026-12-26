@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
+import { workspaceAccess } from "./workspace-access.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -137,6 +138,15 @@ try {
   if (error.code !== "ENOENT") throw error;
 }
 
+const checkAccess = process.env.VERIFY_WORKSPACE_ACCESS === "1";
+if (
+  checkAccess &&
+  (state.live_relay ||
+    state.producer_fixtures ||
+    state.brand_refresh?.enabled ||
+    state.performance_jobs)
+)
+  throw new Error("Use a separate multi-member instance for workspace access.");
 const runId = randomUUID().slice(0, 8);
 const network = [];
 let workspaceId = "";
@@ -219,7 +229,8 @@ async function setupNetwork(page) {
     const url = new URL(response.url());
     if (
       url.origin === state.url &&
-      /^\/api\/(?:identity|brand)\//.test(url.pathname)
+      (/^\/api\/(?:identity|brand)\//.test(url.pathname) ||
+        (checkAccess && url.pathname === "/api/planning/objective"))
     )
       network.push({
         method: response.request().method(),
@@ -316,6 +327,19 @@ try {
       .first(),
   ).toBeVisible();
   await capture("multimember-owner-brand", ownerPage);
+  const access = checkAccess
+    ? workspaceAccess({
+        expect,
+        state,
+        workspaceId,
+        ownerPage,
+        runId,
+        capture,
+        setupNetwork,
+        evidence,
+      })
+    : null;
+  await access?.prepare();
 
   await ownerPage.goto(`${state.url}/settings/members`);
   await expect(
@@ -391,6 +415,7 @@ try {
   // OPTIONS runs no mutation handler. All writes below use browser controls.
   for (const route of [
     "/api/identity/invitations/accept",
+    ...(access ? [`/api/identity/workspaces/${workspaceId}/transfer`] : []),
     `/api/identity/workspaces/${workspaceId}/members/${ownerActorId}`,
   ]) {
     const response = await ownerPage.request.fetch(
@@ -411,6 +436,7 @@ try {
   memberPage = await memberContext.newPage();
   await setupNetwork(memberPage);
   await signIn(memberPage, member);
+  await access?.beforeAcceptance(memberPage);
   await memberPage.goto(inviteUrl.href);
   await expect(
     memberPage.getByRole("heading", { name: "Join a workspace", exact: true }),
@@ -483,6 +509,7 @@ try {
     ),
   );
 
+  await access?.beforeRemoval(memberPage, owner.email, member.email);
   const memberField = memberPage
     .locator("button.brand-field")
     .filter({ has: memberPage.getByText("What you do", { exact: true }) })
@@ -552,6 +579,7 @@ try {
     );
   evidence.revokedBrandReadStatus = denied;
   await capture("multimember-member-denied", memberPage);
+  await access?.afterRemoval();
   const ownerFinal = await ownerPage.evaluate(async (id) => {
     const response = await fetch(`/api/brand/${id}/profile`, {
       cache: "no-store",
