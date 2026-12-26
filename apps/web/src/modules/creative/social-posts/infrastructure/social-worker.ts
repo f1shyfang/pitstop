@@ -1,0 +1,209 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { type AppDb, type AppTx, getDb } from "@/lib/db";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
+import type {
+  SocialOperationId,
+  SocialSettlementLocator,
+} from "../application/ports";
+import { type Platform, SocialPostError } from "../domain/contracts";
+import { checkSocialStorage, deployment } from "./readiness";
+import { socialWorkerRuntime } from "./runtime";
+
+type Cleanup = (
+  tx: AppTx,
+  service: ServiceCapability,
+  limit?: number,
+) => Promise<number>;
+const hook = Symbol.for("slowlane.social.cleanup.v1");
+const registry = globalThis as typeof globalThis & { [hook]?: Cleanup };
+export function registerSocialCleanup(cleanup: Cleanup) {
+  if (!registry[hook])
+    Object.defineProperty(registry, hook, { value: cleanup });
+}
+type Job = SocialOperationId & {
+  platform: Platform;
+  version: number;
+  phase: string;
+  expired: boolean;
+};
+type Settlement = SocialSettlementLocator & { platform: Platform };
+
+// Discover only immutable locators. Identity, source, lease and Billing
+// authorization belong to the owner's transaction and cannot survive it.
+async function discover(tx: AppTx, limit: number) {
+  const rows = await tx.execute<Job>(sql`
+ WITH due AS (
+ SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
+ b.platform,(o.state->>'version')::integer AS version,o.state->>'phase' AS phase,
+ (o.state->>'deadline')::bigint AS deadline,
+ (o.state->>'deadline')::bigint<=extract(epoch from now())*1000 AS expired
+ FROM creative_social_text_operations o
+ JOIN creative_social_operation_bindings b USING (workspace_id,actor_id,operation_id,reservation_id)
+ WHERE o.state->>'phase' IN ('queued','generating','validating','reconciliation_pending')
+ AND (o.lease_until IS NULL OR o.lease_until<=extract(epoch from now())*1000)
+ ), ranked AS (
+ SELECT *,row_number() OVER (PARTITION BY "workspaceId"
+ ORDER BY expired DESC,(phase='reconciliation_pending'),deadline,"operationId") AS position FROM due
+ )
+ SELECT "workspaceId","actorId","operationId",platform,version,phase,expired
+ FROM ranked ORDER BY expired DESC,(phase='reconciliation_pending'),position,deadline,"operationId" LIMIT ${limit}`);
+  return Array.from(rows);
+}
+
+// A pending hold with an unknown receipt has already been marked for
+// reconciliation. Only the next fenced receipt can make it actionable again.
+async function outstanding(tx: AppTx, limit: number) {
+  return Array.from(
+    await tx.execute<Settlement>(sql`
+ SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
+ b.platform,o.reservation_id AS "reservationId",r.evidence_id AS "evidenceId"
+ FROM creative_social_text_operations o
+ JOIN creative_social_operation_bindings b USING(workspace_id,actor_id,operation_id,reservation_id)
+ JOIN creative_social_delivery_receipts r USING(workspace_id,actor_id,operation_id,reservation_id)
+ JOIN billing_operations f ON f.id::text=o.reservation_id AND f.workspace_id=o.workspace_id::text
+ AND f.actor_id=o.actor_id::text AND f.quote_id=b.quote_id
+ WHERE f.state='reserved' AND f.action LIKE 'creative.social.%'
+ AND r.operation_version=(o.state->>'version')::integer
+ AND (r.outcome<>'unknown' OR f.reconciliation_reason IS NULL)
+ AND o.state->>'phase' IN ('completed','expired','cancelled','failed','reconciliation_pending')
+ ORDER BY r.created_at,r.evidence_id LIMIT ${limit}`),
+  );
+}
+
+type Runtime = {
+  runner: Pick<
+    ReturnType<typeof socialWorkerRuntime>["runner"],
+    "runStep" | "reconcile"
+  >;
+  model: Pick<
+    ReturnType<typeof socialWorkerRuntime>["model"],
+    "manifest" | "available"
+  >;
+  settlement: Pick<
+    ReturnType<typeof socialWorkerRuntime>["settlement"],
+    "finish"
+  >;
+};
+type Boot = (service: ServiceCapability, platform: Platform) => Runtime;
+
+// Issue short-lived evidence only after successful queue discovery, schema
+// checks and a settlement sweep. Never create or change a rollout approval.
+async function heartbeat(
+  tx: AppTx,
+  boot: (platform: Platform) => Runtime,
+  limit: number,
+  failed: Set<string>,
+) {
+  const cfg = deployment();
+  await checkSocialStorage(tx);
+  const workspaces = await tx.execute<{
+    workspaceId: string;
+    platform: Platform;
+  }>(sql`
+ SELECT r.workspace_id AS "workspaceId",d.platform
+ FROM creative_social_rollouts r JOIN brand_social_defaults d USING(workspace_id)
+ LEFT JOIN creative_social_health h USING(workspace_id,deployment_id)
+ WHERE r.deployment_id=${cfg.deploymentId} AND r.approved_at<=now() AND (r.brand_only OR r.rag)
+ ORDER BY h.worker_checked_at NULLS FIRST,r.workspace_id LIMIT ${limit} FOR SHARE OF r,d`);
+  for (const { workspaceId, platform } of workspaces) {
+    if (failed.has(workspaceId)) continue;
+    const runtime = boot(platform);
+    if (
+      !runtime.model.available(platform, "brand_only") ||
+      typeof runtime.runner.runStep !== "function" ||
+      typeof runtime.settlement.finish !== "function"
+    )
+      throw new SocialPostError("FOUNDATION_UNAVAILABLE", 503);
+    await tx.execute(sql`
+ INSERT INTO creative_social_health(workspace_id,deployment_id,model_manifest_version,stage_plan_version,
+ settlement_policy_version,worker_checked_at,settlement_checked_at,expires_at)
+ VALUES (${workspaceId},${cfg.deploymentId},${runtime.model.manifest.version},${cfg.stagePlanVersion},
+ ${cfg.settlementPolicyVersion},now(),now(),now()+${cfg.freshness}::integer*interval '1 second')
+ ON CONFLICT(workspace_id,deployment_id) DO UPDATE SET model_manifest_version=excluded.model_manifest_version,
+ stage_plan_version=excluded.stage_plan_version,settlement_policy_version=excluded.settlement_policy_version,
+ worker_checked_at=excluded.worker_checked_at,settlement_checked_at=excluded.settlement_checked_at,
+ expires_at=excluded.expires_at`);
+  }
+}
+
+export function createSocialWorker(
+  db: Pick<AppDb, "transaction">,
+  start: Boot,
+) {
+  return async function run(service: ServiceCapability, limit = 10) {
+    assertServiceCapability(service, "creative.jobs.run");
+    if (!Number.isInteger(limit) || limit < 1 || limit > 20)
+      throw new SocialPostError("INVALID_LIMIT", 400);
+    const cleanup = registry[hook];
+    if (cleanup) await db.transaction((tx) => cleanup(tx, service, limit));
+    if (!process.env.SOCIAL_DEPLOYMENT_ID) return { claimed: 0, completed: 0 };
+    const deadline = performance.now() + 15000;
+    const runtimes = new Map<Platform, Runtime>();
+    function boot(platform: Platform) {
+      assertServiceCapability(service, "creative.jobs.run");
+      const runtime = runtimes.get(platform) ?? start(service, platform);
+      runtimes.set(platform, runtime);
+      return runtime;
+    }
+    const failed = new Set<string>();
+    async function settle() {
+      const receipts = await db.transaction((tx) => outstanding(tx, limit));
+      for (const { platform, ...locator } of receipts) {
+        try {
+          const { settlement } = boot(platform);
+          await db.transaction((tx) => settlement.finish(tx, service, locator));
+        } catch {
+          failed.add(locator.workspaceId);
+        }
+      }
+    }
+    const due = await db.transaction((tx) => discover(tx, limit));
+    await settle();
+    await db.transaction((tx) => heartbeat(tx, boot, limit, failed));
+    let claimed = 0,
+      completed = 0;
+    for (const job of due) {
+      if (performance.now() >= deadline) break;
+      const { workspaceId, actorId, operationId, platform } = job;
+      const id = { workspaceId, actorId, operationId };
+      try {
+        const { runner } = boot(platform);
+        const next =
+          job.phase === "reconciliation_pending" && !job.expired
+            ? await runner.reconcile(id)
+            : await runner.runStep(id);
+        if (next.version !== job.version) {
+          claimed++;
+          if (
+            ["completed", "cancelled", "failed", "expired"].includes(next.phase)
+          )
+            completed++;
+        }
+      } catch {
+        // Revocation or stopped rollout must not let one tenant stop the others.
+        // Retain the original intent and deadline for the owner's watchdog.
+        failed.add(workspaceId);
+      }
+    }
+    if (claimed) await settle();
+    if (failed.size) {
+      for (const workspace of failed) {
+        await db.transaction((tx) =>
+          tx.execute(
+            sql`DELETE FROM creative_social_health WHERE workspace_id=${workspace} AND deployment_id=${deployment().deploymentId}`,
+          ),
+        );
+      }
+    }
+    return { claimed, completed };
+  };
+}
+
+export function runSocialBatch(service: ServiceCapability, limit = 10) {
+  assertServiceCapability(service, "creative.jobs.run");
+  return createSocialWorker(getDb(), socialWorkerRuntime)(service, limit);
+}

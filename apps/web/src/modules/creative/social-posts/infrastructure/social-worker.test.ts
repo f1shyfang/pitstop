@@ -1,0 +1,355 @@
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppDb } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { socialIdentity } from "@/modules/identity/application/social-access";
+import type {
+  SocialAccess,
+  SocialOperationBinding,
+} from "../application/ports";
+import { hash } from "../domain/context";
+import type { Preparation } from "../domain/contracts";
+import { createSocialTextRunner, socialTextKey } from "../domain/operations";
+import { context, contextInput, live } from "../testing/fixtures";
+import type { ModelOutcome } from "./ai";
+import { socialHealth } from "./readiness";
+import { createSocialReceipts } from "./social-receipts";
+import { createSocialWorker, registerSocialCleanup } from "./social-worker";
+import {
+  loadOperationSource,
+  type PreparationInput,
+  saveBrief,
+  saveOperationSource,
+  savePreparation,
+} from "./source-repository";
+
+const deploymentId = randomUUID();
+const url = process.env.TEST_DATABASE_URL_UNPOOLED;
+const manifest = {
+  version: "models-1",
+  generationId: "fixture/generator",
+  generationServedId: "fixture/generator",
+  checkerId: "fixture/checker",
+  checkerServedId: "fixture/checker",
+  embeddingId: "",
+  dimensions: 0,
+  inputBudgetVersion: "fixture",
+  contextWindow: 32000,
+  framingTokenReserve: 64,
+};
+const receipts = createSocialReceipts({
+  manifest,
+  stagePlanVersion: "social-text-v1",
+  settlementPolicyVersion: "settlement",
+});
+beforeEach(() => {
+  vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+  vi.stubEnv("INTERNAL_JOB_TOKEN", "fixture".repeat(6));
+  vi.stubEnv("SOCIAL_DEPLOYMENT_ID", deploymentId);
+  vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "settlement");
+  vi.stubEnv("SOCIAL_POLICY_VERSION", "policy-1");
+  vi.stubEnv("SOCIAL_HEALTH_MAX_AGE_SECONDS", "60");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+it("does not open a database for an invalid service scope", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  const transaction = vi.fn();
+  vi.stubEnv("INTERNAL_JOB_SCOPES", "brand.jobs.run");
+  await expect(
+    createSocialWorker({ transaction }, vi.fn())(service),
+  ).rejects.toThrow();
+  expect(transaction).not.toHaveBeenCalled();
+});
+it("maintains cleanup during rollout stop", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  vi.stubEnv("SOCIAL_DEPLOYMENT_ID", undefined);
+  const cleanup = vi.fn(async () => 0);
+  registerSocialCleanup(cleanup);
+  const transaction = vi.fn(async (run) => run({}));
+  await expect(
+    createSocialWorker({ transaction }, vi.fn())(service, 4),
+  ).resolves.toEqual({ claimed: 0, completed: 0 });
+  expect(cleanup).toHaveBeenCalledWith({}, service, 4);
+});
+
+async function seed(
+  db: AppDb,
+  client: ReturnType<typeof postgres>,
+  topic: string,
+) {
+  const workspaceId = randomUUID(),
+    actorId = randomUUID(),
+    operationId = randomUUID();
+  const membershipId = randomUUID(),
+    clerkUserId = randomUUID(),
+    datasetWorkspaceId = randomUUID(),
+    profileId = randomUUID();
+  const id = { workspaceId, actorId, operationId };
+  const actor = {
+    userId: actorId,
+    clerkUserId,
+    sessionId: "quote-only",
+  } as Actor;
+  const access: SocialAccess = {
+    workspaceId,
+    actor,
+    bindingVersion: 1,
+    membershipVersion: 1,
+    datasetWorkspaceId,
+    permission: "generate",
+  };
+  const {
+    id: briefId,
+    revision,
+    workspaceId: _old,
+    headVersion,
+    ...fields
+  } = contextInput().brief;
+  fields.topic = topic;
+  const {
+    confirmedAt: _at,
+    generationAdmissionUntil: _until,
+    examples: _examples,
+    ...input
+  } = contextInput();
+  const prep: PreparationInput = {
+    ...input,
+    id: operationId,
+    mode: "brand_only",
+    candidates: [],
+    bindingVersion: "1",
+    brief: { workspaceId, id: briefId, revision, headVersion, ...fields },
+  };
+  const work = { purpose: "prepare" as const };
+  const {
+    actor: _actor,
+    workspaceId: _workspace,
+    ...request
+  } = socialTextKey(access, operationId, prep, work, manifest);
+  const binding: SocialOperationBinding = {
+    ...id,
+    inputHash: request.inputHash,
+    requestHash: hash("billing"),
+    quoteId: randomUUID(),
+    contextId: operationId,
+    briefRevision: revision,
+    briefHeadVersion: 1,
+    bindingVersion: 1,
+    mode: "brand_only",
+    platform: "x",
+    subject: fields.subject,
+    modelManifestVersion: manifest.version,
+    stagePlanVersion: prep.stagePlanVersion,
+    policyVersion: prep.policyVersion,
+    purpose: "prepare",
+    use: "generation",
+    target: null,
+  };
+  await client.begin(async (tx) => {
+    await tx`INSERT INTO users(id,clerk_user_id) VALUES(${actorId},${clerkUserId})`;
+    await tx`INSERT INTO identity_workspaces(id,owner_user_id,name) VALUES(${workspaceId},${actorId},'test')`;
+    await tx`INSERT INTO identity_memberships(id,workspace_id,user_id) VALUES(${membershipId},${workspaceId},${actorId})`;
+    await tx`INSERT INTO dataset_workspaces(id,name) VALUES(${datasetWorkspaceId},'fixture')`;
+    await tx`INSERT INTO dataset_memberships(workspace_id,user_id,role) VALUES(${datasetWorkspaceId},${clerkUserId},'consumer')`;
+    await tx`INSERT INTO identity_dataset_bindings(workspace_id,dataset_workspace_id,approved_by) VALUES(${workspaceId},${datasetWorkspaceId},${actorId})`;
+    await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate) VALUES(${workspaceId},${actorId},${clerkUserId},true)`;
+    await tx`INSERT INTO brand_profiles(id,workspace_id) VALUES(${profileId},${workspaceId})`;
+    await tx`INSERT INTO brand_social_defaults(workspace_id,profile_id,approved_by,platform,modes,rule_policy_version,mandatory_rule_ids,version)
+ VALUES(${workspaceId},${profileId},${actorId},'x',ARRAY['brand_only'],'v1',ARRAY[]::text[],1)`;
+    await tx`INSERT INTO creative_social_rollouts(workspace_id,deployment_id,brand_only,approved_by,approved_at)
+ VALUES(${workspaceId},${deploymentId},true,${actorId},now())`;
+  });
+  await db.transaction(async (tx) => {
+    await saveBrief(tx, id, {
+      briefId,
+      revision,
+      expectedHeadVersion: 0,
+      fields,
+    });
+    await savePreparation(tx, id, prep);
+    await saveOperationSource(tx, access, binding, work);
+  });
+  const reservationId = randomUUID();
+  await client`UPDATE creative_social_operation_bindings SET reservation_id=${reservationId} WHERE workspace_id=${workspaceId}`;
+  const state = {
+    id: operationId,
+    phase: "queued",
+    version: 1,
+    purpose: "prepare",
+    lease: "",
+    deadline: Date.now() + 600000,
+    checks: {},
+    admitted: [],
+  };
+  await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,reservation_id,request,state)
+ VALUES(${workspaceId},${actorId},${operationId},${reservationId},${JSON.stringify(request)},${JSON.stringify(state)})`;
+  return workspaceId;
+}
+
+it.runIf(url && new URL(url).pathname === "/test_social_w")(
+  "drains two workspaces on a fresh connection, rejects revoked dispatch and fences an ambiguous provider",
+  async () => {
+    const target = new URL(url ?? "");
+    if (
+      target.hostname !== "127.0.0.1" ||
+      target.search ||
+      target.hash ||
+      target.pathname !== "/test_social_w"
+    )
+      throw new Error("Use isolated local test_social_w");
+    const control = postgres(target.href, { max: 1, prepare: false });
+    const name = `test_social_worker_${randomUUID().replaceAll("-", "")}`;
+    try {
+      await control`CREATE DATABASE ${control(name)} TEMPLATE template0`;
+      target.pathname = `/${name}`;
+      try {
+        const connect = () =>
+          postgres(target.href, { max: 6, prepare: false, onnotice: () => {} });
+        const session = connect();
+        let workspaceId: string;
+        try {
+          const db = drizzle(session, { schema });
+          await migrate(db, {
+            migrationsFolder: fileURLToPath(
+              new URL("../../../../../drizzle/", import.meta.url),
+            ),
+          });
+          workspaceId = await seed(db, session, "one");
+          await seed(db, session, "two");
+          await seed(db, session, "unknown");
+          const revoked = await seed(db, session, "revoked");
+          await session`update creative_social_permissions set can_generate=false,version=version+1 where workspace_id=${revoked}`;
+        } finally {
+          await session.end();
+        }
+        const client = connect();
+        try {
+          const db = drizzle(client, { schema });
+          const service = serviceCapabilityForCli("creative.jobs.run");
+          const sent: string[] = [];
+          const model = {
+            manifest,
+            available: () => true,
+            prepare: async ({
+              brief,
+            }: {
+              brief: { topic: string };
+            }): Promise<ModelOutcome<Preparation>> => {
+              sent.push(brief.topic);
+              if (brief.topic === "unknown")
+                return { status: "provider_unknown" };
+              return {
+                status: "response",
+                observation: {
+                  modelId: manifest.checkerId,
+                  servedModelId: manifest.checkerServedId,
+                  responseId: randomUUID(),
+                  inputTokens: 10,
+                  outputTokens: 10,
+                },
+                value: {
+                  conflictsCompleted: true,
+                  conflicts: [],
+                  relevanceCompleted: true,
+                  relevance: [],
+                },
+              };
+            },
+            validate: vi.fn(),
+            embedQuery: vi.fn(),
+            generate: vi.fn(),
+          };
+          const start = () =>
+            createSocialWorker(db, (capability) => ({
+              model,
+              settlement: { finish: vi.fn() },
+              runner: createSocialTextRunner({
+                db,
+                receipts,
+                model,
+                authorize: async (tx, id) => {
+                  await socialIdentity.authorizeDispatch(tx, capability, id);
+                  const source = await loadOperationSource(tx, id, true);
+                  return {
+                    ...source,
+                    live: live(context({ brief: source.context.brief })),
+                  };
+                },
+                billing: {
+                  reserve: vi.fn(),
+                  lookup: async (tx, id) => {
+                    const { binding } = await loadOperationSource(tx, id);
+                    return {
+                      reservationId: binding.reservationId ?? "",
+                      state: "held",
+                    };
+                  },
+                },
+              }),
+            }));
+          await Promise.all([start()(service), start()(service)]);
+          await start()(service);
+          expect(sent.sort()).toEqual(["one", "two", "unknown"]);
+          const rows =
+            await client`select o.state->>'phase' as phase from creative_social_text_operations o join creative_social_rollouts r using(workspace_id) where r.deployment_id=${deploymentId}`;
+          expect(rows.map((row) => row.phase).sort()).toEqual([
+            "completed",
+            "completed",
+            "queued",
+            "reconciliation_pending",
+          ]);
+          const health = (now: number) =>
+            db.transaction((tx) =>
+              socialHealth(tx, workspaceId, manifest.version, now),
+            );
+          expect(await health(Date.now() + 10)).toMatchObject({
+            enabledModes: ["brand_only"],
+          });
+          expect(await health(Date.now() + 61000)).toBeNull();
+        } finally {
+          await client.end();
+        }
+      } finally {
+        await control`DROP DATABASE ${control(name)}`;
+      }
+    } finally {
+      await control.end();
+    }
+  },
+  30000,
+);
+
+it("settles only the discovered effect with its original tenant and receipt locator even when no rollout is active", async () => {
+  const service = serviceCapabilityForCli("creative.jobs.run");
+  const locator = {
+    workspaceId: randomUUID(),
+    actorId: randomUUID(),
+    operationId: randomUUID(),
+    reservationId: randomUUID(),
+    evidenceId: randomUUID(),
+  };
+  const finish = vi.fn(async () => "reconciliation_pending" as const);
+  const execute = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ ...locator, platform: "x" }])
+    .mockResolvedValue([]);
+  const tx = { execute };
+  const transaction = vi.fn(async (run) => run(tx));
+  const runStep = vi.fn();
+  const runner = createSocialWorker({ transaction }, () => ({
+    model: { manifest, available: () => true },
+    runner: { runStep, reconcile: vi.fn() },
+    settlement: { finish },
+  }));
+  expect(await runner(service)).toEqual({ claimed: 0, completed: 0 });
+  expect(finish).toHaveBeenCalledWith(tx, service, locator);
+  expect(runStep).not.toHaveBeenCalled();
+});
