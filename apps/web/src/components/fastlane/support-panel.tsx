@@ -259,6 +259,9 @@ function DraftEditor({
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
     "loading",
   );
+  // Only replace bytes this editor actually read or wrote. This catches
+  // already-visible changes between tabs, including during a reset prompt.
+  const observed = useRef<string | null | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [drafts, setDrafts] = useState<FeedbackDraft[]>([]);
@@ -271,6 +274,7 @@ function DraftEditor({
     if (!isCurrentScope()) return;
     try {
       const raw = window.localStorage.getItem(key);
+      observed.current = raw;
       const next = raw === null ? [] : parseEnvelope(raw).drafts;
       if (!isCurrentScope()) return;
       setDrafts(next);
@@ -300,7 +304,15 @@ function DraftEditor({
       return false;
     }
     try {
+      if (window.localStorage.getItem(key) !== observed.current) {
+        setSaveError(
+          "Saved drafts changed on this device. Copy any unsaved text and reload before trying again.",
+        );
+        return false;
+      }
+      if (!isCurrentScope()) return false;
       window.localStorage.setItem(key, serialized);
+      observed.current = serialized;
     } catch {
       if (isCurrentScope())
         setSaveError(
@@ -383,7 +395,15 @@ function DraftEditor({
     )
       return;
     try {
+      if (window.localStorage.getItem(key) !== observed.current) {
+        setLoadError(
+          "Saved drafts changed on this device. Reload to review them before resetting.",
+        );
+        return;
+      }
+      if (!isCurrentScope()) return;
       window.localStorage.removeItem(key);
+      observed.current = null;
       if (!isCurrentScope()) return;
       setDrafts([]);
       setLoadError("");
