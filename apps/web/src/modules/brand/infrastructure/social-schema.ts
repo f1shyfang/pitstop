@@ -11,9 +11,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
+  ContextInput,
   Fact,
   Platform,
-  Rule,
 } from "@/modules/creative/social-posts/domain/contracts";
 import { socialBriefs } from "@/modules/creative/social-posts/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
@@ -81,7 +81,9 @@ export const brandSocialAttestations = pgTable(
     platform: text("platform").$type<Platform>(),
     briefId: text("brief_id"),
     kind: text("kind").$type<Fact["kind"] | "rule">().notNull(),
-    assertion: jsonb("assertion").$type<Fact | Rule>().notNull(),
+    assertion: jsonb("assertion")
+      .$type<Fact | ContextInput["rules"][number]>()
+      .notNull(),
     status: text("status").notNull(),
     processing: text("processing").notNull(),
     publicOutput: text("public_output").notNull(),

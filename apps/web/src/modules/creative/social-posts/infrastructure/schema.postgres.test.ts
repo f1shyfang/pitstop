@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { PgDialect } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
@@ -94,7 +93,19 @@ describe.runIf(target && new URL(target).pathname === "/test_social_e")(
         const migrations = readMigrationFiles(config);
         const prefix = migrations.slice(0, 47);
         expect(prefix.at(-1)?.folderMillis).toBe(1798274497169);
-        await new PgDialect().migrate(prefix, db._.session, config);
+        // The public migrator takes a whole folder. Prepare the 0060
+        // fixture from its actual registered statements and ledger hashes.
+        await client.begin(async (tx) => {
+          await tx`create schema drizzle`;
+          await tx`create table drizzle.__drizzle_migrations (
+            id serial primary key, hash text not null, created_at bigint
+          )`;
+          for (const entry of prefix) {
+            for (const statement of entry.sql) await tx.unsafe(statement);
+            await tx`insert into drizzle.__drizzle_migrations (hash, created_at)
+              values (${entry.hash}, ${entry.folderMillis})`;
+          }
+        });
         const { workspaceId, actorId } = await seed(client);
         await client`insert into creative_social_text_operations
         (workspace_id,actor_id,operation_id,request,reservation_id,state)
