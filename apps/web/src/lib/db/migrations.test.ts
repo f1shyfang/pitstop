@@ -28,6 +28,10 @@ async function expectDomains(database: PGlite) {
       "identity_dataset_bindings",
       "chat_conversations",
       "brand_profiles",
+      "brand_social_attestations",
+      "creative_social_text_operations",
+      "creative_social_operation_bindings",
+      "creative_social_delivery_receipts",
       "intelligence_audiences",
       "planning_campaigns",
       "creative_jobs",
@@ -80,6 +84,10 @@ describe("reconciled migration history", () => {
     expect(
       journal.entries.slice(0, originalTags.length).map((entry) => entry.tag),
     ).toEqual(originalTags);
+    expect(journal.entries.slice(46, 48).map((entry) => entry.tag)).toEqual([
+      "0060_creative_social_text_operations",
+      "0061_social_generation_foundations",
+    ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
