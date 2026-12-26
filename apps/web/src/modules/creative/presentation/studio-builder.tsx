@@ -16,6 +16,11 @@ import {
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
 import { studioMode } from "../domain/studio-catalog";
+import {
+  isStudioLanguage,
+  studioLanguages,
+  type WritingLanguage,
+} from "../domain/writing-language";
 import { generationQuotePriceLabel } from "./generation-quote-price";
 import {
   invalidateGenerationQuote,
@@ -49,6 +54,7 @@ type VariantDraft = {
   creativeId: string;
   inputHash: string;
   supportedOptionKey?: string;
+  input?: { writingLanguage?: WritingLanguage };
 };
 type MediaSet = {
   id: string;
@@ -172,7 +178,7 @@ function StudioBuilderForm({
     modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(`${format.name} draft`);
   const [prompt, setPrompt] = useState("");
-  const [language, setLanguage] = useState("en");
+  const [language, setLanguage] = useState("workspace");
   const [duration, setDuration] = useState("15");
   const [captionStyle, setCaptionStyle] = useState("Classic");
   const [ratio, setRatio] = useState("9:16");
@@ -486,6 +492,8 @@ function StudioBuilderForm({
     selectedModel?.key ?? selectedModel?.id ?? selectedModel?.model ?? "";
   const supportsOption = (key: string) =>
     Boolean(capability?.options?.includes(key));
+  const hasLanguage = !modeKey.startsWith("ai:") || supportsOption("language");
+  const savedLanguage = savedVariant?.input?.writingLanguage;
   const supportedOptionKey = [...(capability?.options ?? [])].sort().join(",");
   const savedVariantMatchesCapability =
     Boolean(savedVariant) &&
@@ -906,9 +914,12 @@ function StudioBuilderForm({
       return;
     }
     let savingLinkedVariant = false;
-    const requestRevision = inputRevision.current;
+    // Saving can resolve a different workspace language, even when no local
+    // field changed. A late quote for the previous draft must stay invalid.
+    const requestRevision = ++inputRevision.current;
     setSavingDraft(true);
     setDraftError("");
+    setSavedVariant(null);
     setQuote(null);
     setQuoteError("");
     setJobIdempotencyKey("");
@@ -961,7 +972,9 @@ function StudioBuilderForm({
               sets: selectedSetSnapshots,
             },
             ...(modeKey.startsWith("ai:") ? {} : { script: prompt.trim() }),
-            language,
+            ...(hasLanguage && (supportsOption("language") || prompt.trim())
+              ? { language }
+              : {}),
           }),
         },
       );
@@ -1002,6 +1015,10 @@ function StudioBuilderForm({
       );
       return;
     }
+    if (supportsOption("language") && !isStudioLanguage(savedLanguage?.code)) {
+      setQuoteError("Save the draft again to confirm its writing language.");
+      return;
+    }
     if (!modeAvailable) {
       setQuoteError(
         capabilityError ||
@@ -1040,7 +1057,9 @@ function StudioBuilderForm({
             modeKey,
             model: modelKey,
             prompt: prompt.trim(),
-            options,
+            options: supportsOption("language")
+              ? { ...options, language: savedLanguage?.code }
+              : options,
             inspiration: [],
             media: directMedia,
             sets: selectedSetSnapshots,
@@ -1265,9 +1284,11 @@ function StudioBuilderForm({
                     />
                   </>
                 )}
-                {supportsOption("language") && (
+                {hasLanguage && (
                   <label>
-                    Language
+                    {supportsOption("language")
+                      ? "Language"
+                      : "Script language"}
                     <select
                       value={language}
                       onChange={(event) => {
@@ -1275,10 +1296,14 @@ function StudioBuilderForm({
                         invalidateQuote();
                       }}
                     >
-                      <option value="en">English</option>
-                      <option value="es">Spanish</option>
-                      <option value="fr">French</option>
-                      <option value="de">German</option>
+                      <option value="workspace">
+                        Workspace default at save
+                      </option>
+                      {Object.entries(studioLanguages).map(([code, name]) => (
+                        <option key={code} value={code}>
+                          {name}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}
@@ -1625,6 +1650,14 @@ function StudioBuilderForm({
                   <p className="muted">
                     Saved draft {savedCreative.id} · version{" "}
                     {savedCreative.version}
+                  </p>
+                )}
+                {isStudioLanguage(savedLanguage?.code) && (
+                  <p>
+                    Saved language · {studioLanguages[savedLanguage.code]}{" "}
+                    {savedLanguage.source === "workspace"
+                      ? "(workspace default)"
+                      : "(this draft)"}
                   </p>
                 )}
                 {draftError && (

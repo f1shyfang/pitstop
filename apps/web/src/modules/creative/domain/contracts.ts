@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import type { StudioLanguage } from "./writing-language";
 
 export const creativeModeSchema = z.enum([
   "slideshow",
@@ -33,13 +34,20 @@ const draftSet = z.strictObject({
   members: z.array(draftAsset).min(1).max(100),
 });
 
+export const languageChoice = z.enum(["workspace", "en", "es", "fr", "de"]);
+
 // Incomplete drafts may omit media. Supplied references must identify one
 // exact selection, even if the rest of the format is still unfinished.
 const draftInput = z
   .looseObject({
+    options: z.looseObject({ language: languageChoice.optional() }).optional(),
     media: z.array(draftAsset).max(10).optional(),
     sets: z.array(draftSet).max(10).optional(),
   })
+  .refine(
+    (input) => !Object.hasOwn(input, "writingLanguage"),
+    "Language provenance is server-owned.",
+  )
   .refine(({ media = [], sets = [] }) => {
     const assets = [...media, ...sets.flatMap((set) => set.members)];
     return (
@@ -53,12 +61,22 @@ export const createVariantSchema = z
     parentVariantId: z.string().uuid().optional(),
     input: draftInput.default({}),
     script: z.string().trim().max(10_000).optional(),
-    language: z.enum(["en", "es", "fr", "de"]).default("en"),
+    language: languageChoice.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ language, input }) =>
+      !language ||
+      !input.options?.language ||
+      language === input.options.language,
+    "Conflicting draft languages.",
+  );
 
 export type CreateCreative = z.infer<typeof createCreativeSchema>;
-export type CreateVariant = z.infer<typeof createVariantSchema>;
+export type CreateVariantRequest = z.infer<typeof createVariantSchema>;
+export type CreateVariant = Omit<CreateVariantRequest, "language"> & {
+  language: StudioLanguage;
+};
 
 /** Produced by Identity after checking current membership and permissions. */
 export type CreativePrincipal = {

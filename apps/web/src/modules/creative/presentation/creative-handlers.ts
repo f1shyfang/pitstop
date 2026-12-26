@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UnsupportedWritingLanguage } from "../application/writing-language";
 import {
   CreativeAuthorizationError,
   CreativeConflictError,
@@ -319,6 +320,8 @@ export function createCreativeVariantHandler(dependencies: {
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const sharedError = sharedIdentityErrorResponse(error);
   if (sharedError) return sharedError;
+  if (error instanceof UnsupportedWritingLanguage)
+    return jsonError(error.message, 400);
   if (error instanceof CreativeAuthorizationError)
     return errorResponse("FORBIDDEN", "Workspace access denied.", 403);
   if (error instanceof CreativeNotFoundError)

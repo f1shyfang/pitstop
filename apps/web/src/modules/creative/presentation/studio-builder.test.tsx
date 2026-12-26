@@ -224,7 +224,7 @@ it("saves Wall of Text as an image draft while its static renderer remains unava
         sets: [],
       },
       script: "A clear statement",
-      language: "en",
+      language: "workspace",
     },
   ]);
   expect(
@@ -829,3 +829,108 @@ it.each([true, false])(
     ).toBe(true);
   },
 );
+
+it("quotes the language resolved at save and requires a fresh draft after an override", async () => {
+  search.query = "tab=videos";
+  request.mockReset();
+  const saves: string[] = [];
+  const quotes: string[] = [];
+  const late = Promise.withResolvers<unknown>();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "ai",
+            modeKey: "ai:video",
+            available: true,
+            models: [
+              {
+                id: "replicate-video",
+                operation: "video",
+                label: "Test video",
+              },
+            ],
+            options: ["language"],
+          },
+        ],
+      };
+    if (path.includes("/media?")) return { media: [] };
+    if (path.includes("/sets?")) return { sets: [] };
+    const body = JSON.parse(String(init?.body));
+    if (path.endsWith("/creatives"))
+      return { creative: { ...body, id: "video", version: 1 } };
+    if (path.endsWith("/variants")) {
+      saves.push(body.input.options.language);
+      return {
+        variant: {
+          id: "variant",
+          input: {
+            writingLanguage:
+              body.language === "workspace"
+                ? { code: "es", version: 7, source: "workspace" }
+                : { code: body.language, source: "explicit" },
+          },
+        },
+      };
+    }
+    if (path.endsWith("/quotes")) {
+      quotes.push(body.options.language);
+      if (quotes.length === 3) return late.promise;
+      return {
+        quoteId: "quote",
+        price: { credits: 1 },
+        expiresAt: "2032-01-01",
+      };
+    }
+    throw new Error("Unexpected request");
+  });
+  render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Test video");
+  fireEvent.change(screen.getByLabelText("Prompt"), {
+    target: { value: "An announcement" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · Spanish (workspace default)");
+  expect(saves).toEqual(["workspace"]);
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+  expect(quotes).toEqual(["es"]);
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "de" },
+  });
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Get current quote" }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · German (this draft)");
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+  expect(saves).toEqual(["workspace", "de"]);
+  expect(quotes).toEqual(["es", "de"]);
+  // Saving again can change the workspace default. A late quote for an
+  // earlier variant may never be approved against the new draft.
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "workspace" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · Spanish (workspace default)");
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  expect(quotes).toHaveLength(3);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save a new draft revision" }),
+  );
+  await waitFor(() => expect(saves).toHaveLength(4));
+  await act(async () => {
+    late.resolve({
+      quoteId: "late",
+      price: { credits: 2 },
+      expiresAt: "2032-01-01",
+    });
+  });
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(request.mock.calls.some(([path]) => path.includes("/jobs"))).toBe(
+    false,
+  );
+});

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   type CreateCreative,
-  type CreateVariant,
+  type CreateVariantRequest,
   CreativeAuthorizationError,
   CreativeConflictError,
   type CreativeListQuery,
@@ -10,6 +10,7 @@ import {
   type CreativeRepository,
   type CreativeTransaction,
 } from "../domain/contracts";
+import { resolveWritingLanguage } from "./writing-language";
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -123,21 +124,40 @@ export function createCreativeService(repository: CreativeRepository) {
       tx: CreativeTransaction,
       principal: CreativePrincipal,
       creativeId: string,
-      input: CreateVariant,
+      input: CreateVariantRequest,
     ) {
       requirePermission(principal, "write");
       if (!/^[0-9a-f-]{36}$/i.test(creativeId))
         throw new CreativeNotFoundError();
+      const option = input.input.options?.language;
+      const choice =
+        input.language ?? option ?? (input.script ? "workspace" : undefined);
+      const writingLanguage = choice
+        ? await resolveWritingLanguage(tx, principal, choice)
+        : undefined;
+      const draft = {
+        ...input.input,
+        ...(writingLanguage ? { writingLanguage } : {}),
+        ...(option && writingLanguage
+          ? {
+              options: {
+                ...input.input.options,
+                language: writingLanguage.code,
+              },
+            }
+          : {}),
+      };
       const snapshot = {
         creativeId,
         parentVariantId: input.parentVariantId ?? null,
-        input: input.input,
+        input: draft,
         script: input.script ?? null,
-        language: input.language,
+        language: writingLanguage?.code ?? "en",
       };
       return repository.createVariant(tx, principal, creativeId, {
         ...input,
-        input: { ...input.input, snapshotHash: hashCreativeInput(snapshot) },
+        language: snapshot.language,
+        input: { ...draft, snapshotHash: hashCreativeInput(snapshot) },
       });
     },
   };

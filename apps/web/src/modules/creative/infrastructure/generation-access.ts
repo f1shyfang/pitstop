@@ -162,9 +162,11 @@ async function resolveSources(
       script_revision_id: string | null;
       version: number;
       draft_input_hash: string;
+      saved_language: string | null;
       submitted_input: Record<string, unknown> | null;
     }>(
-      `SELECT creative_id,lifecycle,script_revision_id,version,draft_input_hash,submitted_input FROM creative_variants
+      `SELECT creative_id,lifecycle,script_revision_id,version,draft_input_hash,submitted_input,
+        CASE WHEN draft_input ? 'writingLanguage' THEN draft_input #>> '{options,language}' END AS saved_language FROM creative_variants
         WHERE workspace_id=$1 AND id=$2 AND lifecycle <> 'archived'`,
       [workspaceId, request.variantId],
     );
@@ -185,6 +187,17 @@ async function resolveSources(
     } else if (variant.lifecycle !== "draft") {
       throw new GenerationValidationError(
         "Create a new variant to generate another version.",
+      );
+    }
+    // A new quote must use the exact language saved on this draft. Approved
+    // jobs retain their original submitted snapshot, including legacy inputs.
+    if (
+      !submittedSnapshot &&
+      variant.saved_language &&
+      variant.saved_language !== request.options.language
+    ) {
+      throw new GenerationValidationError(
+        "Save a draft with the new language before requesting a quote.",
       );
     }
     variantVersion = Number(variant.version);
