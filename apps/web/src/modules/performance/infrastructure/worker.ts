@@ -14,6 +14,7 @@ import {
   failAttributionJob,
   finishSync,
   persistProviderPage,
+  rotateLockedRetentionJob,
   runRetentionSweep,
 } from "./repository";
 import type { PinnedPerformanceSource } from "./source-connection";
@@ -87,6 +88,15 @@ const sanitizedCode = (error: unknown) => {
     ? message.toLowerCase()
     : "provider_failed";
 };
+
+function isLockConflict(error: unknown): boolean {
+  // Drizzle wraps the PostgreSQL error in its query error.
+  const causes = [error, error instanceof Error ? error.cause : null];
+  return causes.some(
+    (cause) =>
+      cause instanceof Error && "code" in cause && cause.code === "55P03",
+  );
+}
 
 export function providerCursorValue(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -444,6 +454,16 @@ export async function runPerformanceJobsWithCapability(input: {
           status: String(sweep.state),
         });
       } catch (error) {
+        if (isLockConflict(error) && Date.now() < deadline) {
+          try {
+            // Recheck the owner in a new transaction after rollback.
+            await withWorkspace(input.capability, scope, (transaction) =>
+              rotateLockedRetentionJob({ ...scope, transaction, deadline }),
+            );
+          } catch {
+            // Even if rotation fails, the original job is still due.
+          }
+        }
         outcomes.push({
           runId: `retention:${scope.workspaceId}`,
           status: "failed",
