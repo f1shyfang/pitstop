@@ -28,9 +28,10 @@ A generation request must independently recheck its exact inputs and rights.
 
 ### Deployment prerequisites
 
-The Node startup hook registers a stateless retrieval factory. Web and worker
-requests construct services from trusted owner readers and the selected
-platform. No request installs credentials or a workspace readiness result.
+Web and worker routes import retrieval directly. The worker also imports
+cleanup in its own bundle. Each service validates the job capability in the
+same module graph that issued it. Configuration and workspace authorization
+are evaluated for every request.
 No mode is enabled by default. Apply schema 0061 through the reviewed release
 process. Require an active Identity binding, current social generate grant,
 owner-attested default platform and Brand subject, and approved prices.

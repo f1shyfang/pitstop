@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import type { SocialScope } from "../domain/contracts";
+import { context } from "../testing/fixtures";
 import { commands, executeSocialCommand, permissionFor } from "./commands";
 
 const mock = vi.hoisted(() => ({
@@ -11,6 +12,9 @@ const mock = vi.hoisted(() => ({
   operation: vi.fn(),
   enqueue: vi.fn(),
   cancel: vi.fn(),
+  context: vi.fn(),
+  revision: vi.fn(),
+  quote: vi.fn(),
 }));
 vi.mock("@/modules/identity/application/social-access", () => ({
   socialIdentity: { authorize: mock.authorize },
@@ -21,7 +25,12 @@ vi.mock("../infrastructure/source-repository", async (orig) => ({
   loadBrief: mock.load,
   saveBrief: mock.save,
   loadOperationSource: mock.operation,
+  loadContext: mock.context,
 }));
+vi.mock("../infrastructure/revision-repository", () => ({
+  loadRevision: mock.revision,
+}));
+vi.mock("./source-authorization", () => ({ authorizeSocialContext: vi.fn() }));
 vi.mock("../infrastructure/runtime", () => ({
   operationIdentity: (a: SocialScope, operationId: string) => ({
     workspaceId: a.workspaceId,
@@ -29,6 +38,7 @@ vi.mock("../infrastructure/runtime", () => ({
     operationId,
   }),
   enqueueSocialWork: mock.enqueue,
+  quoteSocialWork: mock.quote,
   socialRuntime: () => ({ runner: { cancel: mock.cancel } }),
 }));
 const workspaceId = crypto.randomUUID(),
@@ -70,7 +80,11 @@ it("rechecks authorization on repeated brief saves and reads the current version
   expect(await executeSocialCommand(tx, scope, "create", "", data)).toEqual({
     headVersion: 2,
   });
-  expect(mock.authorize).toHaveBeenCalledTimes(2);
+  expect(mock.authorize.mock.calls.map((call) => call[2])).toEqual([
+    "write",
+    "write",
+    "read",
+  ]);
   expect(mock.save).toHaveBeenCalledOnce();
   expect(mock.claim.mock.calls[0][2]).toBe(mock.claim.mock.calls[1][2]);
   await executeSocialCommand(tx, scope, "create", "", {
@@ -128,4 +142,70 @@ it("forwards version guards and strips lease and receipt metadata on repeated ca
     expect.objectContaining({ operationId }),
     2,
   );
+});
+
+it.each(["create", "edit"] as const)(
+  "does not expose a later brief to a write-only %s replay",
+  async (action) => {
+    mock.claim.mockResolvedValue(false);
+    mock.authorize
+      .mockResolvedValueOnce(scope)
+      .mockRejectedValueOnce(new Error("no read grant"));
+    await expect(
+      executeSocialCommand(tx, scope, action, "brief", {
+        workspaceId,
+        operationId,
+        fields: { topic: "original" },
+        ...(action === "edit" ? { expectedHeadVersion: 2 } : {}),
+      }),
+    ).rejects.toThrow("no read grant");
+    expect(mock.load).not.toHaveBeenCalled();
+    expect(mock.save).not.toHaveBeenCalled();
+  },
+);
+
+it("quotes only the current selection version and includes it in immutable refinement work", async () => {
+  const saved = context();
+  const revision = {
+    id: "parent",
+    variantId: "set:2",
+    setId: "set",
+    body: "One idea",
+    context: saved,
+  };
+  const refine = {
+    revisionId: revision.id,
+    expectedSelectionVersion: 4,
+    instruction: "Use a question",
+    processing: "allowed",
+  };
+  mock.context.mockResolvedValue({
+    stage: "confirmed",
+    actorId: scope.actor.userId,
+    context: saved,
+  });
+  mock.revision.mockResolvedValue({ revision, selection: { version: 5 } });
+  const run = () =>
+    executeSocialCommand(tx, scope, "generationQuote", saved.id, {
+      workspaceId,
+      operationId,
+      refine,
+    });
+  await expect(run()).rejects.toThrow("STALE_SELECTION");
+  expect(mock.quote).not.toHaveBeenCalled();
+  mock.revision.mockResolvedValue({ revision, selection: { version: 4 } });
+  await run();
+  expect(mock.quote).toHaveBeenCalledWith(tx, scope, operationId, saved, {
+    purpose: "refine",
+    setId: "set",
+    variantId: "set:2",
+    revisionId: "parent",
+    expectedSelectionVersion: 4,
+    refinement: {
+      slot: 2,
+      parentText: "One idea",
+      instruction: "Use a question",
+      processing: "allowed",
+    },
+  });
 });

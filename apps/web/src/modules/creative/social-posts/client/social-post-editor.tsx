@@ -190,7 +190,20 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }
   const update = useCallback((status: Run) => {
     setRun(status);
-    if (status.phase !== "completed") return;
+    if (status.phase !== "completed") {
+      if (
+        status.purpose === "validate" &&
+        ["cancelled", "failed", "expired"].includes(status.phase)
+      )
+        setPosts((old) =>
+          old.map((post) =>
+            post.check === "running"
+              ? { ...post, check: "unavailable", accepted: false }
+              : post,
+          ),
+        );
+      return;
+    }
     if (status.variants?.length) {
       const variants = status.variants;
       setSelection(variants[0].selection);
@@ -250,7 +263,14 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     ["queued", "generating", "validating", "reconciliation_pending"].includes(
       run.phase,
     );
-  const locked = busy || active || polling || !!ticket;
+  // A replayed enqueue or cancellation can already be completed. Only
+  // the status endpoint returns the drafts. Keep retrying that same read
+  // available if the first status request failed.
+  const needsResult =
+    run?.phase === "completed" &&
+    (run.purpose === "full" || run.purpose === "refine") &&
+    !run.variants?.length;
+  const locked = busy || active || needsResult || polling || !!ticket;
   const selected = posts.find(
     (post) =>
       post.variantId === selection?.variantId &&
@@ -311,7 +331,10 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     setPolling(true);
     if (state.purpose === "prepare" || state.purpose === "recovery_prepare")
       setPreview(undefined);
-    if (state.purpose === "validate")
+    if (
+      state.purpose === "validate" &&
+      !["cancelled", "failed", "expired"].includes(state.phase)
+    )
       setPosts((old) =>
         old.map((p) =>
           p.revisionId === ticket.resource
@@ -491,7 +514,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                   Review sources
                 </Button>
               )}
-              {active && !polling && (
+              {(active || needsResult) && !polling && (
                 <Button
                   disabled={busy}
                   onClick={() => {
@@ -508,7 +531,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                   onClick={() =>
                     void perform(async () => {
                       const next = await api.cancel(run);
-                      setRun(next);
+                      update(next);
                       setPolling(next.phase === "completed");
                     })
                   }
