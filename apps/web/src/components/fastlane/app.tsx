@@ -1408,18 +1408,42 @@ function Thread({ threadId }: { threadId: string | null }) {
     setManualLink("");
     setError("");
     try {
-      const thread = await planningFetch<{ id: string }>(
+      const verified = planningFetch<{ id: string }>(
         `/api/planning/threads/${threadId}`,
-      );
-      if (!current()) return;
-      if (thread.id !== threadId) throw Error("Chat identity mismatch");
-      const link = `${window.location.origin}/home/planning/${threadId}`;
-      try {
-        await navigator.clipboard.writeText(link);
-        if (current()) setError("Chat link copied.");
-      } catch {
-        if (current()) setManualLink(link);
+      ).then((thread) => {
+        if (!current() || thread.id !== threadId)
+          throw Error("Chat identity mismatch");
+        return `${window.location.origin}/home/planning/${threadId}`;
+      });
+      // WebKit requires the write to begin in the click handler. Only the
+      // authorized response can supply data to the pending clipboard item.
+      async function startCopy() {
+        const clipboard = navigator.clipboard;
+        if (
+          typeof ClipboardItem === "function" &&
+          typeof clipboard?.write === "function"
+        ) {
+          const data = verified.then((link) => {
+            if (!current()) throw Error("Chat changed");
+            return new Blob([link], { type: "text/plain" });
+          });
+          // A browser may reject the write before consuming the data promise.
+          void data.catch(() => undefined);
+          await clipboard.write([new ClipboardItem({ "text/plain": data })]);
+        } else {
+          const link = await verified;
+          if (!current()) return false;
+          await clipboard.writeText(link);
+        }
+        return true;
       }
+      const [link, copied] = await Promise.all([
+        verified,
+        startCopy().catch(() => false),
+      ]);
+      if (!current()) return;
+      if (copied) setError("Chat link copied.");
+      else setManualLink(link);
     } catch (cause) {
       if (current() && !withdrawOnDenial(cause))
         setError("Unable to verify this chat link. Try again.");

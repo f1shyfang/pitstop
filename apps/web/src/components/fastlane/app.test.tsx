@@ -873,6 +873,70 @@ it.each(["available", "missing", "revoked"])(
   },
 );
 
+it.each(["allowed", "blocked", "revoked", "wrong thread", "stale session"])(
+  "starts clipboard.write during the gesture and gates the promised chat link on verification (%s)",
+  async (mode) => {
+    fixture.path = "/home/planning/thread-1";
+    const url = window.location.origin + fixture.path;
+    let finish!: (value: unknown) => void;
+    let fail!: (reason: unknown) => void;
+    const check = new Promise((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    let reads = 0;
+    fixture.planningFetch.mockImplementation(async (path, init) => {
+      if (path === "/api/planning/threads/thread-1" && ++reads === 2)
+        return check;
+      return originalPlanningFetch?.(path, init);
+    });
+    let data!: Promise<Blob>;
+    class Item {
+      constructor(values: Record<string, Promise<Blob>>) {
+        data = values["text/plain"];
+      }
+    }
+    vi.stubGlobal("ClipboardItem", Item);
+    const written = vi.fn();
+    const write = vi.fn(async () => {
+      if (mode === "blocked") throw Error("Clipboard permission denied");
+      const blob = await data;
+      const reader = new FileReader();
+      reader.onload = () => written(reader.result);
+      reader.readAsText(blob);
+    });
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    const view = render(<Pitstop />);
+    const copy = await screen.findByRole("button", { name: "Copy link" });
+    fireEvent.click(copy);
+    // The browser consumes transient activation before the next async turn.
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(data).toBeInstanceOf(Promise);
+    expect(screen.queryByDisplayValue(url)).toBeNull();
+    expect(written).not.toHaveBeenCalled();
+    if (mode === "stale session") {
+      fixture.sessionId = "session-b";
+      view.rerender(<Pitstop />);
+    }
+    await act(async () => {
+      if (mode === "revoked")
+        fail(Object.assign(Error("Access lost"), { status: 404 }));
+      else finish({ id: mode === "wrong thread" ? "other" : "thread-1" });
+    });
+    if (mode === "allowed") {
+      await screen.findByText("Chat link copied.");
+      await waitFor(() => expect(written).toHaveBeenCalledWith(url));
+    } else if (mode === "blocked") {
+      expect(await screen.findByDisplayValue(url)).toBeTruthy();
+    } else {
+      await expect(data).rejects.toThrow();
+      expect(written).not.toHaveBeenCalled();
+      expect(screen.queryByDisplayValue(url)).toBeNull();
+      expect(screen.queryByText("Chat link copied.")).toBeNull();
+    }
+  },
+);
+
 it.each(["Image", "Video", "Script", "Campaign", "General"])(
   "creates a workspace thread before sending the selected %s intent",
   async (choice) => {
