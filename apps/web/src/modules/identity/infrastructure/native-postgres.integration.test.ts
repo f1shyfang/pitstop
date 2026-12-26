@@ -36,6 +36,7 @@ import {
   removeMemberWithDb,
   transferOwnershipWithDb,
 } from "@/modules/identity/application/workspaces";
+import { encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { identityNativeTarget } from "@/modules/identity/infrastructure/identity-native.test-fixture";
 import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
@@ -814,6 +815,21 @@ const native = describe.skipIf(!connectionString)(
       await db`insert into identity_memberships (workspace_id,user_id,joined_at) values
         (${pageActorWorkspace.id},${memberOne},${sharedTime}),
         (${pageActorWorkspace.id},${memberTwo},${sharedTime})`;
+
+      // JavaScript normalizes this to March, but a PostgreSQL timestamp
+      // cast fails. Reject bad page input at the application boundary.
+      await expect(
+        listWorkspacesWithDb(
+          serviceDbOne,
+          actor,
+          encodeCursor(
+            "workspaces",
+            "2026-02-29T00:00:00.123456Z",
+            pageActorWorkspace.id,
+          ),
+          1,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
 
       const allWorkspaces = [];
       let workspacePage = await listWorkspacesWithDb(
