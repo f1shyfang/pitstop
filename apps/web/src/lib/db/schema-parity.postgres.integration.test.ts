@@ -193,6 +193,29 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
             ]
           : statements;
         assert.equal(ordered.length, statements.length);
+        // Migration 0035 creates requests first. PostgreSQL 18 assigns colliding
+        // truncated NOT NULL constraint names on created_transaction_id in
+        // creation order. Reproduce that order without renaming either object
+        // or filtering any catalog differences.
+        const requests = ordered.findIndex((sql) =>
+          sql.startsWith(
+            'CREATE TABLE "advertising_campaign_capacity_requests" (',
+          ),
+        );
+        const receipts = ordered.findIndex((sql) =>
+          sql.startsWith(
+            'CREATE TABLE "advertising_campaign_capacity_receipts" (',
+          ),
+        );
+        const restoreCapacityOrder =
+          reorder && receipts >= 0 && requests > receipts;
+        if (restoreCapacityOrder) {
+          [ordered[requests], ordered[receipts]] = [
+            ordered[receipts],
+            ordered[requests],
+          ];
+        }
+        assert.deepEqual([...ordered].sort(), [...statements].sort());
         const failedStatements: Array<{
           statement: string;
           code: unknown;
@@ -331,6 +354,7 @@ describe.skipIf(!canonicalUrl || !modelUrl)(
           executionAdjustment: reorder
             ? "Diagnostic only: CREATE INDEX statements precede ALTER TABLE FK statements; raw generator order is retained in parity-generated.sql and is not certified executable."
             : null,
+          capacityTableOrderRestored: restoreCapacityOrder,
           canonicalSql,
           applied,
           differences,
