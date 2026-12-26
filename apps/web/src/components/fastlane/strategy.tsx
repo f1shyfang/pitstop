@@ -427,7 +427,9 @@ export function Strategy({
         initial={{ text: goal, version: goalVersion }}
         ready={goalReady}
         path={path}
-        onClose={() => setModal("")}
+        onClose={() =>
+          setModal((current) => (current === "goal" ? "" : current))
+        }
         onCurrent={(current) => {
           setGoal(current.text);
           setGoalVersion(current.version);

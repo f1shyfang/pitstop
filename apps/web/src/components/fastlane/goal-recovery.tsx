@@ -179,7 +179,7 @@ function GoalEditor({
       sequence.current += 1;
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open && !wasOpen.current && !commandRef.current && !needsReview) {
       setDraft(initial.text);
       setBase(initial);
@@ -231,10 +231,17 @@ function GoalEditor({
         retain(null);
         setBase(current);
         if (current.text === acknowledged.body.text) {
-          setNeedsReview(false);
+          const laterEdit = draftRef.current.trim() !== acknowledged.body.text;
+          // A closed editor must not reset a newer draft on its next open.
+          const reviewLater = laterEdit && !wasOpen.current;
+          setNeedsReview(reviewLater);
           setReview(null);
-          setNotice("Goal save confirmed. Current goal checked.");
-          if (draftRef.current.trim() === acknowledged.body.text) {
+          setNotice(
+            reviewLater
+              ? "Your earlier goal was saved. Review the current goal before saving your later edits."
+              : "Goal save confirmed. Current goal checked.",
+          );
+          if (!laterEdit) {
             notify("Goal saved.");
             onClose();
           }
@@ -336,6 +343,7 @@ function GoalEditor({
         );
       } else if (status === 400 || status === 422 || status === 413) {
         retain(null);
+        if (!wasOpen.current) setNeedsReview(true);
         setError(
           "Goal save was refused. Review your text before saving again.",
         );

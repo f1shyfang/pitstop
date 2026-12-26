@@ -656,3 +656,106 @@ describe("Goal recovery after a temporary bootstrap failure", () => {
     },
   );
 });
+
+describe("Goal completions after the editor closes", () => {
+  it.each(["write", "readback", "validation"] as const)(
+    "keeps a later edit when the %s arrives after Escape",
+    async (phase) => {
+      const gate = Promise.withResolvers<void>();
+      const writes: RequestInit[] = [];
+      let current = { text: "Original", version: 4 };
+      let waiting = false;
+      setup(async (init) => {
+        if (init?.method === "PATCH") {
+          writes.push(init);
+          if (writes.length === 1 && phase !== "readback") {
+            waiting = true;
+            await gate.promise;
+            if (phase === "validation")
+              return response(
+                { code: "VALIDATION_ERROR", message: "Rejected" },
+                422,
+              );
+          }
+          const body = JSON.parse(String(init.body));
+          current = { text: body.text, version: current.version + 1 };
+        } else if (writes.length === 1 && phase === "readback") {
+          waiting = true;
+          await gate.promise;
+        }
+        return response(current);
+      });
+      render(
+        <WorkspaceProvider>
+          <Route />
+        </WorkspaceProvider>,
+      );
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+      await waitFor(() => expect(waiting).toBe(true));
+      fireEvent.change(screen.getByRole("textbox", { name: "Goal" }), {
+        target: { value: "Next goal" },
+      });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await act(async () => gate.resolve());
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Next goal",
+      );
+      expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(fixture.notify).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reload current goal" }),
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Keep my goal" }),
+      );
+      expect(writes).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+      await waitFor(() => expect(writes).toHaveLength(2));
+      expect(JSON.parse(String(writes[1]?.body))).toEqual({
+        text: "Next goal",
+        expectedVersion: phase === "validation" ? 4 : 5,
+      });
+      await waitFor(() =>
+        expect(fixture.notify).toHaveBeenCalledWith("Goal saved."),
+      );
+    },
+  );
+
+  it("does not dismiss an audiences drawer opened while a goal save is pending", async () => {
+    const gate = Promise.withResolvers<void>();
+    let saved = false;
+    setup(async (init) => {
+      if (init?.method === "PATCH") {
+        await gate.promise;
+        saved = true;
+      }
+      return response(
+        saved ? { text: "Mine", version: 5 } : { text: "Original", version: 4 },
+      );
+    });
+    render(
+      <WorkspaceProvider>
+        <Route />
+      </WorkspaceProvider>,
+    );
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "0 audiences" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New audience" }), {
+      target: { value: "Returning customers" },
+    });
+    await act(async () => gate.resolve());
+    await screen.findByText(/Mine/);
+    expect(
+      screen.getByRole("textbox", { name: "New audience" }),
+    ).toHaveProperty("value", "Returning customers");
+  });
+});
