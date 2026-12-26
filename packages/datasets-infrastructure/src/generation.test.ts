@@ -9,6 +9,7 @@ import {
   loadGenerationExamples,
   rankGenerationExamples,
   rankSocialGenerationExamples,
+  socialFitCandidates,
   socialRetrievalAvailable,
 } from "./generation";
 
@@ -234,6 +235,103 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
           exclusions: [ids.linkedin],
         }),
       ).rejects.toThrow("GENERATION_SEMANTIC_UNAVAILABLE");
+    } finally {
+      await pg.exec("ROLLBACK");
+    }
+  });
+  it("probes only rankable authorized bodies before embedding, with the same model, query and exclusions", async () => {
+    const scope = {
+      workspaceId: workspace,
+      platform: "x" as const,
+      embeddingModel: "fixture/model-v1",
+      dimensions: 3,
+      exclusions: [] as string[],
+      query: "unmatched",
+    };
+    const semantic = await socialFitCandidates(tx, scope);
+    expect(semantic).toEqual([
+      {
+        id: ids.good,
+        revision_id: expect.any(String),
+        observed: { platform: "x", body: "A writing lesson" },
+        patterns: {},
+        source_permissions: [
+          expect.objectContaining({
+            recordingId: recordings.good,
+            permissionVersion: 1,
+          }),
+        ],
+      },
+    ]);
+    for (const change of [
+      { dimensions: 2 },
+      { embeddingModel: "other" },
+      { exclusions: [ids.good], query: "writing" },
+    ])
+      expect(await socialFitCandidates(tx, { ...scope, ...change })).toEqual(
+        [],
+      );
+    expect(
+      await socialFitCandidates(tx, {
+        ...scope,
+        dimensions: 2,
+        query: "writing",
+      }),
+    ).toEqual(semantic);
+    await expect(
+      socialFitCandidates(tx, { ...scope, query: "a".repeat(2001) }),
+    ).rejects.toThrow("INVALID_GENERATION_QUERY");
+    await pg.exec("BEGIN");
+    try {
+      await pg.query(
+        "UPDATE dataset_embeddings SET vector='[0,0,0]' WHERE workspace_id=$1",
+        [workspace],
+      );
+      expect(await socialFitCandidates(tx, scope)).toEqual([]);
+      await pg.query(
+        "UPDATE dataset_recordings SET cancelled=true WHERE id=$1",
+        [recordings.good],
+      );
+      expect(
+        await socialFitCandidates(tx, { ...scope, query: "writing" }),
+      ).toEqual([]);
+    } finally {
+      await pg.exec("ROLLBACK");
+    }
+  });
+  it("deduplicates before limiting the probe to the 100 shortest complete examples", async () => {
+    await pg.exec("BEGIN");
+    try {
+      await pg.query(
+        `WITH fixtures AS (
+          SELECT n, gen_random_uuid() AS post, gen_random_uuid() AS revision,
+            CASE WHEN n<101 THEN 'Tip' WHEN n=101 THEN 'Ｔｉｐ'
+              ELSE 'Tip ' || repeat('z',n-101) END AS body FROM generate_series(1,205) n
+        ), posts AS (
+          INSERT INTO dataset_posts(id,workspace_id,current_revision_id)
+          SELECT post,$1,revision FROM fixtures RETURNING id
+        ), revisions AS (
+          INSERT INTO dataset_revisions(id,workspace_id,post_id,observed,patterns,state,created_by)
+          SELECT f.revision,$1,f.post,jsonb_build_object('platform','linkedin','body',f.body,'author','Writer','completeness','complete'),
+            '{"topic":"tip"}','approved','reviewer' FROM fixtures f JOIN posts p ON p.id=f.post RETURNING post_id
+        ) INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics)
+          SELECT $1,post_id,$2,1,post_id::text,'[]','[]' FROM revisions`,
+        [workspace, recordings.good],
+      );
+      const rows = await socialFitCandidates(tx, {
+        workspaceId: workspace,
+        platform: "linkedin",
+        embeddingModel: "fixture/model-v1",
+        dimensions: 3,
+        exclusions: [ids.linkedin],
+        query: "tip",
+      });
+      expect(rows.map((r) => r.observed.body)).toEqual([
+        "Tip",
+        ...Array.from({ length: 99 }, (_, i) => `Tip ${"z".repeat(i + 1)}`),
+      ]);
+      expect(rows[0].observed.author).toBe("Writer");
+      expect(rows[0].patterns).toEqual({ topic: "tip" });
     } finally {
       await pg.exec("ROLLBACK");
     }
