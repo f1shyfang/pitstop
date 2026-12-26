@@ -1678,6 +1678,55 @@ describe.skipIf(!databaseUrl)(
       };
     }
 
+    it("removes a second account without advancing a stale selection or admitting unverified additions", async () => {
+      if (!fixture) throw new Error("Missing Planning fixture");
+      const { campaign, draft, brandRef } = await readyManualDraft();
+      const path = `campaigns/${campaign.id}`;
+      const detail = async () => data(mounted("GET", path));
+      const { accountRefs } = await detail();
+      const removedId = randomUUID();
+      // A second historical selection no longer exists in Publishing.
+      await fixture.client`INSERT INTO planning_campaign_accounts
+        (workspace_id,campaign_id,kind,account_id,source_version)
+        VALUES (${workspaceId},${campaign.id},'organic',${removedId},'historical')`;
+      expect((await detail()).accountRefs).toHaveLength(2);
+      vi.stubEnv("GOOGLE_CLIENT_ID", "");
+      const edited = await data(
+        mounted("PATCH", path, {
+          expectedVersion: draft.version,
+          accountRefs,
+        }),
+      );
+      expect(await detail()).toMatchObject({
+        version: edited.version,
+        accountRefs,
+      });
+      expect(
+        (
+          await mounted("PATCH", path, {
+            expectedVersion: edited.version,
+            accountRefs: [
+              ...accountRefs,
+              { kind: "organic", id: removedId, sourceVersion: "historical" },
+            ],
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await mounted("POST", `${path}/review`, {
+            expectedVersion: edited.version,
+            brandRef,
+          })
+        ).status,
+      ).toBe(409);
+      expect(await detail()).toMatchObject({
+        state: "draft",
+        version: edited.version,
+        accountRefs,
+      });
+    }, 30000);
+
     it("retains exact organic references on draft edits while paid or stale choices block review", async () => {
       const { campaign, draft, brandRef, connection } =
         await readyManualDraft();
@@ -1714,7 +1763,7 @@ describe.skipIf(!databaseUrl)(
       ).toBe(503);
       expect(
         (
-          await mounted("POST", path + "/review", {
+          await mounted("POST", `${path}/review`, {
             expectedVersion: both.version,
             brandRef,
           })
@@ -1749,7 +1798,7 @@ describe.skipIf(!databaseUrl)(
       });
       expect(
         (
-          await mounted("POST", path + "/review", {
+          await mounted("POST", `${path}/review`, {
             expectedVersion: edited.version,
             brandRef,
           })
