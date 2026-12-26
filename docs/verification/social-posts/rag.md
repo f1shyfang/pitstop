@@ -4,7 +4,7 @@
 
 ## Reproduce the local checks
 
-Tested integration base `a61cc81f` includes J `c21ce4cc` and Studio `e1674409`.
+The integration base is `main` at `e34b8676`, including the worker upgrade fix in #226, readiness in #227 and Studio in #228.
 Verify the exact integrated revision containing the route-local R2 adapter and worker cleanup, the Studio client and all server dependencies. Record the commit, build ID and test output together. Replace earlier evidence if a dependency changes.
 
 Use a disposable PostgreSQL server with pgvector. Point `TEST_DATABASE_URL_UNPOOLED` at a local control database named `test_social_qr` on `127.0.0.1` with an explicit port and no query parameters. The test role needs permission to create temporary databases. Run from the repository root.
