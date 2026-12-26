@@ -37,14 +37,29 @@ export async function challengeApprovedBrief({
       oldApproval.click(),
     ),
   ]);
-  expect(stale.request().postDataJSON().briefId).toBe(original.id);
+  const submitted = stale.request().postDataJSON();
+  const { error } = await stale.json();
   await saveRead("rejected-approval", {
-    briefId: original.id,
+    submitted,
     status: stale.status(),
-    error: (await stale.json()).error,
+    error,
   });
-  expect([403, 409]).toContain(stale.status());
-  await expect(reviewTab.locator(".inline-notice[role=alert]")).toBeVisible();
+  expect(submitted).toMatchObject({
+    briefId: original.id,
+    expectedVersion: original.sourceCampaignVersion + 1,
+  });
+  // The exact-brief authorization check rejects the superseded revision
+  // before the optimistic write. Identity then rechecks workspace access.
+  expect(stale.status()).toBe(403);
+  expect(error).toMatchObject({
+    code: "FORBIDDEN",
+    message:
+      "Publishing cannot approve this campaign in the current workspace.",
+  });
+  await expect(
+    reviewTab.getByRole("heading", { name: "Review your draft" }),
+  ).toBeVisible();
+  await expect(oldApproval).toHaveCount(0);
   expect(await campaignDetail()).toEqual(revised);
   await action("Submit next brief revision", () =>
     button("Submit brief for review").click(),
@@ -140,28 +155,15 @@ export async function changeCalendarSchedule({
     if (date.slice(0, 7) !== today().slice(0, 7))
       await page.getByTitle("Next month").click();
     await expect(day(date)).toContainText(/placement/);
-    // A caption edit left an unconfirmed draft on the same day. Next dev can
-    // also remount Calendar while compiling a route. Only retry navigation.
-    const manage = page
+    await day(date).click();
+    // A caption edit left a planned draft on the same day. It must not
+    // request delivery or dislodge the scheduled sibling's editor.
+    await page
       .getByText(/· scheduled/)
       .locator("..")
-      .getByRole("button", { name: "Manage schedule" });
-    const editor = page.getByRole("region", { name: "Manage saved placement" });
-    await expect(async () => {
-      if (!(await editor.isVisible())) {
-        if ((await zone.inputValue()) !== "UTC") {
-          await zone.selectOption("UTC");
-          await button("Today").click();
-          if (date.slice(0, 7) !== today().slice(0, 7))
-            await page.getByTitle("Next month").click();
-        }
-        await day(date).click({ timeout: 5000 });
-        await manage.click({ timeout: 5000 });
-      }
-      await expect(button("Cancel saved placement")).toBeEnabled({
-        timeout: 5000,
-      });
-    }).toPass({ timeout: 45_000 });
+      .getByRole("button", { name: "Manage schedule" })
+      .click();
+    await expect(button("Cancel saved placement")).toBeEnabled();
   };
   await button("Today").click();
   await expect(day(today())).toHaveAccessibleName(`${today()}, Today`);

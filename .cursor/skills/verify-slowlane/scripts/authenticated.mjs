@@ -152,6 +152,13 @@ async function action(label, fn) {
   await fn();
   actions.push({ label, phase: "after", path: new URL(page.url()).pathname });
 }
+function requirePassed(id) {
+  if (!results.some((entry) => entry.id === id && entry.status === "passed")) {
+    const blocked = Error(`Required journey did not pass: ${id}`);
+    blocked.blocked = true;
+    throw blocked;
+  }
+}
 async function test(id, fn) {
   const focus = process.env.VERIFY_FOCUS;
   if (
@@ -1027,6 +1034,7 @@ try {
     expect(await api(`/api/planning/briefs/${brief.id}`)).toEqual(brief);
   });
   await test("planning-approval-availability", async () => {
+    requirePassed("planning-review-completion");
     if (!campaignURL) throw Error("campaign missing");
     await page.goto(campaignURL);
     const saved = await api(
@@ -1079,8 +1087,9 @@ try {
   // Challenge the stale approval before navigating away from Planning.
   if (state.publishing_reschedule) {
     await test("planning-revise-reject-stale", async () => {
-      if (!reviewTab) throw Error("Missing original brief review tab");
       try {
+        requirePassed("planning-approval-availability");
+        if (!reviewTab) throw Error("Missing original brief review tab");
         await challengeApprovedBrief({
           page,
           reviewTab,
@@ -1092,7 +1101,7 @@ try {
           campaignDetail,
         });
       } finally {
-        await reviewTab.close();
+        await reviewTab?.close();
       }
     });
   }
@@ -1144,6 +1153,8 @@ try {
   });
   if (!controlledInstagram) {
     await test("publishing-review-confirm-calendar", async () => {
+      if (state.publishing_reschedule)
+        requirePassed("planning-revise-reject-stale");
       if (!producer)
         throw Error(
           "Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey",
@@ -1374,7 +1385,7 @@ try {
   }
   if (state.publishing_reschedule) {
     await test("publishing-calendar-reschedule-cancel", async () => {
-      if (!scheduledPlacement) throw Error("A confirmed placement is required");
+      requirePassed("publishing-review-confirm-calendar");
       await changeCalendarSchedule({
         page,
         expect,
@@ -1387,6 +1398,8 @@ try {
       });
     });
     await test("planning-archive-read-only", async () => {
+      requirePassed("planning-revise-reject-stale");
+      requirePassed("publishing-calendar-reschedule-cancel");
       await archiveApprovedBrief({
         page,
         expect,
@@ -1588,7 +1601,9 @@ try {
       storage: producer
         ? "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked"
         : "omitted",
-      publishing: "durable future job only; no worker or live social dispatch",
+      publishing: state.publishing_reschedule
+        ? "isolated future schedule, rescheduling and cancellation enabled; no worker or live social dispatch"
+        : "durable future job only; no worker or live social dispatch",
     },
     focus: process.env.VERIFY_FOCUS || "all",
     notRun: ["external media generation/publication"],
