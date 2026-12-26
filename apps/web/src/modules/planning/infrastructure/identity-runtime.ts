@@ -41,6 +41,11 @@ import {
   type PlanningResearchResolver,
 } from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
+import {
+  proposalSelection,
+  readRelayProposal,
+  resolveProposalDraft,
+} from "./relay-proposals";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -145,6 +150,7 @@ export function createPlanningIdentityPorts(
         context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
       ) => {
         if (
+          (path.startsWith("proposals/") && path.endsWith("/accept")) ||
           path === "campaigns" ||
           path.startsWith("campaigns/") ||
           (command.method !== "GET" &&
@@ -1785,7 +1791,169 @@ export function createPlanningIdentityPorts(
             workspaceId,
             requestId,
           );
-          return { data: request };
+          const source =
+            request.kind === "chat" && request.state === "succeeded"
+              ? await readRelayProposal(connection, workspaceId, actor.userId, {
+                  requestId,
+                })
+              : null;
+          return {
+            data: source
+              ? {
+                  ...request,
+                  version: source.requestVersion,
+                  proposal: source.proposal,
+                  ...(source.proposal.state === "proposed" &&
+                  source.proposal.draft.audienceId
+                    ? {
+                        proposalSelection: await proposalSelection(
+                          connection,
+                          workspaceId,
+                          source.proposal.draft,
+                          resolveActiveAudience,
+                        ),
+                      }
+                    : {}),
+                }
+              : request,
+          };
+        }
+        if (path.startsWith("proposals/") && command.method === "POST") {
+          assertFields(body, ["expectedVersion"]);
+          const decisionId = requireUuid(
+            command.segments[1],
+            "proposalId",
+          ).toLowerCase();
+          const key = requireKey(command.idempotencyKey);
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+          );
+          const state =
+            command.segments[2] === "accept" ? "accepted" : "rejected";
+          const source = await readRelayProposal(
+            connection,
+            workspaceId,
+            actor.userId,
+            { decisionId },
+          );
+          if (!source)
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Campaign proposal not found.",
+              404,
+            );
+          const { requestId, proposal } = source;
+          await assertPilotRelayRequestVisibleInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            requestId,
+          );
+          const digest = planningCanonicalInputHash({
+            decisionId,
+            state,
+            expectedVersion,
+          });
+          const commandArgs = [
+            connection,
+            workspaceId,
+            actor.userId,
+            "proposal.decide",
+            key,
+            digest,
+          ] as const;
+          if (!(await claimPlanningMutation(...commandArgs))) {
+            return { data: await replayPlanningMutation(...commandArgs) };
+          }
+          if (proposal.state === state) {
+            await storePlanningMutationResult(...commandArgs, proposal);
+            return { data: proposal };
+          }
+          if (
+            proposal.state !== "proposed" ||
+            proposal.version !== expectedVersion
+          )
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "This proposal changed. Refresh its current status.",
+              409,
+            );
+          let acceptedCampaignId: string | null = null;
+          if (state === "accepted") {
+            const fields = await resolveProposalDraft(
+              connection,
+              workspaceId,
+              proposal.draft,
+              resolveActiveAudience,
+            );
+            // Campaign capacity settlement verifies its own permanent creation
+            // receipt. A decision receipt alone cannot authorize a new draft.
+            const creationArgs = [
+              connection,
+              workspaceId,
+              actor.userId,
+              "campaign.create",
+              key,
+              digest,
+            ] as const;
+            if (!(await claimPlanningMutation(...creationArgs)))
+              throw new PlanningError(
+                "IDEMPOTENCY_CONFLICT",
+                "This campaign key was already used.",
+                409,
+              );
+            const campaign = await repo.createRecommendationDraft({
+              workspaceId,
+              actorId: actor.userId,
+              ...fields,
+              capacityCommand: { source: "http", key, digest },
+            });
+            acceptedCampaignId = campaign.id;
+            await storePlanningMutationResult(...creationArgs, {
+              id: campaign.id,
+              version: 1,
+            });
+          }
+          const updated = await connection.query<{ version: number }>(
+            `UPDATE planning_proposals SET state=$3,accepted_campaign_id=$4,version=version+1,updated_at=now()
+              WHERE workspace_id=$1 AND id=$2 AND state='proposed' AND version=$5 RETURNING version`,
+            [
+              workspaceId,
+              decisionId,
+              state,
+              acceptedCampaignId,
+              expectedVersion,
+            ],
+          );
+          if (!updated.rows[0])
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "This proposal changed. Refresh its current status.",
+              409,
+            );
+          // The request status includes the proposal, so advance its revision too.
+          await connection.query(
+            "UPDATE planning_requests SET version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, requestId],
+          );
+          const result = {
+            ...proposal,
+            state,
+            version: updated.rows[0].version,
+            acceptedCampaignId,
+          };
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            `proposal.${state}`,
+            "proposal",
+            decisionId,
+            {},
+          );
+          await storePlanningMutationResult(...commandArgs, result);
+          return { data: result };
         }
         if (path.startsWith("requests/") && command.method === "POST") {
           const requestId = requireUuid(command.segments[1], "requestId");
@@ -2056,7 +2224,7 @@ export function createPlanningIdentityPorts(
           return { data: policyDto(updated.policy) };
         }
         if (
-          ["angles", "calendar", "requests", "proposals"].some(
+          ["angles", "calendar", "requests"].some(
             (part) => path === part || path.startsWith(`${part}/`),
           )
         ) {

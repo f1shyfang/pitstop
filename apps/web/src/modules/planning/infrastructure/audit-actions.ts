@@ -115,6 +115,8 @@ export function ensurePlanningAuditActionsRegistered(): void {
     "campaign.review_submitted": { targetType: "campaign", metadata: {} },
     "campaign.approved": { targetType: "campaign", metadata: {} },
     "campaign.archived": { targetType: "campaign", metadata: {} },
+    "proposal.accepted": { targetType: "proposal", metadata: {} },
+    "proposal.rejected": { targetType: "proposal", metadata: {} },
     "thread.created": { targetType: "thread", metadata: {} },
     "thread.renamed": {
       targetType: "thread",
