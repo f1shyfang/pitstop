@@ -2,7 +2,9 @@ export * from "@/modules/advertising/infrastructure/schema";
 export * from "@/modules/billing/infrastructure/schema";
 export * from "@/modules/brand/infrastructure/media-schema";
 export * from "@/modules/brand/infrastructure/schema";
+export * from "@/modules/brand/infrastructure/social-schema";
 export * from "@/modules/creative/infrastructure/schema";
+export * from "@/modules/creative/social-posts/infrastructure/schema";
 export { identityDatasetBindings } from "@/modules/identity/infrastructure/dataset-bindings-schema";
 export {
   identityAuditEvents,
