@@ -335,6 +335,12 @@ function GoalEditor({
         cause instanceof Error &&
         cause.message === "The goal changed. Reload and try again."
       ) {
+        // The server has ruled out the submitted revision, including a
+        // missing goal when a concurrent first save won the insert.
+        knownVersion.current = Math.max(
+          knownVersion.current,
+          (operation.body.expectedVersion ?? 0) + 1,
+        );
         retain(null);
         setNeedsReview(true);
         setReview(null);

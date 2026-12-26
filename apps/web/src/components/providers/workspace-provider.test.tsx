@@ -192,6 +192,33 @@ function currentProbe(): ProbeValue {
 
 describe("WorkspaceProvider bootstrap recovery", () => {
   it.each([
+    [200, "transient"],
+    [503, "transient"],
+    [403, "unavailable"],
+  ] as const)(
+    "handles an interrupted HTTP %i response body",
+    async (status, expected) => {
+      await mountReady();
+      await act(async () => {
+        const refresh = currentProbe().workspace.refresh();
+        const body = new ReadableStream({
+          start(controller) {
+            controller.error(new TypeError("Connection lost"));
+          },
+        });
+        pending[1].resolve(new Response(body, { status }));
+        await refresh;
+      });
+      expect(currentProbe().workspace.current()).toMatchObject({
+        status: "error",
+        actor: null,
+        selectedWorkspace: null,
+        bootstrapFailure: expected,
+      });
+    },
+  );
+
+  it.each([
     [502, "<html>Bad Gateway</html>", "transient"],
     [503, "", "transient"],
     [504, "null", "transient"],

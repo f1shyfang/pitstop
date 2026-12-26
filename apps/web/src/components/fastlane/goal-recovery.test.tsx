@@ -50,7 +50,11 @@ vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: () =>
     `00000000-0000-4000-8000-${String(++fixture.keys).padStart(12, "0")}`,
 }));
-function Harness() {
+function Harness({
+  initial = { text: "Original", version: 4 },
+}: {
+  initial?: { text: string; version: number | null };
+}) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -60,7 +64,7 @@ function Harness() {
       <GoalRecovery
         open={open}
         ready
-        initial={{ text: "Original", version: 4 }}
+        initial={initial}
         path="/strategy"
         onClose={() => setOpen(false)}
         onCurrent={fixture.saved}
@@ -169,6 +173,47 @@ describe("Goal exact recovery and review", () => {
     );
     expect(fixture.fetch).toHaveBeenCalledTimes(3);
   });
+  it.each([null, { text: "Original", version: 4 }])(
+    "rejects the conflicted goal itself on reload (%j)",
+    async (initial) => {
+      fixture.fetch
+        .mockRejectedValueOnce(
+          Object.assign(new Error("The goal changed. Reload and try again."), {
+            status: 409,
+          }),
+        )
+        .mockResolvedValueOnce(initial)
+        .mockResolvedValueOnce({
+          text: "New goal",
+          version: (initial?.version ?? 0) + 1,
+        });
+      render(<Harness initial={initial ?? { text: "", version: null }} />);
+      change();
+      click("Save goal");
+      await screen.findByText(/The goal changed/);
+      click("Reload current goal");
+      await screen.findByText(/Current goal could not load/);
+      expect(fixture.saved).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Use current goal" }),
+      ).toBeNull();
+      expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      click("Reload current goal");
+      await screen.findByText("New goal");
+      click("Keep my goal");
+      expect(screen.getByRole("textbox", { name: "Goal" })).toHaveProperty(
+        "value",
+        "Mine",
+      );
+      expect(screen.getByRole("button", { name: "Save goal" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    },
+  );
   it("checks an acknowledged receipt with GET only after a failed or older readback", async () => {
     fixture.fetch
       .mockResolvedValueOnce({ text: "Mine", version: 5 })

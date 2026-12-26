@@ -12,8 +12,14 @@ export class ApiError extends Error {
     super(message);
   }
 }
-// Distinguish a rejected fetch from TypeErrors while decoding invalid data.
+// A connection can drop either before headers arrive or while reading the body.
+// Keep invalid JSON (SyntaxError) and invalid application data non-recoverable.
 export class NetworkError extends TypeError {}
+function throwFetchError(cause: unknown): never {
+  if (cause instanceof TypeError)
+    throw new NetworkError(cause.message, { cause });
+  throw cause;
+}
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -32,14 +38,12 @@ export async function apiFetch<T>(
       },
     });
   } catch (cause) {
-    if (cause instanceof TypeError)
-      throw new NetworkError(cause.message, { cause });
-    throw cause;
+    throwFetchError(cause);
   }
   // Proxies may send HTML or an empty body during an outage. Keep the HTTP
   // status authoritative without surfacing arbitrary response text.
   const envelope = (await response.json().catch((cause: unknown) => {
-    if (response.ok) throw cause;
+    if (response.ok) throwFetchError(cause);
     return null;
   })) as ApiSuccess<T> | ApiFailure | null;
   if (
