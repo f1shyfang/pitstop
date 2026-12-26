@@ -37,6 +37,7 @@ function setup(
     authorized?: boolean;
     revokeInExtract?: boolean;
     complete?: boolean;
+    now?: () => number;
   } = {},
 ) {
   let authorized = options.authorized ?? true;
@@ -74,7 +75,7 @@ function setup(
     runner: new DurableBrandRefreshRunner(
       jobs,
       extract,
-      () => 0,
+      options.now ?? (() => 0),
       auth,
       async () => undefined,
     ),
@@ -114,6 +115,62 @@ describe("DurableBrandRefreshRunner authorization and fencing", () => {
     ]);
     expect(events[3]).not.toHaveProperty("offeredSuggestionCount");
     expect(JSON.stringify(events)).not.toContain("secret");
+  });
+
+  it("processes work while a queue sample stalls and bounds outstanding samples across sweeps", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { jobs, runner } = setup();
+    const request = new Request("https://internal.test");
+    const held =
+      Promise.withResolvers<
+        Awaited<ReturnType<BrandRefreshJobs["queueMetrics"]>>
+      >();
+    vi.mocked(jobs.queueMetrics).mockReturnValueOnce(held.promise);
+    vi.useFakeTimers();
+    try {
+      const first = runner.run(request, 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(jobs.completeInTransaction).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(first).resolves.toMatchObject({ succeeded: 1 });
+      await expect(runner.run(request, 1)).resolves.toMatchObject({
+        succeeded: 1,
+      });
+      expect(jobs.queueMetrics).toHaveBeenCalledOnce();
+      held.reject(new Error("late failure"));
+      await vi.advanceTimersByTimeAsync(0);
+      await runner.run(request, 1);
+      expect(jobs.queueMetrics).toHaveBeenCalledTimes(2);
+      const events = log.mock.calls.map(([line]) => JSON.parse(line));
+      expect(
+        events.filter(({ event }) => event === "refresh_queue_unavailable"),
+      ).toHaveLength(2);
+      expect(
+        events.filter(({ event }) => event === "refresh_queue"),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports an unavailable sweep when candidate lookup exhausts the work budget", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    let time = 0;
+    const { jobs, runner } = setup({ now: () => time });
+    vi.mocked(jobs.candidates).mockImplementationOnce(async () => {
+      time += 18_000;
+      return [candidate];
+    });
+    await expect(
+      runner.run(new Request("https://internal.test"), 1),
+    ).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(jobs.claimInTransaction).not.toHaveBeenCalled();
+    const sweeps = log.mock.calls
+      .map(([line]) => JSON.parse(line))
+      .filter(({ event }) => event === "refresh_sweep");
+    expect(sweeps).toMatchObject([{ outcome: "unavailable", claimed: 0 }]);
   });
 
   it("rejects capability failure before looking up or mutating jobs", async () => {

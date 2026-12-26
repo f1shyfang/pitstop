@@ -114,6 +114,7 @@ export async function runBrandRoute<T>(
     transaction: object | undefined,
     composition: BrandComposition,
   ) => Promise<T>,
+  { successStatus = 200 }: { successStatus?: 200 | 202 } = {},
 ): Promise<Response> {
   const started = performance.now();
   const auditAction = intent === "write" ? brandAuditAction(request) : null;
@@ -245,6 +246,14 @@ export async function runBrandRoute<T>(
       },
     );
     const response = await handler(request);
+    if (response.status === 200 && successStatus === 202)
+      return finish(
+        new Response(response.body, {
+          status: successStatus,
+          statusText: "Accepted",
+          headers: response.headers,
+        }),
+      );
     if (retryAfterHeader && response.status === 429) {
       const headers = new Headers(response.headers);
       headers.set("Retry-After", retryAfterHeader);

@@ -390,6 +390,7 @@ routeSuite(
         };
       };
 
+      const log = vi.spyOn(console, "info").mockImplementation(() => {});
       try {
         const sameKeyWorkspace = randomUUID();
         await prepareWorkspace(sameKeyWorkspace);
@@ -407,6 +408,18 @@ routeSuite(
         expect(sameKeyData.filter((data) => data.replayed)).toHaveLength(1);
         expect(sameKeyData.filter((data) => !data.replayed)).toHaveLength(1);
         expect(sameKeyData[0].jobId).toBe(sameKeyData[1].jobId);
+        const events = log.mock.calls.map(([line]) => JSON.parse(line));
+        for (const [index, response] of sameKeyRace.responses.entries()) {
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              event: "request",
+              operation: "refresh.queued",
+              requestId: response.headers.get("x-request-id"),
+              outcome: sameKeyData[index].replayed ? "replayed" : "committed",
+              status: response.status,
+            }),
+          );
+        }
         expect(await counts(sameKeyWorkspace)).toEqual({
           jobs: 1,
           receipts: 1,
@@ -497,6 +510,7 @@ routeSuite(
           audits: 1,
         });
       } finally {
+        log.mockRestore();
         await locker.end();
       }
     });

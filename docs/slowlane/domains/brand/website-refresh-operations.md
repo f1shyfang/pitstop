@@ -66,19 +66,23 @@ to check the configured invocation cadence and delivery status.
   collector. A crash or failed sink can lose events. Never reconstruct missing
   commits from HTTP responses or use these counts for billing or audit.
 - `refresh_sweep` reports claimed, succeeded, failed and fenced counts. An
-  unavailable sweep failed to look up candidates. A completed sweep can include
+  unavailable sweep failed to look up candidates or ran out of time before
+  claiming a returned candidate. A completed sweep can include
   failed jobs. Only a committed extraction contributes `offeredSuggestionCount`.
   Compare totals with `acceptedSuggestionCount` on applied results over a common
   window, allowing for delayed decisions. Profile `correctionCount` counts
   changed or cleared fields previously sourced from extraction. Re-saving
   unchanged text contributes zero. These counts cannot establish content quality.
-- `refresh_queue` samples persisted state before each authenticated sweep using
-  PostgreSQL statement time. Active includes all queued and running jobs.
+- `refresh_queue` samples persisted state alongside processing after an
+  authenticated candidate lookup, using PostgreSQL statement time. Active
+  includes all queued and running jobs.
   Runnable requires current membership and either queued work below the attempt
   limit or an expired running lease requiring retry or cleanup. Age is measured
   from creation. Delayed counts runnable jobs older than five minutes.
-  A failed aggregate, including a 500 ms statement timeout, emits
-  `refresh_queue_unavailable`. Treat this as unknown queue depth.
+  The runner waits at most 500 ms for observation, including pool checkout.
+  The aggregate also has a 500 ms PostgreSQL statement timeout. A failure,
+  timeout, or still-pending sample from an earlier invocation on the same
+  runner emits `refresh_queue_unavailable`. Treat this as unknown queue depth.
 
 ### Checks and recovery
 
