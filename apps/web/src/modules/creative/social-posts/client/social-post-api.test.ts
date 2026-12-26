@@ -74,6 +74,7 @@ it("discards a response from the prior actor and workspace generation", async ()
 it.each([
   { ids: ["one"], code: "INSUFFICIENT_EXAMPLES" },
   { ids: ["one", "one"], code: "INSUFFICIENT_EXAMPLES" },
+  { ids: ["one", "two", "one"], code: "INSUFFICIENT_EXAMPLES" },
   { ids: ["one", "excluded"], code: "CONTEXT_STALE" },
 ])(
   "rejects sparse or excluded examples $ids without switching to brand-only",

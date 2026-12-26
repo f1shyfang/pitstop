@@ -270,7 +270,9 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         throw new SocialApiError("CONTEXT_STALE");
       if (
         choice === "rag"
-          ? new Set(result.examples.map((e) => e.sourceId)).size < 2
+          ? result.examples.length < 2 ||
+            new Set(result.examples.map((e) => e.sourceId)).size !==
+              result.examples.length
           : result.examples.length !== 0
       )
         throw new SocialApiError("INSUFFICIENT_EXAMPLES");
