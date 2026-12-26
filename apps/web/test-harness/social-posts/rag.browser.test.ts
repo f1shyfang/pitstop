@@ -2,7 +2,7 @@ import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { it } from "vitest";
+import { expect, it } from "vitest";
 import { z } from "zod";
 
 // This journey requires an isolated, operator-approved staging deployment,
@@ -24,17 +24,45 @@ const identity = z.object({
     selectedWorkspaceId: z.uuid(),
   }),
 });
-const preview = z.object({
-  mode: z.literal(mode),
-  brief: z.object({
-    workspaceId: z.uuid(),
-    platform: z.enum(["x", "linkedin"]),
+const source = z.object({
+  platform: z.enum(["x", "linkedin"]),
+  subject: z.strictObject({
+    brandId: z.uuid(),
+    productId: z.uuid().nullable(),
+    speakerId: z.string().trim().min(1).max(200).nullable(),
   }),
+});
+const brief = source.extend({ id, revision: id, workspaceId: z.uuid() });
+const exampleList = z
+  .array(
+    z.object({
+      sourceId: z.uuid(),
+      body: z.string().trim().min(1).max(10000),
+      platform: source.shape.platform,
+    }),
+  )
+  .min(2)
+  .max(5);
+function checkExamples(
+  examples: z.infer<typeof exampleList>,
+  platform: z.infer<typeof source>["platform"],
+) {
+  const canonical = examples.map((e) =>
+    e.body.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase(),
+  );
+  requireCheck(
+    examples.every((e) => e.platform === platform) &&
+      new Set(examples.map((e) => e.sourceId)).size === examples.length &&
+      new Set(canonical).size === examples.length,
+  );
+}
+const preview = z.object({
+  previewId: id,
+  signature: id,
+  mode: z.literal(mode),
+  brief,
   facts: z.array(z.unknown()).min(2),
-  examples: z
-    .array(z.object({ body: z.string().min(1).max(10000), platform: id }))
-    .min(2)
-    .max(5),
+  examples: exampleList,
 });
 const selection = z.object({ variantId: id, revisionId: id });
 
@@ -96,8 +124,30 @@ type Chromium = {
 function requireCheck(value: unknown): asserts value {
   if (!value) throw new Error("Staged social proof blocked.");
 }
-function config() {
-  const env = process.env;
+function config(env: Record<string, string | undefined> = process.env) {
+  const nullable = (value: string | undefined) =>
+    value === "none" ? null : value;
+  const approved = source.safeParse({
+    platform: env.VERIFY_SOCIAL_PLATFORM,
+    subject: {
+      brandId: env.VERIFY_SOCIAL_BRAND_ID,
+      productId: nullable(env.VERIFY_SOCIAL_PRODUCT_ID),
+      speakerId: nullable(env.VERIFY_SOCIAL_SPEAKER_ID),
+    },
+  });
+  const reference = z.string().regex(/^[A-Za-z0-9_.-]{1,120}$/);
+  const record = z
+    .object({
+      approvalRef: reference,
+      deploymentId: reference,
+      buildSha: z.string().regex(/^[a-f0-9]{40}$/),
+    })
+    .safeParse({
+      approvalRef: env.VERIFY_SOCIAL_APPROVAL_REF,
+      deploymentId: env.VERIFY_SOCIAL_DEPLOYMENT_ID,
+      buildSha: env.VERIFY_SOCIAL_BUILD_SHA,
+    });
+  requireCheck(approved.success && record.success);
   const origin = env.VERIFY_SOCIAL_STAGE_ORIGIN;
   const host = env.VERIFY_SOCIAL_STAGE_HOST;
   const tools = env.VERIFY_TOOLS_DIR;
@@ -108,6 +158,9 @@ function config() {
   const workspaceId = env.VERIFY_SOCIAL_WORKSPACE_ID;
   requireCheck(
     env.VERIFY_SOCIAL_SPEND_APPROVED === "YES" &&
+      env.VERIFY_SOCIAL_CORPUS_APPROVED === "YES" &&
+      env.VERCEL_ENV !== "production" &&
+      env.NODE_TLS_REJECT_UNAUTHORIZED !== "0" &&
       origin &&
       host &&
       origin === `https://${host}` &&
@@ -124,6 +177,8 @@ function config() {
       z.uuid().safeParse(workspaceId).success,
   );
   return {
+    approved: approved.data,
+    record: record.data,
     origin,
     tools,
     directory,
@@ -134,12 +189,102 @@ function config() {
   };
 }
 
+function checkSource(
+  actual: z.infer<typeof source>,
+  expected: z.infer<typeof source>,
+) {
+  requireCheck(
+    actual.platform === expected.platform &&
+      actual.subject.brandId === expected.subject.brandId &&
+      actual.subject.productId === expected.subject.productId &&
+      actual.subject.speakerId === expected.subject.speakerId,
+  );
+}
+
+it.each(["x", "linkedin"])(
+  "requires exact %s approval before launching the paid journey",
+  (platform) => {
+    const env = {
+      VERIFY_SOCIAL_PLATFORM: platform,
+      VERIFY_SOCIAL_BRAND_ID: crypto.randomUUID(),
+      VERIFY_SOCIAL_SPEAKER_ID: "none",
+      VERIFY_SOCIAL_PRODUCT_ID: "none",
+      VERIFY_SOCIAL_APPROVAL_REF: "approval-1",
+      VERIFY_SOCIAL_DEPLOYMENT_ID: "candidate",
+      VERIFY_SOCIAL_BUILD_SHA: "a".repeat(40),
+      VERIFY_SOCIAL_STAGE_ORIGIN: "https://stage.example.test",
+      VERIFY_SOCIAL_STAGE_HOST: "stage.example.test",
+      VERIFY_TOOLS_DIR: "/tools",
+      VERIFY_SOCIAL_EVIDENCE_DIR: "/evidence",
+      VERIFY_SOCIAL_WORKSPACE_NAME: "test",
+      VERIFY_SOCIAL_WORKSPACE_ID: crypto.randomUUID(),
+      VERIFY_SOCIAL_ACTOR_ID: crypto.randomUUID(),
+      VERIFY_SOCIAL_MAX_UNITS: "1",
+      VERIFY_SOCIAL_SPEND_APPROVED: "YES",
+      VERIFY_SOCIAL_CORPUS_APPROVED: "YES",
+    };
+    const { approved } = config(env);
+    checkSource(approved, approved);
+    expect(() => config({ ...env, VERCEL_ENV: "production" })).toThrow();
+    const first = {
+      sourceId: crypto.randomUUID(),
+      body: "First thought",
+      platform: approved.platform,
+    };
+    const second = {
+      sourceId: crypto.randomUUID(),
+      body: "Second thought",
+      platform: approved.platform,
+    };
+    checkExamples(exampleList.parse([first, second]), approved.platform);
+    expect(() => exampleList.parse([first])).toThrow();
+    expect(() => exampleList.parse(Array(6).fill(first))).toThrow();
+    for (const other of [
+      { ...second, sourceId: first.sourceId },
+      { ...second, body: " ＦIRST  THOUGHT " },
+      { ...second, platform: platform === "x" ? "linkedin" : "x" },
+    ]) {
+      expect(() =>
+        checkExamples(exampleList.parse([first, other]), approved.platform),
+      ).toThrow();
+    }
+    for (const key of Object.keys(env))
+      expect(() => config({ ...env, [key]: undefined })).toThrow();
+    for (const change of [
+      { brandId: crypto.randomUUID() },
+      { productId: crypto.randomUUID() },
+      { speakerId: "different" },
+    ])
+      expect(() =>
+        checkSource(
+          { ...approved, subject: { ...approved.subject, ...change } },
+          approved,
+        ),
+      ).toThrow();
+    expect(() =>
+      checkSource(
+        { ...approved, platform: platform === "x" ? "linkedin" : "x" },
+        approved,
+      ),
+    ).toThrow();
+  },
+);
+
 it.skipIf(!selected)(
   "reviews permitted same-platform examples and exports the accepted RAG draft",
   { timeout: 1100000, retry: 0 },
   async () => {
-    const { origin, tools, directory, name, actorId, workspaceId, maximum } =
-      config();
+    const {
+      origin,
+      tools,
+      directory,
+      name,
+      actorId,
+      workspaceId,
+      maximum,
+      approved: approvedSource,
+      record: approval,
+    } = config();
     const root = await realpath(
       fileURLToPath(new URL("../../../../", import.meta.url)),
     );
@@ -240,6 +385,11 @@ it.skipIf(!selected)(
                       quoteId: z.uuid().optional(),
                       operationId: z.uuid().optional(),
                       consent: z.boolean().optional(),
+                      briefRevision: id.optional(),
+                      briefProcessing: z.literal("allowed").optional(),
+                      exclusions: z.array(id).optional(),
+                      signature: id.optional(),
+                      confirmed: z.literal(true).optional(),
                     })
                     .parse(response.request().postDataJSON())
                 : null;
@@ -248,20 +398,59 @@ it.skipIf(!selected)(
                 new URL(response.url()).searchParams.get("workspaceId")) ===
                 workspaceId,
             );
-            return { body, json: await response.json() };
+            return {
+              body,
+              path: new URL(response.url()).pathname.slice(base.length),
+              json: await response.json(),
+            };
           }
-          async function purchase(preparing: boolean) {
-            const result = await action(
-              preparing ? "Get preparation quote" : "Get generation quote",
+          async function verifyDefault() {
+            const { selection } = z
+              .object({ selection: source })
+              .parse(await get(`${base}briefs?workspaceId=${workspaceId}`));
+            checkSource(selection, approvedSource);
+          }
+          let savedBrief: z.infer<typeof brief> | undefined;
+          async function purchase(contextId?: string) {
+            const preparing = contextId === undefined;
+            await verifyDefault();
+            const [saved, result] = await Promise.all([
               preparing
-                ? /^briefs\/[^/]+\/preparation-quote$/
-                : /^contexts\/[^/]+\/generation-quote$/,
-            );
+                ? page.waitForResponse(
+                    (w) =>
+                      w.url() === `${origin}${base}briefs` &&
+                      w.request().method() === "POST",
+                    { timeout: 30000 },
+                  )
+                : undefined,
+              action(
+                preparing ? "Get preparation quote" : "Get generation quote",
+                preparing
+                  ? /^briefs\/[^/]+\/preparation-quote$/
+                  : /^contexts\/[^/]+\/generation-quote$/,
+              ),
+            ]);
             const ticket = quote.parse(result.json);
             requireCheck(
               ticket.operationId === result.body?.operationId &&
                 (!preparing || result.body.mode === mode),
             );
+            if (preparing) {
+              requireCheck(saved);
+              requireCheck(saved.ok());
+              savedBrief = brief.parse(await saved.json());
+              checkSource(savedBrief, approvedSource);
+              requireCheck(
+                savedBrief.workspaceId === workspaceId &&
+                  result.path === `briefs/${savedBrief.id}/preparation-quote` &&
+                  result.body?.briefRevision === savedBrief.revision &&
+                  result.body.briefProcessing === "allowed" &&
+                  result.body.exclusions?.length === 0,
+              );
+            } else
+              requireCheck(
+                result.path === `contexts/${contextId}/generation-quote`,
+              );
             const units = BigInt(ticket.units);
             requireCheck(approved + units <= maximum);
             await page
@@ -280,6 +469,7 @@ it.skipIf(!selected)(
                 (await button(submit).isDisabled()),
             );
             await scope();
+            await verifyDefault();
             requireCheck(Date.parse(ticket.expiresAt) > Date.now());
             approved += units;
             await consent.check();
@@ -288,10 +478,18 @@ it.skipIf(!selected)(
               preparing ? /^briefs\/[^/]+\/preparations$/ : /^runs$/,
             );
             requireCheck(
-              sent.body?.quoteId === ticket.quoteId &&
+              sent.path ===
+                (preparing
+                  ? `briefs/${savedBrief?.id}/preparations`
+                  : "runs") &&
+                sent.body?.quoteId === ticket.quoteId &&
                 sent.body.operationId === ticket.operationId &&
                 sent.body.consent === true,
             );
+            z.object({
+              operationId: z.literal(ticket.operationId),
+              purpose: z.literal(preparing ? "prepare" : "full"),
+            }).parse(sent.json);
             return ticket.operationId;
           }
           record("Sign in and select the staging workspace");
@@ -335,16 +533,23 @@ it.skipIf(!selected)(
           const { modes } = z
             .object({ available: z.literal(true), modes: z.array(z.string()) })
             .parse(capabilities.json);
-          requireCheck(modes.includes(mode));
-          await control("radio", "Brand + examples").check();
+          requireCheck(
+            modes.includes(mode) &&
+              new Set(modes).size === modes.length &&
+              modes.every((m) => m === mode || m === "brand_only"),
+          );
+          await verifyDefault();
+          const choice = control("radio", "Brand + examples");
+          await choice.check();
+          requireCheck(await choice.isChecked());
           for (const [field, text] of Object.entries({
-            Audience: "Busy teams writing short public updates",
-            Topic: "Make one point clear in a team update",
-            Objective: "Offer one practical editing tip",
-            Takeaway: "Lead with the main point and avoid jargon",
+            Audience: "makers",
+            Topic: "work",
+            Objective: "inspire",
+            Takeaway: "start small",
           }))
             await control("textbox", field).fill(text);
-          const preparation = await purchase(true);
+          const preparation = await purchase();
           await button("Review sources").waitFor({ timeout: 210000 });
           const result = await action(
             "Review sources",
@@ -352,11 +557,13 @@ it.skipIf(!selected)(
           );
           const review = preview.parse(result.json);
           examples = review.examples.length;
+          checkSource(review.brief, approvedSource);
+          checkExamples(review.examples, approvedSource.platform);
           requireCheck(
             review.brief.workspaceId === workspaceId &&
-              review.examples.every(
-                (e) => e.platform === review.brief.platform,
-              ),
+              review.brief.id === savedBrief?.id &&
+              review.brief.revision === savedBrief.revision &&
+              review.previewId === `preview-${preparation}`,
           );
           await button("Confirm sources").waitFor();
           requireCheck(
@@ -364,8 +571,30 @@ it.skipIf(!selected)(
               .getByText("Examples for inspiration", { exact: true })
               .count()) === 1,
           );
-          await action("Confirm sources", /^contexts\/[^/]+\/confirm$/);
-          const run = await purchase(false);
+          for (const [index, example] of review.examples.entries()) {
+            requireCheck(
+              (await page.getByText(example.body, { exact: true }).count()) >=
+                1 &&
+                !(await control(
+                  "checkbox",
+                  `Exclude example ${index + 1}`,
+                ).isChecked()),
+            );
+          }
+          const confirmed = await action(
+            "Confirm sources",
+            /^contexts\/[^/]+\/confirm$/,
+          );
+          const { contextId } = z
+            .object({ contextId: z.uuid() })
+            .parse(confirmed.json);
+          requireCheck(
+            confirmed.path === `contexts/${review.previewId}/confirm` &&
+              confirmed.body?.signature === review.signature &&
+              confirmed.body.confirmed === true &&
+              confirmed.body.operationId === contextId,
+          );
+          const run = await purchase(contextId);
           record("Three independently checked posts");
           await button("Select post 1").waitFor({ timeout: 510000 });
           requireCheck(
@@ -376,6 +605,7 @@ it.skipIf(!selected)(
           const state = z
             .object({
               operationId: z.literal(run),
+              setId: z.literal(run),
               purpose: z.literal("full"),
               phase: z.literal("completed"),
               checks: z.record(z.string(), z.string()),
@@ -403,7 +633,22 @@ it.skipIf(!selected)(
           }
           const first = state.variants.find((v) => v.slot === 1);
           requireCheck(first);
-          await action("Select post 1", /^draft-sets\/[^/]+\/selection$/);
+          const selectedPost = await action(
+            "Select post 1",
+            /^draft-sets\/[^/]+\/selection$/,
+          );
+          const selectedHead = selection
+            .extend({
+              setId: z.literal(state.setId),
+              selection: selection.extend({ version: z.int().positive() }),
+            })
+            .parse(selectedPost.json);
+          requireCheck(
+            selectedHead.revisionId === first.revisionId &&
+              selectedHead.variantId === first.variantId &&
+              selectedHead.selection.revisionId === first.revisionId &&
+              selectedHead.selection.variantId === first.variantId,
+          );
           const accepted = await action(
             "Accept revision",
             /^revisions\/[^/]+\/accept$/,
@@ -430,7 +675,9 @@ it.skipIf(!selected)(
           await scope();
           const saved = selection
             .extend({
-              selection,
+              selection: selection.extend({
+                version: z.literal(selectedHead.selection.version),
+              }),
               accepted: z.literal(true),
               body: z.string(),
               validation: z.object({ state: z.literal("valid") }),
@@ -477,6 +724,10 @@ it.skipIf(!selected)(
         join(output, "result.json"),
         JSON.stringify({
           completedAt: new Date().toISOString(),
+          // These labels are supplied by the release operator, never inferred
+          // from a signed-in browser or copied from request bodies.
+          operatorEvidence: approval,
+          platform: approvedSource.platform,
           mode,
           steps,
           statuses,
