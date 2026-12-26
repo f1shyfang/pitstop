@@ -75,6 +75,7 @@ function transport(mode = "normal") {
   const patches: RequestInit[] = [];
   const refresh = Promise.withResolvers<void>();
   let boot = 0;
+  let joinedAt = "2026-01-01T00:00:00.000Z";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -82,7 +83,13 @@ function transport(mode = "normal") {
       if (path === "/api/identity/bootstrap") {
         if (++boot > 1 && mode === "delayed confirmation")
           await refresh.promise;
-        if (boot === 2 && mode === "unavailable") return reply(null, 503);
+        if (boot === 2 && mode === "unavailable")
+          return new Response("<html>Unavailable</html>", { status: 503 });
+        if (mode === "rejoined")
+          joinedAt =
+            boot === 2
+              ? "2026-02-01T00:00:00.000Z"
+              : "2026-01-01T00:00:00.000Z";
         if (boot === 2 && mode === "denied") return reply(null, 403);
         return reply({
           actor: {
@@ -97,10 +104,7 @@ function transport(mode = "normal") {
             id,
             name: id === workspace ? name : "Other workspace",
             role: boot === 2 && mode === "demoted" ? "member" : "owner",
-            joinedAt:
-              boot === 2 && mode === "rejoined"
-                ? "2026-02-01T00:00:00.000Z"
-                : "2026-01-01T00:00:00.000Z",
+            joinedAt,
           })),
           selectedWorkspaceId: selected,
           preferenceVersion: 1,
@@ -113,7 +117,12 @@ function transport(mode = "normal") {
       }
       if (path.endsWith(`/workspaces/${other}`))
         return reply({
-          workspace: { id: other, name: "Other workspace", role: "owner" },
+          workspace: {
+            id: other,
+            name: "Other workspace",
+            role: "owner",
+            joinedAt,
+          },
           version: 1,
         });
       if (path.endsWith(`/workspaces/${workspace}`)) {
@@ -125,17 +134,28 @@ function transport(mode = "normal") {
               release = resolve;
             });
           if (mode === "rejected") return reply(null, 409);
-          if (mode === "unknown" || mode === "inconsistent")
+          if (
+            mode === "unknown" ||
+            mode === "inconsistent" ||
+            mode === "rejoined during reload"
+          )
             throw new Error("Lost request");
           name = input.name;
           version = input.version + 1;
           if (mode === "lost") throw Error("Controlled committed loss");
           return reply({
-            workspace: { id: workspace, name, role: "owner" },
+            workspace: {
+              id: workspace,
+              name,
+              role: "owner",
+              joinedAt: "2025-06-15T00:00:00.000Z",
+            },
             version,
           });
         }
         reads++;
+        if (mode === "rejoined during reload" && reads === 2)
+          joinedAt = "2026-05-01T00:00:00.000Z";
         if (mode === "reload failure" && reads === 2) return reply(null, 503);
         if (mode === "inconsistent" && reads === 2) name = "Contradictory";
         if (mode === "stale" && reads === 2) version--;
@@ -143,7 +163,7 @@ function transport(mode = "normal") {
           return reply({ workspace: { name, role: "owner" }, version });
         if (mode === "initial failure" && reads === 1) return reply(null, 500);
         return reply({
-          workspace: { id: workspace, name, role: "owner" },
+          workspace: { id: workspace, name, role: "owner", joinedAt },
           version,
         });
       }
@@ -154,6 +174,7 @@ function transport(mode = "normal") {
     patches,
     release: (r: Response) => release(r),
     reads: () => reads,
+    bootstraps: () => boot,
     refresh: () => refresh.resolve(),
   };
 }
@@ -412,6 +433,23 @@ describe("Workspace rename across actual generation changes", () => {
 });
 
 describe("Workspace rename scope recovery", () => {
+  it("drops a pending draft when a detail read detects a rejoin before bootstrap", async () => {
+    const f = await mountedEdit("rejoined during reload");
+    await waitFor(() => expect(pending()).toBeTruthy());
+    fireEvent.click(control("Reload current workspace name"));
+    await waitFor(() => expect(f.bootstraps()).toBe(2));
+    await waitFor(() =>
+      expect(control("Rename")).toHaveProperty("disabled", false),
+    );
+    expect(f.reads()).toBe(3);
+    expect(pending()).toBeNull();
+    expect(screen.queryByDisplayValue("Proposed")).toBeNull();
+    expect(screen.queryByText("Use current version for this draft")).toBeNull();
+    fireEvent.click(control("Rename"));
+    expect(input()).toHaveProperty("value", "Current workspace");
+    expect(f.patches).toHaveLength(1);
+    expect(f.notify).not.toHaveBeenCalled();
+  });
   it.each(["actor", "denied", "demoted", "rejoined", "session"])(
     "retires the old draft after %s changes access",
     async (mode) => {

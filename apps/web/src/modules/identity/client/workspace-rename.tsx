@@ -23,11 +23,19 @@ function validName(value: string) {
     )
   );
 }
-function readDetail(value: unknown, id: string): WorkspaceDetail {
+function readDetail(
+  value: unknown,
+  id: string,
+): WorkspaceDetail & { joinedAt: unknown } {
   if (!value || typeof value !== "object")
     throw Error("Invalid workspace detail");
   const result = value as {
-    workspace?: { id?: unknown; name?: unknown; role?: unknown };
+    workspace?: {
+      id?: unknown;
+      name?: unknown;
+      role?: unknown;
+      joinedAt?: unknown;
+    };
     version?: unknown;
   };
   if (
@@ -43,6 +51,7 @@ function readDetail(value: unknown, id: string): WorkspaceDetail {
     name: result.workspace.name,
     version: Number(result.version),
     role: result.workspace.role,
+    joinedAt: result.workspace.joinedAt,
   };
 }
 export function WorkspaceRename({
@@ -136,6 +145,16 @@ function ScopedWorkspaceRename({
         id,
       );
       if (!current() || controller.signal.aborted) return;
+      // GET carries the actual membership date. PATCH currently returns
+      // workspace creation time, so only use this check on detail reads.
+      if (!joinedAt || result.joinedAt !== joinedAt) {
+        remember({});
+        setError(
+          "Workspace membership could not be verified. Reload the current workspace.",
+        );
+        await latest.current.identity.refresh("resource-denied");
+        return;
+      }
       const prior = memory.current;
       if (result.role === "member") {
         remember({ detail: result });
@@ -172,7 +191,7 @@ function ScopedWorkspaceRename({
         if (current()) setLoading(false);
       }
     }
-  }, [id, current, memory, remember]);
+  }, [id, current, memory, remember, joinedAt]);
   useEffect(() => {
     mounted.current = true;
     void load();

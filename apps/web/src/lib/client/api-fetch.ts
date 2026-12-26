@@ -36,16 +36,28 @@ export async function apiFetch<T>(
       throw new NetworkError(cause.message, { cause });
     throw cause;
   }
-  const envelope = (await response.json()) as ApiSuccess<T> | ApiFailure;
-  if (!response.ok || "error" in envelope) {
+  // Proxies may send HTML or an empty body during an outage. Keep the HTTP
+  // status authoritative without surfacing arbitrary response text.
+  const envelope = (await response.json().catch((cause: unknown) => {
+    if (response.ok) throw cause;
+    return null;
+  })) as ApiSuccess<T> | ApiFailure | null;
+  if (
+    !envelope ||
+    typeof envelope !== "object" ||
+    !response.ok ||
+    "error" in envelope
+  ) {
     const error =
-      "error" in envelope
+      envelope && typeof envelope === "object" && "error" in envelope
         ? envelope.error
-        : {
-            code: "INTERNAL_ERROR",
-            message: "The request could not be completed.",
-            fields: undefined as Record<string, string> | undefined,
-          };
+        : null;
+    if (typeof error?.code !== "string" || typeof error.message !== "string")
+      throw new ApiError(
+        "INTERNAL_ERROR",
+        "The request could not be completed.",
+        response.status,
+      );
     throw new ApiError(
       error.code,
       error.message,

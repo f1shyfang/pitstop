@@ -1199,7 +1199,10 @@ describe("Workspace rename recovery", () => {
     await act(async () =>
       requests[0].resolve(
         jsonResponse({
-          workspace: { id: "workspace-a", role: "member", name: "Initial" },
+          workspace: {
+            ...workspaceRow("workspace-a", "Initial"),
+            role: "member",
+          },
           version: 7,
         }),
       ),
