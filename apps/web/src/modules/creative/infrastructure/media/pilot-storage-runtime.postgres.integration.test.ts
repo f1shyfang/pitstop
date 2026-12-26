@@ -9,7 +9,10 @@ import {
   POST as postCustomAttachment,
 } from "@/app/api/creative/creatives/[creativeId]/variants/[variantId]/custom-attachment/route";
 import { POST as saveVariant } from "@/app/api/workspaces/[workspaceId]/creative/creatives/[creativeId]/variants/route";
-import { POST as createCreative } from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
+import {
+  POST as createCreative,
+  GET as listCreatives,
+} from "@/app/api/workspaces/[workspaceId]/creative/creatives/route";
 import { POST as reviewPersona } from "@/app/api/workspaces/[workspaceId]/creative/personas/[personaId]/base-review/route";
 import {
   DELETE as archivePersona,
@@ -643,6 +646,71 @@ describe.skipIf(!nativeUrl)(
         { params: Promise.resolve({ personaId: otherId }) },
       );
       expect(foreignReview.status).toBe(400);
+    });
+    it("paginates the filtered Studio Library across microsecond and UUID ties, including old cursors", async () => {
+      const scope = await workspace();
+      // These historical UUIDs intentionally lack RFC version and variant bits.
+      const ids = [1, 3, 2].map(
+        (id) => `00000000-0000-0000-0000-00000000000${id}`,
+      );
+      for (const [index, id] of ids.entries())
+        await client`INSERT INTO creative_creatives(id,workspace_id,created_by,updated_by,title,format_key,mode_key,created_at)
+          VALUES(${id},${scope.id},${scope.actorId},${scope.actorId},'Launch','ai','ai:image',
+            timestamptz '2026-12-15T01:01:01.123001Z' + ${index === 0 ? 1 : 0} * interval '1 microsecond')`;
+      await client`INSERT INTO creative_creatives(workspace_id,created_by,updated_by,title,format_key,mode_key)
+        VALUES (${scope.id},${scope.actorId},${scope.actorId},'Launch','ai','ai:video'),
+               (${scope.id},${scope.actorId},${scope.actorId},'Different','ai','ai:image')`;
+      const page = async (cursor = "") => {
+        const response = await listCreatives(
+          scope.request(
+            `creatives?kind=image&search=launch&limit=1${cursor ? `&cursor=${cursor}` : ""}`,
+          ),
+        );
+        expect(response.status).toBe(200);
+        return (await response.json()).data;
+      };
+      const first = await page();
+      expect(first.creatives).toMatchObject([
+        { id: ids[0], createdAt: "2026-12-15T01:01:01.123Z" },
+      ]);
+      expect(first.nextCursor).toBeTruthy();
+      expect(
+        JSON.parse(Buffer.from(first.nextCursor, "base64url").toString()),
+      ).toEqual({
+        id: ids[0],
+        createdAt: "2026-12-15T01:01:01.123002Z",
+      });
+      const second = await page(first.nextCursor);
+      expect(second.creatives).toMatchObject([{ id: ids[1] }]);
+      expect(second.nextCursor).toBeTruthy();
+      const last = await page(second.nextCursor);
+      expect(last.creatives).toMatchObject([{ id: ids[2] }]);
+      expect(last.nextCursor).toBeNull();
+      const oldCursor = Buffer.from(
+        JSON.stringify({
+          createdAt: first.creatives[0].createdAt,
+          id: first.creatives[0].id,
+        }),
+      ).toString("base64url");
+      expect(await page(oldCursor)).toEqual(second);
+    });
+    it("rejects malformed Studio Library cursors before SQL", async () => {
+      const scope = await workspace();
+      const token = (id: string, createdAt = "2026-12-15T01:01:01.123Z") =>
+        Buffer.from(JSON.stringify({ id, createdAt })).toString("base64url");
+      for (const cursor of [
+        token("-".repeat(36)),
+        token(randomUUID(), "0000-01-01T00:00:00.000Z"),
+        token(randomUUID(), "2026-02-31T00:00:00.123Z"),
+        `${token(randomUUID())}!`,
+        "",
+      ]) {
+        const response = await listCreatives(
+          scope.request(`creatives?cursor=${cursor}`),
+        );
+        expect(response.status).toBe(400);
+        expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+      }
     });
     it("paginates active persona drafts across microsecond and ID ties and rejects malformed cursors", async () => {
       const scope = await workspace();
