@@ -1060,11 +1060,11 @@ export async function insertTouchpointBatch(input: {
         );
       }
       if (existing) {
-        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}+interval '8 days'
+        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}::timestamptz+interval '8 days'
           WHERE workspace_id=${input.context.workspaceId} AND id=${existing.id}`;
       } else {
         await sql`INSERT INTO performance_touchpoints(workspace_id,source_id,source_event_id,revision,payload_hash,namespace_id,token_hash,placement_id,clicked_at,consent_generation,expires_at)
-          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}+interval '8 days')`;
+          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}::timestamptz+interval '8 days')`;
       }
       await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
         VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
