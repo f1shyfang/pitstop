@@ -534,3 +534,24 @@ describe("Billing Identity runtime adapter with a PostgreSQL engine", () => {
     });
   });
 });
+
+it("never permits an unissued social reconciliation context to bypass membership", async () => {
+  const { socialBillingIdentity } = await import("./identity-runtime");
+  const execute = vi.fn();
+  const id = {
+    workspaceId,
+    actorId,
+    operationId: crypto.randomUUID(),
+    reservationId: crypto.randomUUID(),
+    evidenceId: crypto.randomUUID(),
+  };
+  await expect(
+    socialBillingIdentity({ execute } as unknown as AppTx, {
+      kind: "settle",
+      id,
+      proof:
+        id as import("@/lib/jobs/social-reconciliation").SocialReconciliation,
+    }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(execute).not.toHaveBeenCalled();
+});
