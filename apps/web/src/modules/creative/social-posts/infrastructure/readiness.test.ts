@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { checkSocialStorage, socialHealth } from "./readiness";
@@ -58,6 +59,32 @@ describe("social health evidence", () => {
       "rag",
     ]);
     expect(await socialHealth(tx, "a", "v", now)).toBeNull();
+  });
+  it("rejects invalid clock readings and ages outside the worker interval range", async () => {
+    execute.mockResolvedValue([row]);
+    expect(await socialHealth(tx, "a", "v", Number.NaN)).toBeNull();
+    vi.stubEnv("SOCIAL_HEALTH_MAX_AGE_SECONDS", "2147483648");
+    await expect(socialHealth(tx, "a", "v", now)).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+  it("requires the publication and recovery storage as well as the source store", async () => {
+    execute.mockResolvedValueOnce([]);
+    await checkSocialStorage(tx);
+    const query = new PgDialect().sqlToQuery(execute.mock.calls[0][0]).sql;
+    for (const table of [
+      "brief_versions",
+      "draft_sets",
+      "validations",
+      "acceptances",
+      "replay_tombstones",
+      "delivery_attempts",
+      "text_operations",
+      "cleanup",
+    ])
+      expect(query).toContain(`FROM creative_social_${table}`);
+    expect(query.trim()).toMatch(/LIMIT 0$/);
   });
   it("refuses unconfigured health and unreachable storage", async () => {
     vi.stubEnv("SOCIAL_HEALTH_MAX_AGE_SECONDS", "");

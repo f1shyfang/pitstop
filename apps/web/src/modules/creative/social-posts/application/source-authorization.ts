@@ -103,8 +103,15 @@ export async function guardedLive(
   policy: SourcePolicy,
   now: number,
   admission: boolean,
-  operationId?: string,
-  candidates?: readonly Omit<Example, "relevant">[],
+  {
+    operationId,
+    candidates,
+    revisionId,
+  }: {
+    operationId?: string;
+    candidates?: readonly Omit<Example, "relevant">[];
+    revisionId?: string;
+  } = {},
 ): Promise<LiveContext> {
   const { workspaceId } = access;
   const { brief, mode } = input;
@@ -117,10 +124,19 @@ export async function guardedLive(
   if (admission && input.use !== "generation")
     throw new SocialPostError("CONTEXT_USE_MISMATCH");
   const versions = sourceVersions(access, policy);
+  // A saved revision keeps its original validation manifest until a required
+  // policy change. Never apply this exception to a paid command or preview.
+  const historical =
+    revisionId &&
+    !operationId &&
+    !admission &&
+    "signature" in input &&
+    (access.permission === "read" || access.permission === "write");
   if (
     input.bindingVersion !== versions.bindingVersion ||
     input.policyVersion !== versions.policyVersion ||
-    input.modelManifestVersion !== versions.modelManifestVersion ||
+    (!historical &&
+      input.modelManifestVersion !== versions.modelManifestVersion) ||
     input.stagePlanVersion !== versions.stagePlanVersion
   )
     stale();
@@ -170,6 +186,10 @@ export async function guardedLive(
     lineageQuarantined: false,
   };
   if ("signature" in input) assertLive(input, live, now, admission);
+  if (historical && revisionId) {
+    const { revision } = await loadRevision(tx, workspaceId, revisionId, true);
+    same(revision.context, input);
+  }
   return live;
 }
 
@@ -232,14 +252,45 @@ export async function recoveryTarget(
     old.examples.map(strip),
     "candidates" in input ? input.candidates : input.examples.map(strip),
   );
-  // Changed facts can be recovered only while their sources remain permitted.
+  // The profile guard also fences the append-only owner decision history.
+  // A later approval cannot clear an intervening denial or missing source.
+  const history: { id: string; start: number; end: number }[] = [];
   for (const [refs, states] of [
     [old.facts, live.facts],
     [old.rules, live.rules],
   ] as const) {
-    for (const { ref } of refs)
-      if (!states.some((s) => s.ref.id === ref.id && s.permitted))
-        throw new SocialPostError("SOURCE_QUARANTINED");
+    for (const { ref } of refs) {
+      const currentRef = states.find(
+        (s) => s.ref.id === ref.id && s.permitted,
+      )?.ref;
+      if (!currentRef) throw new SocialPostError("SOURCE_QUARANTINED");
+      const start = Number(ref.permissionVersion),
+        end = Number(currentRef.permissionVersion);
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 1 ||
+        end < start
+      )
+        stale();
+      if (start !== end) history.push({ id: ref.id, start, end });
+      else same(currentRef, ref);
+    }
+  }
+  if (history.length) {
+    const { brandId, productId, speakerId } = old.brief.subject;
+    const [lost] = await tx.execute(sql`
+    SELECT 1 FROM jsonb_to_recordset(${JSON.stringify(history)}::text::jsonb)
+      AS source(id text, "start" int, "end" int)
+    WHERE (SELECT count(*) FROM brand_social_attestations a
+     WHERE a.workspace_id=${workspaceId} AND a.profile_id=${brandId} AND a.source_id=source.id
+       AND a.platform=${old.brief.platform} AND a.brief_id IS NULL
+       AND a.product_id IS NOT DISTINCT FROM ${productId}::uuid
+       AND a.speaker_id IS NOT DISTINCT FROM ${speakerId}::text
+       AND a.permission_version BETWEEN source."start" AND source."end"
+       AND a.status='confirmed' AND a.processing='allowed' AND a.public_output='allowed'
+    ) <> source."end" - source."start" + 1 LIMIT 1`);
+    if (lost) throw new SocialPostError("SOURCE_QUARANTINED");
   }
   return current;
 }
@@ -254,7 +305,9 @@ export async function authorizeSocialContext(
   revisionId?: string,
 ) {
   const current = await currentAccess(tx, access, admission);
-  const live = await guardedLive(tx, current, context, policy, now, admission);
+  const live = await guardedLive(tx, current, context, policy, now, admission, {
+    revisionId,
+  });
   const saved = await loadContext(tx, current.workspaceId, context.id, true);
   if (
     saved.stage !== ("signature" in context ? "confirmed" : "preview") ||
@@ -319,9 +372,22 @@ export async function authorizeOperationSource(
     })
   )
     stale();
-  const admission =
+  let admission =
     access.permission === "generate" &&
     (work.purpose === "full" || work.purpose === "refine");
+  if (admission && binding.reservationId) {
+    // The first committed generator intent fixes the admitted brief. Later
+    // checks must still revalidate all live source rights and the target.
+    const [submitted] = await tx.execute(sql`
+      SELECT 1 FROM creative_social_text_operations
+      WHERE workspace_id=${workspaceId} AND actor_id=${actorId} AND operation_id=${operationId}
+       AND reservation_id=${binding.reservationId} AND request->>'inputHash'=${binding.inputHash}
+       AND state->>'phase' IN ('generating','validating','completed')
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements(state->'admitted') step
+         WHERE step->>'step'=${`generator:${work.purpose}`}
+           AND step->>'outcome' IN ('submission_intent','response','known_invalid_response'))`);
+    admission = !submitted;
+  }
   const live = await guardedLive(
     tx,
     access,
@@ -329,8 +395,7 @@ export async function authorizeOperationSource(
     policy,
     Date.now(),
     admission,
-    operationId,
-    candidates,
+    { operationId, candidates },
   );
   const locked = await loadOperationSource(tx, id, true);
   same(locked.work, work);
@@ -353,18 +418,33 @@ export async function authorizeOperationSource(
     const [parent] =
       await tx.execute(sql`SELECT 1 FROM creative_social_revisions r
       JOIN creative_social_draft_sets d ON r.set_id=d.set_id AND r.workspace_id=d.workspace_id
+      JOIN creative_social_revisions child ON child.workspace_id=r.workspace_id
+        AND child.parent_id=r.revision_id AND child.variant_id=r.variant_id AND child.set_id=r.set_id
+      JOIN creative_social_text_operations job ON job.workspace_id=r.workspace_id
+        AND job.actor_id=child.actor_id AND job.operation_id=${operationId}
       WHERE r.workspace_id=${workspaceId} AND r.revision_id=${work.revisionId} AND r.set_id=${work.setId}
         AND d.archived_at IS NULL AND r.variant_id=${work.variantId} AND r.body=${work.refinement.parentText}
-        AND r.context_id=${context.id} FOR SHARE OF r,d`);
+        AND r.context_id=${context.id} AND child.context_id=r.context_id AND child.is_head
+        AND child.origin='generated' AND child.actor_id=${actorId}
+        AND job.reservation_id=${binding.reservationId} AND job.request->>'inputHash'=${binding.inputHash}
+        AND job.state->>'phase'='completed' AND job.result->'variants'->0->>'revisionId'=child.revision_id
+        AND job.result->'variants'->0->>'text'=child.body
+        AND job.result->'variants'->0->>'slot'=${String(work.refinement.slot)}
+      FOR SHARE OF r,d,child,job`);
     if (!parent) stale();
   } else if (work.purpose === "refine" || work.purpose === "validate") {
-    const { revision } = await loadRevision(
+    const { revision, selection } = await loadRevision(
       tx,
       workspaceId,
       work.revisionId,
       true,
     );
     same(revision.context, context);
+    if (
+      access.permission === "generate" &&
+      selection.version !== work.expectedSelectionVersion
+    )
+      stale();
     if (work.purpose === "refine") {
       if (
         revision.variantId !== work.variantId ||
