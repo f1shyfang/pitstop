@@ -11,6 +11,10 @@ import type { AppDb } from "@/lib/db";
 import * as schemaExports from "@/lib/db/schema";
 import { updateActorPreferences } from "@/modules/identity/application/preferences";
 import { userId } from "@/modules/identity/domain/ids";
+import {
+  identityNativeTarget,
+  migrateIdentitySchema,
+} from "@/modules/identity/infrastructure/identity-native.test-fixture";
 
 vi.mock("server-only", () => ({}));
 
@@ -155,7 +159,7 @@ function startBeforeDeadline<T>(
   return operation();
 }
 
-function installSocketGuard() {
+function installSocketGuard(allowedPort = 55432) {
   const descriptor = Object.getOwnPropertyDescriptor(
     net.Socket.prototype,
     "connect",
@@ -188,7 +192,7 @@ function installSocketGuard() {
         port = first;
         host = second;
       }
-      if (host !== "127.0.0.1" || port !== 55432)
+      if (host !== "127.0.0.1" || port !== allowedPort)
         throw new Error(
           "Identity preference socket guard blocked a non-target socket",
         );
@@ -255,6 +259,28 @@ describe("Identity actor preference native target guards", () => {
     ).toThrow("target URL is invalid");
   });
 
+  it("rejects ambiguous, unallocated and application targets before connecting", () => {
+    const raw = "postgres://owner@127.0.0.1:55433/test_identity";
+    const env = { IDENTITY_CANONICAL_TEST_DATABASE_URL: raw };
+    for (const key of [
+      configKeys.optIn,
+      "SLOWLANE_IDENTITY_NOOP_DATABASE_URL",
+      "SLOWLANE_TEST_IDENTITY_PROVENANCE_DATABASE_URL_UNPOOLED",
+      "TEST_DATABASE_URL",
+      "TEST_DATABASE_URL_UNPOOLED",
+    ])
+      expect(() => identityNativeTarget({ ...env, [key]: raw })).toThrow(
+        "single dedicated test target",
+      );
+    expect(() => identityNativeTarget(env)).toThrow("allocation manifest");
+    expect(() =>
+      identityNativeTarget({
+        ...env,
+        DATABASE_URL: raw.replace("127.0.0.1", "localhost"),
+      }),
+    ).toThrow("application databases");
+  });
+
   it("resolves pinned inputs from the repository root", async () => {
     const lockfile = await readFile(new URL("pnpm-lock.yaml", repositoryRoot));
     const rootPackage = await readFile(new URL("package.json", repositoryRoot));
@@ -311,9 +337,11 @@ const pinnedInputHashes: Record<string, string> = {
     "95f9f9626f34af1d81bd19fd1de1c7e5a146e0a7ba813fc34e56170213b84131",
 };
 
+const canonicalTarget = identityNativeTarget();
 const nativeOptIn = process.env[configKeys.optIn] === "1";
 const nativeUrl = process.env[configKeys.url];
-const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
+const enabled = Boolean(canonicalTarget || (nativeOptIn && nativeUrl));
+const native = describe.skipIf(!enabled)(
   "Identity actor preferences on guarded native PostgreSQL",
   () => {
     const runId = randomUUID().replaceAll("-", "");
@@ -327,6 +355,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
       second: `idprefs-${runId}-second`,
     };
 
+    const database = canonicalTarget?.database ?? targetName;
+    const role = canonicalTarget?.role ?? targetRole;
     let config: NativeConfig | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
     let seed: ReturnType<typeof postgres> | undefined;
@@ -355,9 +385,10 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
       withOwnedSearchPath = true,
       statementTimeout = 15_000,
     ) {
-      if (!config)
+      const url = canonicalTarget?.url ?? config?.url;
+      if (!url)
         throw new Error("Native Identity preference target is unconfigured");
-      const client = postgres(config.url.toString(), {
+      const client = postgres(url.toString(), {
         max,
         prepare: false,
         connect_timeout: 10,
@@ -633,8 +664,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         const observed = activities.filter(
           (row) =>
             row.pid > 0 &&
-            row.datname === targetName &&
-            row.usename === targetRole &&
+            row.datname === database &&
+            row.usename === role &&
             names.includes(row.application_name) &&
             typeof row.backend_start === "string" &&
             row.wait_event_type === "Lock" &&
@@ -644,8 +675,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         );
         if (
           blocker &&
-          blocker.datname === targetName &&
-          blocker.usename === targetRole &&
+          blocker.datname === database &&
+          blocker.usename === role &&
           blocker.application_name === blockerName &&
           blocker.backend_start === blockerBackendStart &&
           typeof blocker.query === "string" &&
@@ -681,8 +712,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         const intermediate = rowsByPid.get(pid);
         if (
           !intermediate ||
-          intermediate.datname !== targetName ||
-          intermediate.usename !== targetRole ||
+          intermediate.datname !== database ||
+          intermediate.usename !== role ||
           ![appNames.first, appNames.second].includes(
             intermediate.application_name,
           ) ||
@@ -727,8 +758,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
       if (
         !candidate ||
         candidate.pid <= 0 ||
-        candidate.datname !== targetName ||
-        candidate.usename !== targetRole ||
+        candidate.datname !== database ||
+        candidate.usename !== role ||
         candidate.application_name !== applicationName ||
         typeof candidate.backend_start !== "string" ||
         typeof candidate.query !== "string" ||
@@ -751,8 +782,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
       );
       if (
         !rechecked ||
-        rechecked.datname !== targetName ||
-        rechecked.usename !== targetRole ||
+        rechecked.datname !== database ||
+        rechecked.usename !== role ||
         rechecked.application_name !== applicationName ||
         rechecked.backend_start !== candidate.backend_start ||
         rechecked.query !== candidate.query
@@ -782,19 +813,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         );
     }
 
-    beforeAll(async () => {
-      config = validateNativeConfig(process.env);
-      await assertPinnedInputs();
-      overallWorkDeadline = performance.now() + 180_000;
-      priorFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-      socketGuard = installSocketGuard();
-      globalThis.fetch = async () => {
-        outboundCalls += 1;
-        throw new Error("Unexpected outbound HTTP blocked by Identity fixture");
-      };
-      fetchPatched = true;
-      admin = makeClient(appNames.admin, 1, false, 2_000);
-      const fixtureAdmin = admin;
+    async function attestLegacy(fixtureAdmin: ReturnType<typeof postgres>) {
+      if (!config) throw new Error("Missing Identity preference target");
       const [identity] = await runBeforeDeadline(
         () => fixtureAdmin`
         select current_database() as database_name,
@@ -836,15 +856,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         throw new Error(
           "Fresh Identity preference target profile did not match attestation",
         );
-
-      await runBeforeDeadline(
-        () => fixtureAdmin.unsafe(`create schema "${ownedSchema}"`),
-        "owned Identity preference schema creation",
-        overallWorkDeadline,
-        3_000,
-      );
-      schemaCreated = true;
-      seed = makeClient(appNames.seed);
+    }
+    async function migrateLegacy() {
       for (const [name, expectedHash] of Object.entries(migrationHashes)) {
         const canonical = await readFile(new URL(name, migrationRoot));
         if (
@@ -873,6 +886,45 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         }
         await runMigration(adapted);
       }
+    }
+    beforeAll(async () => {
+      if (!canonicalTarget) {
+        config = validateNativeConfig(process.env);
+        await assertPinnedInputs();
+      }
+      overallWorkDeadline = performance.now() + 180_000;
+      priorFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+      socketGuard = installSocketGuard(
+        canonicalTarget ? Number(canonicalTarget.url.port) : 55432,
+      );
+      globalThis.fetch = async () => {
+        outboundCalls += 1;
+        throw new Error("Unexpected outbound HTTP blocked by Identity fixture");
+      };
+      fetchPatched = true;
+      admin = makeClient(appNames.admin, 1, false, 2_000);
+      const fixtureAdmin = admin;
+      if (canonicalTarget)
+        await runWork(
+          () => canonicalTarget.attest(fixtureAdmin),
+          "attested Identity server and extensions",
+        );
+      else await attestLegacy(fixtureAdmin);
+      await runBeforeDeadline(
+        () => fixtureAdmin.unsafe(`create schema "${ownedSchema}"`),
+        "owned Identity preference schema creation",
+        overallWorkDeadline,
+        3_000,
+      );
+      schemaCreated = true;
+      seed = makeClient(appNames.seed);
+      const migrationClient = seed;
+      if (canonicalTarget)
+        await runWork(
+          () => migrateIdentitySchema(migrationClient, ownedSchema),
+          "Identity preference registered migrations",
+        );
+      else await migrateLegacy();
       observer = makeClient(appNames.observer, 1, true, 2_000);
       appClientOne = makeClient(appNames.first);
       appClientTwo = makeClient(appNames.second);

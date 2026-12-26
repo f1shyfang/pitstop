@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {
@@ -14,6 +16,7 @@ import {
   renewAdvertisingLease,
   reserveAdvertisingStep,
 } from "./operations-repository";
+import { createAdvertisingCampaignWithPilotInTransaction } from "./pilot-campaign-lifecycle";
 import * as advertisingSchema from "./schema";
 
 const nativeUrl = process.env.TEST_DATABASE_URL;
@@ -24,7 +27,6 @@ let wid: string;
 let actor: string;
 const connection = "00000000-0000-4000-8000-000000000103";
 const account = "00000000-0000-4000-8000-000000000104";
-const campaign = "00000000-0000-4000-8000-000000000105";
 const review = "00000000-0000-4000-8000-000000000106";
 const operation = "00000000-0000-4000-8000-000000000107";
 
@@ -71,7 +73,7 @@ describe.skipIf(!enabled)(
       fixture = await openResearchFixture(nativeUrl);
       admin = fixture.client;
       schemaName = fixture.namespace;
-      const owner = await fixture.ownerFixture();
+      const owner = await fixture.ownerFixture({ includeAdvertising: true });
       wid = owner.workspaceId;
       actor = owner.actor.userId;
       const [identity] = await admin`SELECT current_database() AS name`;
@@ -91,25 +93,34 @@ describe.skipIf(!enabled)(
       });
       dbA = drizzle(clientA, { schema: { ...schema, ...advertisingSchema } });
       dbB = drizzle(clientB, { schema: { ...schema, ...advertisingSchema } });
-      const insertFixture = async (client: typeof clientA) =>
-        client.begin(async (tx) => {
-          await tx.unsafe(`SET LOCAL search_path TO ${schemaName}, public`);
-          await tx.unsafe(`
-        INSERT INTO advertising_connections (id, workspace_id, provider, provider_connection_subject, state)
-        VALUES ('${connection}', '${wid}', 'meta', 'native-operations', 'connected');
-        INSERT INTO advertising_accounts (id, workspace_id, connection_id, provider, external_account_id, name, currency, minor_unit_exponent, provider_timezone, state, verified_at)
-        VALUES ('${account}', '${wid}', '${connection}', 'meta', 'act_101', 'Test', 'USD', 2, 'UTC', 'connected', now());
-        INSERT INTO advertising_campaigns (id, workspace_id, account_id, name, lifecycle)
-        VALUES ('${campaign}', '${wid}', '${account}', 'Native test', 'submitting');
-        INSERT INTO advertising_reviews (id, workspace_id, campaign_id, actor_id, campaign_revision, canonical_snapshot, snapshot_hash, dependency_versions, expires_at, consumed_at)
-        VALUES ('${review}', '${wid}', '${campaign}', '${actor}', 1, '{}'::jsonb, repeat('a', 64), '{"advertisingExecution":{"accountRevision":1,"connectionRevision":1}}'::jsonb, now() + interval '10 minutes', now());
-        INSERT INTO advertising_operations (id, workspace_id, campaign_id, review_id, actor_id, request_key, request_hash, snapshot, snapshot_hash, account_revision, connection_revision, state)
-        VALUES ('${operation}', '${wid}', '${campaign}', '${review}', '${actor}', 'native-request-0001', repeat('b', 64), '{}'::jsonb, repeat('a', 64), 1, 1, 'queued');
-        INSERT INTO advertising_operation_steps (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
-        VALUES ('${wid}', '${operation}', 0, 'campaign', 'campaign:c1', repeat('c', 64), '{"ordinal":0}'::jsonb, 'prepared', 1);
-      `);
-        });
-      await insertFixture(clientA);
+      await admin`INSERT INTO advertising_connections (id, workspace_id, provider, provider_connection_subject, state)
+        VALUES (${connection}, ${wid}, 'meta', 'native-operations', 'connected')`;
+      await admin`INSERT INTO advertising_accounts (id, workspace_id, connection_id, provider, external_account_id, name, currency, minor_unit_exponent, provider_timezone, state, verified_at)
+        VALUES (${account}, ${wid}, ${connection}, 'meta', 'act_101', 'Test', 'USD', 2, 'UTC', 'connected', now())`;
+      const { id: campaign } = await withWorkspaceMutationInDb(
+        fixture.db,
+        owner.owner.actor,
+        wid,
+        "owner",
+        (tx, current) =>
+          createAdvertisingCampaignWithPilotInTransaction(
+            tx,
+            current,
+            randomUUID(),
+            { name: "Native test", accountId: account },
+          ),
+      );
+      // Seed the queued command after campaign creation and its allocation
+      // commit. The two clients claim and reserve through the real repository.
+      await admin.begin(async (tx) => {
+        await tx`UPDATE advertising_campaigns SET lifecycle = 'submitting' WHERE id = ${campaign} AND workspace_id = ${wid}`;
+        await tx`INSERT INTO advertising_reviews (id, workspace_id, campaign_id, actor_id, campaign_revision, canonical_snapshot, snapshot_hash, dependency_versions, expires_at, consumed_at)
+          VALUES (${review}, ${wid}, ${campaign}, ${actor}, 1, '{}'::jsonb, repeat('a', 64), '{"advertisingExecution":{"accountRevision":1,"connectionRevision":1}}'::jsonb, now() + interval '10 minutes', now())`;
+        await tx`INSERT INTO advertising_operations (id, workspace_id, campaign_id, review_id, actor_id, request_key, request_hash, snapshot, snapshot_hash, account_revision, connection_revision, state)
+          VALUES (${operation}, ${wid}, ${campaign}, ${review}, ${actor}, 'native-request-0001', repeat('b', 64), '{}'::jsonb, repeat('a', 64), 1, 1, 'queued')`;
+        await tx`INSERT INTO advertising_operation_steps (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
+          VALUES (${wid}, ${operation}, 0, 'campaign', ${`campaign:${campaign}`}, repeat('c', 64), '{"ordinal":0}'::jsonb, 'prepared', 1)`;
+      });
     }, 60_000);
 
     afterAll(async () => {
@@ -140,8 +151,10 @@ describe.skipIf(!enabled)(
       ]);
       const claimed = [a, b].filter(Boolean);
       expect(claimed).toHaveLength(1);
-      const winner = claimed[0]!;
-      const owner = winner.operation.leaseOwner as string;
+      const winner = a ?? b;
+      if (!winner) throw new Error("No worker claimed the operation");
+      const owner = a ? "worker-a" : "worker-b";
+      expect(winner.operation.leaseOwner).toBe(owner);
       const renewed = await transaction(
         owner === "worker-a" ? dbA : dbB,
         (tx) =>
@@ -205,6 +218,12 @@ describe.skipIf(!enabled)(
           }),
         ),
       ).rejects.toThrow(/owner authorization/);
+      const receipts = await admin`
+        SELECT r.effect, r.actor_id
+        FROM advertising_campaign_capacity_receipts r
+        JOIN advertising_operations o ON o.workspace_id = r.workspace_id AND o.campaign_id = r.campaign_id
+        WHERE o.workspace_id = ${wid} AND o.id = ${operation}`;
+      expect(receipts).toEqual([{ effect: "create", actor_id: actor }]);
     }, 60_000);
   },
 );

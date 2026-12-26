@@ -220,6 +220,19 @@ jobs:
             src/modules/billing/infrastructure/pilot-competitor-recovery.postgres.integration.test.ts \
             src/modules/billing/infrastructure/pilot-competitor-recovery-contract.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Intelligence terminal transactions, real lease expiry and rollback
+        if: matrix.suite == 'research'
+        timeout-minutes: 7
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          INTELLIGENCE_TERMINAL_SCHEMA_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$INTELLIGENCE_TERMINAL_SCHEMA_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Research and Planning canonical workflows and Billing scope regressions
         if: matrix.suite == 'research'
         timeout-minutes: 15
@@ -257,6 +270,19 @@ jobs:
             src/modules/publishing/infrastructure/calendar-read.postgres.integration.test.ts \
             src/modules/planning/infrastructure/campaign-lifecycle.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Advertising runner claims, late results and owner changes
+        if: matrix.suite == 'core'
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          test -n "$TEST_DATABASE_URL"
+          test -n "$TEST_DATABASE_NAME"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/operations-native.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Advertising draft edits, owner capacity and archive recovery
         if: matrix.suite == 'core'
         timeout-minutes: 4
@@ -270,6 +296,36 @@ jobs:
           pnpm --filter @repo/web exec vitest run \
             src/modules/advertising/infrastructure/pilot-campaign-capacity.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
+      - name: Advertising cancellation, remote stop and Publishing connection ownership
+        if: matrix.suite == 'core'
+        timeout-minutes: 6
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          ADVERTISING_STOP_NATIVE_REQUIRED: "true"
+          ADVERTISING_STOP_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_CONNECTION_NATIVE_REQUIRED: "true"
+          PILOT_CONNECTION_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PUBLISHING_CREDENTIAL_NATIVE_REQUIRED: "true"
+          PUBLISHING_CREDENTIAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          test -n "$ADVERTISING_STOP_TEST_DATABASE_URL"
+          test -n "$PILOT_CONNECTION_TEST_DATABASE_URL"
+          test -n "$PUBLISHING_CREDENTIAL_TEST_DATABASE_URL"
+          PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/repository-account-status.postgres.integration.test.ts \
+            src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts \
+            src/modules/advertising/infrastructure/stopping.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-publishing-connection.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/metrics-owner.postgres.integration.test.ts \
+            src/modules/publishing/infrastructure/pilot-connection-schema.postgres.integration.test.ts \
+            --maxWorkers=1 --no-file-parallelism --disableConsoleIntercept
       - name: Guido Pilot admission, cancellation and dataset access
         if: matrix.suite == 'core'
         timeout-minutes: 5
@@ -369,6 +425,32 @@ jobs:
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           src/modules/planning/infrastructure/brand-consumer.integration.test.ts
           --no-file-parallelism
+      - name: Identity actor preferences, membership, invitations and workspace recovery
+        if: matrix.suite == 'core'
+        timeout-minutes: 6
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          IDENTITY_CANONICAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_DELETION_CI_MAPPED_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          test -n "$IDENTITY_CANONICAL_TEST_DATABASE_URL"
+          CREATIVE_DELETION_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          export CREATIVE_DELETION_CI_SERVER_ADDRESS
+          CREATIVE_DELETION_CI_SERVER_IDENTITY="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'port',current_setting('port')::int,'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))")"
+          export CREATIVE_DELETION_CI_SERVER_IDENTITY
+          CREATIVE_DELETION_CI_EXTENSION_VERSIONS="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT json_object_agg(e.extname,e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname IN ('vector','pgcrypto') AND n.nspname='public'")"
+          export CREATIVE_DELETION_CI_EXTENSION_VERSIONS
+          IDENTITY_CANONICAL_POSTMASTER_START="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U brand_kit_ci -d test_brand_kit_ci -v ON_ERROR_STOP=1 -qAt -c "SELECT pg_postmaster_start_time()::text")"
+          export IDENTITY_CANONICAL_POSTMASTER_START
+          env -u TEST_DATABASE_URL -u TEST_DATABASE_URL_UNPOOLED pnpm --filter @repo/web exec vitest run \
+            src/modules/identity/infrastructure/native-postgres.integration.test.ts \
+            src/modules/identity/infrastructure/workspace-create-pilot.postgres.integration.test.ts \
+            src/modules/identity/infrastructure/workspace-create-pilot-failure.postgres.integration.test.ts \
+            src/modules/identity/application/actor-preferences.postgres.integration.test.ts \
+            src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts \
+            src/modules/identity/application/invitation-create.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Opt-in actual public website extractor acceptance
         if: ${{ matrix.suite == 'core' && !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
