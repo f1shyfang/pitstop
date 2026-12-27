@@ -54,3 +54,17 @@ it("requires an exact selection version for validation", () => {
       .success,
   ).toBe(true);
 });
+
+it("distinguishes clearing a brief field from omitting it or forging a version", () => {
+  expect(briefFieldsSchema.parse({ audience: null })).toEqual({
+    audience: null,
+  });
+  expect(briefFieldsSchema.parse({})).toEqual({});
+  for (const input of [
+    { topic: "" },
+    { revision: null },
+    { subject: { brandId: "id" } },
+    { actorId: null },
+  ])
+    expect(briefFieldsSchema.safeParse(input).success).toBe(false);
+});

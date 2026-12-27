@@ -164,6 +164,86 @@ describe.runIf(target && new URL(target).pathname === "/test_social_s")(
       ).toMatchObject({ headVersion: 2, platform: "x" });
     });
 
+    it("preserves omitted complete-brief fields across replay and clears only explicit nulls", async () => {
+      const briefId = randomUUID();
+      const { subject, platform, topic, objective, takeaway, audience } =
+        contextInput().brief;
+      const original = {
+        subject,
+        platform,
+        topic,
+        objective,
+        takeaway,
+        audience,
+      };
+      await db.transaction((tx) =>
+        saveBrief(tx, scope, {
+          briefId,
+          revision: randomUUID(),
+          expectedHeadVersion: 0,
+          fields: original,
+        }),
+      );
+      const operationId = randomUUID();
+      const patch = (topic: string) =>
+        db.transaction(async (tx) => {
+          const fields = { topic, audience: undefined };
+          if (
+            !(await claimReplay(
+              tx,
+              { ...scope, operationId },
+              hash({ briefId, topic }),
+            ))
+          )
+            return loadBrief(tx, workspaceId, briefId);
+          return saveBrief(tx, scope, {
+            briefId,
+            revision: operationId,
+            expectedHeadVersion: 1,
+            fields,
+          });
+        });
+      const updated = await patch("New topic");
+      expect(updated).toMatchObject({
+        ...original,
+        topic: "New topic",
+        headVersion: 2,
+      });
+      expect(await patch("New topic")).toEqual(updated);
+      await expect(patch("Changed replay")).rejects.toMatchObject({
+        code: "IDEMPOTENCY_CONFLICT",
+      });
+      const clear = {
+        briefId,
+        revision: randomUUID(),
+        expectedHeadVersion: 2,
+        fields: { audience: null },
+      };
+      await expect(
+        db.transaction((tx) =>
+          saveBrief(tx, { ...scope, workspaceId: randomUUID() }, clear),
+        ),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const cleared = await db.transaction((tx) => saveBrief(tx, scope, clear));
+      expect(cleared).not.toHaveProperty("audience");
+      expect(cleared).toMatchObject({
+        subject,
+        platform,
+        topic: "New topic",
+        objective,
+        takeaway,
+        headVersion: 3,
+      });
+      expect(
+        await db.transaction((tx) => loadBrief(tx, workspaceId, briefId)),
+      ).toEqual(cleared);
+      await expect(
+        db.transaction((tx) =>
+          saveBrief(tx, scope, { ...clear, revision: randomUUID() }),
+        ),
+      ).rejects.toMatchObject({ code: "BRIEF_CONFLICT" });
+    });
+
     it("rejects changed or expired previews", async () => {
       const { preview, context } = await db.transaction(fixture);
       const { signature: _sig, ...input } = context;
