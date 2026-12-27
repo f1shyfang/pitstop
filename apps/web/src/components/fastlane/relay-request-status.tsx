@@ -7,6 +7,10 @@ import {
   idempotencyKey,
   usePlanningFetch,
 } from "@/modules/planning/client/api";
+import {
+  type RelayProposal,
+  relayProposal,
+} from "@/modules/planning/domain/relay-proposal";
 
 export type RelayRequestStatus = {
   id: string;
@@ -15,6 +19,11 @@ export type RelayRequestStatus = {
   errorCode: string | null;
   cancellationPending: boolean;
   canCancel: boolean;
+  proposal?: RelayProposal;
+  proposalSelection?: {
+    audienceName: string | null;
+    angleNames: (string | null)[];
+  };
 };
 export function relayRequestStatus(
   value: unknown,
@@ -45,6 +54,28 @@ export function relayRequestStatus(
     throw new Error(
       "Request status could not be verified. Refresh its current status.",
     );
+  const proposal =
+    row.state === "succeeded" && row.proposal !== undefined
+      ? relayProposal(row.proposal)
+      : undefined;
+  let proposalSelection: RelayRequestStatus["proposalSelection"];
+  if (proposal?.state === "proposed" && proposal.draft.audienceId) {
+    const selection = row.proposalSelection;
+    const label = (value: unknown, max: number) =>
+      typeof value === "string" && value.trim() && [...value].length <= max
+        ? value
+        : null;
+    const ids = proposal.draft.angleIds ?? [];
+    const names =
+      Array.isArray(selection?.angleNames) &&
+      selection.angleNames.length === ids.length
+        ? selection.angleNames
+        : [];
+    proposalSelection = {
+      audienceName: label(selection?.audienceName, 160),
+      angleNames: ids.map((_, index) => label(names[index], 120)),
+    };
+  }
   return {
     id,
     version: Number(row.version),
@@ -52,6 +83,8 @@ export function relayRequestStatus(
     errorCode: row.errorCode,
     canCancel: row.canCancel,
     cancellationPending: row.cancellationPending === true,
+    ...(proposal ? { proposal } : {}),
+    ...(proposalSelection ? { proposalSelection } : {}),
   };
 }
 function unresolved(state: string, code?: string | null) {
@@ -142,6 +175,13 @@ export function RelayRequestStatusPanel({
       denied: false,
     };
   const frame = slot.current;
+  const pendingDecision = useRef<{
+    scope: string;
+    id: string;
+    version: number;
+    action: "accept" | "reject";
+    key: string;
+  } | null>(null);
   const [view, setView] = useState<{
     scope: string;
     status: RelayRequestStatus | null;
@@ -149,6 +189,7 @@ export function RelayRequestStatusPanel({
     writing: boolean;
     pending: boolean;
     blocked: boolean;
+    proposalVerified: boolean;
     error: string;
   }>({
     scope,
@@ -157,6 +198,7 @@ export function RelayRequestStatusPanel({
     writing: false,
     pending: Boolean(pendingKey),
     blocked: false,
+    proposalVerified: false,
     error: "",
   });
   const current = view.scope === scope ? view : null;
@@ -183,7 +225,9 @@ export function RelayRequestStatusPanel({
       if (
         latest &&
         status.version === latest.version &&
-        JSON.stringify(status) !== JSON.stringify(latest)
+        // Owner labels can change without a new Relay request version.
+        JSON.stringify({ ...status, proposalSelection: undefined }) !==
+          JSON.stringify({ ...latest, proposalSelection: undefined })
       )
         throw new Error(
           "The same request version returned conflicting status. Refresh current status.",
@@ -202,6 +246,7 @@ export function RelayRequestStatusPanel({
         status,
         pending: frame.key !== null,
         blocked: false,
+        proposalVerified: true,
         error: "",
       }));
       callbacks.current.onStatus(status);
@@ -232,6 +277,7 @@ export function RelayRequestStatusPanel({
             ...old,
             scope,
             blocked: denied(error) || old.blocked,
+            proposalVerified: false,
             error:
               error instanceof Error
                 ? error.message
@@ -261,6 +307,7 @@ export function RelayRequestStatusPanel({
       writing: false,
       pending: frame.key !== null,
       blocked: false,
+      proposalVerified: false,
       error: "",
     });
     void read();
@@ -335,6 +382,82 @@ export function RelayRequestStatusPanel({
       }
     }
   }
+  const proposal = current?.proposalVerified ? status?.proposal : undefined;
+  const selection =
+    proposal?.state === "proposed" ? status?.proposalSelection : undefined;
+  const missingSelection = Boolean(
+    proposal?.draft.audienceId &&
+      (!selection?.audienceName || selection.angleNames.includes(null)),
+  );
+  async function decide(action: "accept" | "reject") {
+    if (
+      !valid() ||
+      frame.reading ||
+      frame.write ||
+      frame.denied ||
+      accessBlocked ||
+      !proposal ||
+      proposal.state !== "proposed" ||
+      (action === "accept" && missingSelection) ||
+      frame.latest?.proposal !== proposal
+    )
+      return;
+    const { id, version } = proposal;
+    const pending = pendingDecision.current;
+    const key =
+      pending?.scope === scope &&
+      pending.id === id &&
+      pending.version === version &&
+      pending.action === action
+        ? pending.key
+        : idempotencyKey();
+    pendingDecision.current = { scope, id, version, action, key };
+    frame.write = true;
+    setView((old) => ({ ...old, writing: true, error: "" }));
+    let refresh = false;
+    try {
+      await callbacks.current.request<unknown>(
+        `/api/planning/proposals/${id}/${action}`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": key },
+          body: JSON.stringify({ expectedVersion: version }),
+        },
+      );
+      // Load the authorized status again. The command receipt may be a replay.
+      refresh = true;
+    } catch (error) {
+      if (!valid()) return;
+      if (denied(error)) {
+        frame.denied = true;
+        callbacks.current.onDenied?.(requestId);
+      }
+      const code =
+        error && typeof error === "object" && "status" in error
+          ? Number(error.status)
+          : 0;
+      setView((old) => ({
+        ...old,
+        blocked: denied(error) || old.blocked,
+        proposalVerified: code !== 409 && !denied(error),
+        error: denied(error)
+          ? "This campaign proposal is unavailable."
+          : code === 409
+            ? "The proposal changed. Refresh request status to see the decision."
+            : code === 422
+              ? "The proposed audience or angles are no longer available."
+              : code === 429
+                ? "This workspace has reached its campaign limit."
+                : "The proposal decision could not be confirmed. Refresh request status or retry.",
+      }));
+    } finally {
+      if (valid()) {
+        frame.write = false;
+        setView((old) => ({ ...old, writing: false }));
+        if (refresh) await read();
+      }
+    }
+  }
   const errorCode = status ? status.errorCode : initialError;
   if (!ready || !current) return null;
   return (
@@ -344,6 +467,65 @@ export function RelayRequestStatusPanel({
           {status?.state ?? initialState}
           {errorCode ? ` · ${errorCode}` : ""}
         </small>
+      )}
+      {!accessBlocked && proposal && (
+        <section aria-label="Campaign proposal">
+          <strong>Campaign proposal</strong>
+          {proposal.draft.objectiveText && (
+            <p>{proposal.draft.objectiveText}</p>
+          )}
+          {selection && (
+            <dl>
+              <dt>Audience</dt>
+              <dd>{selection.audienceName ?? "Audience unavailable"}</dd>
+              {selection.angleNames.length > 0 && (
+                <>
+                  <dt>Selected angles</dt>
+                  <dd>
+                    <ol>
+                      {selection.angleNames.map((name, index) => (
+                        <li key={proposal.draft.angleIds?.[index]}>
+                          {name ?? "Angle unavailable"}
+                        </li>
+                      ))}
+                    </ol>
+                  </dd>
+                </>
+              )}
+            </dl>
+          )}
+          {proposal.state === "proposed" ? (
+            <>
+              <p>
+                {missingSelection
+                  ? "Refresh request status to check unavailable selections before accepting."
+                  : "Accepting creates one editable draft. You can review it before approval."}
+              </p>
+              <button
+                type="button"
+                disabled={
+                  current.reading || current.writing || missingSelection
+                }
+                onClick={() => void decide("accept")}
+              >
+                Accept as draft
+              </button>
+              <button
+                type="button"
+                disabled={current.reading || current.writing}
+                onClick={() => void decide("reject")}
+              >
+                Reject proposal
+              </button>
+            </>
+          ) : proposal.state === "accepted" ? (
+            <a href={`/strategy/campaign/${proposal.acceptedCampaignId}`}>
+              Open campaign draft
+            </a>
+          ) : (
+            <p>Proposal {proposal.state}.</p>
+          )}
+        </section>
       )}
       {!accessBlocked && status?.cancellationPending && (
         <p role="status">

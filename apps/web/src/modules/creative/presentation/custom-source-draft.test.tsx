@@ -163,6 +163,18 @@ beforeEach(() => {
       };
     if (path.endsWith("/creative/creatives") && init?.method === "POST")
       return create(path, init);
+    if (path.endsWith("/creative/variants") && init?.method === "POST") {
+      const { creative, input } = JSON.parse(String(init.body));
+      return {
+        creative: { ...creative, id: "creative-1", version: 1 },
+        variant: {
+          id: "variant-1",
+          creativeId: "creative-1",
+          input,
+          lifecycle: "draft",
+        },
+      };
+    }
     if (path.endsWith("/variants") && init?.method === "POST")
       return variant(path, init);
     if (path.includes("/creative/creatives/") && init?.method === "PATCH") {
@@ -240,6 +252,8 @@ describe("Custom source draft flow", () => {
       String(path).endsWith("/creative/quotes"),
     );
     expect(JSON.parse(String(quoteCall?.[1]?.body))).toMatchObject({
+      creativeId: "creative-1",
+      variantId: "variant-1",
       formatKey: "talking-head-ugc",
       modeKey: "video",
       model: "fixture-video-model",

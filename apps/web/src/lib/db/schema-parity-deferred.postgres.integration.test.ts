@@ -105,11 +105,12 @@ describe.skipIf(!url)("native deferred Publishing tenant credential FK", () => {
         constraint_name: "publishing_accounts_credential_fk",
       });
       await credential(tx, local);
-      await tx`UPDATE publishing_accounts SET credential_id=${local} WHERE id=${accountId}`;
+      await tx`UPDATE publishing_accounts SET credential_id=${local},revision=revision+1 WHERE id=${accountId}`;
     });
     const [stored] =
-      await fixture.client`SELECT credential_id FROM publishing_accounts WHERE id=${accountId}`;
+      await fixture.client`SELECT credential_id,revision FROM publishing_accounts WHERE id=${accountId}`;
     expect(stored.credential_id).toBe(local);
+    expect(Number(stored.revision)).toBe(2);
   });
 
   it("rejects the foreign workspace tuple at COMMIT without deleting its credential", async () => {

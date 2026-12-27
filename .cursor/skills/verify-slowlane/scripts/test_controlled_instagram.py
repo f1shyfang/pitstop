@@ -14,8 +14,16 @@ ROOT=Path(__file__).resolve().parent
 SCRIPTS=ROOT
 spec=importlib.util.spec_from_file_location('controlled_instagram',SCRIPTS/'controlled_instagram.py');helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 
-class FoldDisabledInstagram(ast.NodeTransformer):
+class FoldDisabledProfiles(ast.NodeTransformer):
+    opt_ins = {
+        ast.dump(ast.parse(f"os.environ.get('{flag}') == '1'", mode='eval').body)
+        for flag in ('VERIFY_PERFORMANCE_JOBS', 'VERIFY_PUBLISHING_RESCHEDULE')
+    }
+
     def visit_If(self,node):
+        # Only omit code behind a literal opt-in, never its default path.
+        if not node.orelse and ast.dump(node.test) in self.opt_ins:
+            return []
         if isinstance(node.test,ast.Name) and node.test.id=='verify_controlled_instagram':return []
         return self.generic_visit(node)
     def visit_Assign(self,node):
@@ -25,10 +33,38 @@ class FoldDisabledInstagram(ast.NodeTransformer):
 class LauncherTests(unittest.TestCase):
     def test_default_control_program_and_exact_cleanup_doctor_are_unchanged(self):
         before=(ROOT/'instagram/control-default-before.py.txt').read_text();after=(SCRIPTS/'control.py').read_text();a,b=ast.parse(before),ast.parse(after)
-        self.assertEqual(ast.dump(a,include_attributes=False),ast.dump(FoldDisabledInstagram().visit(b),include_attributes=False))
+        self.assertEqual(ast.dump(a,include_attributes=False),ast.dump(FoldDisabledProfiles().visit(b),include_attributes=False))
         for name in ('cleanup','doctor','run','port','stamp','stop_owned_process'):
             x=next(n for n in a.body if isinstance(n,ast.FunctionDef) and n.name==name);y=next(n for n in ast.parse(after).body if isinstance(n,ast.FunctionDef) and n.name==name)
             self.assertEqual(ast.get_source_segment(before,x),ast.get_source_segment(after,y))
+    def test_performance_worker_refuses_combined_profiles_before_creating_fixtures(self):
+        import control
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / 'run.json'
+            for flag in ('VERIFY_LIVE_RELAY', 'VERIFY_BRAND_REFRESH', 'VERIFY_POPULATED_PRODUCERS',
+                         'VERIFY_MULTI_MEMBER', 'VERIFY_CONTROLLED_INSTAGRAM'):
+                env = {'VERIFY_PERFORMANCE_JOBS': '1', flag: '1'}
+                if flag == 'VERIFY_CONTROLLED_INSTAGRAM':
+                    env['VERIFY_POPULATED_PRODUCERS'] = '1'
+                with self.subTest(flag=flag), patch.dict(os.environ, env, clear=True):
+                    with self.assertRaisesRegex(ValueError, 'separate instance'):
+                        control.launch(manifest)
+                    self.assertFalse(manifest.exists())
+
+    def test_rescheduling_requires_isolated_youtube_before_provisioning(self):
+        import control
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / 'run.json'
+            for flag in (None, 'VERIFY_CONTROLLED_INSTAGRAM', 'VERIFY_LIVE_RELAY',
+                         'VERIFY_BRAND_REFRESH', 'VERIFY_MULTI_MEMBER', 'VERIFY_PERFORMANCE_JOBS'):
+                env = {'VERIFY_PUBLISHING_RESCHEDULE': '1'}
+                if flag:
+                    env.update({'VERIFY_POPULATED_PRODUCERS': '1', flag: '1'})
+                with self.subTest(flag=flag), patch.dict(os.environ, env, clear=True):
+                    with self.assertRaisesRegex(ValueError, 'separate populated YouTube'):
+                        control.launch(manifest)
+                    self.assertFalse(manifest.exists())
+
     def test_explicit_producer_required_and_live_relay_worker_rejected(self):
         for env in ({},{'VERIFY_POPULATED_PRODUCERS':'0'},{'VERIFY_POPULATED_PRODUCERS':'1','VERIFY_LIVE_RELAY':'1'},{'VERIFY_POPULATED_PRODUCERS':'1','VERIFY_BRAND_REFRESH':'1'}):
             with self.assertRaises(RuntimeError):helper.validate_controlled_instagram_opt_in(env)

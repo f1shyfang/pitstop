@@ -9,6 +9,7 @@ import {
   SocialPostError,
   validationSchema,
 } from "../domain/contracts";
+import type { SocialModelPins } from "../domain/model-identity";
 import { createSocialTextModel, type ModelManifest } from "./ai";
 
 type Policy = NonNullable<ReturnType<typeof socialGenerationConfiguration>>;
@@ -25,6 +26,7 @@ function stage(pin: Pin, schema: z.ZodType) {
   return z.strictObject({
     modelId: z.literal(pin.id),
     servedModelId: z.literal(pin.servedId),
+    provider: z.literal(pin.provider).optional(),
     responseId,
     output: schema,
   });
@@ -33,6 +35,9 @@ function verified({ text, evidence }: Policy) {
   const result = z
     .strictObject({
       version: z.literal(text.version),
+      ...(text.promptVersion === "social-prompts-v2"
+        ? { promptVersion: z.literal(text.promptVersion) }
+        : {}),
       generate: stage(
         text.generator,
         generationSchema.refine(
@@ -51,13 +56,33 @@ function verified({ text, evidence }: Policy) {
 // AI SDK fills absent response IDs and model names with local defaults. Check
 // Gateway's original payload before those defaults can become receipt data.
 function receipt(body: unknown, pin: Pin) {
+  // The request pins a single route. Reject contrary routing evidence at
+  // any level of the raw Gateway response, before SDK defaults are applied.
+  const provider = z.literal(pin.provider).optional();
   const result = z
     .object({
-      response: z.object({ modelId: z.literal(pin.servedId), id: responseId }),
+      provider,
+      warnings: z.array(z.never()).optional(),
+      response: z.object({
+        modelId: z.literal(pin.servedId),
+        id: responseId,
+        provider,
+      }),
+      providerMetadata: z
+        .object({
+          gateway: z
+            .object({
+              provider,
+              routing: z.object({ finalProvider: provider }).optional(),
+            })
+            .optional(),
+        })
+        .optional(),
     })
     .safeParse(body);
   if (!result.success) throw new SocialPostError("UNVERIFIED_MODEL_RESPONSE");
-  return result.data.response;
+  const { id, modelId } = result.data.response;
+  return { id, modelId };
 }
 
 function textModel(gateway: ReturnType<typeof createGateway>, pin: Pin) {
@@ -109,7 +134,9 @@ function embeddingModel(gateway: ReturnType<typeof createGateway>, pin: Pin) {
 // Approval here conveys no workspace, billing, or dispatch permissions.
 export function loadSocialModelConfig(
   platform?: Platform,
-): Parameters<typeof createSocialTextModel>[0] | null {
+):
+  | (Parameters<typeof createSocialTextModel>[0] & { pins?: SocialModelPins })
+  | null {
   const policy = socialGenerationConfiguration();
   if (!policy) return null;
   const proof = verified(policy);
@@ -127,9 +154,18 @@ export function loadSocialModelConfig(
     ).safeParse(proof.embedding).success
       ? pin
       : null;
+  // Health, queued work and historical receipts persist only the manifest
+  // version. A changed prompt must never inherit the old identity even if
+  // an operator accidentally reuses the version label. ':' is excluded
+  // from configured labels, so a legacy version cannot collide.
+  const version =
+    text.promptVersion === "social-prompts-v2"
+      ? `${text.promptVersion}:${text.version}`
+      : text.version;
+  if (version.length > 200) return null;
   const gateway = createGateway();
   const manifest: ModelManifest = Object.freeze({
-    version: text.version,
+    version,
     promptVersion: text.promptVersion,
     schemaVersion: text.schemaVersion,
     inputBudgetVersion: text.tokenizerVersion,
@@ -144,10 +180,23 @@ export function loadSocialModelConfig(
     embeddingServedId: embedding?.servedId ?? "",
     dimensions: embedding?.dimensions ?? 0,
   });
+  const textPins = Object.freeze({
+    generationProvider: text.generator.provider,
+    checkerProvider: text.checker.provider,
+  });
+  const pins = embedding
+    ? Object.freeze({
+        ...textPins,
+        embeddingProvider: embedding.provider,
+        embeddingVersion: embedding.version,
+      })
+    : textPins;
   const config = {
     enabled: true,
     platform,
+    platforms: text.platforms && Object.freeze(text.platforms),
     manifest,
+    pins,
     generator: textModel(gateway, text.generator),
     checker: textModel(gateway, text.checker),
     embedding: embedding ? embeddingModel(gateway, embedding) : undefined,
@@ -158,6 +207,7 @@ export function loadSocialModelConfig(
     return Object.freeze({
       ...config,
       embedding: undefined,
+      pins: textPins,
       manifest: Object.freeze({
         ...manifest,
         embeddingId: "",

@@ -6,7 +6,7 @@ type ScriptRow = {
   revision: number;
   creative_id: string;
   language: string;
-  body: { text?: string };
+  body: { text?: string; writingLanguage?: ScriptRevision["writingLanguage"] };
   created_at: Date | string;
 };
 function map(row: ScriptRow): ScriptRevision {
@@ -15,6 +15,9 @@ function map(row: ScriptRow): ScriptRevision {
     revision: Number(row.revision),
     creativeId: row.creative_id,
     language: row.language,
+    ...(row.body.writingLanguage
+      ? { writingLanguage: row.body.writingLanguage }
+      : {}),
     body: String(row.body.text ?? ""),
     createdAt: new Date(row.created_at).toISOString(),
   };
@@ -36,8 +39,11 @@ export const postgresScriptRepository: ScriptRepository = {
       [
         principal.workspaceId,
         creativeId,
-        value.language,
-        JSON.stringify({ text: value.body }),
+        value.writingLanguage.code,
+        JSON.stringify({
+          text: value.body,
+          writingLanguage: value.writingLanguage,
+        }),
         principal.actorId,
       ],
     );

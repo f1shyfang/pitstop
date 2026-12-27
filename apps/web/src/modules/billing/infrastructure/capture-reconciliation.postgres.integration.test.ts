@@ -3,18 +3,28 @@ import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import {
+  captureAllocation,
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/test/capture-native.test-fixture";
+
+const canonical = captureAllocation();
 const TEST_DATABASE = "slowlane_test_capture_terminal_20261026";
-const connectionString = process.env.BILLING_CAPTURE_TERMINAL_TEST_DATABASE_URL;
+const connectionString =
+  canonical ?? process.env.BILLING_CAPTURE_TERMINAL_TEST_DATABASE_URL;
 const appOrigin = "https://billing-capture.test";
 
 describe.skipIf(!connectionString)(
   "Billing admitted capture reconciliation on isolated PostgreSQL",
   () => {
+    let schemaCreated = false;
     let admin: ReturnType<typeof postgres>;
     let db: ReturnType<typeof postgres>;
     let observer: ReturnType<typeof postgres>;
     let holder: ReturnType<typeof postgres>;
-    const schema = `capture_reconcile_${randomUUID().replaceAll("-", "")}`;
+    let fixture: ResearchFixture | undefined;
+    let schema = `capture_reconcile_${randomUUID().replaceAll("-", "")}`;
     const appName = `capture-reconcile-${schema.slice(-16)}`;
     const appUrl = () => {
       if (!connectionString)
@@ -30,56 +40,62 @@ describe.skipIf(!connectionString)(
         throw new Error(
           "Capture reconciliation requires TEST_DATABASE_URL_UNPOOLED.",
         );
-      const url = new URL(connectionString);
-      if (
-        !["postgres:", "postgresql:"].includes(url.protocol) ||
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
-        url.pathname !== `/${TEST_DATABASE}` ||
-        decodeURIComponent(url.username) !== "slowlane_test" ||
-        url.search !== "" ||
-        url.hash !== ""
-      )
-        throw new Error(
-          `Capture reconciliation requires loopback port 55432 and database ${TEST_DATABASE}.`,
-        );
-      const expectedDatabaseOid =
-        process.env.BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID;
-      if (!expectedDatabaseOid || !/^[1-9][0-9]*$/.test(expectedDatabaseOid))
-        throw new Error(
-          "Capture reconciliation requires BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID.",
-        );
-      const expectedDatabaseOidNumber = Number(expectedDatabaseOid);
-      if (!Number.isSafeInteger(expectedDatabaseOidNumber))
-        throw new Error(
-          "Capture reconciliation requires a safe positive database OID.",
-        );
-      admin = postgres(connectionString, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: { application_name: appName },
-        onnotice: () => {},
-      });
-      const [server] = await admin.unsafe(
-        `select current_database() as database_name,
+      if (canonical) {
+        fixture = await openResearchFixture(canonical);
+        schema = fixture.namespace;
+      } else {
+        const url = new URL(connectionString);
+        if (
+          !["postgres:", "postgresql:"].includes(url.protocol) ||
+          url.hostname !== "127.0.0.1" ||
+          url.port !== "55432" ||
+          url.pathname !== `/${TEST_DATABASE}` ||
+          decodeURIComponent(url.username) !== "slowlane_test" ||
+          url.search !== "" ||
+          url.hash !== ""
+        )
+          throw new Error(
+            `Capture reconciliation requires loopback port 55432 and database ${TEST_DATABASE}.`,
+          );
+        const expectedDatabaseOid =
+          process.env.BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID;
+        if (!expectedDatabaseOid || !/^[1-9][0-9]*$/.test(expectedDatabaseOid))
+          throw new Error(
+            "Capture reconciliation requires BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID.",
+          );
+        const expectedDatabaseOidNumber = Number(expectedDatabaseOid);
+        if (!Number.isSafeInteger(expectedDatabaseOidNumber))
+          throw new Error(
+            "Capture reconciliation requires a safe positive database OID.",
+          );
+        admin = postgres(connectionString, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: { application_name: appName },
+          onnotice: () => {},
+        });
+        const [server] = await admin.unsafe(
+          `select current_database() as database_name,
           d.oid::text as database_oid,
           current_user as current_user,
           pg_get_userbyid(d.datdba) as database_owner,
           current_setting('server_version_num')::int as version_num
         from pg_database d where d.datname=current_database()`,
-      );
-      if (
-        server?.database_name !== TEST_DATABASE ||
-        Number(server.database_oid) !== expectedDatabaseOidNumber ||
-        server.current_user !== "slowlane_test" ||
-        server.database_owner !== "slowlane_test" ||
-        Number(server.version_num) !== 180_006
-      )
-        throw new Error(
-          "Capture reconciliation requires the pinned isolated database OID, owner, role, and PostgreSQL 18.6.",
         );
-      await admin.unsafe(`create schema "${schema}"`);
+        if (
+          server?.database_name !== TEST_DATABASE ||
+          Number(server.database_oid) !== expectedDatabaseOidNumber ||
+          server.current_user !== "slowlane_test" ||
+          server.database_owner !== "slowlane_test" ||
+          Number(server.version_num) !== 180_006
+        )
+          throw new Error(
+            "Capture reconciliation requires the pinned isolated database OID, owner, role, and PostgreSQL 18.6.",
+          );
+        await admin.unsafe(`create schema "${schema}"`);
+        schemaCreated = true;
+      }
       const testOptions = {
         max: 8,
         prepare: false,
@@ -109,6 +125,10 @@ describe.skipIf(!connectionString)(
           application_name: `${appName}-holder`,
         },
       });
+      const [session] =
+        await db`SELECT current_schema() AS namespace,current_setting('application_name') AS app`;
+      expect(session).toEqual({ namespace: schema, app: appName });
+      if (fixture) return;
       for (let version = 0; version <= 12; version++) {
         const name =
           version === 0
@@ -142,7 +162,7 @@ describe.skipIf(!connectionString)(
           .filter(Boolean))
           await db.unsafe(statement);
       }
-    }, 60_000);
+    }, 120_000);
 
     async function closeDbModule() {
       try {
@@ -165,8 +185,10 @@ describe.skipIf(!connectionString)(
           if (client) await client.end({ timeout: 5 });
         }),
       );
+      await fixture?.close();
       if (admin) {
-        await admin.unsafe(`drop schema if exists "${schema}" cascade`);
+        if (schemaCreated)
+          await admin.unsafe(`drop schema if exists "${schema}" cascade`);
         await admin.end({ timeout: 5 });
       }
     }, 30_000);
@@ -174,7 +196,6 @@ describe.skipIf(!connectionString)(
     it("recovers only full captured truth after owner removal with lease-fenced atomic completion", async () => {
       if (!connectionString)
         throw new Error("Native capture connection is unavailable.");
-      const previousEnv = { ...process.env };
       const previousFetch = globalThis.fetch;
       const workspaceId = randomUUID();
       const actorId = randomUUID();
@@ -205,10 +226,10 @@ describe.skipIf(!connectionString)(
       let effectKey = "";
       const requestLog: Array<{ method: string; path: string }> = [];
 
-      Object.assign(process.env, {
+      const overrides = {
         DATABASE_URL: appUrl(),
-        DATABASE_URL_UNPOOLED: connectionString,
-        TEST_DATABASE_URL_UNPOOLED: connectionString,
+        DATABASE_URL_UNPOOLED: appUrl(),
+        TEST_DATABASE_URL_UNPOOLED: appUrl(),
         APP_ORIGIN: appOrigin,
         STRIPE_SECRET_KEY: "sk_test_captureReconcileFixture0123456789",
         STRIPE_WEBHOOK_SECRET: "whsec_captureReconcileFixture0123456789",
@@ -216,7 +237,11 @@ describe.skipIf(!connectionString)(
         STRIPE_PRICE_IDS: "{}",
         INTERNAL_JOB_TOKEN: token,
         INTERNAL_JOB_SCOPES: "billing.jobs.run,provisioning.jobs.run",
-      });
+      };
+      const previousEnv = Object.fromEntries(
+        Object.keys(overrides).map((key) => [key, process.env[key]]),
+      );
+      Object.assign(process.env, overrides);
       const mockFetch = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = new URL(String(input));
@@ -447,7 +472,7 @@ describe.skipIf(!connectionString)(
             {
               workspaceId,
               orderId,
-              kind: "handoff",
+              kind: "checkout",
               operationId,
               providerNamespace: "purchase-payment",
               requestHash: `billing-${orderId}`,
