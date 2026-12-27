@@ -69,6 +69,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   fixture.db = undefined;
   fixture.clerkUserId = "clerk-owner";
   await engine?.close();
@@ -127,10 +128,9 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
     expect(audit?.rows).toEqual([{ action: "publishing.placement.changed" }]);
   });
 
-  it("enforces owner-only policy writes with the actual Identity role check", async () => {
-    await engine?.exec(`INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
-      VALUES ('10000000-0000-4000-8000-000000000001','${workspaceId}','tiktok','tiktok-subject','Studio')`);
-    const request = () =>
+  const policyAccountId = "10000000-0000-4000-8000-000000000001";
+  const writePolicy = (changes: Record<string, unknown> = {}) =>
+    policyPut(
       new Request(
         `https://app.example.test/api/publishing/workspaces/${workspaceId}/policies`,
         {
@@ -141,23 +141,89 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            accountId: "10000000-0000-4000-8000-000000000001",
+            accountId: policyAccountId,
             mode: "tiktok_direct",
             automationEnabled: true,
             dailyLimit: 10,
             timeZone: "Australia/Sydney",
+            ...changes,
           }),
         },
-      );
-    const ownerResponse = await policyPut(request());
-    expect(ownerResponse.status).toBe(200);
-    fixture.clerkUserId = "clerk-member";
-    const memberResponse = await policyPut(request());
-    expect(memberResponse.status).toBe(403);
-    const row = await engine?.query<{ daily_limit: number }>(
-      "SELECT daily_limit FROM publishing_policies",
+      ),
     );
-    expect(row?.rows).toEqual([{ daily_limit: 10 }]);
+
+  it("enforces owner-only policy writes and rejects unsupported modes or changed grants without a policy edit", async () => {
+    vi.stubEnv("TIKTOK_CLIENT_KEY", "policy-connection");
+    vi.stubEnv("TIKTOK_CLIENT_SECRET", "controlled-test");
+    vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "policy-key");
+    vi.stubEnv(
+      "PUBLISHING_KEYRING_KEYS",
+      JSON.stringify({ "policy-key": Buffer.alloc(32, 8).toString("base64") }),
+    );
+    const vault = createCredentialVault(
+      {
+        getKey: async (id) =>
+          id === "policy-key" ? new Uint8Array(32).fill(8) : null,
+      },
+      { activeKeyId: "policy-key" },
+    );
+    const scopes = ["video.publish", "video.upload"];
+    const stored = await vault.withWorkspace(
+      await requireActor(),
+      workspaceId,
+      "owner",
+      ({ vault }) =>
+        vault.store(
+          {
+            provider: "tiktok",
+            purpose: "publishing",
+            subjectRef: policyAccountId,
+          },
+          {
+            accessToken: "local-test-access",
+            refreshToken: null,
+            scopes,
+            expiresAt: "2040-01-01T00:00:00.000Z",
+          },
+        ),
+    );
+    await engine?.query(
+      `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,mode_capabilities,granted_scopes,credential_id)
+      VALUES ($1,$2,'tiktok','tiktok-subject','Studio','{"tiktok_direct":true,"tiktok_inbox":true}',$3::text[],$4)`,
+      [policyAccountId, workspaceId, scopes, stored.credentialRef],
+    );
+    expect((await writePolicy({ mode: "tiktok_inbox" })).status).toBe(409);
+    expect((await writePolicy({ mode: "youtube_shorts" })).status).toBe(409);
+    expect((await writePolicy({ dailyLimit: 11 })).status).toBe(400);
+    const ownerResponse = await writePolicy();
+    expect(ownerResponse.status, await ownerResponse.clone().text()).toBe(200);
+    fixture.clerkUserId = "clerk-member";
+    expect((await writePolicy({ expectedRevision: 1 })).status).toBe(403);
+    fixture.clerkUserId = "clerk-owner";
+    for (const change of [
+      "UPDATE publishing_accounts SET mode_capabilities='{}'",
+      "UPDATE publishing_accounts SET mode_capabilities='{\"tiktok_direct\":true}',granted_scopes='{}'",
+      "UPDATE publishing_accounts SET granted_scopes='{video.publish}',status='reconnect_required'",
+      "UPDATE publishing_accounts SET status='connected';UPDATE publishing_credential_vault SET expires_at=now()-interval '1 minute'",
+      "UPDATE publishing_credential_vault SET expires_at=now()+interval '1 day',revoked_at=now()",
+    ]) {
+      await engine?.exec(change);
+      expect(
+        (await writePolicy({ expectedRevision: 1, dailyLimit: 4 })).status,
+        change,
+      ).toBe(409);
+    }
+    const row = await engine?.query(
+      "SELECT daily_limit,revision FROM publishing_policies",
+    );
+    expect(row?.rows).toEqual([{ daily_limit: 10, revision: 1 }]);
+    expect(
+      (
+        await engine?.query(
+          "SELECT metadata FROM identity_audit_events WHERE action='publishing.policy.changed'",
+        )
+      )?.rows,
+    ).toEqual([{ metadata: { enabled: true } }]);
   });
 
   it("keeps membership isolation in the actual route binding", async () => {

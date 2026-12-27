@@ -1,5 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { type SQL, sql } from "drizzle-orm";
+import {
+  type AudienceRowInput,
+  canonicalAudienceRows,
+} from "../application/audience-set";
 import type {
   CompetitorDto,
   CompetitorInput,
@@ -483,7 +487,8 @@ export class IntelligenceRepository
     audienceId: string,
   ) {
     const snapshot = await this.listAudiences(tx, workspaceId);
-    const item = snapshot.items.find((row) => row.id === audienceId);
+    const id = audienceId.toLowerCase();
+    const item = snapshot.items.find((row) => row.id === id);
     if (!item) throw new IntelligenceError("not_found", "audience_not_found");
     return { setVersion: snapshot.setVersion, item };
   }
@@ -493,17 +498,11 @@ export class IntelligenceRepository
     tx: AppTxExecutor,
     workspaceId: string,
     expectedSetVersion: number,
-    rowsInput: Array<{
-      id?: string;
-      clientRowKey?: string;
-      name: string;
-      description?: string;
-    }>,
+    rowsInput: AudienceRowInput[],
   ) {
-    await this.lockWorkspace(workspaceId, tx);
     if (rowsInput.length > 50)
       throw new IntelligenceError("validation", "audience_limit_exceeded");
-    const canonical = rowsInput.map((row) => ({
+    const canonical = canonicalAudienceRows(rowsInput).map((row) => ({
       ...row,
       name: row.name.normalize("NFKC").trim(),
       normalizedName: row.name.normalize("NFKC").trim().toLowerCase(),
@@ -519,6 +518,7 @@ export class IntelligenceRepository
       new Set(canonical.map((r) => r.normalizedName)).size !== canonical.length
     )
       throw new IntelligenceError("conflict", "duplicate_audience_name");
+    await this.lockWorkspace(workspaceId, tx);
     const [state] = await rows<{ audience_set_version: number }>(
       tx,
       sql`SELECT audience_set_version FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid FOR UPDATE`,

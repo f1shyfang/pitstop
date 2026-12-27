@@ -1,12 +1,43 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
 import {
+  getMetaOAuthCallback,
   parseConnectionQuery,
   parsePendingQuery,
   parseStartMode,
 } from "./meta-connection-routes";
 
+vi.mock("@/lib/auth/actor", () => ({ requireActor: async () => ({}) }));
+vi.mock("../infrastructure/meta-connection-runtime", () => ({
+  findMetaCallbackWorkspace: async () => "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+  createMetaConnectionRuntime: () => ({
+    callback: async () => {
+      throw new IdentityError("INTERNAL_ERROR", "private detail", 504, {
+        outcome: "unknown",
+      });
+    },
+  }),
+}));
+
 describe("Meta connection HTTP contracts", () => {
+  it("redirects an unconfirmed commit to Settings without exposing the code, state or error", async () => {
+    vi.stubEnv("APP_ORIGIN", "https://app.example.test");
+    try {
+      const response = await getMetaOAuthCallback(
+        new Request(
+          "https://app.example.test/api/advertising/oauth/meta/callback?code=private-code&state=opaque",
+        ),
+      );
+      expect(response.status).toBe(303);
+      expect(response.headers.get("Location")).toBe(
+        "https://app.example.test/settings/integrations/ad-account?meta_status=unknown&workspaceId=aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      );
+      expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("accepts only bounded flat connection and account pages", () => {
     expect(
       parseConnectionQuery(

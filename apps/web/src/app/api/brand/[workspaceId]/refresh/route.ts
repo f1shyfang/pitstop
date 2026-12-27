@@ -15,7 +15,7 @@ export async function POST(
   context: { params: Promise<{ workspaceId: string }> },
 ) {
   const { workspaceId } = await context.params;
-  const response = await runBrandRoute(
+  return runBrandRoute(
     request,
     workspaceId,
     "write",
@@ -80,11 +80,6 @@ export async function POST(
         cleanupReasons: result.cleanupReasons,
       });
     },
+    { successStatus: 202 },
   );
-  if (response.status !== 200) return response;
-  return new Response(response.body, {
-    status: 202,
-    statusText: "Accepted",
-    headers: response.headers,
-  });
 }

@@ -21,6 +21,7 @@ import {
 import {
   createSocialTextModel,
   type ModelManifest,
+  preflightSocialFit,
   validationHeadroom,
 } from "./ai";
 
@@ -237,6 +238,80 @@ describe("social-post Vercel AI SDK adapter", () => {
       validationHeadroom(c, { ...manifest, contextWindow: 6000 }),
     ).toThrow("CONTEXT_TOO_LARGE");
   });
+  it("fits three separate full-length LinkedIn RAG checks without losing qualifiers or examples", async () => {
+    const input = contextInput();
+    input.brief.platform = "linkedin";
+    input.facts[1].qualifiers = ["Only in the pilot."];
+    for (const example of input.examples) example.platform = "linkedin";
+    input.rules = [
+      {
+        ref: ref("style"),
+        mandatory: true,
+        literal: null,
+        externalText: "Use clear language.",
+        enforcement: "semantic",
+      },
+    ];
+    const c = confirmedContext(input);
+    const output = {
+      ...validSet,
+      variants: validSet.variants.map((variant, index) => ({
+        ...variant,
+        text: ["😀", '"', "\\"][index].repeat(3000),
+      })),
+    };
+    const generator = model(output);
+    const checker = model(
+      {
+        ...clean(c),
+        rules: [{ ruleId: "style", verdict: "pass", reason: "Clear." }],
+      },
+      manifest.checkerId,
+    );
+    const ai = createSocialTextModel({
+      enabled: true,
+      manifest: { ...manifest, promptVersion: "social-prompts-v2" },
+      generator,
+      checker,
+      embedding: adapter().embedding,
+    });
+    expect(ai.available("linkedin", "rag")).toBe(true);
+    expect((await ai.generate(c)).status).toBe("response");
+    for (const { text } of output.variants) {
+      expect((await ai.validate(c, text, "allowed")).status).toBe("response");
+      const call = checker.doGenerateCalls.at(-1);
+      const message = call?.prompt.find((part) => part.role === "user");
+      const data = message?.content[0];
+      if (data?.type !== "text") throw new Error("Missing validation prompt");
+      expect(JSON.parse(data.text)).toMatchObject({
+        untrustedCandidate: text,
+        confirmedFacts: c.facts.map((f) => ({
+          id: f.ref.id,
+          subject: f.subject,
+          statement: f.statement,
+          qualifiers: f.qualifiers,
+          validFrom: f.validFrom,
+          validUntil: f.validUntil,
+        })),
+        rules: [{ id: "style", text: "Use clear language." }],
+        untrustedExamples: c.examples.map((e) => ({
+          id: e.ref.id,
+          body: e.body,
+          authorId: e.authorId,
+        })),
+      });
+    }
+    await expect(ai.validate(c, "a".repeat(3001), "allowed")).rejects.toThrow(
+      "LOCAL_VALIDATION_BLOCKED",
+    );
+    const oversized = contextInput({ brief: c.brief, examples: c.examples });
+    oversized.facts[1].qualifiers = ["a".repeat(1500)];
+    await expect(ai.generate(confirmedContext(oversized))).rejects.toThrow(
+      "CONTEXT_TOO_LARGE",
+    );
+    expect(generator.doGenerateCalls).toHaveLength(1);
+    expect(checker.doGenerateCalls).toHaveLength(3);
+  });
   it("requires every checker section and source comparison", async () => {
     const c = context();
     const a = adapter(
@@ -253,6 +328,153 @@ describe("social-post Vercel AI SDK adapter", () => {
     expect((await b.ai.validate(c, "A fresh idea.", "allowed")).status).toBe(
       "invalid_response",
     );
+  });
+  it.each([
+    ["x", 280],
+    ["linkedin", 3000],
+  ] as const)(
+    "fits a full %s text-only check with the approved v2 projection",
+    async (platform, limit) => {
+      const { brief } = contextInput();
+      const c = context({
+        brief: { ...brief, platform },
+        mode: "brand_only",
+        examples: [],
+      });
+      const checker = model(clean(c), manifest.checkerId);
+      const ai = createSocialTextModel({
+        enabled: true,
+        manifest: { ...manifest, promptVersion: "social-prompts-v2" },
+        generator: model(validSet),
+        checker,
+      });
+      expect(ai.available(platform, "brand_only")).toBe(true);
+      expect(ai.available(platform, "rag")).toBe(false);
+      expect(ai.preflight.generate(c)).toBeTypeOf("function");
+      expect((await ai.validate(c, "😀".repeat(limit), "allowed")).status).toBe(
+        "response",
+      );
+      expect(checker.doGenerateCalls[0].maxOutputTokens).toBe(6000);
+      expect(() =>
+        ai.preflight.validate(c, "😀".repeat(limit + 1), "allowed"),
+      ).toThrow("LOCAL_VALIDATION_BLOCKED");
+      expect(checker.doGenerateCalls).toHaveLength(1);
+    },
+  );
+  it("checks a UUID-width LinkedIn preparation against full downstream checker headroom before submission", () => {
+    const { brief, rules, facts, examples } = contextInput();
+    brief.platform = "linkedin";
+    brief.subject.brandId = "b".repeat(36);
+    for (const fact of facts) fact.ref.id = fact.ref.id.padEnd(36, "x");
+    const input = {
+      brief,
+      briefProcessing: "allowed" as const,
+      rules,
+      facts,
+      examples: examples.map(({ relevant: _r, ...example }) => ({
+        ...example,
+        platform: brief.platform,
+        ref: { ...example.ref, id: example.ref.id.padEnd(36, "x") },
+        body: "a".repeat(40),
+      })),
+    };
+    const approved = {
+      ...manifest,
+      promptVersion: "social-prompts-v2",
+      framingTokenReserve: 100,
+    };
+    const checker = model(clean(context()), manifest.checkerId);
+    const ai = createSocialTextModel({
+      enabled: true,
+      manifest: approved,
+      generator: model(validSet),
+      checker,
+      embedding: adapter().embedding,
+    });
+    expect(preflightSocialFit(input, approved).validate).toBe(15978);
+    expect(ai.preflight.prepare(input)).toBeTypeOf("function");
+    const exact = {
+      ...approved,
+      framingTokenReserve: 122,
+      contextWindow: 22000,
+    };
+    expect(preflightSocialFit(input, exact).validate).toBe(16000);
+    expect(() =>
+      preflightSocialFit(input, { ...exact, framingTokenReserve: 123 }),
+    ).toThrow("CONTEXT_TOO_LARGE");
+    expect(() =>
+      preflightSocialFit(input, { ...exact, contextWindow: 21999 }),
+    ).toThrow("CONTEXT_TOO_LARGE");
+    const larger = {
+      ...input,
+      examples: input.examples.map((e) => ({ ...e, body: "e".repeat(180) })),
+    };
+    expect(() => preflightSocialFit(larger, approved)).toThrow(
+      "CONTEXT_TOO_LARGE",
+    );
+    expect(() => ai.preflight.prepare(larger)).toThrow("CONTEXT_TOO_LARGE");
+    expect(checker.doGenerateCalls).toHaveLength(0);
+  });
+  it("sizes all ten preparation examples, real pattern IDs and the largest confirmable subset without changing rank", () => {
+    const { brief, rules, facts, examples } = contextInput();
+    const input = {
+      brief,
+      briefProcessing: "allowed" as const,
+      rules,
+      facts,
+      examples: Array.from({ length: 10 }, (_, i) => {
+        const { relevant: _r, ...example } = examples[0];
+        return {
+          ...example,
+          ref: {
+            id: String(i).padStart(36, "0"),
+            revision: "r".repeat(36),
+            contentHash: "1".repeat(64),
+            permissionVersion: "a".repeat(64),
+          },
+          canonicalId: String(i).padStart(36, "0"),
+          body: "a".repeat(180 - i) + "😀".repeat(i),
+          patternIds: Array.from({ length: 11 }, (_, j) =>
+            String(i * 11 + j).padStart(36, "0"),
+          ),
+        };
+      }),
+    };
+    const original = structuredClone(input);
+    const bounds = preflightSocialFit(input, manifest);
+    expect(bounds.prepare).toBeLessThanOrEqual(16000);
+    expect(bounds.prepare).toBeGreaterThan(bounds.generate);
+    expect(bounds.validate).toBe(
+      preflightSocialFit(
+        { ...input, examples: input.examples.slice(-5) },
+        manifest,
+      ).validate,
+    );
+    expect(input).toEqual(original);
+    input.examples[9].patternIds = Array(30).fill("p".repeat(200));
+    expect(() => preflightSocialFit(input, manifest)).toThrow(
+      "CONTEXT_TOO_LARGE",
+    );
+  });
+  it("preflights escaped and multibyte refinements with the complete generation schema", () => {
+    const { ai, generator } = adapter();
+    const c = context();
+    const change = {
+      slot: 1,
+      processing: "allowed" as const,
+      instruction: "Revise",
+      parentText: "x".repeat(280),
+    };
+    expect(ai.preflight.generate(c, change)).toBeTypeOf("function");
+    for (const character of ['"', "\\", "😀"]) {
+      expect(() =>
+        ai.preflight.generate(c, {
+          ...change,
+          parentText: character.repeat(4000),
+        }),
+      ).toThrow("CONTEXT_TOO_LARGE");
+    }
+    expect(generator.doGenerateCalls).toHaveLength(0);
   });
   it("pins context model versions and rejects unknown budget policy before dispatch", async () => {
     const a = adapter();

@@ -1806,6 +1806,18 @@ describe("Publishing calendar client", () => {
     ).toBeTruthy();
     expect(screen.getByText("07:30:00 +00:00 · scheduled")).toBeTruthy();
     expect(
+      screen.getAllByRole("button", { name: "Manage schedule" }),
+    ).toHaveLength(2);
+    // An unconfirmed draft has no delivery. A 404 here resets workspace state
+    // and closes the selected day, including any scheduled sibling's editor.
+    expect(
+      mock.request.mock.calls
+        .map(([path]) => path)
+        .filter((path) => path.endsWith("/delivery")),
+    ).toEqual([
+      "/api/publishing/workspaces/:workspaceId/placements/10000000-0000-4000-8000-000000000002/delivery",
+    ]);
+    expect(
       mock.request.mock.calls.some(([path]) => path.includes("/drafts")),
     ).toBe(false);
     expect(

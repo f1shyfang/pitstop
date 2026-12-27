@@ -12,31 +12,56 @@ export class ApiError extends Error {
     super(message);
   }
 }
+// A connection can drop either before headers arrive or while reading the body.
+// Keep invalid JSON (SyntaxError) and invalid application data non-recoverable.
+export class NetworkError extends TypeError {}
+function throwFetchError(cause: unknown): never {
+  if (cause instanceof TypeError)
+    throw new NetworkError(cause.message, { cause });
+  throw cause;
+}
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
   if (!path.startsWith("/api/") || path.startsWith("//"))
     throw new Error("Only same-origin API paths are supported.");
-  const response = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
-  });
-  const envelope = (await response.json()) as ApiSuccess<T> | ApiFailure;
-  if (!response.ok || "error" in envelope) {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (cause) {
+    throwFetchError(cause);
+  }
+  // Proxies may send HTML or an empty body during an outage. Keep the HTTP
+  // status authoritative without surfacing arbitrary response text.
+  const envelope = (await response.json().catch((cause: unknown) => {
+    if (response.ok) throwFetchError(cause);
+    return null;
+  })) as ApiSuccess<T> | ApiFailure | null;
+  if (
+    !envelope ||
+    typeof envelope !== "object" ||
+    !response.ok ||
+    "error" in envelope
+  ) {
     const error =
-      "error" in envelope
+      envelope && typeof envelope === "object" && "error" in envelope
         ? envelope.error
-        : {
-            code: "INTERNAL_ERROR",
-            message: "The request could not be completed.",
-            fields: undefined as Record<string, string> | undefined,
-          };
+        : null;
+    if (typeof error?.code !== "string" || typeof error.message !== "string")
+      throw new ApiError(
+        "INTERNAL_ERROR",
+        "The request could not be completed.",
+        response.status,
+      );
     throw new ApiError(
       error.code,
       error.message,

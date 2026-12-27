@@ -70,6 +70,83 @@ native("genuine OAuth accounts bounded tenant pagination", () => {
     );
     return { response, body: await response.json() };
   }
+  it("serializes owner policy revisions and allows a safe disable after disconnection", async () => {
+    const f = await owner();
+    const { accountId } = await paginationConnect(f, transport, "policy-a");
+    const other = await owner();
+    const foreign = await paginationConnect(other, transport, "policy-other");
+    bound.clerkUserId = f.actor.clerkUserId;
+    const { GET, PUT } = await import(
+      "@/app/api/publishing/workspaces/[workspaceId]/policies/route"
+    );
+    const url = `${paginationOrigin}/api/publishing/workspaces/${f.workspaceId}/policies`;
+    const fields = {
+      accountId,
+      mode: "youtube_shorts",
+      automationEnabled: true,
+      dailyLimit: 3,
+      timeZone: "Australia/Sydney",
+    };
+    const put = (changes: Record<string, unknown> = {}) =>
+      PUT(
+        new Request(url, {
+          method: "PUT",
+          headers: {
+            "content-type": "application/json",
+            "sec-fetch-site": "same-origin",
+            origin: paginationOrigin,
+          },
+          body: JSON.stringify({ ...fields, ...changes }),
+        }),
+      );
+    const read = async () => (await (await GET(new Request(url))).json()).data;
+    const before = transport.calls();
+    expect((await put({ accountId: foreign.accountId })).status).toBe(404);
+    expect((await put({ mode: "tiktok_direct" })).status).toBe(409);
+    expect((await put({ expectedRevision: 1 })).status).toBe(409);
+    expect(await read()).toEqual([]);
+    const first = await Promise.all([put(), put({ expectedRevision: 0 })]);
+    expect(first.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await read()).toEqual([{ ...fields, revision: 1 }]);
+    const edit = { expectedRevision: 1, dailyLimit: 5 };
+    const races = await Promise.all([put(edit), put(edit)]);
+    expect(races.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await put()).status).toBe(409);
+    expect(await read()).toEqual([{ ...fields, dailyLimit: 5, revision: 2 }]);
+    const pause = { expectedRevision: 2, automationEnabled: false };
+    expect((await put(pause)).status).toBe(200);
+    // The account is still healthy. A stale enable cannot undo the pause.
+    expect((await put({ expectedRevision: 2 })).status).toBe(409);
+    expect(await read()).toEqual([
+      { ...fields, automationEnabled: false, revision: 3 },
+    ]);
+    expect((await put({ expectedRevision: 3 })).status).toBe(200);
+    expect(transport.calls()).toBe(before);
+    await paginationDisconnect(h, f, accountId);
+    const after = transport.calls();
+    expect((await put({ expectedRevision: 4 })).status).toBe(409);
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
+    vi.stubEnv("PUBLISHING_KEYRING_KEYS", "");
+    const disable = { expectedRevision: 4, automationEnabled: false };
+    expect((await put(disable)).status).toBe(200);
+    expect((await put(disable)).status).toBe(409);
+    expect(await read()).toEqual([
+      { ...fields, automationEnabled: false, revision: 5 },
+    ]);
+    const [effects] = await h.client`SELECT
+      (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${f.workspaceId} AND action='publishing.policy.changed') AS audits,
+      (SELECT count(*)::int FROM publishing_jobs WHERE workspace_id=${f.workspaceId}) AS jobs,
+      (SELECT count(*)::int FROM publishing_placements WHERE workspace_id=${f.workspaceId}) AS placements,
+      (SELECT count(*)::int FROM planning_relay_policies WHERE workspace_id=${f.workspaceId}) AS preferences`;
+    expect(effects).toEqual({
+      audits: 5,
+      jobs: 0,
+      placements: 0,
+      preferences: 0,
+    });
+    expect(transport.calls()).toBe(after);
+  }, 120000);
+
   it("checks the selected connected account before saving an owner approval preference", async () => {
     const f = await owner();
     const first = await paginationConnect(f, transport, "review-a");

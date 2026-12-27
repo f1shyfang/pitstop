@@ -5,6 +5,7 @@ import {
   validateAngleDescription,
   validateAngleName,
 } from "../domain/contracts";
+import { type ProposalDraft, proposalDraft } from "../domain/relay-proposal";
 import {
   type RelayGateway,
   RelayGatewayError,
@@ -116,11 +117,7 @@ export type ValidatedRelayOutput =
   | {
       kind: "chat";
       text: string;
-      proposal?: {
-        objectiveText?: string;
-        audienceId?: string;
-        angleIds?: string[];
-      };
+      proposal?: ProposalDraft;
     }
   | {
       kind: "angle_suggestion";
@@ -143,6 +140,20 @@ function isExpectedWorkspaceDenial(error: unknown): boolean {
   return error instanceof IdentityError && error.code === "NOT_FOUND";
 }
 
+function validateJobOutput(job: RelayJob, value: unknown) {
+  const result = validateRelayOutput(job.kind, value);
+  if (
+    result.kind === "chat" &&
+    result.proposal &&
+    (!job.input ||
+      typeof job.input !== "object" ||
+      !("intent" in job.input) ||
+      job.input.intent !== "campaign")
+  )
+    throw Error("INVALID_PROVIDER_RESULT");
+  return result;
+}
+
 export function validateRelayOutput(
   kind: RelayJob["kind"],
   value: unknown,
@@ -158,46 +169,15 @@ export function validateRelayOutput(
     )
       throw new Error("INVALID_PROVIDER_RESULT");
     if (output.proposal !== undefined) {
-      if (
-        !output.proposal ||
-        typeof output.proposal !== "object" ||
-        Array.isArray(output.proposal)
-      )
+      try {
+        return {
+          kind,
+          text: output.text,
+          proposal: proposalDraft(output.proposal),
+        };
+      } catch {
         throw new Error("INVALID_PROVIDER_RESULT");
-      const proposal = output.proposal as Record<string, unknown>;
-      if (
-        Object.keys(proposal).some(
-          (key) => !["objectiveText", "audienceId", "angleIds"].includes(key),
-        )
-      )
-        throw new Error("INVALID_PROVIDER_RESULT");
-      if (
-        proposal.objectiveText !== undefined &&
-        (typeof proposal.objectiveText !== "string" ||
-          [...proposal.objectiveText].length > 2000)
-      )
-        throw new Error("INVALID_PROVIDER_RESULT");
-      if (
-        proposal.audienceId !== undefined &&
-        typeof proposal.audienceId !== "string"
-      )
-        throw new Error("INVALID_PROVIDER_RESULT");
-      if (
-        proposal.angleIds !== undefined &&
-        (!Array.isArray(proposal.angleIds) ||
-          proposal.angleIds.length > 50 ||
-          proposal.angleIds.some((id) => typeof id !== "string"))
-      )
-        throw new Error("INVALID_PROVIDER_RESULT");
-      return {
-        kind,
-        text: output.text,
-        proposal: proposal as {
-          objectiveText?: string;
-          audienceId?: string;
-          angleIds?: string[];
-        },
-      };
+      }
     }
     return { kind, text: output.text };
   }
@@ -498,7 +478,7 @@ export async function runRelayBatch(input: {
       }
       let validated: ValidatedRelayOutput;
       try {
-        validated = validateRelayOutput(job.kind, operation.output);
+        validated = validateJobOutput(job, operation.output);
       } catch {
         await input.store.recordInvalidCompletion(
           job,
@@ -653,7 +633,7 @@ export async function runRelayBatch(input: {
         } else {
           let validated: ValidatedRelayOutput;
           try {
-            validated = validateRelayOutput(job.kind, operation.output);
+            validated = validateJobOutput(job, operation.output);
           } catch {
             await input.store.recordAttemptFailure(
               job,

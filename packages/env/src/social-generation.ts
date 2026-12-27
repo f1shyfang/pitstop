@@ -18,12 +18,18 @@ const model = z.strictObject({
 const textPolicy = z.strictObject({
   version: id,
   approvedBy: id,
-  promptVersion: z.literal("social-prompts-v1"),
+  promptVersion: z.enum(["social-prompts-v1", "social-prompts-v2"]),
   schemaVersion: z.literal("social-schemas-v1"),
   tokenizerVersion: z.literal("utf8-bytes-v1"),
   budgetVersion: z.literal("social-limits-v1"),
   generator: model,
   checker: model,
+  platforms: z
+    .array(z.enum(["x", "linkedin"]))
+    .min(1)
+    .max(2)
+    .refine((values) => new Set(values).size === values.length)
+    .optional(),
   contextWindow: z.int().positive(),
   framingTokenReserve: z.int().positive(),
 });
@@ -63,6 +69,10 @@ function hasGatewayCredentials(env: NodeJS.ProcessEnv) {
 export function socialGenerationConfiguration(
   env: NodeJS.ProcessEnv = process.env,
 ) {
+  const production =
+    env.NODE_ENV === "production" || env.VERCEL_ENV === "production";
+  if (production && env.SOCIAL_GENERATION_PRODUCTION_ENABLED !== "true")
+    return null;
   if ("window" in globalThis || !hasGatewayCredentials(env)) return null;
   const text = textPolicy.safeParse(json(env.SOCIAL_GENERATION_MODEL_MANIFEST));
   if (!text.success) return null;

@@ -391,6 +391,104 @@ native(
         expect(await manualAccountingSnapshot()).toEqual(accounting);
         expect(fetcher).not.toHaveBeenCalled();
       });
+      it.each(["same ID", "mixed-case ID", "new client key"])(
+        "rejects a repeated %s without changing the audience snapshot or consuming the key",
+        async (duplicate) => {
+          const created = await audiences("PUT", {
+            expectedSetVersion: 1,
+            items: [{ name: "Original" }, { name: "Must stay active" }],
+          });
+          const [original] = created.envelope.data.items as { id: string }[];
+          const committed = await audienceSnapshot();
+          const key = randomUUID();
+          const items =
+            duplicate === "new client key"
+              ? [
+                  { clientRowKey: "draft", name: "First draft" },
+                  { clientRowKey: "draft", name: "Second draft" },
+                ]
+              : [
+                  { id: original.id, name: "Original" },
+                  {
+                    id:
+                      duplicate === "same ID"
+                        ? original.id
+                        : original.id.toUpperCase(),
+                    name: "Second name",
+                  },
+                ];
+          const rejected = await audiences(
+            "PUT",
+            { expectedSetVersion: 2, items },
+            key,
+          );
+          expect(rejected.response.status).toBe(422);
+          expect(rejected.envelope.error.code).toBe("VALIDATION_ERROR");
+          expect(await audienceSnapshot()).toEqual(committed);
+          expect((await audiences("GET")).envelope.data).toEqual(
+            created.envelope.data,
+          );
+
+          const corrected = await audiences(
+            "PUT",
+            {
+              expectedSetVersion: 2,
+              items: [{ id: original.id, name: "Corrected" }],
+            },
+            key,
+          );
+          expect(corrected.response.status).toBe(200);
+          expect(corrected.envelope.data.setVersion).toBe(3);
+        },
+      );
+      it("uses one UUID identity for replacement, replay and detail reads", async () => {
+        const created = await audiences("PUT", {
+          expectedSetVersion: 1,
+          items: [{ name: "Original", description: "Keep this description" }],
+        });
+        const id: string = created.envelope.data.items[0].id;
+        const key = randomUUID();
+        const replace = (audienceId: string) =>
+          audiences(
+            "PUT",
+            {
+              expectedSetVersion: 2,
+              items: [{ id: audienceId, name: "Renamed" }],
+            },
+            key,
+          );
+        const renamed = await replace(id.toUpperCase());
+        expect(renamed.response.status).toBe(200);
+        expect(renamed.envelope.data.items).toEqual([
+          {
+            id,
+            name: "Renamed",
+            description: "Keep this description",
+            position: 0,
+            version: 2,
+          },
+        ]);
+        const committed = await audienceSnapshot();
+        expect((await replace(id)).envelope.data).toEqual(
+          renamed.envelope.data,
+        );
+        const route = await import(
+          "@/app/api/intelligence/workspaces/[workspaceId]/audiences/[audienceId]/route"
+        );
+        const workspaceId = owner.workspaceId;
+        const audienceId = id.toUpperCase();
+        const detail = await route.GET(
+          request(
+            `/api/intelligence/workspaces/${workspaceId}/audiences/${audienceId}`,
+          ),
+          { params: Promise.resolve({ workspaceId, audienceId }) },
+        );
+        expect((await detail.json()).data).toEqual({
+          setVersion: 3,
+          item: renamed.envelope.data.items[0],
+        });
+        expect(await audienceSnapshot()).toEqual(committed);
+      });
       it("keeps audience reads member-scoped and replacement or replay owner-scoped across foreign, revoked and signed-out access", async () => {
         const accounting = await manualAccountingSnapshot();
         const key = randomUUID();

@@ -1,5 +1,5 @@
 import { PgDialect } from "drizzle-orm/pg-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
@@ -34,6 +34,34 @@ it("archiving an insight emits an exact persisted downstream invalidation in its
         text.includes("insight_id"),
     ),
   ).toBe(true);
+});
+
+it("rejects ambiguous or malformed audience identities before any database writes", async () => {
+  const execute = vi.fn(async () => []);
+  const tx: AppTxExecutor = { execute };
+  const repo = new IntelligenceRepository(async (_ws, run) => run(tx));
+  const id = "cafe0000-0000-4000-8000-000000000002";
+  for (const rows of [
+    [
+      { id, name: "First" },
+      { id: id.toUpperCase(), name: "Second" },
+    ],
+    [
+      { clientRowKey: "draft", name: "First" },
+      { clientRowKey: "draft", name: "Second" },
+    ],
+    [{ id: "broken", name: "Invalid" }],
+  ]) {
+    await expect(
+      repo.replaceAudiences(
+        tx,
+        "00000000-0000-4000-8000-000000000001",
+        1,
+        rows,
+      ),
+    ).rejects.toMatchObject({ code: "validation" });
+  }
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it("audience removal stales opportunities and emits one target at one new generation", async () => {

@@ -16,6 +16,7 @@ import type { AppTx } from "@/lib/db";
 import * as dbSchema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+import { creativeRecoveryAllocation } from "@/test/creative-recovery-allocation";
 import type { PrivateObjectStoragePort } from "../application/media-service";
 import {
   createDistributionMediaPort,
@@ -23,7 +24,9 @@ import {
   DistributionReadDeniedError,
 } from "./distribution-media";
 
+const allocation = creativeRecoveryAllocation();
 const connectionString =
+  allocation?.url ??
   process.env.CREATIVE_PROVENANCE_TEST_DATABASE_URL_UNPOOLED ??
   process.env.TEST_DATABASE_URL_UNPOOLED;
 const expectedDatabaseOid = process.env.CREATIVE_PROVENANCE_TEST_DATABASE_OID;
@@ -33,11 +36,12 @@ const expectedServerAddress =
   process.env.CREATIVE_PROVENANCE_TEST_SERVER_ADDRESS;
 const expectedServerPort = process.env.CREATIVE_PROVENANCE_TEST_SERVER_PORT;
 const enabled = Boolean(
-  connectionString &&
-    expectedDatabaseOid &&
-    expectedServerVersionNum &&
-    expectedServerAddress &&
-    expectedServerPort,
+  allocation ||
+    (connectionString &&
+      expectedDatabaseOid &&
+      expectedServerVersionNum &&
+      expectedServerAddress &&
+      expectedServerPort),
 );
 const schema = `creative_provenance_${randomUUID().replaceAll("-", "")}`;
 const migrationRoot = fileURLToPath(
@@ -374,7 +378,22 @@ async function inTransaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T> {
   });
 }
 
+function openClient(url: string) {
+  return postgres(url, {
+    max: 1,
+    connect_timeout: 5,
+    idle_timeout: 2,
+    onnotice: () => {},
+    connection: { statement_timeout: 15_000, lock_timeout: 5_000 },
+  });
+}
+
 async function assertIdentityBeforeDdl(): Promise<void> {
+  if (allocation) {
+    client = openClient(allocation.url);
+    await allocation.verify(client);
+    return;
+  }
   if (
     !connectionString ||
     !expectedDatabaseOid ||
@@ -409,13 +428,7 @@ async function assertIdentityBeforeDdl(): Promise<void> {
       "Creative provenance test URL or root identity guard failed.",
     );
 
-  client = postgres(connectionString, {
-    max: 1,
-    connect_timeout: 5,
-    idle_timeout: 2,
-    onnotice: () => {},
-    connection: { statement_timeout: 15_000, lock_timeout: 5_000 },
-  });
+  client = openClient(connectionString);
   const [identity] = await client.unsafe<
     {
       database_name: string;
@@ -457,7 +470,7 @@ describe.skipIf(!enabled)(
       await assertIdentityBeforeDdl();
       const connection = requireClient();
       await connection.unsafe(
-        `CREATE SCHEMA ${schema} AUTHORIZATION slowlane_test`,
+        `CREATE SCHEMA ${schema} AUTHORIZATION CURRENT_USER`,
       );
       schemaCreated = true;
       await connection.unsafe(`SET search_path TO ${schema}`);
