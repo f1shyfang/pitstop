@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
 import {
@@ -45,18 +54,24 @@ const native = url ? describe : describe.skip;
 native("genuine OAuth accounts bounded tenant pagination", () => {
   let h: ResearchFixture;
   let transport: ReturnType<typeof configurePaginationTransport>;
-  beforeEach(async () => {
+  // Each case enrolls new owners and workspaces. Only the migrated schema
+  // is shared. Never reuse the bound actor or provider transport.
+  beforeAll(async () => {
     if (!url) throw Error("explicit_URL");
     h = await openResearchFixture(url);
+  }, 120000);
+  afterAll(async () => {
+    if (h) await h.close();
+  }, 30000);
+  beforeEach(() => {
     bound.db = h.db;
     transport = configurePaginationTransport();
-  }, 120000);
-  afterEach(async () => {
+  });
+  afterEach(() => {
     bound.db = undefined;
-    if (h) await h.close();
-    vi.unstubAllEnvs();
+    bound.clerkUserId = "";
     vi.unstubAllGlobals();
-  }, 30000);
+  });
   async function owner() {
     return paginationOwner(h, (id) => {
       bound.clerkUserId = id;

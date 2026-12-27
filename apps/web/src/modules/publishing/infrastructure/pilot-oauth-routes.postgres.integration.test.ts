@@ -98,6 +98,7 @@ native(
     let providerMode: "success" | "unknown" | "reject" | "empty" | "stall" =
       "success";
     let tokenSignal: AbortSignal | null = null;
+    let abortedAtDispatch: boolean | undefined;
     let subject = "controlled-channel";
     let onToken: (() => Promise<void>) | null = null;
     let calls: string[] = [];
@@ -126,6 +127,7 @@ native(
         "https://www.googleapis.com/auth/youtube.readonly",
       ];
       tokenSignal = null;
+      abortedAtDispatch = undefined;
       analyticsCalls = 0;
       vi.stubEnv("APP_ORIGIN", origin);
       vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "controlled-v1");
@@ -156,9 +158,10 @@ native(
           endpoint.origin === "https://oauth2.googleapis.com" &&
           endpoint.pathname === "/token"
         ) {
-          await onToken?.();
+          if (onToken) await onToken();
           if (providerMode === "stall") {
             tokenSignal = init?.signal ?? null;
+            abortedAtDispatch = tokenSignal?.aborted;
             return new Promise<Response>((_resolve, reject) =>
               tokenSignal?.addEventListener(
                 "abort",
@@ -962,6 +965,37 @@ native(
         await h.client`SELECT v.revoked_at FROM publishing_connections_oauth f CROSS JOIN LATERAL jsonb_array_elements(f.candidate_metadata) c JOIN publishing_credential_vault v ON v.id=(c->>'credentialRef')::uuid WHERE f.id=${originalRefresh.flowId}`;
       expect(candidate.revoked_at).not.toBeNull();
     });
+    // Run on the warmed connection before the lock test opens a second
+    // backend. Both authorizations still count against the real 100 ms.
+    it("propagates the live deadline into actual HTTP cancellation and keeps uncertain submission held", async () => {
+      const f = await owner(),
+        started = await start(f.workspaceId),
+        state = new URL(started.authorizationUrl).searchParams.get("state");
+      if (!state) throw new Error("controlled_state_missing");
+      providerMode = "stall";
+      await expect(
+        createDefaultPilotOAuthConnections().callback(
+          { ...f.actor, sessionId: runtime.sessionId } as Actor,
+          "youtube",
+          { state, code: "controlled-code" },
+          { maxRuntimeMs: 100 },
+        ),
+      ).rejects.toMatchObject({
+        name: "OAuthExchangeError",
+        effect: "ambiguous",
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toBe("https://oauth2.googleapis.com/token");
+      expect(abortedAtDispatch).toBe(false);
+      expect((tokenSignal as AbortSignal | null)?.aborted).toBe(true);
+      expect(await usage(f.workspaceId)).toMatchObject({
+        used: "0",
+        held: "1",
+      });
+      const [flow] =
+        await h.client`SELECT status FROM publishing_connections_oauth WHERE id=${started.flowId}`;
+      expect(flow.status).toBe("exchange_unknown");
+    });
     it("does not submit after a blocking authorization exhausts the live budget and settles verified nonsubmission", async () => {
       const f = await owner(),
         started = await start(f.workspaceId),
@@ -1006,30 +1040,6 @@ native(
         await h.client`SELECT reason,provider_outcome_hash FROM publishing_pilot_connection_results WHERE flow_id=${started.flowId}`;
       expect(result.reason).toBe("known_cleanup");
       expect(result.provider_outcome_hash).toMatch(/^[a-f0-9]{64}$/u);
-    });
-    it("propagates the live deadline into actual HTTP cancellation and keeps uncertain submission held", async () => {
-      const f = await owner(),
-        started = await start(f.workspaceId),
-        state = new URL(started.authorizationUrl).searchParams.get("state");
-      if (!state) throw new Error("controlled_state_missing");
-      providerMode = "stall";
-      await expect(
-        createDefaultPilotOAuthConnections().callback(
-          { ...f.actor, sessionId: runtime.sessionId } as Actor,
-          "youtube",
-          { state, code: "controlled-code" },
-          { maxRuntimeMs: 100 },
-        ),
-      ).rejects.toThrow();
-      expect(calls).toHaveLength(1);
-      expect((tokenSignal as AbortSignal | null)?.aborted).toBe(true);
-      expect(await usage(f.workspaceId)).toMatchObject({
-        used: "0",
-        held: "1",
-      });
-      const [flow] =
-        await h.client`SELECT status FROM publishing_connections_oauth WHERE id=${started.flowId}`;
-      expect(flow.status).toBe("exchange_unknown");
     });
     it("closes an unsent original request after pilot revocation before any provider dispatch", async () => {
       const f = await owner(),
