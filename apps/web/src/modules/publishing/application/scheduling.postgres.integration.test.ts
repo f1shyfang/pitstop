@@ -1,30 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { PublishingRepository } from "../infrastructure/repository";
-import * as schema from "../infrastructure/schema";
+import {
+  openSchedulingDatabase,
+  type SchedulingDatabase,
+  schedulingConfigured,
+} from "../infrastructure/scheduling-native.test-fixture";
+
 import type { CreativePort, CreativeReadyMedia } from "./ports";
 import { createSchedulingService, expirePlacementReviews } from "./scheduling";
 
-const databaseUrl = process.env.SLOWLANE_SCHEDULING_TEST_DATABASE_URL;
-const attestedDataDirectory = process.env.SLOWLANE_SCHEDULING_TEST_DATA_DIR;
-if (Boolean(databaseUrl) !== Boolean(attestedDataDirectory)) {
-  throw new Error(
-    "Set both SLOWLANE_SCHEDULING_TEST_DATABASE_URL and SLOWLANE_SCHEDULING_TEST_DATA_DIR to run native scheduling tests.",
-  );
-}
-const explicitlyConfigured = Boolean(databaseUrl && attestedDataDirectory);
-const client = explicitlyConfigured
-  ? postgres(databaseUrl!, { max: 6, prepare: false, connect_timeout: 5 })
-  : null;
-const db = client ? drizzle(client, { schema }) : null;
 type SchedulingService = ReturnType<typeof createSchedulingService>;
 type SchedulingReview = Awaited<ReturnType<SchedulingService["review"]>>;
+
+let client: SchedulingDatabase["client"];
+let db: SchedulingDatabase["db"];
+let close: SchedulingDatabase["close"] | undefined;
 
 type NativeFixture = {
   userId: string;
@@ -225,22 +219,14 @@ async function waitUntilBackendIsBlockedOnLock(pid: number) {
   );
 }
 
-describe.skipIf(!explicitlyConfigured)(
+describe.skipIf(!schedulingConfigured)(
   "Scheduling native PostgreSQL concurrency",
   () => {
     beforeAll(async () => {
-      if (!client || !attestedDataDirectory)
-        throw new Error("Native target was not configured");
-      const [server] = await client<{ data_directory: string }[]>`
-      SELECT current_setting('data_directory') AS data_directory
-    `;
-      expect(await realpath(server!.data_directory)).toBe(
-        await realpath(attestedDataDirectory),
-      );
-    });
-
+      ({ client, db, close } = await openSchedulingDatabase());
+    }, 120_000);
     afterAll(async () => {
-      if (client) await client.end({ timeout: 5 });
+      await close?.();
     });
 
     it("claims a due job and records its effect marker with native Date values", async () => {

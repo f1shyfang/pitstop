@@ -33,6 +33,9 @@ function verified({ text, evidence }: Policy) {
   const result = z
     .strictObject({
       version: z.literal(text.version),
+      ...(text.promptVersion === "social-prompts-v2"
+        ? { promptVersion: z.literal(text.promptVersion) }
+        : {}),
       generate: stage(
         text.generator,
         generationSchema.refine(
@@ -127,9 +130,18 @@ export function loadSocialModelConfig(
     ).safeParse(proof.embedding).success
       ? pin
       : null;
+  // Health, queued work and historical receipts persist only the manifest
+  // version. A changed prompt must never inherit the old identity even if
+  // an operator accidentally reuses the version label. ':' is excluded
+  // from configured labels, so a legacy version cannot collide.
+  const version =
+    text.promptVersion === "social-prompts-v2"
+      ? `${text.promptVersion}:${text.version}`
+      : text.version;
+  if (version.length > 200) return null;
   const gateway = createGateway();
   const manifest: ModelManifest = Object.freeze({
-    version: text.version,
+    version,
     promptVersion: text.promptVersion,
     schemaVersion: text.schemaVersion,
     inputBudgetVersion: text.tokenizerVersion,

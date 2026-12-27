@@ -65,7 +65,7 @@ export async function createGenuineInstagramReviewFixture(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   }
-  const owner = await h.ownerFixture();
+  const owner = await h.ownerFixture({ includePlanning: true });
   bound.clerkId = owner.actor.clerkUserId;
   bound.transport = async (input, init) => {
     const response = controlledInstagramGraph(input, init);

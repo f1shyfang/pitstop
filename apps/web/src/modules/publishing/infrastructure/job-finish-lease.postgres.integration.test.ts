@@ -12,6 +12,8 @@ import {
   requireServiceCapability,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { creativeDeletionNativeTarget } from "@/test/creative-deletion-native-target";
+import { registeredMigrations } from "@/test/registered-native-migrations";
 import { applyPublishingConnectionComponentColumns } from "./component-connection-columns.test-fixture";
 import { PublishingRepository } from "./repository";
 
@@ -19,6 +21,9 @@ const nativeDatabase = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => nativeDatabase.current as AppDb }));
 
+const canonicalUrl = process.env.PUBLISHING_FINISH_CANONICAL_URL;
+if (process.env.PUBLISHING_FINISH_NATIVE_REQUIRED === "true" && !canonicalUrl)
+  throw new Error("PUBLISHING_FINISH_CANONICAL_URL required");
 const nativeUrl =
   process.env.SLOWLANE_TEST_PUBLISHING_FINISH_DATABASE_URL_UNPOOLED;
 const nativeOptIn = process.env.SLOWLANE_TEST_PUBLISHING_FINISH_NATIVE === "1";
@@ -46,8 +51,32 @@ const migrationRoot = fileURLToPath(
 const targetName = "slowlane_test_publishing_finish_lease_20261026";
 const serviceToken = "publishing-finish-native-test-token-0123456789";
 
-function assertGuardedSocketTarget(port: unknown, host: unknown) {
-  if (host !== "127.0.0.1" || port !== 55432)
+function canonicalTarget(
+  raw: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  if (
+    Object.keys(env).some((key) =>
+      key.startsWith("SLOWLANE_TEST_PUBLISHING_FINISH_"),
+    ) ||
+    env.TEST_DATABASE_URL !== undefined ||
+    env.TEST_DATABASE_URL_UNPOOLED !== undefined
+  )
+    throw new Error(
+      "Publishing finish requires a single dedicated test target",
+    );
+  const start = env.PUBLISHING_FINISH_POSTMASTER_START;
+  if (!start)
+    throw new Error("Publishing finish server start attestation required");
+  return { target: creativeDeletionNativeTarget(raw, env), start };
+}
+
+function assertGuardedSocketTarget(
+  port: unknown,
+  host: unknown,
+  expectedPort = 55432,
+) {
+  if (host !== "127.0.0.1" || port !== expectedPort)
     throw new Error("Native socket guard blocked a non-target connection");
 }
 
@@ -83,7 +112,7 @@ function cleanupPhaseDeadlines(now: number, deadline: number) {
   };
 }
 
-function installSocketGuard() {
+function installSocketGuard(expectedPort = 55432) {
   const descriptor = Object.getOwnPropertyDescriptor(
     net.Socket.prototype,
     "connect",
@@ -103,9 +132,9 @@ function installSocketGuard() {
         };
         if (options.path !== undefined)
           throw new Error("Native socket guard blocked a socket path");
-        assertGuardedSocketTarget(options.port, options.host);
+        assertGuardedSocketTarget(options.port, options.host, expectedPort);
       } else {
-        assertGuardedSocketTarget(first, second);
+        assertGuardedSocketTarget(first, second, expectedPort);
       }
       return original.apply(this, args);
     },
@@ -115,6 +144,27 @@ function installSocketGuard() {
 }
 
 describe("Publishing native socket guard", () => {
+  it("keeps the canonical allocation distinct from historical and ambient targets", () => {
+    const raw = "postgres://fixture@127.0.0.1:55455/test_finish";
+    const env = {
+      PUBLISHING_FINISH_POSTMASTER_START: "2026-10-26 12:34:56+00",
+    };
+    for (const key of [
+      "SLOWLANE_TEST_PUBLISHING_FINISH_DATABASE_URL_UNPOOLED",
+      "SLOWLANE_TEST_PUBLISHING_FINISH_NATIVE",
+      "TEST_DATABASE_URL",
+      "TEST_DATABASE_URL_UNPOOLED",
+    ])
+      expect(() => canonicalTarget(raw, { ...env, [key]: raw })).toThrow(
+        "single dedicated",
+      );
+    expect(() => canonicalTarget(raw, {})).toThrow("start attestation");
+    expect(() => canonicalTarget(raw, env)).toThrow("allocation manifest");
+    assertGuardedSocketTarget(55455, "127.0.0.1", 55455);
+    expect(() => assertGuardedSocketTarget(55432, "127.0.0.1", 55455)).toThrow(
+      "Native socket guard blocked",
+    );
+  });
   it("permits only the literal guarded PostgreSQL endpoint", () => {
     assertGuardedSocketTarget(55432, "127.0.0.1");
     expect(() => assertGuardedSocketTarget(5432, "127.0.0.1")).toThrow(
@@ -174,11 +224,12 @@ describe("Publishing native cleanup deadlines", () => {
   });
 });
 
-const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
+const native = describe.skipIf(!canonicalUrl && (!nativeUrl || !nativeOptIn))(
   "Publishing finish lease fence on guarded native PostgreSQL",
   () => {
     const ownedSchema = `publishing_finish_${randomUUID().replaceAll("-", "")}`;
     let admin: ReturnType<typeof postgres> | undefined;
+    let verifiedUrl: URL | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let seedClient: ReturnType<typeof postgres> | undefined;
     let applicationDb: AppDb | undefined;
@@ -222,8 +273,10 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       max = 1,
       statementTimeout = 15_000,
     ) {
-      if (!admin) throw new Error("Guarded native target is not connected");
-      const client = postgres(guardedUrl().toString(), {
+      if (!admin || !verifiedUrl)
+        throw new Error("Guarded native target is not connected");
+      const url = canonicalUrl ? verifiedUrl : guardedUrl();
+      const client = postgres(url.toString(), {
         max,
         prepare: false,
         connect_timeout: 10,
@@ -293,8 +346,9 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         activity &&
           typeof activity.pid === "number" &&
           activity.pid > 0 &&
-          activity.datname === targetName &&
-          activity.usename === "slowlane_test" &&
+          verifiedUrl &&
+          activity.datname === verifiedUrl.pathname.slice(1) &&
+          activity.usename === decodeURIComponent(verifiedUrl.username) &&
           activity.application_name === applicationName &&
           typeof activity.backend_start === "string" &&
           typeof activity.query === "string" &&
@@ -454,7 +508,8 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         if (
           activity?.wait_event_type === "Lock" &&
           activity.pid > 0 &&
-          activity.datname === targetName &&
+          verifiedUrl &&
+          activity.datname === verifiedUrl.pathname.slice(1) &&
           activity.query?.includes("publishing_jobs") &&
           activity.query_start < activity.lease_until &&
           activity.xact_start < activity.lease_until &&
@@ -484,25 +539,23 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       throw new Error("Publishing finish lease did not expire before deadline");
     }
 
-    beforeAll(async () => {
-      previousDatabase = nativeDatabase.current;
-      previousToken = process.env.INTERNAL_JOB_TOKEN;
-      previousScopes = process.env.INTERNAL_JOB_SCOPES;
-      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        "fetch",
-      );
-      restoreSocketGuard = installSocketGuard();
-      outboundCalls = 0;
-      globalThis.fetch = async () => {
-        outboundCalls += 1;
-        throw new Error(
-          "Unexpected outbound request blocked by native fixture",
-        );
-      };
-      process.env.INTERNAL_JOB_TOKEN = serviceToken;
-      process.env.INTERNAL_JOB_SCOPES = "publishing.jobs.run";
+    function connectAdmin(url: URL) {
+      return postgres(url.toString(), {
+        max: 1,
+        prepare: false,
+        connect_timeout: 10,
+        connection: {
+          statement_timeout: 2_000,
+          lock_timeout: 5_000,
+          application_name: `publishing-finish-admin-${randomUUID()}`,
+        },
+        onnotice: () => {},
+      });
+    }
+
+    async function prepareHistorical() {
       const url = guardedUrl();
+      restoreSocketGuard = installSocketGuard();
       const expectedOid = Number(
         process.env.SLOWLANE_TEST_PUBLISHING_FINISH_DATABASE_OID,
       );
@@ -523,17 +576,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       )
         throw new Error("Publishing finish target attestation is incomplete");
 
-      admin = postgres(url.toString(), {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          statement_timeout: 2_000,
-          lock_timeout: 5_000,
-          application_name: `publishing-finish-admin-${randomUUID()}`,
-        },
-        onnotice: () => {},
-      });
+      admin = connectAdmin(url);
       const [identity] = await admin`
         select current_database() as database_name,
                session_user as session_user,
@@ -559,6 +602,69 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       )
         throw new Error("Publishing finish target identity changed");
 
+      return url;
+    }
+
+    async function prepareCanonical(raw: string) {
+      const { target, start } = canonicalTarget(raw);
+      const url = new URL(raw);
+      restoreSocketGuard = installSocketGuard(Number(url.port));
+      admin = connectAdmin(url);
+      const [identity] = await admin`
+        SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,
+          current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,
+          inet_server_port() AS port,d.oid::text AS oid,pg_postmaster_start_time()::text AS started,
+          session_user AS session_role,current_setting('role') AS active_role,pg_get_userbyid(d.datdba) AS owner
+        FROM pg_database d WHERE d.datname=current_database()`;
+      if (
+        !identity ||
+        identity.started !== start ||
+        identity.active_role !== "none" ||
+        identity.session_role !== identity.role ||
+        identity.owner !== identity.role
+      )
+        throw new Error(
+          "Publishing finish session or postmaster identity changed",
+        );
+      target.assertIdentity({
+        directory: identity.directory,
+        version: identity.version,
+        database: identity.database,
+        role: identity.role,
+        address: identity.address,
+        port: identity.port,
+        oid: identity.oid,
+      });
+      target.assertExtensions(
+        await admin<{ extname: string; extversion: string; nspname: string }[]>`
+        SELECT e.extname,e.extversion,n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+        WHERE e.extname IN ('vector','pgcrypto')`,
+      );
+      return url;
+    }
+
+    beforeAll(async () => {
+      previousDatabase = nativeDatabase.current;
+      previousToken = process.env.INTERNAL_JOB_TOKEN;
+      previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "fetch",
+      );
+      outboundCalls = 0;
+      globalThis.fetch = async () => {
+        outboundCalls += 1;
+        throw new Error(
+          "Unexpected outbound request blocked by native fixture",
+        );
+      };
+      process.env.INTERNAL_JOB_TOKEN = serviceToken;
+      process.env.INTERNAL_JOB_SCOPES = "publishing.jobs.run";
+      verifiedUrl = canonicalUrl
+        ? await prepareCanonical(canonicalUrl)
+        : await prepareHistorical();
+      const migrations = canonicalUrl ? await registeredMigrations() : null;
+      if (!admin) throw new Error("Publishing finish admin is unavailable");
       await admin.unsafe(`create schema "${ownedSchema}"`);
       schemaCreated = true;
       const appClient = makeClient(`publishing-finish-main-${randomUUID()}`, 3);
@@ -573,6 +679,26 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       }) as unknown as AppDb;
       nativeDatabase.current = applicationDb;
 
+      if (migrations) {
+        // The registered chain already contains the connection columns and
+        // requires the same enclosing transaction as the production migrator.
+        await seedClient.begin(async (tx) => {
+          const [row] = await tx`SELECT current_schema() AS namespace`;
+          if (row?.namespace !== ownedSchema)
+            throw new Error("Publishing finish migration schema changed");
+          for (const source of Object.values(migrations)) {
+            const adapted = source
+              .replaceAll('"public".', `"${ownedSchema}".`)
+              .replaceAll(/\bpublic\./g, `"${ownedSchema}".`);
+            for (const statement of adapted
+              .split(/-->\s*statement-breakpoint/g)
+              .map((part) => part.trim())
+              .filter(Boolean))
+              await tx.unsafe(statement);
+          }
+        });
+        return;
+      }
       for (const [name, expectedHash] of Object.entries(canonicalHashes)) {
         const canonical = await readFile(`${migrationRoot}/${name}`, "utf8");
         if (

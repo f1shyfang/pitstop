@@ -1,0 +1,30 @@
+{
+  "product": "Pitstop",
+  "slides": [
+    {
+      "title": ["Industry", "profiles."],
+      "body": ["Set a voice and audience for", "your next social post."],
+      "tab": "Industry profile",
+      "content": ["Software", "Engineering leads"],
+      "note": ["Explain trade-offs with", "specific examples."]
+    },
+    {
+      "title": ["Spot risky", "claims."],
+      "body": ["A local check flags numbers", "that may need a source."],
+      "tab": "Draft",
+      "content": ["Our tool cuts review", "time by 50%."],
+      "note": ["Which source supports", "this claim?"]
+    },
+    {
+      "title": ["Your draft.", "Your call."],
+      "body": [
+        "Keep the claim if it checks out,",
+        "or describe the feature instead."
+      ],
+      "tab": "Revision",
+      "content": ["Review your drafts", "in one place."],
+      "note": ["Revised by you.", "Ready for review."]
+    }
+  ],
+  "highlight": "50%"
+}

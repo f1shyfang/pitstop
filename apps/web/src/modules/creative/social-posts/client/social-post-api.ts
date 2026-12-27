@@ -39,7 +39,9 @@ const previewSchema = z.object({
   rules: z.array(
     z.object({ enforcement: id, externalText: z.string().nullable() }),
   ),
-  examples: z.array(z.object({ body: z.string(), platform: id })).max(5),
+  examples: z
+    .array(z.object({ sourceId: id, body: z.string(), platform: id }))
+    .max(5),
 });
 const selectionSchema = z.object({
   setId: id,
@@ -213,7 +215,12 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
       );
       return { ...selection, modes: [...new Set(modes)] };
     },
-    async prepare(sources: Sources, choice: Mode, fields: BriefFields) {
+    async prepare(
+      sources: Sources,
+      choice: Mode,
+      fields: BriefFields,
+      exclusions: string[] = [],
+    ) {
       if (!sources.modes.includes(choice))
         throw new SocialApiError("FORBIDDEN", 403);
       const { platform, subject } = sources;
@@ -236,12 +243,16 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         {
           briefRevision: brief.revision,
           mode: choice,
-          exclusions: [],
+          exclusions: choice === "rag" ? exclusions : [],
           briefProcessing: "allowed",
         },
       );
     },
-    async preview(operationId: string, choice: Mode) {
+    async preview(
+      operationId: string,
+      choice: Mode,
+      exclusions: string[] = [],
+    ) {
       const result = await request(
         `preparations/${segment(operationId)}`,
         previewSchema,
@@ -250,12 +261,18 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
       if (
         result.mode !== choice ||
         result.brief.workspaceId !== workspaceId ||
-        result.examples.some((e) => e.platform !== result.brief.platform)
+        result.examples.some(
+          (e) =>
+            e.platform !== result.brief.platform ||
+            exclusions.includes(e.sourceId),
+        )
       )
         throw new SocialApiError("CONTEXT_STALE");
       if (
         choice === "rag"
-          ? result.examples.length < 2
+          ? result.examples.length < 2 ||
+            new Set(result.examples.map((e) => e.sourceId)).size !==
+              result.examples.length
           : result.examples.length !== 0
       )
         throw new SocialApiError("INSUFFICIENT_EXAMPLES");

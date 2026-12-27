@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Temporal } from "@js-temporal/polyfill";
 import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -416,22 +417,27 @@ export class DrizzleBrandRepository implements BrandRepository {
     transaction?: object,
   ): Promise<BrandContext> {
     const profile = await this.getProfile(workspaceId, transaction);
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(this.now());
+    const observedAt = this.now();
+    // The inclusive last day ends at the start of the next local date,
+    // even when a daylight-saving change makes the day shorter or longer.
+    const expiresAt = profile.promotion?.lastDay
+      ? Temporal.PlainDate.from(profile.promotion.lastDay)
+          .add({ days: 1 })
+          .toZonedDateTime(timezone).epochMilliseconds
+      : null;
     const promotion =
-      profile.promotion &&
-      (!profile.promotion.lastDay || today <= profile.promotion.lastDay)
-        ? profile.promotion
-        : null;
+      expiresAt !== null && observedAt.getTime() >= expiresAt
+        ? null
+        : profile.promotion;
     const pronunciation = profile.pronunciation;
     return {
       schemaVersion: 1,
       revision: profile.revision,
-      observedAt: this.now().toISOString(),
+      observedAt: observedAt.toISOString(),
+      promotionExpiresAt:
+        promotion && expiresAt !== null
+          ? new Date(expiresAt).toISOString()
+          : null,
       timezone,
       timezoneSource: timezone === "UTC" ? "utc-fallback" : "workspace",
       fields: profile.fields,

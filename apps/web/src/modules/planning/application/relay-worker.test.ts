@@ -462,6 +462,62 @@ describe("Guido worker fences and settlement", () => {
     );
   });
 
+  it("does not turn a general chat answer into a campaign proposal", async () => {
+    const h = harness();
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(async () => ({
+        operationId: "op",
+        state: "completed" as const,
+        output: {
+          text: "Answer",
+          proposal: { objectiveText: "Launch a campaign" },
+        },
+        billableDelivery: { reference: "delivery", units: 1 },
+      })),
+      reconcile: vi.fn(),
+    };
+    await runRelayBatch({ ...h, gateway });
+    expect(h.store.finish).not.toHaveBeenCalled();
+    expect(h.store.recordInvalidCompletion).toHaveBeenCalledWith(
+      job,
+      "op",
+      "INVALID_PROVIDER_RESULT",
+    );
+  });
+
+  it("bounds draft-only proposals to a goal or audience and distinct scoped angles", () => {
+    const audienceId = job.attemptId;
+    for (const proposal of [
+      {},
+      { objectiveText: "  " },
+      { objectiveText: "😀".repeat(2001) },
+      { objectiveText: "hello", approved: true },
+      { audienceId: "not an ID" },
+      { angleIds: [job.requestId] },
+      { audienceId, angleIds: [job.requestId, job.requestId] },
+      { audienceId, angleIds: ["bad"] },
+    ])
+      expect(() =>
+        validateRelayOutput("chat", { text: "ok", proposal }),
+      ).toThrow("INVALID_PROVIDER_RESULT");
+    expect(
+      validateRelayOutput("chat", {
+        text: "ok",
+        proposal: {
+          objectiveText: " Trial ",
+          audienceId,
+          angleIds: [job.requestId],
+        },
+      }),
+    ).toMatchObject({
+      proposal: {
+        objectiveText: "Trial",
+        audienceId,
+        angleIds: [job.requestId],
+      },
+    });
+  });
+
   it("validates exactly five unique named angle suggestions", () => {
     const suggestions = Array.from({ length: 5 }, (_, index) => ({
       name: `Angle ${index}`,

@@ -30,6 +30,10 @@ const actions = {
 } as const;
 
 export type BrandAuditAction = keyof typeof actions;
+export const brandActionNames = Object.keys(actions) as [
+  BrandAuditAction,
+  ...BrandAuditAction[],
+];
 
 export function registerBrandAuditActions(): void {
   registerAuditActions("brand", actions);
