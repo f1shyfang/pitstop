@@ -108,12 +108,16 @@ describe("social service composition", () => {
     const outage = new IdentityError("PROVIDER_UNAVAILABLE", "unavailable");
     vi.spyOn(socialIdentity, "authorizeDispatch")
       .mockRejectedValueOnce(new IdentityError("NOT_FOUND", "removed"))
+      .mockRejectedValueOnce(
+        new IdentityError("FORBIDDEN", "Social permission required."),
+      )
       .mockRejectedValueOnce(outage)
       .mockRejectedValueOnce(new IdentityError("FORBIDDEN", "disabled"));
-    await expect(authorize(tx, id)).rejects.toMatchObject({
-      code: "DISPATCH_DENIED",
-      status: 403,
-    });
+    for (let denial = 0; denial < 2; denial++)
+      await expect(authorize(tx, id)).rejects.toMatchObject({
+        code: "DISPATCH_DENIED",
+        status: 403,
+      });
     await expect(authorize(tx, id)).rejects.toBe(outage);
     vi.stubEnv("INTERNAL_JOB_SCOPES", "");
     await expect(authorize(tx, id)).rejects.toMatchObject({

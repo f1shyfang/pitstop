@@ -18,6 +18,10 @@ import {
   type LiveContext,
   SocialPostError,
 } from "../domain/contracts";
+import {
+  type SocialModelPins,
+  socialModelIdentity,
+} from "../domain/model-identity";
 import type { InputBudgeter, ModelManifest } from "../infrastructure/ai";
 import { loadRevision } from "../infrastructure/revision-repository";
 import {
@@ -46,6 +50,7 @@ export interface SocialRetrieval {
 }
 export type SourcePolicy = {
   manifest: ModelManifest;
+  pins?: SocialModelPins;
   inputBudgeter?: InputBudgeter;
   policyVersion: string;
   stagePlanVersion: string;
@@ -70,7 +75,11 @@ export async function currentAccess(
     (generate && access.permission !== "generate")
   )
     forbidden();
+  // Paid work and revision writes expose source content. Each needs an
+  // independent read grant, checked under the same live Identity guard.
   const current = await socialIdentity.authorize(tx, access, access.permission);
+  if (access.permission !== "read")
+    await socialIdentity.authorize(tx, current, "read");
   if (
     current.datasetWorkspaceId !== access.datasetWorkspaceId ||
     current.bindingVersion !== access.bindingVersion ||
@@ -84,6 +93,18 @@ export function principal(access: Access) {
     workspaceId: access.workspaceId,
     actorId: "actor" in access ? access.actor.userId : access.actorId,
   };
+}
+// The original deployment policy alphabet excludes "@". Only the stored,
+// signed context selects the request format. A v2 deployment can still
+// verify its own legacy keys, never the reverse or a different policy.
+const marker = "v2@";
+export function matchesSourcePolicy(stored: string, current: string) {
+  const v2 = stored.startsWith(marker);
+  const policy = v2 ? stored.slice(marker.length) : stored;
+  return (
+    /^[\w./:-]{1,200}$/.test(policy) &&
+    (stored === current || (!v2 && marker + stored === current))
+  );
 }
 export function sourceVersions(access: Access, policy: SourcePolicy) {
   return {
@@ -134,7 +155,7 @@ export async function guardedLive(
     (access.permission === "read" || access.permission === "write");
   if (
     input.bindingVersion !== versions.bindingVersion ||
-    input.policyVersion !== versions.policyVersion ||
+    !matchesSourcePolicy(input.policyVersion, versions.policyVersion) ||
     (!historical &&
       input.modelManifestVersion !== versions.modelManifestVersion) ||
     input.stagePlanVersion !== versions.stagePlanVersion
@@ -177,7 +198,7 @@ export async function guardedLive(
     briefRevision: head.revision,
     briefHeadVersion: head.headVersion,
     bindingVersion: versions.bindingVersion,
-    requiredPolicyVersion: policy.policyVersion,
+    requiredPolicyVersion: input.policyVersion,
     examples: examples.map(({ ref }) => ({
       ref,
       permitted: true,
@@ -321,12 +342,11 @@ export async function authorizeSocialContext(
   return live;
 }
 
-export async function authorizeOperationSource(
+async function checkedOperation(
   tx: AppTx,
   access: Access,
   id: SocialOperationId,
   policy: SourcePolicy,
-  candidates?: readonly Omit<Example, "relevant">[],
 ) {
   const { workspaceId, actorId, operationId } = id;
   if (
@@ -352,7 +372,7 @@ export async function authorizeOperationSource(
  JOIN creative_social_permissions p ON p.workspace_id=m.workspace_id AND p.actor_id=m.user_id
  WHERE m.workspace_id=${workspaceId} AND m.id=${binding.membershipId} AND m.user_id=${actorId}
  AND p.clerk_user_id=${binding.clerkUserId} AND p.version=${binding.permissionVersion}
- AND ${access.permission === "read" ? sql`p.can_read` : sql`p.can_generate`} FOR SHARE OF m,p`);
+ AND p.can_read ${access.permission === "generate" ? sql`AND p.can_generate` : sql``} FOR SHARE OF m,p`);
   if (!grant) forbidden();
   const signature = "signature" in context ? context.signature : hash(context);
   if (
@@ -367,11 +387,117 @@ export async function authorizeOperationSource(
       target: context.target,
       signature,
       work,
-      manifest: policy.manifest,
+      manifest: context.policyVersion.startsWith(marker)
+        ? socialModelIdentity(policy.manifest, context.mode, policy.pins)
+        : policy.manifest,
       plan: socialStageBudget(work.purpose, context.mode),
     })
   )
     stale();
+  return initial;
+}
+
+async function lockOperation(
+  tx: AppTx,
+  id: SocialOperationId,
+  initial: Awaited<ReturnType<typeof loadOperationSource>>,
+) {
+  const locked = await loadOperationSource(tx, id, true);
+  same(locked.work, initial.work);
+  same(locked.context, initial.context);
+  const { createdAt: _created, ...after } = locked.binding;
+  const { createdAt: _initial, ...before } = initial.binding;
+  same(after, before);
+  return locked;
+}
+
+// Status only. A later edit can replace a generated head. Verify the original
+// publication under the set guard and return locators only. The caller must
+// resolve current heads in this transaction and never cross contexts.
+export async function authorizeRunStatus(
+  tx: AppTx,
+  access: SocialAccess,
+  id: SocialOperationId,
+  policy: SourcePolicy,
+) {
+  const initial = await checkedOperation(tx, access, id, policy);
+  const { binding, context, work } = initial;
+  if (
+    !binding.reservationId ||
+    !("signature" in context) ||
+    context.use !== "generation" ||
+    (work.purpose !== "refine" && work.purpose !== "full")
+  )
+    stale();
+  await guardedLive(tx, access, context, policy, Date.now(), false, {
+    operationId: id.operationId,
+  });
+  const locked = await lockOperation(tx, id, initial);
+  return runLocators(tx, locked, false);
+}
+
+async function runLocators(
+  tx: AppTx,
+  { binding, work }: Awaited<ReturnType<typeof loadOperationSource>>,
+  requireHead: boolean,
+) {
+  if (work.purpose !== "refine" && work.purpose !== "full") stale();
+  const {
+    workspaceId,
+    actorId,
+    operationId,
+    contextId,
+    inputHash,
+    purpose,
+    use,
+    target,
+  } = binding;
+  const { setId } = work;
+  const request = { operationId, contextId, inputHash, purpose, use, target };
+  const slots = work.purpose === "refine" ? [work.refinement.slot] : [1, 2, 3];
+  const parent =
+    work.purpose === "refine"
+      ? sql`r.parent_id=${work.revisionId} AND r.variant_id=${work.variantId}
+      AND EXISTS (SELECT 1 FROM creative_social_revisions p
+        WHERE p.workspace_id=r.workspace_id AND p.revision_id=r.parent_id
+        AND p.context_id=r.context_id AND p.body=${work.refinement.parentText})`
+      : sql`r.parent_id IS NULL`;
+  const variants = await tx.execute<{ revisionId: string; slot: number }>(sql`
+    SELECT r.revision_id AS "revisionId", (v->>'slot')::int AS slot
+    FROM creative_social_text_operations j
+    JOIN creative_social_draft_sets d USING (workspace_id, set_id)
+    CROSS JOIN LATERAL jsonb_array_elements(j.result->'variants') v
+    JOIN creative_social_revisions r ON r.workspace_id=j.workspace_id
+      AND r.revision_id=v->>'revisionId' AND r.body=v->>'text'
+      AND r.set_id=j.set_id AND r.variant_id=j.set_id || ':' || (v->>'slot')
+    WHERE j.workspace_id=${workspaceId} AND j.actor_id=${actorId}
+      AND j.operation_id=${operationId} AND j.set_id=${setId}
+      AND j.reservation_id=${binding.reservationId}
+      AND j.request=${JSON.stringify(request)}::jsonb
+      AND j.state->>'id'=${operationId} AND j.state->>'purpose'=${purpose}
+      AND j.state->>'phase'='completed' AND d.archived_at IS NULL
+      AND jsonb_array_length(j.result->'variants')=${slots.length}
+      AND r.origin='generated' AND r.context_id=${contextId} AND r.actor_id=${actorId}
+      AND ${parent} ${requireHead ? sql`AND r.is_head` : sql``}
+    ORDER BY slot FOR SHARE OF d,r,j`);
+  if (
+    variants.length !== slots.length ||
+    variants.some(({ slot }, i) => slot !== slots[i])
+  )
+    stale();
+  return { setId, contextId, variants: Array.from(variants) };
+}
+
+export async function authorizeOperationSource(
+  tx: AppTx,
+  access: Access,
+  id: SocialOperationId,
+  policy: SourcePolicy,
+  candidates?: readonly Omit<Example, "relevant">[],
+) {
+  const { workspaceId, actorId, operationId } = id;
+  const initial = await checkedOperation(tx, access, id, policy);
+  const { binding, work, context } = initial;
   let admission =
     access.permission === "generate" &&
     (work.purpose === "full" || work.purpose === "refine");
@@ -399,10 +525,7 @@ export async function authorizeOperationSource(
     admission,
     { operationId, candidates },
   );
-  const locked = await loadOperationSource(tx, id, true);
-  same(locked.work, work);
-  same(locked.context, context);
-  if (locked.binding.inputHash !== binding.inputHash) stale();
+  const locked = await lockOperation(tx, id, initial);
   if (context.use === "revision_recovery") {
     const current = await recoveryTarget(
       tx,
@@ -420,23 +543,7 @@ export async function authorizeOperationSource(
     (access.permission === "read" || completed)
   ) {
     // A published refinement has already replaced its parent as head.
-    const [parent] =
-      await tx.execute(sql`SELECT 1 FROM creative_social_revisions r
-      JOIN creative_social_draft_sets d ON r.set_id=d.set_id AND r.workspace_id=d.workspace_id
-      JOIN creative_social_revisions child ON child.workspace_id=r.workspace_id
-        AND child.parent_id=r.revision_id AND child.variant_id=r.variant_id AND child.set_id=r.set_id
-      JOIN creative_social_text_operations job ON job.workspace_id=r.workspace_id
-        AND job.actor_id=child.actor_id AND job.operation_id=${operationId}
-      WHERE r.workspace_id=${workspaceId} AND r.revision_id=${work.revisionId} AND r.set_id=${work.setId}
-        AND d.archived_at IS NULL AND r.variant_id=${work.variantId} AND r.body=${work.refinement.parentText}
-        AND r.context_id=${context.id} AND child.context_id=r.context_id AND child.is_head
-        AND child.origin='generated' AND child.actor_id=${actorId}
-        AND job.reservation_id=${binding.reservationId} AND job.request->>'inputHash'=${binding.inputHash}
-        AND job.state->>'phase'='completed' AND job.result->'variants'->0->>'revisionId'=child.revision_id
-        AND job.result->'variants'->0->>'text'=child.body
-        AND job.result->'variants'->0->>'slot'=${String(work.refinement.slot)}
-      FOR SHARE OF r,d,child,job`);
-    if (!parent) stale();
+    await runLocators(tx, locked, true);
   } else if (work.purpose === "refine" || work.purpose === "validate") {
     const { revision, selection } = await loadRevision(
       tx,

@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { decideSocialAttestations } from "@/modules/brand/application/social-attestations";
 import { bindDatasetWorkspaceWithDb } from "@/modules/identity/application/dataset-bindings";
@@ -14,6 +16,7 @@ import {
 } from "@/modules/identity/application/social-access";
 import { userId } from "@/modules/identity/domain/ids";
 import { hash } from "../domain/context";
+import { socialModelIdentity } from "../domain/model-identity";
 import {
   appendRevision,
   saveGeneratedSet,
@@ -33,7 +36,9 @@ import {
 } from "./preparation";
 import {
   authorizeOperationSource,
+  authorizeRunStatus,
   authorizeSocialContext,
+  type SourcePolicy,
 } from "./source-authorization";
 
 const config = {
@@ -43,17 +48,20 @@ const config = {
 };
 const target = process.env.TEST_DATABASE_URL_UNPOOLED;
 
+const controls = ["/test_social_auth", "/test_social_a"];
 function controlUrl(raw: string) {
   const u = new URL(raw);
   if (
     !["postgres:", "postgresql:"].includes(u.protocol) ||
     u.hostname !== "127.0.0.1" ||
     !u.port ||
-    u.pathname !== "/test_social_a" ||
+    !controls.includes(u.pathname) ||
     u.search ||
     u.hash
   )
-    throw new Error("Use an isolated loopback test_social_a control database.");
+    throw new Error(
+      "Use an isolated loopback test_social_auth or test_social_a control database.",
+    );
   return u;
 }
 
@@ -67,7 +75,7 @@ async function isolated(run: (client: Sql) => Promise<void>) {
   try {
     const [identity] =
       await control`select current_database() as db,inet_server_addr()::text as host`;
-    expect(identity.db).toBe("test_social_a");
+    expect(identity.db).toBe(url.pathname.slice(1));
     await control`create database ${control(name)} template template0`;
     url.pathname = `/${name}`;
     const client = postgres(url.href, { ...options, max: 3 });
@@ -85,10 +93,13 @@ async function isolated(run: (client: Sql) => Promise<void>) {
   }
 }
 
-describe.skipIf(!target?.includes("/test_social_a"))(
-  "Social source authorization",
-  () => {
-    it("binds confirmation to a prepared job and rechecks sources, permissions and brief head", async () => {
+const native = describe.runIf(
+  target && controls.includes(new URL(target).pathname),
+);
+native.each(["1", "v2@1"])(
+  "Social source authorization with policy %s",
+  (policyVersion) => {
+    it("rechecks preparation, publication, replay and live authority", async () => {
       await isolated(async (client) => {
         const db = drizzle(client, { schema });
         await migrate(db, config);
@@ -127,7 +138,10 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           value,
           provenance: { source: "user", actorId: owner.userId },
         });
-        const initial = { name: field("Acme"), whatYouDo: field("Make tools") };
+        const initial = {
+          name: field("Acme"),
+          whatYouDo: field("Make tools"),
+        };
         await client`insert into brand_profiles(id,workspace_id,revision,fields) values(${profileId},${workspaceId},1,${JSON.stringify(initial)}::jsonb)`;
         const scope = { workspaceId, actor: owner },
           user = { workspaceId, actor: member };
@@ -159,6 +173,12 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         const id = { workspaceId, actorId, operationId };
         const manifest = {
           version: "models-1",
+          generationServedId: "write-release",
+          checkerServedId: "check-release",
+          embeddingServedId: "embed-release",
+          promptVersion: "social-prompts-v1",
+          schemaVersion: "social-schemas-v1",
+          budgetVersion: "social-limits-v1",
           inputBudgetVersion: "utf8-bytes-v1",
           generationId: "fixture/generator",
           checkerId: "fixture/checker",
@@ -169,8 +189,28 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         };
         const policy = {
           manifest,
-          policyVersion: "1",
+          policyVersion,
+          pins: {
+            generationProvider: "fixture",
+            checkerProvider: "fixture",
+            embeddingProvider: "fixture",
+            embeddingVersion: "embedding-1",
+          },
           stagePlanVersion: "social-text-v1",
+        };
+        const v2 = policyVersion === "v2@1";
+        const modelKey = v2
+          ? socialModelIdentity(manifest, "brand_only", policy.pins)
+          : manifest;
+        const withoutEmbedding = {
+          ...policy,
+          manifest: {
+            ...manifest,
+            embeddingId: "",
+            embeddingServedId: "",
+            dimensions: 0,
+          },
+          pins: { generationProvider: "fixture", checkerProvider: "fixture" },
         };
         const subject = {
           brandId: profileId,
@@ -220,7 +260,32 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         };
         const prepare = () =>
           db.transaction((tx) => buildPreparation(tx, access, command, policy));
+        // Simulate a pre-existing generate-only or write-only authorization,
+        // including the case where an old job captured that exact version.
+        const denied = (
+          permission: "read" | "write" | "generate",
+          act: (tx: AppTx) => Promise<unknown>,
+        ) =>
+          expect(
+            db.transaction(async (tx) => {
+              await tx.execute(sql`UPDATE creative_social_permissions
+              SET can_read=${permission !== "read"}, can_write=${permission !== "write"},
+                  can_generate=${permission !== "generate"}
+              WHERE workspace_id=${workspaceId} AND actor_id=${actorId}`);
+              await act(tx);
+              throw new Error("unexpected authorization");
+            }),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await denied("read", (tx) =>
+          buildPreparation(tx, access, command, policy),
+        );
         const context = await prepare();
+        const upgraded = { ...policy, policyVersion: "v2@1" };
+        expect(
+          await db.transaction((tx) =>
+            buildPreparation(tx, access, command, upgraded),
+          ),
+        ).toEqual(context);
         expect(await prepare()).toEqual(context);
         expect(context.candidates).toEqual([]);
         await expect(
@@ -234,46 +299,143 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           ),
         ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
         const work = { purpose: "prepare" } as const;
-        const key = {
-          operationId,
-          contextId: operationId,
-          purpose: work.purpose,
-          use: "generation",
-          target: null,
-        } as const;
-        const inputHash = hash({
-          ...id,
-          ...key,
-          work,
-          signature: hash(context),
-          manifest,
-          plan: socialStageBudget("prepare", "brand_only"),
-        });
-        const request = { ...key, inputHash };
-        const reservationId = randomUUID();
-        await db.transaction(async (tx) => {
-          await saveOperationSource(
+        const registerPreparation = async (
+          source: typeof context,
+          model: typeof modelKey,
+        ) => {
+          const locator = { ...id, operationId: source.id };
+          const key = {
+            operationId: source.id,
+            contextId: source.id,
+            purpose: work.purpose,
+            use: "generation",
+            target: null,
+          } as const;
+          const inputHash = hash({
+            ...locator,
+            ...key,
+            work,
+            signature: hash(source),
+            manifest: model,
+            plan: socialStageBudget("prepare", source.mode),
+          });
+          const request = { ...key, inputHash };
+          const reservationId = randomUUID();
+          await db.transaction(async (tx) => {
+            await saveOperationSource(
+              tx,
+              access,
+              {
+                ...locator,
+                ...request,
+                briefHeadVersion: 1,
+                briefRevision,
+                mode: source.mode,
+                subject,
+                platform: "x",
+                modelManifestVersion: manifest.version,
+                policyVersion,
+                stagePlanVersion: policy.stagePlanVersion,
+                bindingVersion: access.bindingVersion,
+                quoteId: randomUUID(),
+                requestHash: "b".repeat(64),
+              },
+              work,
+            );
+            await attachReservation(tx, locator, reservationId);
+          });
+          return { locator, request, reservationId };
+        };
+        const { request, reservationId } = await registerPreparation(
+          context,
+          modelKey,
+        );
+        const verify = (config: SourcePolicy) =>
+          db.transaction((tx) =>
+            authorizeOperationSource(tx, access, id, config),
+          );
+        expect((await verify(upgraded)).context).toEqual(context);
+        await expect(
+          verify({
+            ...policy,
+            manifest: { ...manifest, generationServedId: "changed" },
+          }),
+        ).rejects.toThrow("CONTEXT_STALE");
+        if (v2) {
+          expect((await verify(withoutEmbedding)).context).toEqual(context);
+          await expect(
+            verify({
+              ...policy,
+              pins: { ...policy.pins, checkerProvider: "changed" },
+            }),
+          ).rejects.toThrow("CONTEXT_STALE");
+          await expect(verify({ ...policy, pins: undefined })).rejects.toThrow(
+            "MODEL_POLICY_UNAVAILABLE",
+          );
+          await expect(
+            verify({ ...policy, policyVersion: "1" }),
+          ).rejects.toThrow("CONTEXT_STALE");
+        } else {
+          await expect(
+            verify({ ...withoutEmbedding, policyVersion: "v2@1" }),
+          ).rejects.toThrow("CONTEXT_STALE");
+        }
+        const rag = {
+          ...policy,
+          retrieval: {
+            assertExamples: async () => {
+              throw new Error("No candidates before retrieval");
+            },
+          },
+        };
+        const ragSource = await db.transaction((tx) =>
+          buildPreparation(
             tx,
             access,
-            {
-              ...id,
-              ...request,
-              briefHeadVersion: 1,
-              briefRevision,
-              mode: context.mode,
-              subject,
-              platform: "x",
-              modelManifestVersion: manifest.version,
-              policyVersion: policy.policyVersion,
-              stagePlanVersion: policy.stagePlanVersion,
-              bindingVersion: access.bindingVersion,
-              quoteId: randomUUID(),
-              requestHash: "b".repeat(64),
-            },
-            work,
+            { ...command, mode: "rag", operationId: randomUUID() },
+            rag,
+          ),
+        );
+        const ragKey = socialModelIdentity(manifest, "rag", policy.pins);
+        const { locator: ragId } = await registerPreparation(
+          ragSource,
+          v2 ? ragKey : manifest,
+        );
+        const verifyRag = (config: SourcePolicy) =>
+          db.transaction((tx) =>
+            authorizeOperationSource(tx, access, ragId, config),
           );
-          await attachReservation(tx, id, reservationId);
-        });
+        expect((await verifyRag(rag)).context).toEqual(ragSource);
+        await expect(
+          verifyRag({ ...rag, manifest: { ...manifest, dimensions: 4 } }),
+        ).rejects.toThrow("CONTEXT_STALE");
+        if (v2)
+          await expect(
+            verifyRag({
+              ...rag,
+              pins: { ...rag.pins, embeddingVersion: "other" },
+            }),
+          ).rejects.toThrow("CONTEXT_STALE");
+        // A hash issued in the opposite format must never be tried as a fallback.
+        const malformed = await db.transaction((tx) =>
+          buildPreparation(
+            tx,
+            access,
+            { ...command, operationId: randomUUID() },
+            policy,
+          ),
+        );
+        const wrong = await registerPreparation(
+          malformed,
+          v2
+            ? manifest
+            : socialModelIdentity(manifest, "brand_only", policy.pins),
+        );
+        await expect(
+          db.transaction((tx) =>
+            authorizeOperationSource(tx, access, wrong.locator, upgraded),
+          ),
+        ).rejects.toThrow("CONTEXT_STALE");
         const preview = () =>
           db.transaction((tx) =>
             preparePreview(tx, access, { operationId, previewId }, policy),
@@ -296,6 +458,9 @@ describe.skipIf(!target?.includes("/test_social_a"))(
         };
         await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,request,state,result,reservation_id)
  VALUES (${workspaceId},${actorId},${operationId},${JSON.stringify(request)}::jsonb,${JSON.stringify(state)}::jsonb,${JSON.stringify(result)}::jsonb,${reservationId})`;
+        await denied("read", (tx) =>
+          preparePreview(tx, access, { operationId, previewId }, policy),
+        );
         const reviewed = await preview();
         expect(await preview()).toEqual(reviewed);
         expect(reviewed.context.examples).toEqual([]);
@@ -315,6 +480,15 @@ describe.skipIf(!target?.includes("/test_social_a"))(
             manifest: { ...manifest, contextWindow: 20 },
           }),
         ).rejects.toThrow();
+        for (const permission of ["read", "write", "generate"] as const)
+          await denied(permission, (tx) =>
+            confirmPreview(
+              tx,
+              access,
+              { contextId, signature: reviewed.signature, previewId },
+              policy,
+            ),
+          );
         const confirmed = await confirm(reviewed.signature);
         expect(await confirm(reviewed.signature)).toEqual(confirmed);
         const live = (admit: boolean) =>
@@ -389,7 +563,12 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           processing: "allowed",
           text: parent.body,
         } as const;
-        const register = async (entry: typeof validation | typeof refine) => {
+        const register = async (
+          entry:
+            | typeof validation
+            | typeof refine
+            | { purpose: "full"; setId: string },
+        ) => {
           const locator = { ...id, operationId: randomUUID() };
           const requestKey = {
             operationId: locator.operationId,
@@ -405,7 +584,7 @@ describe.skipIf(!target?.includes("/test_social_a"))(
               ...requestKey,
               work: entry,
               signature: confirmed.signature,
-              manifest,
+              manifest: modelKey,
               plan: socialStageBudget(entry.purpose, "brand_only"),
             }),
           };
@@ -435,6 +614,19 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           });
           return { locator, hold, refinedRequest };
         };
+        const {
+          locator: original,
+          hold: originalHold,
+          refinedRequest: originalRequest,
+        } = await register({ purpose: "full", setId });
+        const originalResult = rows.map((row, i) => ({
+          revisionId: row.id,
+          slot: i + 1,
+          text: row.body,
+        }));
+        await client`INSERT INTO creative_social_text_operations(workspace_id,actor_id,operation_id,request,state,result,reservation_id,set_id)
+          VALUES(${workspaceId},${actorId},${original.operationId},${JSON.stringify(originalRequest)}::jsonb,
+          ${JSON.stringify({ ...state, id: original.operationId, purpose: "full" })}::jsonb,${JSON.stringify({ variants: originalResult })}::jsonb,${originalHold},${setId})`;
         const { locator, hold, refinedRequest } = await register(refine);
         const check = await register(validation);
         expect(
@@ -503,6 +695,19 @@ describe.skipIf(!target?.includes("/test_social_a"))(
  VALUES(${workspaceId},${actorId},${locator.operationId},${JSON.stringify(refinedRequest)}::jsonb,${JSON.stringify(running)}::jsonb,${hold},${setId})`;
         // A brief edit after dispatch admission does not change an in-flight run.
         expect((await authorize()).work).toEqual(refine);
+        const dispatch = {
+          ...locator,
+          permission: "generate" as const,
+          bindingVersion: access.bindingVersion,
+          membershipVersion: access.membershipVersion,
+          datasetWorkspaceId,
+        };
+        await denied("read", (tx) =>
+          authorizeOperationSource(tx, dispatch, locator, policy),
+        );
+        await denied("generate", (tx) =>
+          authorizeOperationSource(tx, dispatch, locator, policy),
+        );
         await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
         const child = {
           ...parent,
@@ -524,12 +729,67 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           await client`UPDATE creative_social_text_operations SET state=${JSON.stringify({ ...running, phase: "completed", version: 5 })}::jsonb,
  result=${JSON.stringify({ variants })}::jsonb WHERE operation_id=${locator.operationId}`;
         };
+        const status = (config: SourcePolicy = policy) =>
+          db.transaction((tx) =>
+            authorizeRunStatus(
+              tx,
+              { ...access, permission: "read" },
+              locator,
+              config,
+            ),
+          );
         await publish(randomUUID());
+        await expect(status()).rejects.toThrow("CONTEXT_STALE");
         await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
         await expect(authorize("generate")).rejects.toThrow("CONTEXT_STALE");
         await publish(child.id);
         expect((await authorize("generate")).work).toEqual(refine);
         expect((await authorize("read")).work).toEqual(refine);
+        const locators = {
+          setId,
+          contextId,
+          variants: [{ revisionId: child.id, slot: 2 }],
+        };
+        expect(await status()).toEqual(locators);
+        if (v2) expect(await status(withoutEmbedding)).toEqual(locators);
+        const edit = {
+          ...child,
+          id: randomUUID(),
+          parentId: child.id,
+          origin: "edit" as const,
+          body: "Edited",
+        };
+        await db.transaction((tx) =>
+          appendRevision(
+            tx,
+            actorId,
+            edit,
+            { setId, variantId: null, revisionId: null, version: 0 },
+            0,
+          ),
+        );
+        await expect(authorize("read")).rejects.toThrow("CONTEXT_STALE");
+        expect(await status()).toEqual(locators);
+        expect(
+          await db.transaction((tx) =>
+            authorizeRunStatus(
+              tx,
+              { ...access, permission: "read" },
+              original,
+              policy,
+            ),
+          ),
+        ).toEqual({
+          setId,
+          contextId,
+          variants: originalResult.map(({ revisionId, slot }) => ({
+            revisionId,
+            slot,
+          })),
+        });
+        await denied("read", (tx) =>
+          authorizeRunStatus(tx, access, locator, policy),
+        );
         const recover = (expectedSelectionVersion: number) =>
           db.transaction((tx) =>
             buildRecoveryPreparation(
@@ -568,9 +828,13 @@ describe.skipIf(!target?.includes("/test_social_a"))(
           }),
         );
         await db.transaction((tx) =>
-          decideSocialAttestations(tx, scope, { ...input, expectedVersion: 3 }),
+          decideSocialAttestations(tx, scope, {
+            ...input,
+            expectedVersion: 3,
+          }),
         );
         await expect(recover(0)).rejects.toThrow("SOURCE_QUARANTINED");
+        await expect(status()).rejects.toThrow();
         await grant(1, false);
         await expect(
           db.transaction((tx) =>
