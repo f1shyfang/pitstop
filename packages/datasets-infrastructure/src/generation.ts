@@ -65,7 +65,20 @@ const socialEligibleSql =
    WHERE se.workspace_id=p.workspace_id AND se.post_id=p.id
      AND (sr.cancelled OR sr.generation <> se.generation OR se.generation<1 OR sr.permission_version<1)
  )`;
-const excludedPosts = z.array(z.string().min(1).max(200)).max(100).default([]);
+// PostgreSQL renders UUIDs in lowercase. Keep other source keys opaque.
+const postId = z.uuid();
+const excludedPosts = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(200)
+      .transform((value) =>
+        postId.safeParse(value).success ? value.toLowerCase() : value,
+      ),
+  )
+  .max(100)
+  .default([]);
 const socialIndex = scopeSchema.extend({
   exclusions: excludedPosts,
   embeddingModel: z.string().trim().min(1).max(200),
@@ -76,6 +89,21 @@ const socialIndex = scopeSchema.extend({
 // Extreme float32 values can yield NaN even for the self-distance.
 const validCosine = "(b.vector <=> b.vector) BETWEEN 0 AND 2";
 
+// Match Social's NFKC, ECMAScript whitespace and locale-independent lowercasing.
+// Use the root Unicode collation for casing and byte equality for the key,
+// regardless of the database's default locale.
+const socialCandidates = String.raw`WITH eligible AS (${socialEligibleSql}), scoped AS (
+  SELECT e.*, lower(btrim(regexp_replace(
+    normalize(e.observed->>'body', NFKC) COLLATE "C",
+    '[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+',
+    ' ', 'g')) COLLATE "unicode") COLLATE "C" AS body_key
+  FROM eligible e WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
+    AND NOT ($3::jsonb ? e.id::text)
+), candidates AS (SELECT * FROM scoped WHERE body_key<>'')`;
+const semanticIndex = `JOIN dataset_embeddings b
+  ON b.workspace_id=e.workspace_id AND b.revision_id=e.revision_id
+  AND b.model=$4 AND vector_dims(b.vector)=$5 AND ${validCosine}`;
+
 // Probe only. The owner reserves a call atomically at the paid embedding step.
 export async function socialRetrievalAvailable(
   tx: GenerationReadTx,
@@ -85,24 +113,19 @@ export async function socialRetrievalAvailable(
     .extend({ callLimit: z.number().int().positive() })
     .parse(raw);
   const [result] = await tx.query(
-    `WITH eligible AS (${socialEligibleSql}), candidates AS (
-       SELECT e.revision_id FROM eligible e
-       WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
-       AND NOT ($6::jsonb ? e.id::text)
+    `${socialCandidates}, indexed AS (
+       SELECT e.body_key FROM candidates e ${semanticIndex} LIMIT 1
      )
-     SELECT EXISTS (SELECT 1 FROM candidates OFFSET 1)
-       AND EXISTS (SELECT 1 FROM candidates c JOIN dataset_embeddings b
-         ON b.revision_id=c.revision_id AND b.workspace_id=$1
-         WHERE b.model=$3 AND vector_dims(b.vector)=$4 AND ${validCosine})
+     SELECT EXISTS (SELECT 1 FROM indexed i JOIN candidates c ON c.body_key<>i.body_key)
        AND NOT EXISTS (SELECT 1 FROM dataset_budget
-         WHERE workspace_id=$1 AND calls>=least(call_limit,$5)) AS ready`,
+         WHERE workspace_id=$1 AND calls>=least(call_limit,$6)) AS ready`,
     [
       input.workspaceId,
       input.platform,
+      JSON.stringify(input.exclusions),
       input.embeddingModel,
       input.dimensions,
       input.callLimit,
-      JSON.stringify(input.exclusions),
     ],
   );
   return result?.ready === true;
@@ -114,73 +137,139 @@ type RankInput = z.infer<typeof scopeSchema> & {
   embeddingModel: string;
 };
 
-export function rankGenerationExamples(tx: GenerationReadTx, raw: RankInput) {
-  return rankExamples(tx, raw, false);
+const rankingQuery = z.string().min(1).max(4000);
+const rankingModel = z.string().min(1).max(200);
+
+function requireRankingQuery(query: string) {
+  if (Array.from(query).length > 2000 || !query.trim())
+    throw new Error("INVALID_GENERATION_QUERY");
 }
 
-export async function rankSocialGenerationExamples(
-  tx: GenerationReadTx,
-  raw: RankInput & { dimensions: number; exclusions?: string[] },
-) {
-  const { dimensions, exclusions, ...input } = raw;
-  if (!Number.isSafeInteger(dimensions) || dimensions !== input.vector.length)
-    throw new Error("INVALID_GENERATION_VECTOR");
-  return rankExamples(tx, input, true, excludedPosts.parse(exclusions));
-}
-
-async function rankExamples(
-  tx: GenerationReadTx,
-  raw: RankInput,
-  social: boolean,
-  exclusions: string[] = [],
-): Promise<Array<{ row: Row; score: number }>> {
+function parseRankInput(raw: RankInput) {
   const input = scopeSchema
     .extend({
-      query: z.string().min(1).max(4000),
+      query: rankingQuery,
       vector: z.array(z.number().finite()).min(1).max(10000),
-      embeddingModel: z.string().min(1).max(200),
+      embeddingModel: rankingModel,
     })
     .parse(raw);
-  if (Array.from(input.query).length > 2000 || !input.query.trim())
-    throw new Error("INVALID_GENERATION_QUERY");
+  requireRankingQuery(input.query);
   if (!input.vector.some((n) => n !== 0))
     throw new Error("INVALID_GENERATION_VECTOR");
-  const eligibility = social ? socialEligibleSql : generationEligibleSql;
-  const base = `WITH eligible AS (${eligibility}) SELECT e.*, ${social ? socialPermissions : sourcePermissions} AS source_permissions FROM eligible e
+  return input;
+}
+
+export async function rankGenerationExamples(
+  tx: GenerationReadTx,
+  raw: RankInput,
+) {
+  const input = parseRankInput(raw);
+  const base = `WITH eligible AS (${generationEligibleSql}) SELECT e.*, ${sourcePermissions} AS source_permissions FROM eligible e
     WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2`;
-  // Exclude before either rank cutoff so an omitted post cannot displace
-  // an eligible match or change its reciprocal rank.
-  const excluded = exclusions.length ? [JSON.stringify(exclusions)] : [];
   const keyword = await tx.query(
     `${base}
-    ${excluded.length ? "AND NOT ($4::jsonb ? e.id::text)" : ""}
     AND ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$3)
     ORDER BY ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
-    [input.workspaceId, input.platform, input.query, ...excluded],
+    [input.workspaceId, input.platform, input.query],
   );
-  const cosineGuard = social
-    ? ` AND ${validCosine} AND ($4::vector <=> $4::vector) BETWEEN 0 AND 2`
-    : "";
   const semantic = await tx.query(
     `${base}
-    ${excluded.length ? "AND NOT ($6::jsonb ? e.id::text)" : ""}
-    AND EXISTS (SELECT 1 FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard})
-    ORDER BY (SELECT b.vector <=> $4::vector FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5${cosineGuard}),e.id LIMIT 100`,
+    AND EXISTS (SELECT 1 FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5)
+    ORDER BY (SELECT b.vector <=> $4::vector FROM dataset_embeddings b WHERE b.revision_id=e.revision_id AND b.workspace_id=e.workspace_id AND b.model=$3 AND vector_dims(b.vector)=$5),e.id LIMIT 100`,
     [
       input.workspaceId,
       input.platform,
       input.embeddingModel,
       JSON.stringify(input.vector),
       input.vector.length,
-      ...excluded,
     ],
   );
-  if (social && semantic.length === 0)
-    throw new Error("GENERATION_SEMANTIC_UNAVAILABLE");
+  return fuse(keyword, semantic, "id");
+}
+
+const fitScope = socialIndex.extend({
+  query: rankingQuery,
+  embeddingModel: rankingModel,
+});
+
+// An optimistic fit bound before the paid query embedding. As in ranking,
+// keyword-only rows are eligible, and duplicates cannot fill the entire
+// window. The caller still checks availability and fits the actual ranks.
+export async function socialFitCandidates(
+  tx: GenerationReadTx,
+  raw: z.infer<typeof fitScope>,
+) {
+  const input = fitScope.parse(raw);
+  requireRankingQuery(input.query);
+  const rows = await tx.query(
+    `${socialCandidates}, shortest AS (
+      SELECT DISTINCT ON (e.body_key) e.*, octet_length(e.observed->>'body') AS bytes
+      FROM candidates e LEFT ${semanticIndex}
+      WHERE b.revision_id IS NOT NULL
+        OR ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$6)
+      ORDER BY e.body_key,bytes,e.id
+    ), bounded AS (
+      SELECT * FROM shortest ORDER BY bytes,id LIMIT 100
+    )
+    SELECT e.id,e.revision_id,e.observed,e.patterns,${socialPermissions} AS source_permissions
+    FROM bounded e ORDER BY e.bytes,e.id`,
+    [
+      input.workspaceId,
+      input.platform,
+      JSON.stringify(input.exclusions),
+      input.embeddingModel,
+      input.dimensions,
+      input.query,
+    ],
+  );
+  return fitRows.parse(rows);
+}
+
+export async function rankSocialGenerationExamples(
+  tx: GenerationReadTx,
+  raw: RankInput & { dimensions: number; exclusions?: string[] },
+) {
+  const { dimensions, exclusions, ...fields } = raw;
+  if (!Number.isSafeInteger(dimensions) || dimensions !== fields.vector.length)
+    throw new Error("INVALID_GENERATION_VECTOR");
+  const input = parseRankInput(fields);
+  const scope = [
+    input.workspaceId,
+    input.platform,
+    JSON.stringify(excludedPosts.parse(exclusions)),
+  ];
+  // Keep the best permitted representative in each channel before limiting
+  // either one. A keyword hit need not itself have an embedding.
+  const keyword = await tx.query(
+    `${socialCandidates}, ranked AS (
+      SELECT DISTINCT ON (e.body_key) e.*, ts_rank(${eligibleKeywordDocumentSql},plainto_tsquery('simple',$4)) AS relevance
+      FROM candidates e WHERE ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$4)
+      ORDER BY e.body_key,relevance DESC,e.id
+    ) SELECT e.*, ${socialPermissions} AS source_permissions FROM ranked e
+      ORDER BY e.relevance DESC,e.id LIMIT 100`,
+    [...scope, input.query],
+  );
+  const semantic = await tx.query(
+    `${socialCandidates}, ranked AS (
+      SELECT DISTINCT ON (e.body_key) e.*, b.vector <=> $6::vector AS distance
+      FROM candidates e ${semanticIndex}
+      WHERE ($6::vector <=> $6::vector) BETWEEN 0 AND 2
+      ORDER BY e.body_key,distance,e.id
+    ) SELECT e.*, ${socialPermissions} AS source_permissions FROM ranked e
+      ORDER BY e.distance,e.id LIMIT 100`,
+    [...scope, input.embeddingModel, dimensions, JSON.stringify(input.vector)],
+  );
+  if (!semantic.length) throw new Error("GENERATION_SEMANTIC_UNAVAILABLE");
+  return fuse(keyword, semantic, "body_key");
+}
+
+// When different posts represent the same social body, retain the semantic
+// hit's complete identity and permissions. Only the rank scores are combined.
+function fuse(keyword: Row[], semantic: Row[], identity: "id" | "body_key") {
   const scores = new Map<string, { row: Row; score: number }>();
   for (const list of [keyword, semantic])
     list.forEach((row, index) => {
-      const key = String(row.id);
+      const key = String(row[identity]);
       scores.set(key, {
         row,
         score: (scores.get(key)?.score ?? 0) + 1 / (60 + index + 1),
@@ -209,6 +298,23 @@ export const generationSourceIdentitySchema = z.strictObject({
     .min(1)
     .max(GENERATION_SOURCE_EVIDENCE_LIMIT),
 });
+const fitRows = z
+  .array(
+    z.object({
+      id: z.uuid(),
+      revision_id: z.uuid(),
+      observed: z.object({
+        platform: scopeSchema.shape.platform,
+        body: z.string().min(1),
+        author: z.string().nullish(),
+        handle: z.string().nullish(),
+      }),
+      patterns: z.record(z.string(), z.unknown()),
+      source_permissions: generationSourceIdentitySchema.shape.evidence,
+    }),
+  )
+  .max(100);
+
 const generationSourceRowSchema = generationSourceIdentitySchema.extend({
   excerpt: z.string().min(1).max(8000),
 });
