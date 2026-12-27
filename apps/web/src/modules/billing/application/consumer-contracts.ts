@@ -1119,6 +1119,7 @@ export function createSocialBillingPort(
   quote(
     tx: AppTx,
     key: SocialRequestKey,
+    expectedQuoteId?: string,
   ): Promise<{
     quoteId: string;
     expiresAt: string;
@@ -1191,7 +1192,7 @@ export function createSocialBillingPort(
       return ["brand_only", "rag"];
     },
 
-    async quote(tx, key) {
+    async quote(tx, key, expectedQuoteId) {
       const intent = socialIntent(key);
       const { scope, context } = await funding(tx, key);
       const sub = await currentSubscription(tx, scope.accountId);
@@ -1222,8 +1223,17 @@ export function createSocialBillingPort(
           and action=${intent.action} and input_hash=${inputHash}
           and catalog_version=${sub.catalog_version} and units=${units.toString()}
           and accepted_operation_id is null and expires_at > clock_timestamp()
-        order by created_at,id limit 1`),
+        ${
+          expectedQuoteId === undefined
+            ? sql`order by created_at,id limit 1`
+            : sql`and id=${expectedQuoteId} for share`
+        }`),
       );
+      if (expectedQuoteId !== undefined && !existing)
+        throw new BillingError(
+          "IDEMPOTENCY_CONFLICT",
+          "The original quote expired or no longer matches the approved offer",
+        );
       const quote = existing
         ? {
             quoteId: existing.id,

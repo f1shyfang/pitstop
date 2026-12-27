@@ -314,6 +314,33 @@ it.runIf(nativeEnabled)(
           refine,
         });
         expect(await prior()).toEqual(quote);
+        const creditExpiry = (expired: boolean) => client`
+          update billing_credit_lots l
+          set expires_at=case when ${expired} then now()-interval '1 day' end
+          from billing_quotes q where q.id=${quote.quoteId} and q.account_id=l.account_id`;
+        const quotes = () => client`
+          select id,expires_at::text,accepted_operation_id from billing_quotes
+          where workspace_id=${workspaceId} order by id`;
+        const before = await quotes();
+        await creditExpiry(true);
+        await expect(prior()).rejects.toMatchObject({
+          code: "INSUFFICIENT_CREDITS",
+        });
+        expect(await quotes()).toEqual(before);
+        await creditExpiry(false);
+        const originalExpiry = before.find(
+          (row) => row.id === quote.quoteId,
+        )?.expires_at;
+        await client`update billing_quotes set expires_at=now()-interval '1 second'
+          where id=${quote.quoteId}`;
+        const expired = await quotes();
+        await expect(prior()).rejects.toMatchObject({
+          code: "IDEMPOTENCY_CONFLICT",
+        });
+        expect(await quotes()).toEqual(expired);
+        await client`update billing_quotes set expires_at=${originalExpiry}::timestamptz
+          where id=${quote.quoteId}`;
+        expect(await prior()).toEqual(quote);
         const replay = (quoteId = quote.quoteId) =>
           db
             .getDb()
@@ -367,6 +394,7 @@ it.runIf(nativeEnabled)(
         );
         expect(res.status).toBe(200);
         vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "other");
+        await creditExpiry(true);
         expect(await prior()).toEqual(quote);
         expect(await replay()).toMatchObject({
           purpose: "refine",
