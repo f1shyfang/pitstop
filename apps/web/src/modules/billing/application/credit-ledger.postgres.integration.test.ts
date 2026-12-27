@@ -687,7 +687,7 @@ describe.runIf(target && new URL(target).pathname === "/test_social_z")(
               await tx`INSERT INTO dataset_workspaces(id,name) VALUES(${datasetWorkspaceId},'dataset')`;
               await tx`INSERT INTO dataset_memberships(workspace_id,user_id,role) VALUES(${datasetWorkspaceId},'member','consumer')`;
               await tx`INSERT INTO identity_dataset_bindings(workspace_id,dataset_workspace_id,approved_by) VALUES(${workspaceId},${datasetWorkspaceId},${ownerId})`;
-              await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate) VALUES(${workspaceId},${actorId},'member',true)`;
+              await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate,can_read) VALUES(${workspaceId},${actorId},'member',true,true)`;
               await tx`INSERT INTO billing_accounts(id,owner_actor_id) VALUES(${accountId},${ownerId})`;
               await tx`INSERT INTO billing_workspace_links(account_id,workspace_id,ownership_version,state) VALUES(${accountId},${workspaceId},${ownerId},'active')`;
               await tx`INSERT INTO billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at)
