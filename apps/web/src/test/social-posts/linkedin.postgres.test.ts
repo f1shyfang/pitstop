@@ -11,7 +11,7 @@ it.runIf(nativeEnabled)(
   "requires the reviewed LinkedIn prompt, then prepares, generates, validates, settles and exports",
   async () => {
     await isolated(false, async (db, transport) => {
-      const t = await tenant(db, "linkedin");
+      const t = await tenant(db, "linkedin", { textOnly: true });
       expect((await capabilities(t.workspaceId)).status).toBe(503);
       for (const key of [
         "SOCIAL_GENERATION_MODEL_MANIFEST",
@@ -35,7 +35,9 @@ it.runIf(nativeEnabled)(
       );
       await runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
       expect(
-        await db`select model_manifest_version from creative_social_health`,
+        await db`select model_manifest_version from creative_social_health
+        where workspace_id=${t.workspaceId} and model_manifest_version <> 'latest'
+          and worker_checked_at > 'epoch' and settlement_checked_at > 'epoch'`,
       ).toEqual([{ model_manifest_version: "social-prompts-v2:v1" }]);
       expect(await (await capabilities(t.workspaceId)).json()).toEqual({
         available: true,

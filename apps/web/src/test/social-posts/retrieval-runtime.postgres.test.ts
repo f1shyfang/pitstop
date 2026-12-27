@@ -4,12 +4,14 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
 import { expect, it, vi } from "vitest";
 import { GET } from "@/app/api/creative/social-posts/capabilities/route";
+import { POST as grant } from "@/app/api/identity/social-permissions/route";
 import { requireActor } from "@/lib/auth/actor";
 import { closeDb, getDb } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { decideSocialAttestations } from "@/modules/brand/application/social-attestations";
+import { runSocialBatch } from "@/modules/creative/social-posts/infrastructure/social-worker";
 import { socialCommand } from "@/modules/creative/social-posts/presentation/commands";
 import { bindDatasetWorkspaceWithDb } from "@/modules/identity/application/dataset-bindings";
-import { setSocialPermissionsInTransaction } from "@/modules/identity/application/social-access";
 
 // Only the external session and HTTP transport are simulated. This is a local
 // contract test, separate from a real Clerk and approved Gateway staging run.
@@ -176,7 +178,7 @@ function configure(url: string, rag: boolean) {
     SOCIAL_GENERATION_EMBEDDING: rag ? JSON.stringify(pin) : "",
     DATASETS_ENABLED: String(rag),
     DATASET_EMBEDDING_MODEL: "vector",
-    DATASET_MAX_AI_CALLS: "10",
+    DATASET_MAX_AI_CALLS: rag ? "10" : "0",
   }))
     vi.stubEnv(key, value);
 }
@@ -186,7 +188,7 @@ export const signIn = (id: string | null) => {
 export async function tenant(
   db: Sql,
   platform: "x" | "linkedin" = "x",
-  options: { unconfigured?: boolean } = {},
+  options: { unconfigured?: boolean; cold?: boolean; textOnly?: boolean } = {},
 ) {
   const actorId = randomUUID(),
     clerkId = `user_${randomUUID()}`,
@@ -210,9 +212,10 @@ export async function tenant(
     await t`insert into billing_workspace_links(account_id,workspace_id,ownership_version,state) values(${account},${workspaceId},${actorId},'active')`;
     await t`insert into billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end) values(${account},'test','active','approved',now()-interval '1 day',now()+interval '1 day')`;
     await t`insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available) values(${account},'subscription','test','period',100,100)`;
+    // CONTROL deliberately exercises an approved flag with no usable adapter.
+    // Text-only proofs can also disable the workspace flag independently.
     if (!options.unconfigured) {
-      await t`insert into creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at) values(${workspaceId},'local',true,true,${actorId},now())`;
-      await t`insert into creative_social_health values(${workspaceId},'local','v1','social-text-v1','v1',now(),now(),now()+interval '2 min')`;
+      await t`insert into creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at) values(${workspaceId},'local',true,${!options.textOnly},${actorId},now())`;
     }
   });
   const actor = await requireActor();
@@ -229,14 +232,31 @@ export async function tenant(
     expectedVersion: 0,
     enabled: true,
   });
+  const granted = await grant(
+    new Request(
+      `${origin}/api/identity/social-permissions?workspaceId=${workspaceId}`,
+      {
+        method: "POST",
+        headers: {
+          origin,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          actorId,
+          expectedVersion: 0,
+          read: true,
+          write: true,
+          generate: true,
+        }),
+      },
+    ),
+  );
+  expect(granted.status).toBe(200);
+  expect(
+    await db`select actor_user_id from identity_audit_events where workspace_id=${workspaceId} and action='identity.social_permissions.changed'`,
+  ).toEqual([{ actor_user_id: actorId }]);
   await getDb().transaction(async (tx) => {
-    await setSocialPermissionsInTransaction(tx, scope, {
-      actorId,
-      expectedVersion: 0,
-      read: true,
-      write: true,
-      generate: true,
-    });
     await decideSocialAttestations(tx, scope, {
       action: "confirm",
       expectedVersion: 0,
@@ -250,6 +270,8 @@ export async function tenant(
       rules: [],
     });
   });
+  if (!options.unconfigured && !options.cold)
+    await runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
   const command = async (
     action: Parameters<typeof socialCommand>[0],
     id: string,
@@ -381,7 +403,8 @@ if (
         await db`update brand_social_defaults set platform='x'`;
         await db`update creative_social_health set settlement_checked_at=now()-interval '5 min'`;
         await blocked();
-        await db`update creative_social_health set settlement_checked_at=now()`;
+        await runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
+        expect((await get()).status).toBe(200);
         await db`alter table creative_social_contexts rename to offline_contexts`;
         await blocked();
         await db`alter table offline_contexts rename to creative_social_contexts`;
@@ -390,7 +413,7 @@ if (
         await db`update billing_accounts set financial_hold=false where id=${account}`;
         await db`update creative_social_health set worker_checked_at=now()-interval '5 min'`;
         expect((await get()).status).toBe(503);
-        await db`update creative_social_health set worker_checked_at=now()`;
+        await runSocialBatch(serviceCapabilityForCli("creative.jobs.run"));
         expect((await get()).status).toBe(200);
         await db`delete from brand_social_defaults`;
         await blocked();
@@ -414,10 +437,6 @@ export async function workflow(
   mode: "brand_only" | "rag",
   ids: string[] = [],
 ) {
-  const { serviceCapabilityForCli } = await import("@/lib/jobs/service");
-  const { runSocialBatch } = await import(
-    "@/modules/creative/social-posts/infrastructure/social-worker"
-  );
   const { revisionCommand } = await import(
     "@/modules/creative/social-posts/presentation/revision-commands"
   );
