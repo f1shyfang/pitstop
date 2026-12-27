@@ -340,6 +340,14 @@ describe.skipIf(!target)(
       });
       expect(row?.result_manifest).toEqual(f.manifest);
     }
+    async function removeRequester(f: Captured) {
+      const successor = await createDeletionWorkspace(db);
+      await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${successor.actor.userId})`;
+      await db.client.begin(async (tx) => {
+        await tx`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId},version=version+1 WHERE id=${f.id}`;
+        await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+      });
+    }
     async function makeDue(f: Captured) {
       await db.client`UPDATE creative_outbox SET next_attempt_at=clock_timestamp(),lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=${f.id} AND job_id=${f.jobId} AND status IN('pending','leased')`;
       await db.client`UPDATE creative_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=${f.id} AND id=${f.jobId} AND lease_token IS NOT NULL`;
@@ -478,12 +486,7 @@ describe.skipIf(!target)(
       const f = await makeCaptured();
       console.info("NATIVE ownership cleanup", Date.now(), "captured");
       expect((await deletion(f)).status).toBe(202);
-      const successor = await createDeletionWorkspace(db);
-      await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${successor.actor.userId})`;
-      await db.client.begin(async (tx) => {
-        await tx`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId},version=version+1 WHERE id=${f.id}`;
-        await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
-      });
+      await removeRequester(f);
       expect((await deletion(f)).status).toBe(404);
       console.info(
         "NATIVE ownership cleanup",
@@ -509,12 +512,7 @@ describe.skipIf(!target)(
       const f = await makeCaptured();
       const requestKey = randomUUID();
       expect((await deletion(f, requestKey)).status).toBe(202);
-      const successor = await createDeletionWorkspace(db);
-      await db.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${successor.actor.userId})`;
-      await db.client.begin(async (tx) => {
-        await tx`UPDATE identity_workspaces SET owner_user_id=${successor.actor.userId},version=version+1 WHERE id=${f.id}`;
-        await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
-      });
+      await removeRequester(f);
       expect((await deletion(f, requestKey)).status).toBe(404);
       const charged = await facts(f);
       const originalReceipts = [
@@ -624,6 +622,78 @@ describe.skipIf(!target)(
       ).toHaveLength(1);
       expect(transport.providerRequests).toHaveLength(providerCalls);
       expect((await deletion(f, requestKey)).status).toBe(404);
+    }, 90_000);
+    it("reuses the committed DELETE confirmation if the lease expires before storage settlement after requester removal", async () => {
+      const f = await makeCaptured();
+      const providerCalls = transport.providerRequests.length;
+      const key = randomUUID();
+      expect((await deletion(f, key)).status).toBe(202);
+      await removeRequester(f);
+      expect((await deletion(f, key)).status).toBe(404);
+
+      // Expire both halves of this claim at the durable acknowledgement
+      // boundary. Leave the original receipt, audit and outbox work intact.
+      await db.client.unsafe(`
+        CREATE FUNCTION ${db.namespace}.expire_confirmed_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          UPDATE creative_jobs SET lease_until=clock_timestamp()-interval '1 second'
+            WHERE workspace_id=NEW.workspace_id AND id=NEW.job_id AND lease_token=NEW.claim_token;
+          UPDATE creative_outbox SET lease_until=clock_timestamp()-interval '1 second'
+            WHERE workspace_id=NEW.workspace_id AND job_id=NEW.job_id AND kind='cleanup' AND lease_token=NEW.claim_token;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER expire_confirmed_cleanup AFTER INSERT ON creative_generation_receipts
+          FOR EACH ROW WHEN (NEW.receipt_type='output_delete_confirmed')
+          EXECUTE FUNCTION ${db.namespace}.expire_confirmed_cleanup();
+      `);
+      expect(await runDefault()).toMatchObject({
+        data: { claimed: 1, completed: 0 },
+      });
+      assertStillCharged(await facts(f), f);
+      expect(transport.objects.size).toBe(0);
+      const confirmations = () => db.client`
+        SELECT id,claim_fence FROM creative_generation_receipts
+        WHERE workspace_id=${f.id} AND job_id=${f.jobId} AND receipt_type='output_delete_confirmed'`;
+      const original = await confirmations();
+      expect(original).toHaveLength(1);
+
+      vi.resetModules();
+      expect(await runDefault()).toMatchObject({
+        data: { claimed: 1, completed: 1 },
+      });
+      expect([...(await confirmations())]).toEqual([...original]);
+      const [finished] = await db.client`
+        SELECT j.claim_fence,o.status,o.attempts,
+          creative_generated_output_deletion_is_bound(j.workspace_id,j.id) AS bound
+        FROM creative_jobs j JOIN creative_outbox o ON o.workspace_id=j.workspace_id AND o.job_id=j.id
+        WHERE j.workspace_id=${f.id} AND j.id=${f.jobId} AND o.kind='cleanup'`;
+      expect(Number(finished.claim_fence)).toBe(
+        Number(original[0].claim_fence) + 1,
+      );
+      expect(finished).toMatchObject({
+        status: "done",
+        attempts: 2,
+        bound: true,
+      });
+      const audits = await db.client`
+        SELECT actor_user_id,target_id FROM identity_audit_events
+        WHERE workspace_id=${f.id} AND action='creative.media.deletion_requested'`;
+      expect([...audits]).toEqual([
+        { actor_user_id: f.actor.userId, target_id: f.assetId },
+      ]);
+      expect(await facts(f)).toMatchObject({
+        quota_state: "deleted",
+        storage_used: f.remainingBytes,
+        byte_releases: 1,
+        deletions: 1,
+        action_state: "captured",
+        action_used: "1",
+        paid_rows: 0,
+      });
+      expect(
+        transport.storageRequests.filter((r) => r.method === "DELETE"),
+      ).toHaveLength(1);
+      expect(transport.providerRequests).toHaveLength(providerCalls);
     }, 90_000);
     it("rolls back byte release before finalizer, then retries committed confirmation without DELETE", async () => {
       const f = await makeCaptured();
