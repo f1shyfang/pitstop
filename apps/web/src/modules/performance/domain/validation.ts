@@ -7,9 +7,24 @@ export const utcTimestamp = z
   .datetime({ offset: false })
   .transform((value) => new Date(value));
 export const idempotencyKey = z.string().trim().min(8).max(200);
+
+// Zod can still run object refinements when an invalid timestamp skips its transform.
 function millis(value: string | Date): number {
   return value instanceof Date ? value.getTime() : Date.parse(value);
 }
+
+function refineDateRange(
+  { from, to }: { from: Date; to: Date },
+  context: z.RefinementCtx,
+): void {
+  const span = millis(to) - millis(from);
+  if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
+    context.addIssue({
+      code: "custom",
+      message: "Range must be positive and at most 366 days",
+    });
+}
+
 const decimal = z
   .string()
   .regex(/^(0|[1-9][0-9]*|-[1-9][0-9]*)$/)
@@ -58,16 +73,7 @@ export const analyticsQuerySchema = z
     campaignId: uuid.optional(),
   })
   .strict()
-  .superRefine((value, context) => {
-    const span =
-      millis(value.to as unknown as string | Date) -
-      millis(value.from as unknown as string | Date);
-    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
-      context.addIssue({
-        code: "custom",
-        message: "Range must be positive and at most 366 days",
-      });
-  });
+  .superRefine(refineDateRange);
 
 export const conversionItemSchema = z
   .object({
@@ -178,16 +184,7 @@ export const touchpointsImportSchema = z
 export const conversionsQuerySchema = z
   .object({ from: utcTimestamp, to: utcTimestamp })
   .strict()
-  .superRefine((value, context) => {
-    const span =
-      millis(value.to as unknown as string | Date) -
-      millis(value.from as unknown as string | Date);
-    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
-      context.addIssue({
-        code: "custom",
-        message: "Range must be positive and at most 366 days",
-      });
-  });
+  .superRefine(refineDateRange);
 export const syncRequestSchema = z
   .object({
     sourceId: uuid,
@@ -195,16 +192,7 @@ export const syncRequestSchema = z
     to: utcTimestamp,
   })
   .strict()
-  .superRefine((value, context) => {
-    const span =
-      millis(value.to as unknown as string | Date) -
-      millis(value.from as unknown as string | Date);
-    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
-      context.addIssue({
-        code: "custom",
-        message: "Range must be positive and at most 366 days",
-      });
-  });
+  .superRefine(refineDateRange);
 export const learningRequestSchema = z
   .object({
     from: utcTimestamp,
@@ -213,16 +201,7 @@ export const learningRequestSchema = z
     dimension: z.enum(["campaignId", "formatId", "avatarId"]),
   })
   .strict()
-  .superRefine((value, context) => {
-    const span =
-      millis(value.to as unknown as string | Date) -
-      millis(value.from as unknown as string | Date);
-    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
-      context.addIssue({
-        code: "custom",
-        message: "Range must be positive and at most 366 days",
-      });
-  });
+  .superRefine(refineDateRange);
 export const decisionSchema = z
   .object({ expectedVersion: z.number().int().positive() })
   .strict();
