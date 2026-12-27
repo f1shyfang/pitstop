@@ -25,9 +25,11 @@ The LinkedIn v2 fixture left 42 bytes for both escaped example bodies after
 reserving 12,000 bytes for the candidate, 100 for framing and 3,858 for the
 remaining serialized input. The concise pair fit at 15,985 of 16,000 bytes.
 The longer pair needed 16,043. The corrected worker rejected it without a
-provider intent or allowance use and released the hold once. The bounded
-preflight sample cannot guarantee fit or relevance of the actual ranked
-examples. Recheck both on the approved corpus and preserve the full reserve.
+provider intent or allowance use and released the hold once. The current
+preflight checks eligible candidates in pages and requires a fitting pair
+before reserving embedding allowance. Ranking may still select different
+examples. Recheck their fit and relevance on the approved corpus and preserve
+the full reserve.
 
 ## Section 4 release gates
 
