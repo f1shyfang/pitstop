@@ -181,6 +181,13 @@ function verifyRevision(
     throw new SocialApiError("SELECTION_CONFLICT");
 }
 
+function terminalRecovery(run: Run) {
+  return (
+    run.purpose === "recovery_prepare" &&
+    ["cancelled", "failed", "expired"].includes(run.phase)
+  );
+}
+
 function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const api = useMemo(
     () => socialPostApi(workspaceId, scope),
@@ -224,7 +231,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const [run, setRun] = useState<Run>();
   const [polling, setPolling] = useState(false);
   const [preview, setPreview] = useState<Preview>();
-  const [contextId, setContext] = useState<string>();
+  const [context, setContext] = useState<{
+    id: string;
+    use: "generation" | "revision_recovery";
+  }>();
+  const contextId = context?.id;
   const [selection, setSelection] = useState<Selection>();
   const [posts, setPosts] = useState<Post[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -433,7 +444,8 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           update(result);
           return;
         }
-        if (result.purpose === "recovery_prepare") {
+        const restoreOriginal = terminalRecovery(result);
+        if (result.purpose === "recovery_prepare" && !restoreOriginal) {
           clearReview();
           update(result);
           setPolling(
@@ -441,42 +453,59 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           );
           return;
         }
+        const baseOptional = result.purpose === "validate" || restoreOriginal;
         let base: Run | null = result.purpose === "full" ? result : null;
         if (!base && saved.fullId) {
           try {
             base = await api.status(saved.fullId);
           } catch (cause) {
             if (
-              result.purpose !== "validate" ||
+              !baseOptional ||
               (cause instanceof DOMException && cause.name === "AbortError")
             )
               throw cause;
           }
         }
         if (!current) return;
-        if (base?.superseded && result.purpose !== "validate") {
+        if (base?.superseded && !baseOptional) {
           update(base);
           return;
         }
+        let heads: Awaited<ReturnType<typeof currentPosts>> | undefined;
         if (base?.variants) {
-          const heads = await currentPosts(api, base.variants);
-          if (!current) return;
-          if (
-            heads.posts.some(
-              (post, index) =>
-                post.historical ||
-                post.revisionId !== base.variants?.[index].revisionId,
+          const variants = base.variants;
+          try {
+            if (
+              restoreOriginal &&
+              (base.purpose !== "full" || base.setId !== saved.target?.setId)
             )
-          )
-            throw new SocialApiError("CONTEXT_STALE");
+              throw new SocialApiError("CONTEXT_STALE");
+            const refreshed = await currentPosts(api, variants);
+            if (
+              refreshed.posts.some(
+                (post, index) =>
+                  post.historical ||
+                  post.revisionId !== variants[index].revisionId,
+              )
+            )
+              throw new SocialApiError("CONTEXT_STALE");
+            heads = refreshed;
+          } catch (cause) {
+            if (
+              !restoreOriginal ||
+              (cause instanceof DOMException && cause.name === "AbortError")
+            )
+              throw cause;
+          }
+        }
+        if (!current) return;
+        if (heads) {
           update(result);
-          setContext(heads.contextId);
+          setContext({ id: heads.contextId, use: "generation" });
           setPosts(heads.posts);
           setSelection(heads.selection);
         } else {
-          // Adoption can supersede the original generation while the exact
-          // validation of its new revision remains authorized and pending.
-          if (result.purpose === "validate") clearReview();
+          if (baseOptional) clearReview();
           update(result);
         }
         setPolling(
@@ -702,14 +731,19 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
         throw new SocialApiError("SELECTION_CONFLICT");
       adoption.current = undefined;
       setSelection(next.selection);
-      setContext(adopted.contextId);
-      setPosts([{ ...adopted, slot, check: "unchecked", historical: true }]);
+      setContext({ id: adopted.contextId, use: "revision_recovery" });
+      setPosts([{ ...adopted, slot, check: "unchecked" }]);
       remember();
       setMessage(
         "Context adopted. Validate the saved revision before acceptance.",
       );
       setPreview(undefined);
-    } else setContext((await api.confirm(preview)).contextId);
+    } else {
+      setContext({
+        id: (await api.confirm(preview)).contextId,
+        use: "generation",
+      });
+    }
     setRun(undefined);
   }
   const status = run?.phase.replaceAll("_", " ");
@@ -1282,7 +1316,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                       Get validation quote
                     </Button>
                   </div>
-                  {contextId && !selected.historical && (
+                  {context?.use === "generation" && !selected.historical && (
                     <div>
                       <label>
                         Refinement instruction
@@ -1298,7 +1332,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                         disabled={!!actionsDisabled || !instruction.trim()}
                         onClick={() =>
                           price(() =>
-                            api.generate(contextId, {
+                            api.generate(context.id, {
                               revisionId: selected.revisionId,
                               expectedSelectionVersion: selection.version,
                               instruction,

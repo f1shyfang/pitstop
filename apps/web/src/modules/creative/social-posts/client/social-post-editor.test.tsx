@@ -694,6 +694,14 @@ it.each([false, true])(
     await screen.findByRole("button", { name: "Confirm and adopt" });
     expect(screen.queryByDisplayValue(variants[0].body)).toBeNull();
     const replacement = { ...selected, revisionId: "adopted", version: 2 };
+    const adopted = {
+      ...replacement,
+      selection: replacement,
+      contextId: "current-facts",
+      body: "Draft with current source approval",
+      accepted: false,
+      validation: null,
+    };
     const before = server.mock.calls.length;
     server
       .mockResolvedValueOnce(
@@ -702,16 +710,7 @@ it.each([false, true])(
       .mockResolvedValueOnce(
         Response.json({ ...replacement, selection: replacement }),
       )
-      .mockResolvedValueOnce(
-        Response.json({
-          ...replacement,
-          selection: replacement,
-          contextId: "current-facts",
-          body: "Draft with current source approval",
-          accepted: false,
-          validation: null,
-        }),
-      );
+      .mockResolvedValueOnce(Response.json(adopted));
     await click("Confirm and adopt");
     await screen.findByDisplayValue("Draft with current source approval");
     expect(screen.queryByDisplayValue(variants[1].body)).toBeNull();
@@ -732,8 +731,91 @@ it.each([false, true])(
         url.endsWith("/recovery-preparations"),
       ),
     ).toHaveLength(1);
+    server.mockResolvedValueOnce(Response.json(adopted));
+    await click("Refresh drafts");
+    await waitFor(() =>
+      expect(button("Get validation quote").disabled).toBe(false),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Get refinement quote" }),
+    ).toBeNull();
+    expect(screen.getByDisplayValue(adopted.body)).toBeDefined();
   },
   12000,
+);
+
+it.each([
+  ["cancelled", true],
+  ["failed", true],
+  ["expired", true],
+  ["expired", false],
+] as const)(
+  "restores original drafts after %s recovery only while authorized (%s)",
+  async (phase, authorized) => {
+    const operationId = crypto.randomUUID();
+    const fullId = crypto.randomUUID();
+    sessionStorage.setItem(
+      JSON.stringify(["social.run.v1", identity.actorId, workspaceId]),
+      JSON.stringify({
+        operationId,
+        fullId,
+        purpose: "recovery_prepare",
+        mode: "brand_only",
+        target: selected,
+        targetSlot: 1,
+      }),
+    );
+    const server = vi.fn(async (url: string, _init: RequestInit) => {
+      const path = url.split("?")[0];
+      if (path.endsWith("/capabilities"))
+        return Response.json({ available: true, modes: ["brand_only"] });
+      if (path.endsWith("/briefs"))
+        return Response.json({ selection: { subject, platform: "x" } });
+      if (path.endsWith(`/runs/${operationId}`))
+        return Response.json({
+          operationId,
+          purpose: "recovery_prepare",
+          phase,
+          version: 3,
+          checks: {},
+        });
+      if (path.endsWith(`/runs/${fullId}`))
+        return Response.json({
+          operationId: fullId,
+          purpose: "full",
+          phase: "completed",
+          version: 5,
+          checks: { r1: "valid", r2: "valid", r3: "valid" },
+          setId: selected.setId,
+          variants: variants.map((post) => ({ ...post, selection: selected })),
+        });
+      const post = variants.find(({ variantId }) =>
+        path.endsWith(`/variants/${variantId}`),
+      );
+      if (!post) throw new Error("Unexpected request");
+      if (!authorized && post.slot === 2)
+        return Response.json({ code: "SOURCE_QUARANTINED" }, { status: 409 });
+      return Response.json({
+        ...post,
+        setId: selected.setId,
+        selection: selected,
+        contextId: "confirmed",
+        accepted: false,
+        validation: { id: "ok", state: "valid", warningIds: [] },
+      });
+    });
+    vi.stubGlobal("fetch", server);
+    render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+    await click("Create social post");
+    await screen.findByText(`Run ${phase}`);
+    for (const post of variants) {
+      if (authorized) expect(screen.getByDisplayValue(post.body)).toBeDefined();
+      else expect(screen.queryByDisplayValue(post.body)).toBeNull();
+    }
+    expect(server.mock.calls.every(([, init]) => init.method === "GET")).toBe(
+      true,
+    );
+  },
 );
 
 it.each(["superseded", "stale"])(
