@@ -1,6 +1,7 @@
 {
   "track_base": "a65db8eee687d047122f7c67b77dfcc2c2340e05",
-  "baseline": "12bfbcbf161b082e7ce486cfd87598cd13f6f3f4",
+  "baseline": "6cbbe2999450dd29eb15f9ad944f81f5bc02e8ab",
+  "wave_baseline": "12bfbcbf161b082e7ce486cfd87598cd13f6f3f4",
   "locks": {
     "apps/web/drizzle/*.sql": "E",
     "apps/web/drizzle/meta/_journal.json": "E",

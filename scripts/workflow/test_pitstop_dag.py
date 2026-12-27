@@ -69,25 +69,29 @@ class WorkflowTests(unittest.TestCase):
     def test_main_requires_verified_commits_and_exact_contents(self):
         report = json.loads((dag.HERE / "checkpoint.json").read_text())
         paths = {report[i]["head"]: report[i]["touched_files"] for i in self.nodes}
-        main = "f" * 40
+        main = self.manifest["baseline"]
         drift = ""
 
         def repository(_, command, *args):
             if command == "rev-parse":
                 return main
             if command == "diff" and "--no-renames" in args:
+                if "--" in args:
+                    return ""
                 return "".join(p + "\0" for p in paths[args[-1]])
             if command == "diff":
                 return drift
             self.assertEqual(command, "merge-base")
             return ""
 
-        with patch.object(dag, "git", side_effect=repository), patch.object(dag, "check_content"):
+        with patch.object(dag, "git", side_effect=repository), patch.object(dag, "check_content"), \
+                patch.object(dag, "check_upstream_contract"), \
+                patch.object(dag, "successors", return_value=report["successors"]):
             integration = dag.check_main(self.manifest, report)
             self.assertEqual(integration["main"], main)
             self.assertEqual(set(integration["heads"]), set(self.nodes))
             drift = "unverified.ts"
-            with self.assertRaisesRegex(ValueError, "changed on main"):
+            with self.assertRaisesRegex(ValueError, "changed at wave baseline"):
                 dag.check_main(self.manifest, report)
             drift = ""
             report["C"]["status"] = "failed"

@@ -1,37 +1,41 @@
 # Technical content pilot review
 
-The [merged checkpoint](checkpoint.json) covers Wave 0 and Wave 1. The [review plan](pilots.json) identifies a separate set of draft PRs, their exact commits and the combined Git tree used for local verification. No draft counts as merged. Both generation modes stay off. No live provider calls, spending or access changes are part of this review.
+[Product epic #15](https://github.com/f1shyfang/pitstop/issues/15) remains open. **Brand-only and retrieval remain off.** No live providers, embeddings, paid generation or external publishing were used. Staging and release still require separate authorization.
 
-## Reproduce the review tree
+## Integrated changes
 
-Use a full clone with the repository toolchain. Fetch the PR heads without checking them out, then verify the base and the review tree separately. Review the commands before running them. They fetch commit objects and reconstruct an index. They do not execute code from the drafts.
+The [merged plan](pilots.json) records the review base, exact heads, ordered merge commits and the product tree verified by local CI. The [checkpoint](checkpoint.json) retains the original receipts and records each verified replacement of a tracked file. Follow [the reproduction instructions](README.md#check-the-merged-tree) in a full clone.
 
-```sh
-git fetch origin main
-python3 - <<'PY'
-import json, pathlib, re, subprocess
-plan = json.loads(pathlib.Path('scripts/workflow/pilots.json').read_text())
-refs = {}
-for track in plan['tracks']:
-    match = re.fullmatch(r'https://github\.com/f1shyfang/pitstop/pull/([1-9][0-9]*)', track['pr_url'])
-    if not match:
-        raise SystemExit("Review the PR URL")
-    refs[f"refs/pull/{match[1]}/head"] = track["head"]
-rows = subprocess.check_output(["git", "ls-remote", "origin", *refs], text=True)
-if {ref: sha for sha, ref in (line.split() for line in rows.splitlines())} != refs:
-    raise SystemExit("PR heads changed. Review the new commits before proceeding.")
-subprocess.run(['git', 'fetch', 'origin', *refs], check=True)
-PY
-python3 -B -m unittest discover -s scripts/workflow
-python3 -B scripts/workflow/run_pitstop_dag.py --check-main
-python3 -B scripts/workflow/run_pitstop_dag.py --check-pilots
-```
+Before integration, all nine original heads reproduced [the draft checkpoint](https://github.com/f1shyfang/pitstop/tree/149fcbedb4946be7cfb15b1c949a171c8b99ee41/scripts/workflow) at main `12bfbcbf` and tree `bd93cd38`. The 49 intervening main commits through `129947c6` included the Brand expiry fixture (#265) and chat history and media changes (#318 and #313). The remaining replacements came from #267, #269, #268, #270 and #266. The shared Brand client retains the editable profile and the development-only PDF controls. While verification ran, [#243](https://github.com/f1shyfang/pitstop/pull/243) added typed grant, model and superseded-run contracts, application ports and [production decisions](../../docs/social-production-decisions.md). Its approval register is empty. The checkpoint pins its exact upstream Social contract blob. The pilots do not change the reserved contracts, migration history or lockfile.
 
-The second check uses a temporary index to apply the exact patches in recorded order. It rejects changes to reserved files, expired inputs, conflicts and a mismatched combined tree. It records path ownership in `../pitstop-state/pilots.json`. A successful result means the pinned code was reproduced. Review each PR's latest head against its pin. Any changed head, target SHA or changed conflict resolution requires a fresh review and verification before merging. Keep the historical checkout available if the base advances.
+| PR | Result of integration review |
+| --- | --- |
+| #267 | Reconciled #316 with the shared PostgreSQL 18 diagnostic ordering. The scratch model retains the statement equality check and reports the ordering adjustment. |
+| #269 | Industry defaults and claim advisories remain editable and session scoped. |
+| #268 | Corrected the tally when an edit matches another offered value. Accounted for Next.js loopback URL normalization while checking the actual Host, port, origin and workspace. |
+| #270 | Broke equal-overlap ties by exact occurrence ID. Reversing Unicode IDs no longer changes the score. Both platforms remain on hold. |
+| #275 | Bound credit settlement to the exact request and accepted quote. Confirmation rechecks earlier conflicts even when starting a separate draft. The worker remains private and unscheduled. |
+| #278 | Controlled HTTP exercises repeat ticks, lost responses, revoked grants and cancellation. No live account or scheduler was involved. |
+| #271 | Only approved Brand facts and review drafts are available in memory. Scheduling and publishing are rejected. |
+| #272 | Rendered and decoded the silent 12-second example offline. The example uses fictional claims. |
+| #266 | Bound consent checks to the saved brief revision and confirmed context. The disabled rehearsal checks the subject again and audits operations and allocations. |
 
-Use the listed order for reconstruction. The only shared UI file is `brand-client.tsx`. Review the industry profile and PDF changes together. Keep both additions when resolving that file. The PostgreSQL comparison changes affect the disposable diagnostic schema only. No track should change the migration journal, lockfile or shared social contracts.
+## Local integration evidence
 
-## Local evidence
+The nine merges took main from [`073e9078`](https://github.com/f1shyfang/pitstop/commit/073e90787bd170d97749f951bd917aa548916d08) to [`6cbbe299`](https://github.com/f1shyfang/pitstop/commit/6cbbe2999450dd29eb15f9ad944f81f5bc02e8ab). Each first parent, second parent and resulting tree matched the local sequence. The reviewed product tree is `92c10653ce615c6ce8bf992ac7b986c03a9d2e61`. Node 24.22.1 and pnpm 12.14.0 ran the frozen installation. Counts below overlap.
+
+- All three single-worker web shards passed on the updated base with separate PostgreSQL 18 databases. The totals were 5,753 passed, 1,098 skipped and two to-dos. Shard 3 used a memory-backed checkout of the same Git tree. The broader suite includes opt-in database and browser tests. A skip supplies no readiness evidence.
+- All 403 focused tests ran without skips. Social workflows accounted for 83, private outbound for 78 (26 native), Brand and Studio for 167, and the app, chat and pilot guards for 75. The disabled fixture used simulated identity. A separate offline preflight rejected a missing stage host, a spend cap and a non-private evidence location.
+- PostgreSQL 18.7 with vector 1.0.0 and pgcrypto 1.4 passed fresh and repeat migration, catalog parity across 289 tables, two negative controls and all 49 historical prefixes. No statements failed and no semantic differences remained. The journal SHA-256 was `d670d97dd06b849047dee76ee329aefe4a1620a034db5e31e28a4f76d7116740`. A fresh database contained zero rollout rows and false defaults for both modes.
+- Synthetic dataset and social CLI rehearsals exercised missing costs, coverage and quality scoring. Neither platform has held-out acceptance. The six in-memory MCP tests and six offline renderer tests passed, including decoding 288 frames of silent 1080p video.
+- All five controlled Instagram worker scenarios passed together after early media preparation failures under load. Tests kept their original timeouts and assertions. No Meta requests were made.
+- The shared packages passed 109 tests with six skips. Two setup hooks initially timed out under load. The same workspace command passed on one CPU. The frozen install, project sync simulation, both TypeScript checks and the production build passed. Lint passed with warnings. The chat tests still emitted a timer warning.
+- The Linux AMD64 dataset worker built locally with the checked-in Dockerfile before #243. Docker Desktop was then paused. For the updated tree, rootless Buildah used a temporary Dockerfile that precreated the fonts directory and ran APT as the single mapped container user. Image inspection confirmed the `node` user and worker command. No image was published or worker started.
+- The 20 workflow tests include rejection of unexpected merges, reserved edits, evidence changes and successor drift. Both checkpoint commands reproduced byte-identical reports across two runs.
+
+The local candidate before #243 was `503046942c4e76dd70a88e353fecb267616e41c9`. One media test reported an unhandled stale-lease rejection under load. The unchanged file passed three times on fresh databases. The dependency scan hit the checkout deadline on disk and passed in a separate memory-backed checkout. Both affected shards then passed in full. After #243, ten local schema checks also covered owner fields, model identities and obsolete draft data. Database migration and parity inputs were identical across these two candidates.
+
+## Historical draft evidence
 
 | Draft | Checked locally |
 | --- | --- |
@@ -53,7 +57,7 @@ Counts overlap with broader CI. These results cover local behavior only. For eac
 
 | Decision | Evidence to collect before making it |
 | --- | --- |
-| X Brand-only | Use the [disabled rehearsal](https://github.com/f1shyfang/pitstop/blob/ce4826e013c2586be6f45063bd64220e105111a3/scripts/workflow/staging.md#signed-in-rehearsal-with-both-modes-off) first. Record identity, subject, access and read-only evidence privately. A separate decision covers approved calls, spend, settlement, export and rollback. |
+| X Brand-only | Use the [disabled rehearsal](staging.md#signed-in-rehearsal-with-both-modes-off) first. Record identity, subject, access and read-only evidence privately. A separate decision covers approved calls, spend, settlement, export and rollback. |
 | X retrieval | Confirm recording permissions, reconciled cost, two or more eligible examples and quality approval. Repeat with its own budget and prove source revocation and rollback. |
 | PDF and website extraction | Have authorized owners correct suggestions against the source. Ask an independent reviewer to count accepted fields, corrections and rewrites. Record unsupported documents and failures too. |
 | Industry guidance and Guido | Ask the author to set a default voice, review a questionable claim and change task with an unsent draft. Observe unwanted insertions, lost edits and confusing advisories. Test sending only in a separately authorized session. |
