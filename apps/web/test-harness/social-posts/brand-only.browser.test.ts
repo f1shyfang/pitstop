@@ -153,7 +153,8 @@ function config(env: Record<string, string | undefined> = process.env) {
       isAbsolute(tools) &&
       directory &&
       isAbsolute(directory) &&
-      name.trim() &&
+      name &&
+      name.trim() === name &&
       cap &&
       /^[1-9]\d{0,18}$/.test(cap) &&
       z.uuid().safeParse(actorId).success &&
@@ -208,6 +209,9 @@ it.each(["x", "linkedin"])(
     const { approved } = config(env);
     checkSource(approved, approved);
     expect(() => config({ ...env, VERCEL_ENV: "production" })).toThrow();
+    expect(() =>
+      config({ ...env, VERIFY_SOCIAL_WORKSPACE_NAME: " test " }),
+    ).toThrow();
     expect(() =>
       config({ ...env, NODE_TLS_REJECT_UNAUTHORIZED: "0" }),
     ).toThrow();
@@ -304,7 +308,7 @@ it.skipIf(!selected)(
             const workspace = page.locator(".workspace-select");
             await workspace.waitFor();
             requireCheck(
-              (await workspace.textContent())?.includes(name) && errors === 0,
+              (await workspace.textContent())?.trim() === name && errors === 0,
             );
           }
           async function action(

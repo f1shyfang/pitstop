@@ -154,7 +154,7 @@ jobs:
           suite test_social_t "$s"/infrastructure/social-receipts.postgres.test.ts
           suite test_social_health "$s"/infrastructure/readiness.test.ts
           suite test_social_w "$s"/infrastructure/social-worker.test.ts
-          suite test_social_j src/test/social-posts/{retrieval-runtime,linkedin,social-production}.postgres.test.ts \
+          suite test_social_j src/test/social-posts/{retrieval-runtime,linkedin,social-production,pilot-disabled}.postgres.test.ts \
             "$s"/infrastructure/{runtime,social-reconciliation}.test.ts
           suite test_social_j scripts/social-rollout.test.mjs
           suite test_social_q src/test/social-posts/brand-only.postgres.test.ts
