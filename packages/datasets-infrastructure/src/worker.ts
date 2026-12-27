@@ -592,19 +592,50 @@ export class DatasetWorker {
     workspaceId: string,
     subjectId: string,
     recording: boolean,
+    socialInstalled: boolean,
   ) {
     const affected = await db.query(
       `WITH RECURSIVE affected(id) AS (
-        SELECT id FROM dataset_posts WHERE workspace_id=$1 AND ${recording ? "id IN (SELECT post_id FROM dataset_evidence WHERE recording_id=$2)" : "id=$2"}
+        SELECT id FROM dataset_posts WHERE workspace_id=$1 AND ${recording ? "id IN (SELECT post_id FROM dataset_evidence WHERE recording_id=$2 AND workspace_id=$1)" : "id=$2"}
         UNION
         SELECT p.id FROM dataset_posts p JOIN affected a ON p.canonical_id=a.id WHERE p.workspace_id=$1
       ) SELECT id FROM affected`,
       [workspaceId, subjectId],
     );
+    // Capture only opaque locators before deleting the evidence join. Historical
+    // bindings survive unbinding. Current membership cannot identify every copy.
+    if (affected.length && socialInstalled) {
+      await db.query(
+        `WITH RECURSIVE roots AS (
+          SELECT workspace_id,actor_id,operation_id,context_id FROM creative_social_operation_bindings
+          WHERE dataset_workspace_id=$1 AND mode='rag' AND purpose IN ('prepare','recovery_prepare')
+        ), family(workspace_id,context_id) AS (
+          SELECT workspace_id,context_id FROM roots
+          UNION
+          SELECT c.workspace_id,c.context_id FROM creative_social_contexts c
+          JOIN family p ON c.workspace_id=p.workspace_id AND c.parent_id=p.context_id WHERE c.mode='rag'
+        ), posts AS (SELECT jsonb_array_elements_text($2::jsonb) AS id),
+        matched AS (
+          SELECT f.workspace_id,'dataset_context' AS resource_type,f.context_id AS resource_id
+          FROM family f JOIN creative_social_contexts c USING(workspace_id,context_id)
+          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(c.evidence->'examples',c.evidence->'candidates','[]')) e
+            WHERE e#>>'{ref,id}' IN (SELECT id FROM posts))
+          UNION
+          SELECT r.workspace_id,'dataset_candidates',r.context_id
+          FROM roots r JOIN creative_social_text_operations o USING(workspace_id,actor_id,operation_id)
+          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(o.result->'candidates') e
+            WHERE e#>>'{ref,id}' IN (SELECT id FROM posts))
+        )
+        INSERT INTO creative_social_cleanup(workspace_id,resource_type,resource_id,purge_at)
+        SELECT workspace_id,resource_type,resource_id,now() FROM matched ON CONFLICT DO NOTHING`,
+        [workspaceId, JSON.stringify(affected.map((post) => post.id))],
+      );
+    }
     if (recording)
-      await db.query("DELETE FROM dataset_evidence WHERE recording_id=$1", [
-        subjectId,
-      ]);
+      await db.query(
+        "DELETE FROM dataset_evidence WHERE recording_id=$1 AND workspace_id=$2",
+        [subjectId, workspaceId],
+      );
     for (const post of affected) {
       const postId = String(post.id);
       await db.query(
@@ -634,10 +665,17 @@ export class DatasetWorker {
     const s = this.service;
     const recording = job.payload.kind === "recordings";
     const [row] = await s.db.query(
-      recording
-        ? "SELECT * FROM dataset_recordings WHERE id=$1 AND deleted_at IS NOT NULL"
-        : "SELECT * FROM dataset_posts WHERE id=$1 AND deleted_at IS NOT NULL",
-      [job.subject_id],
+      `SELECT id FROM ${recording ? "dataset_recordings" : "dataset_posts"}
+      WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NOT NULL
+      AND EXISTS (SELECT 1 FROM dataset_jobs WHERE id=$3 AND workspace_id=$2 AND subject_id=$1
+        AND lease_token=$4 AND stage='delete' AND payload->>'kind'=$5 AND status='processing' AND lease_expires_at>now())`,
+      [
+        job.subject_id,
+        job.workspace_id,
+        job.id,
+        job.lease_token,
+        job.payload.kind,
+      ],
     );
     if (!row) return;
     const exports = await s.db.query(
@@ -652,6 +690,18 @@ export class DatasetWorker {
         await s.storage.remove(object.key);
     }
     await s.db.transaction(async (db) => {
+      // Dataset-only installations predate the Creative tables. When present
+      // take Identity locks first, in the same order as Creative authorization.
+      const [schema] = await db.query(
+        "SELECT to_regclass('creative_social_operation_bindings') IS NOT NULL AS installed",
+      );
+      if (schema.installed)
+        await db.query(
+          `SELECT id FROM identity_workspaces WHERE id IN (
+          SELECT workspace_id FROM creative_social_operation_bindings WHERE dataset_workspace_id=$1
+        ) ORDER BY id FOR KEY SHARE`,
+          [job.workspace_id],
+        );
       await db.query(
         "SELECT id FROM dataset_workspaces WHERE id=$1 FOR UPDATE",
         [job.workspace_id],
@@ -662,6 +712,7 @@ export class DatasetWorker {
         job.workspace_id,
         String(row.id),
         recording,
+        Boolean(schema.installed),
       );
       await db.query(
         "UPDATE dataset_exports SET object_key=NULL,items='[]'::jsonb,status='stale' WHERE workspace_id=$1",
