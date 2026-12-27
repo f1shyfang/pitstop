@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,6 +92,10 @@ type Page = {
   goto(url: string): Promise<unknown>;
   reload(): Promise<unknown>;
   on(event: "pageerror", handler: () => void): void;
+  on(
+    event: "request",
+    handler: (request: { url(): string; method(): string }) => void,
+  ): void;
   waitForURL(
     match: (url: URL) => boolean,
     options: { timeout: number },
@@ -288,10 +292,15 @@ it.skipIf(!selected)(
     const root = await realpath(
       fileURLToPath(new URL("../../../../", import.meta.url)),
     );
-    const output = resolve(
-      await realpath(dirname(directory)),
-      basename(directory),
+    const parent = await realpath(dirname(directory));
+    const owner = await stat(parent);
+    requireCheck(
+      owner.isDirectory() &&
+        owner.uid === process.getuid?.() &&
+        (owner.mode & 0o077) === 0 &&
+        ![".", ".."].includes(basename(directory)),
     );
+    const output = resolve(parent, basename(directory));
     requireCheck(output !== root && !output.startsWith(root + sep));
     // A fresh directory is the run guard. An interrupted proof must not be
     // retried automatically, even if no result file was written.
@@ -670,7 +679,17 @@ it.skipIf(!selected)(
           requireCheck(
             (await readFile(await download.path(), "utf8")) === first.body,
           );
-          record("Reopen persisted selection");
+          record("Verify the selection persisted after reload");
+          let recoveryWrites = 0;
+          page.on("request", (request) => {
+            const url = new URL(request.url());
+            if (
+              url.origin === origin &&
+              url.pathname.startsWith(base) &&
+              request.method() !== "GET"
+            )
+              recoveryWrites++;
+          });
           await page.reload();
           await scope();
           const saved = selection
@@ -707,6 +726,17 @@ it.skipIf(!selected)(
             join(output, "reopened-control.png"),
             await entry.screenshot(),
             { mode: 0o600 },
+          );
+          record("Restore the accepted post in Studio");
+          await entry.click();
+          const restored = control("textbox", `Post ${first.slot}`);
+          await restored.waitFor();
+          await control("heading", `Post ${first.slot} · Accepted`).waitFor();
+          requireCheck(
+            (await restored.inputValue()) === first.body &&
+              !(await button("Export text").isDisabled()) &&
+              recoveryWrites === 0 &&
+              errors === 0,
           );
         } finally {
           await context.close();
