@@ -8,16 +8,18 @@ import {
   SocialPostError,
   type SocialRequestKey,
   type SocialScope,
+  supersededRunSchema,
 } from "../domain/contracts";
 import type { Operation } from "../domain/operations";
 import {
   loadRevision,
-  loadRunVariant,
+  projectRunVariant,
 } from "../infrastructure/revision-repository";
 import {
   enqueueSocialWork,
   operationIdentity,
   quoteSocialWork,
+  replayGenerationQuote,
   socialRuntime,
 } from "../infrastructure/runtime";
 import {
@@ -35,7 +37,10 @@ import {
   preparePreview,
 } from "./preparation";
 import { currentValidation } from "./revisions";
-import { authorizeSocialContext } from "./source-authorization";
+import {
+  authorizeRunStatus,
+  authorizeSocialContext,
+} from "./source-authorization";
 
 const key = z.string().min(1).max(200);
 const workspace = z.strictObject({ workspaceId: z.uuid() });
@@ -100,7 +105,7 @@ function status(state: Operation) {
     phase: state.phase,
     version: state.version,
     purpose: state.purpose,
-    checks: state.checks,
+    checks: {},
   };
 }
 
@@ -112,15 +117,13 @@ export async function executeSocialCommand(
   raw: unknown,
 ) {
   const { workspaceId, actor } = scope;
-  const access = await socialIdentity.authorize(
-    tx,
-    scope,
-    permissionFor(action),
-  );
-  // A patch returns the merged snapshot. Paid preparation also needs
-  // the read grant required to open its preview.
-  if (["preview", "preparationQuote", "prepare", "edit"].includes(action))
+  const permission = permissionFor(action);
+  const access = await socialIdentity.authorize(tx, scope, permission);
+  // Paid work must be reviewable, including recovery previews. Confirmation
+  // also writes a new immutable context. Creating a brief can be write-only.
+  if (action === "edit" || (permission === "generate" && action !== "cancel"))
     await socialIdentity.authorize(tx, scope, "read");
+  if (action === "confirm") await socialIdentity.authorize(tx, scope, "write");
   const identity = (operationId: string) =>
     operationIdentity(access, operationId);
   const data = commands[action].parse(raw);
@@ -245,6 +248,16 @@ export async function executeSocialCommand(
         stored.context.use !== "generation"
       )
         missing();
+      // Published refinements no longer have a current parent. Recheck the
+      // exact stored request and live authority before fresh admission.
+      const replay = await replayGenerationQuote(
+        tx,
+        access,
+        operationId,
+        id,
+        refine,
+      );
+      if (replay) return replay;
       const context = stored.context;
       const rt = socialRuntime(access, context.brief.platform);
       await authorizeSocialContext(
@@ -288,7 +301,7 @@ export async function executeSocialCommand(
     case "preparation":
     case "cancel": {
       const operation = identity(id);
-      const { binding, work } = await loadOperationSource(tx, operation);
+      const { binding } = await loadOperationSource(tx, operation);
       if (
         action === "preparation" &&
         !["prepare", "recovery_prepare"].includes(binding.purpose)
@@ -301,38 +314,55 @@ export async function executeSocialCommand(
           await rt.runner.cancel(tx, key, commands.cancel.parse(data).version),
         );
       const state = await rt.runner.lookup(tx, key);
-      if (!state) missing();
+      if (!state || state.id !== id || state.purpose !== binding.purpose)
+        missing();
       if (state.phase !== "completed") return status(state);
-      await rt.authorize(tx, operation);
-      const result = await rt.runner.result(tx, key);
-      if (!result || !("variants" in result) || !("setId" in work))
-        return status(state);
+      if (state.purpose !== "full" && state.purpose !== "refine") {
+        await rt.authorize(tx, operation);
+        await rt.runner.result(tx, key);
+        return { ...status(state), checks: state.checks };
+      }
+
+      // Authorize the original publication and hold the set guard while
+      // projecting its slots. Never return the runner's historical bodies.
+      const run = await authorizeRunStatus(tx, access, operation, rt.policy);
+      const heads = [];
+      for (const { slot, revisionId } of run.variants) {
+        const head = await projectRunVariant(
+          tx,
+          workspaceId,
+          run.setId,
+          run.contextId,
+          revisionId,
+        );
+        if (!head)
+          return supersededRunSchema.parse({
+            operationId: id,
+            purpose: state.purpose,
+            phase: state.phase,
+            version: state.version,
+            superseded: true,
+          });
+        heads.push({ ...head, slot });
+      }
       const checks: Operation["checks"] = {};
-      const variants = await Promise.all(
-        result.variants.map(async (v) => {
-          const { revision, selection } = await loadRunVariant(
-            tx,
-            workspaceId,
-            work.setId,
-            binding.contextId,
-            v.revisionId,
-          );
-          const validation = await currentValidation(
-            tx,
-            revision,
-            revision.context.modelManifestVersion,
-          );
-          checks[revision.id] = validation?.state ?? "unavailable";
-          return {
-            variantId: revision.variantId,
-            revisionId: revision.id,
-            body: revision.body,
-            selection,
-            slot: v.slot,
-          };
-        }),
-      );
-      return { ...status(state), checks, setId: work.setId, variants };
+      const variants = [];
+      for (const { revision, selection, slot } of heads) {
+        const validation = await currentValidation(
+          tx,
+          revision,
+          revision.context.modelManifestVersion,
+        );
+        checks[revision.id] = validation?.state ?? "unavailable";
+        variants.push({
+          variantId: revision.variantId,
+          revisionId: revision.id,
+          body: revision.body,
+          selection,
+          slot,
+        });
+      }
+      return { ...status(state), checks, setId: run.setId, variants };
     }
   }
 }

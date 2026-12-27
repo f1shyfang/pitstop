@@ -65,12 +65,14 @@ describe("social-post production composition gate", () => {
     user.mockResolvedValue(actor.clerkUserId);
     requireActor.mockResolvedValue(actor);
     transaction.mockImplementation((run) => run(tx));
-    resolveBinding.mockResolvedValue({
+    resolveBinding.mockImplementation(async (_tx, _scope, permission) => ({
       workspaceId,
       datasetWorkspaceId,
       actor,
-      permission: "generate",
-    });
+      permission,
+      bindingVersion: 1,
+      membershipVersion: 1,
+    }));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -235,5 +237,46 @@ describe("social-post production composition gate", () => {
       new IdentityError("FORBIDDEN", "Revoked"),
     );
     expect((await get(request)).status).toBe(403);
+  });
+  it("returns a private read-only intersection with only generate and read", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected network"));
+    const { get } = ready();
+    const response = await get(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({
+      available: true,
+      modes: ["brand_only", "rag"],
+    });
+    expect(resolveBinding.mock.calls.map((call) => call[2])).toEqual([
+      "generate",
+      "read",
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(tx.execute).not.toHaveBeenCalled();
+  });
+  it.each([
+    { permission: "write" },
+    { bindingVersion: 2 },
+    { membershipVersion: 2 },
+    { datasetWorkspaceId: workspaceId },
+    { workspaceId: datasetWorkspaceId },
+    { actor: { ...actor, userId: "other" } },
+  ])("does not combine unrelated grants %o", async (change) => {
+    const { get, ports } = ready();
+    const access = {
+      actor,
+      workspaceId,
+      datasetWorkspaceId,
+      bindingVersion: 1,
+      membershipVersion: 1,
+    };
+    resolveBinding
+      .mockResolvedValueOnce({ ...access, permission: "generate" })
+      .mockResolvedValueOnce({ ...access, permission: "read", ...change });
+    await expectUnavailable(await get(request), ["identity_workspace_bridge"]);
+    for (const owner of owners) expect(ports[owner]).not.toHaveBeenCalled();
   });
 });
