@@ -422,19 +422,27 @@ function billingOutcome(
   trace: ReturnType<typeof proof>,
   delivery: SocialDeliveryReceipt["outcome"],
 ): SocialBillingEvidence["outcome"] {
-  const reasons = Object.values(job.state.stageEvidence ?? {});
+  const reasons = Object.entries(job.state.stageEvidence ?? {});
   const checks = Object.values(job.state.checks);
   if (delivery === "confirmed_failure") {
     // Recorded preflight failures and verified non-submissions can only
     // release when no other call produced a response or partial output.
+    // A worker that skipped dispatch can prove non-submission before the
+    // watchdog records an unknown outcome.
     if (
       job.hasResult ||
       trace.latest.some((row) => row.outcome !== "known_not_submitted") ||
       checks.some((check) => check === "blocked" || check === "valid") ||
       reasons.some(
-        (reason) =>
+        ([step, reason]) =>
           reason !== "local_preflight_failure" &&
-          !(reason === "late_evidence" && trace.late),
+          !(
+            reason === "late_evidence" &&
+            trace.latest.some(
+              (row) =>
+                row.step === step && row.outcome === "known_not_submitted",
+            )
+          ),
       )
     )
       return "unknown";

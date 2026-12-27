@@ -241,9 +241,10 @@ async function fixture(
   let enabled = true;
   const restart = (
     reconcile?: (id: SocialOperationId, version: number) => Promise<void>,
+    storage: Pick<AppDb, "transaction"> = db,
   ) =>
     createSocialTextRunner({
-      db,
+      db: storage,
       receipts,
       reconcile,
       model,
@@ -426,6 +427,46 @@ describe.runIf(target && isolated(new URL(target)))(
         { outcome: "confirmed_failure" },
       ]);
       expect(await t.drafts()).toHaveLength(0);
+    });
+    it("freezes a releasable failure when the first dispatch lease expires before any provider call", async () => {
+      const t = await fixture("brand_only");
+      await db.transaction(t.enqueue);
+      const runner = t.restart(undefined, {
+        async transaction(callback) {
+          const committed = await db.transaction(callback);
+          t.advance(90001);
+          return committed;
+        },
+      });
+      const final = await runner.runStep(t.id);
+      expect(final.admitted).toMatchObject([
+        { step: "checker:prepare", attempt: 1, outcome: "known_not_submitted" },
+      ]);
+      expect(t.model.prepare).not.toHaveBeenCalled();
+      expect(
+        await client`select outcome from creative_social_attempt_receipts where operation_id=${t.id.operationId} order by operation_version`,
+      ).toEqual([
+        { outcome: "submission_intent" },
+        { outcome: "known_not_submitted" },
+      ]);
+      const [receipt] =
+        await client`select evidence_id,outcome,billing_outcome,had_result from creative_social_delivery_receipts
+        where operation_id=${t.id.operationId}`;
+      expect(receipt).toMatchObject({
+        outcome: "confirmed_failure",
+        billing_outcome: "confirmed_failure",
+        had_result: false,
+      });
+      await db.transaction(async (tx) => {
+        await receipts.lockEvidence(tx, {
+          ...t.id,
+          reservationId: t.reservationId,
+          evidenceId: receipt.evidence_id,
+        });
+        await expect(
+          receipts.resolveEvidence(tx, receipt.evidence_id),
+        ).resolves.toMatchObject({ outcome: "confirmed_failure" });
+      });
     });
     it.each(["known_not_submitted", "response", "invalid_response"] as const)(
       "fences a lost intent and accepts only one authenticated late %s without publishing or dispatching twice",
