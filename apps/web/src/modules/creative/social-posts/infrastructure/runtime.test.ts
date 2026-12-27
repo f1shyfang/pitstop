@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
@@ -7,20 +8,50 @@ import {
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
 import { socialIdentity } from "@/modules/identity/application/social-access";
+import {
+  capabilities,
+  generation,
+  isolated,
+  nativeEnabled,
+  request,
+  response,
+  tenant,
+  workflow,
+} from "@/test/social-posts/retrieval-runtime.postgres.test";
+import type { SocialAccess } from "../application/ports";
 import * as retrieval from "../application/rag-preparation";
 import * as operations from "../domain/operations";
 import * as modelRuntime from "./model-runtime";
-import { socialServices, socialWorkerRuntime } from "./runtime";
+import * as readiness from "./readiness";
+import {
+  enqueueSocialWork,
+  replayGenerationQuote,
+  socialServices,
+  socialWorkerRuntime,
+} from "./runtime";
+import * as late from "./social-reconciliation";
 
 function configure() {
   vi.stubEnv("SOCIAL_HEALTH_MAX_AGE_SECONDS", "60");
   vi.stubEnv("SOCIAL_DEPLOYMENT_ID", "local");
   vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "v");
   vi.stubEnv("SOCIAL_POLICY_VERSION", "v");
+  vi.stubEnv("DATASETS_ENABLED", "true");
+  vi.stubEnv("DATASET_EMBEDDING_MODEL", "e");
+  vi.stubEnv("DATASET_MAX_AI_CALLS", "1");
   vi.spyOn(modelRuntime, "loadSocialModelConfig").mockReturnValue({
     enabled: true,
+    pins: {
+      generationProvider: "fixture",
+      checkerProvider: "fixture",
+      embeddingProvider: "fixture",
+      embeddingVersion: "e1",
+    },
     manifest: {
       version: "v",
+      promptVersion: "social-prompts-v1",
+      schemaVersion: "social-schemas-v1",
+      budgetVersion: "social-limits-v1",
       generationId: "fixture/g",
       checkerId: "fixture/c",
       generationServedId: "g",
@@ -120,6 +151,85 @@ describe("social service composition", () => {
       code: "FORBIDDEN",
     });
   });
+  it("checks scoped proof and Dataset pins at each dispatch but only checks allowance for new retrieval", async () => {
+    configure();
+    const runtime = socialServices("x");
+    expect(runtime.policy.policyVersion).toBe("v2@v");
+    expect(runtime.policy.pins?.embeddingVersion).toBe("e1");
+    const access = {
+      permission: "generate",
+      workspaceId: "workspace",
+    } as SocialAccess;
+    const tx = {} as db.AppTx;
+    const selection = {
+      platform: "x" as const,
+      subject: { brandId: "brand", productId: null, speakerId: null },
+    };
+    const probe = vi
+      .spyOn(readiness, "socialModeHealth")
+      .mockResolvedValue(
+        {} as NonNullable<
+          Awaited<ReturnType<typeof readiness.socialModeHealth>>
+        >,
+      );
+    const legacy = vi.spyOn(readiness, "socialHealth");
+    if (!runtime.retrieval) throw new Error("Missing retrieval");
+    const canRetrieve = vi
+      .spyOn(runtime.retrieval, "canRetrieve")
+      .mockResolvedValueOnce(true)
+      .mockResolvedValue(false);
+    const gate = (preparing = false) =>
+      runtime.gates(tx, access, "rag", selection, preparing, ["excluded"]);
+    await gate(true);
+    expect(canRetrieve).toHaveBeenCalledWith(tx, access, selection, [
+      "excluded",
+    ]);
+    await gate();
+    expect(canRetrieve).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledWith(
+      tx,
+      "workspace",
+      "x",
+      "rag",
+      runtime.policy,
+    );
+    await expect(gate(true)).rejects.toThrow("FOUNDATION_UNAVAILABLE");
+    for (const [key, value] of [
+      ["DATASETS_ENABLED", "false"],
+      ["DATASET_EMBEDDING_MODEL", "other"],
+      ["DATASET_MAX_AI_CALLS", "0"],
+    ]) {
+      const previous = process.env[key];
+      vi.stubEnv(key, value);
+      await expect(gate()).rejects.toThrow("FOUNDATION_UNAVAILABLE");
+      await runtime.gates(tx, access, "brand_only", selection);
+      vi.stubEnv(key, previous);
+    }
+    probe.mockResolvedValueOnce(null);
+    await expect(gate()).rejects.toThrow("FOUNDATION_UNAVAILABLE");
+    expect(legacy).not.toHaveBeenCalled();
+  });
+  it("wires the scoped late-evidence callback and identical model pins into the worker", () => {
+    configure();
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "fixture".repeat(6));
+    const service = serviceCapabilityForCli("creative.jobs.run");
+    const local = {} as db.AppDb;
+    vi.spyOn(db, "getDb").mockReturnValue(local);
+    const reconcile = vi.fn(async () => {});
+    const resolver = vi
+      .spyOn(late, "createSocialReconciler")
+      .mockReturnValue(reconcile);
+    const runner = vi.spyOn(operations, "createSocialTextRunner");
+    const rt = socialWorkerRuntime(service, "x");
+    expect(resolver).toHaveBeenCalledWith(local, service);
+    expect(runner.mock.calls[0][0].reconcile).toBe(reconcile);
+    expect(runner.mock.calls[0][0].pins).toBe(rt.policy.pins);
+    expect(rt.modeReady("rag")).toBe(true);
+    vi.stubEnv("DATASETS_ENABLED", "false");
+    expect(rt.modeReady("rag")).toBe(false);
+    expect(rt.modeReady("brand_only")).toBe(true);
+  });
   it("requires an authenticated service capability before consulting policy", () => {
     expect(() =>
       socialWorkerRuntime(
@@ -129,3 +239,153 @@ describe("social service composition", () => {
     ).toThrow("Service purpose");
   });
 });
+
+it.runIf(nativeEnabled)(
+  "requires scoped health and replays an authorized refinement after a later edit without a second hold or model call",
+  async () => {
+    await isolated(false, async (client, transport) => {
+      const { runSocialBatch } = await import("./social-worker");
+      const { requireActor } = await import("@/lib/auth/actor");
+      const { revisionCommand } = await import(
+        "../presentation/revision-commands"
+      );
+      const t = await tenant(client);
+      const { workspaceId, command } = t;
+      const service = serviceCapabilityForCli("creative.jobs.run");
+      // This test isolates replay at the composition boundary. Real health
+      // emission is covered by the integrated worker suite.
+      const health = vi
+        .spyOn(readiness, "socialModeHealth")
+        .mockResolvedValue(null);
+      try {
+        expect((await capabilities(workspaceId)).status).toBe(503);
+        health.mockResolvedValue(
+          {} as NonNullable<
+            Awaited<ReturnType<typeof readiness.socialModeHealth>>
+          >,
+        );
+        expect(await (await capabilities(workspaceId)).json()).toEqual({
+          available: true,
+          modes: ["brand_only"],
+        });
+        const { revisionId, setId } = await workflow(
+          client,
+          t,
+          transport,
+          "brand_only",
+        );
+        const [original] =
+          await client`select context_id from creative_social_revisions where workspace_id=${workspaceId} and revision_id=${revisionId}`;
+        const contextId: string = original.context_id;
+        async function selectionVersion() {
+          const [row] =
+            await client`select max(version) as version from creative_social_selections where workspace_id=${workspaceId} and set_id=${setId}`;
+          return Number(row.version);
+        }
+        const refine = {
+          revisionId,
+          expectedSelectionVersion: await selectionVersion(),
+          processing: "allowed" as const,
+          instruction: "Keep it short.",
+        };
+        const operationId = randomUUID();
+        const access = await db
+          .getDb()
+          .transaction(async (tx) =>
+            socialIdentity.authorize(
+              tx,
+              { actor: await requireActor({ tx }), workspaceId },
+              "generate",
+            ),
+          );
+        const prior = (input = refine) =>
+          db
+            .getDb()
+            .transaction((tx) =>
+              replayGenerationQuote(tx, access, operationId, contextId, input),
+            );
+        expect(await prior()).toBeNull();
+        const quote = await command("generationQuote", contextId, {
+          operationId,
+          refine,
+        });
+        expect(await prior()).toEqual(quote);
+        const replay = (quoteId = quote.quoteId) =>
+          db
+            .getDb()
+            .transaction((tx) =>
+              enqueueSocialWork(tx, access, operationId, quoteId),
+            );
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "other");
+        await expect(replay()).rejects.toThrow("SETTLEMENT_POLICY_UNAVAILABLE");
+        expect(
+          await client`select id from billing_operations where workspace_id=${workspaceId}`,
+        ).toHaveLength(2);
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "v1");
+        const submit = { operationId, quoteId: quote.quoteId, consent: true };
+        await command("run", "", submit);
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "other");
+        await expect(
+          socialWorkerRuntime(service, "x").runner.runStep({
+            workspaceId,
+            actorId: t.actorId,
+            operationId,
+          }),
+        ).rejects.toThrow("SETTLEMENT_POLICY_UNAVAILABLE");
+        expect(transport).toHaveBeenCalledTimes(5);
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "v1");
+        const refined = await response("generate").json();
+        refined.content[0].text = JSON.stringify({
+          ...generation,
+          variants: [generation.variants[0]],
+        });
+        transport
+          .mockResolvedValueOnce(Response.json(refined))
+          .mockResolvedValueOnce(response("validate"));
+        for (let i = 0; i < 2; i++)
+          expect((await runSocialBatch(service)).claimed).toBe(1);
+        const [child] =
+          await client`select revision_id,variant_id from creative_social_revisions where workspace_id=${workspaceId} and parent_id=${revisionId} and is_head`;
+        expect(child).toBeDefined();
+        const res = await revisionCommand("edit")(
+          request(
+            "edit",
+            {
+              workspaceId,
+              operationId: randomUUID(),
+              revisionId: child.revision_id,
+              expectedSelectionVersion: await selectionVersion(),
+              body: "Newer version.",
+            },
+            "PATCH",
+          ),
+          { params: Promise.resolve({ id: child.variant_id }) },
+        );
+        expect(res.status).toBe(200);
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "other");
+        expect(await prior()).toEqual(quote);
+        expect(await replay()).toMatchObject({
+          purpose: "refine",
+          phase: "completed",
+          checks: {},
+        });
+        await expect(
+          prior({ ...refine, instruction: "Changed." }),
+        ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+        await expect(replay(randomUUID())).rejects.toThrow(
+          "IDEMPOTENCY_CONFLICT",
+        );
+        await client`update creative_social_permissions set can_read=false,version=version+1 where workspace_id=${workspaceId}`;
+        await expect(prior()).rejects.toThrow();
+        await expect(replay()).rejects.toThrow();
+        expect(
+          await client`select id from billing_operations where workspace_id=${workspaceId}`,
+        ).toHaveLength(3);
+        expect(transport).toHaveBeenCalledTimes(7);
+      } finally {
+        health.mockRestore();
+      }
+    });
+  },
+  60000,
+);
