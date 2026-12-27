@@ -2,12 +2,15 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import dns from "node:dns";
 import {
+  closeSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  readSync,
   realpathSync,
   rmSync,
   statSync,
@@ -859,6 +862,31 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     }
   });
 
+  it("reads fresh bytes through deep directory aliases without replaying the symlink chain", () => {
+    const root = mkdtempSync(join(tmpdir(), "identity-deep-tree-"));
+    try {
+      const dirs = Array.from({ length: 48 }, (_, i) =>
+        join(root, String(i).padStart(2, "0")),
+      );
+      for (const dir of dirs) mkdirSync(dir);
+      for (const [i, dir] of dirs.entries())
+        symlinkSync(dirs[(i + 1) % dirs.length], join(dir, "next"), "dir");
+      const file = join(dirs[dirs.length - 1], "payload");
+      const bytes = Buffer.alloc(2 * 1024 * 1024 + 1, 1);
+      writeFileSync(file, bytes);
+      expect(fileHasher(() => {})(file, bytes.length)).toBe(
+        fixtureSha256(bytes),
+      );
+      const before = hashTree(root, Date.now() + 5_000);
+      expect(before.files).toBe(dirs.length + 2);
+      bytes[bytes.length - 1] = 2;
+      writeFileSync(file, bytes);
+      expect(hashTree(root, Date.now() + 5_000).sha256).not.toBe(before.sha256);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("holds expired dependency preflight before any socket acquisition", () => {
     const previousPreflight = preflightDeadline;
     const previousRootDeadline = rootWorkDeadline;
@@ -1314,6 +1342,41 @@ function installLocalOnlyNetworkGuards(): NetworkGuards {
   };
 }
 
+// Read every byte on each scan. A single reusable buffer keeps large tracked
+// media and dependency binaries from displacing the rest of the working set.
+function fileHasher(checkDeadline: () => void) {
+  const chunk = Buffer.allocUnsafe(1024 * 1024);
+  return (path: string, size: number): string => {
+    checkDeadline();
+    if (size <= chunk.length) {
+      const bytes = readFileSync(path);
+      checkDeadline();
+      if (bytes.length !== size)
+        throw new Error("File size changed during pin verification.");
+      return fixtureSha256(bytes);
+    }
+    const hash = createHash("sha256");
+    const fd = openSync(path, "r");
+    try {
+      let total = 0;
+      while (true) {
+        checkDeadline();
+        const count = readSync(fd, chunk, 0, chunk.length, null);
+        checkDeadline();
+        if (!count) break;
+        total += count;
+        if (total > size) break;
+        hash.update(chunk.subarray(0, count));
+      }
+      if (total !== size)
+        throw new Error("File size changed during pin verification.");
+      return hash.digest("hex");
+    } finally {
+      closeSync(fd);
+    }
+  };
+}
+
 function hashTree(
   root: string,
   deadline = preflightDeadline,
@@ -1348,26 +1411,22 @@ function hashTree(
       );
     checkDeadline();
   };
+  const hashFile = fileHasher(checkDeadline);
   function readFileDigest(resolved: string, fileSize: number): string {
     if (fileSize > maxFileBytes)
       throw new Error(
         "HOLD: dependency closure contains a file above the bounded size cap.",
       );
-    const bytes = boundedSync(() => readFileSync(resolved));
-    return fixtureSha256(bytes);
+    return hashFile(resolved, fileSize);
   }
   function walk(current: string, relative: string): void {
     checkDeadline();
     const info = boundedSync(() => lstatSync(current));
-    const resolved =
-      info.isSymbolicLink() || info.isDirectory()
-        ? boundedSync(() => realpathSync(current))
-        : current;
-    let targetInfo = info;
     if (info.isSymbolicLink()) {
+      const resolved = boundedSync(() => realpathSync(current));
       const target = boundedSync(() => readlinkSync(current));
       record(relative, fixtureSha256(Buffer.from(`symlink\0${target}`)));
-      targetInfo = boundedSync(() => statSync(resolved));
+      const targetInfo = boundedSync(() => statSync(resolved));
       if (targetInfo.isFile()) {
         record(
           `${relative}/@target`,
@@ -1379,34 +1438,32 @@ function hashTree(
         throw new Error(
           "Dependency symlink target is not a file or directory.",
         );
-    }
-    if (targetInfo.isDirectory()) {
-      walkDirectory(current, relative, resolved);
+      walkDirectory(resolved, relative);
       return;
     }
-    if (!targetInfo.isFile())
+    if (info.isDirectory()) {
+      walkDirectory(current, relative);
+      return;
+    }
+    if (!info.isFile())
       throw new Error(
         "Dependency closure contains a non-file, non-directory entry.",
       );
-    record(relative, readFileDigest(resolved, targetInfo.size));
+    record(relative, readFileDigest(current, info.size));
   }
-  function walkDirectory(
-    current: string,
-    relative: string,
-    resolved: string,
-  ): void {
+  // The root and each symlink target are canonical. Descend from that
+  // physical path, keeping the first logical alias only for digest records.
+  function walkDirectory(resolved: string, relative: string): void {
     if (visited.has(resolved)) return;
     visited.add(resolved);
-    const children = boundedSync(() =>
-      readdirSync(current, { withFileTypes: true }),
-    );
+    const children = boundedSync(() => readdirSync(resolved));
     if (entries.length + children.length > maxRecords)
       throw new Error(
         "HOLD: installed dependency closure exceeded the bounded record cap.",
       );
-    children.sort((a, b) => a.name.localeCompare(b.name));
+    children.sort((a, b) => a.localeCompare(b));
     for (const child of children)
-      walk(join(current, child.name), join(relative, child.name));
+      walk(join(resolved, child), join(relative, child));
   }
   record("@root", fixtureSha256(Buffer.from(rootPath)));
   if (rootLink) record("@root-link", fixtureSha256(Buffer.from(rootLink)));
@@ -1428,20 +1485,22 @@ function trackedRepositoryHash(repositoryRoot: string): string {
     .filter(Boolean)
     .sort();
   const hash = createHash("sha256");
+  const checkDeadline = () => {
+    if (Date.now() >= preflightDeadline)
+      throw new Error(
+        "HOLD: tracked source closure scan exceeded the bounded preflight.",
+      );
+  };
+  const hashFile = fileHasher(checkDeadline);
   for (const relative of tracked) {
-    if (Date.now() >= preflightDeadline)
-      throw new Error(
-        "HOLD: tracked source closure scan exceeded the bounded preflight.",
-      );
+    checkDeadline();
     const path = join(repositoryRoot, relative);
-    const bytes = lstatSync(path).isSymbolicLink()
-      ? Buffer.from(readlinkSync(path))
-      : readFileSync(path);
-    if (Date.now() >= preflightDeadline)
-      throw new Error(
-        "HOLD: tracked source closure scan exceeded the bounded preflight.",
-      );
-    hash.update(`${relative}\0${fixtureSha256(bytes)}\n`);
+    const info = lstatSync(path);
+    const digest = info.isSymbolicLink()
+      ? fixtureSha256(Buffer.from(readlinkSync(path)))
+      : hashFile(path, info.size);
+    checkDeadline();
+    hash.update(`${relative}\0${digest}\n`);
   }
   return hash.digest("hex");
 }
