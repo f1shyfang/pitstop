@@ -964,6 +964,7 @@ async function proveHealthLoss(
       receipts: settle
         ? verifier
         : {
+            ...verifier,
             approvedModel: () => {
               throw new Error("unavailable");
             },
