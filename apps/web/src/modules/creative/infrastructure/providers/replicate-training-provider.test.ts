@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
-import type { PGlite } from "@electric-sql/pglite";
-import { describe, expect, it, vi } from "vitest";
-import { setupPgliteTestPool } from "@/test/pglite-pool";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createGenerationRunner,
   type GenerationBillingPort,
@@ -302,16 +301,25 @@ function trainingTransport(fetchImpl: typeof fetch): GenerationProvider {
   };
 }
 
-async function seedTrainingJob(db: PGlite) {
-  for (const path of [
-    "../../../../../drizzle/0006_creative.sql",
-    "../creative-claim-fence-test.sql",
-  ]) {
-    await db.exec(await readFile(new URL(path, import.meta.url), "utf8"));
-  }
-  // The legacy recovery schema has no captured-output deletion authority.
-  await db.exec(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
+async function createTrainingTemplate() {
+  const db = new PGlite();
+  try {
+    for (const path of [
+      "../../../../../drizzle/0006_creative.sql",
+      "../creative-claim-fence-test.sql",
+    ]) {
+      await db.exec(await readFile(new URL(path, import.meta.url), "utf8"));
+    }
+    // The legacy recovery schema has no captured-output deletion authority.
+    await db.exec(`CREATE FUNCTION creative_generated_output_deletion_is_bound(uuid,uuid)
     RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT false $$`);
+    return await db.dumpDataDir("none");
+  } finally {
+    await db.close();
+  }
+}
+
+async function seedTrainingJob(db: PGlite) {
   const workspaceId = crypto.randomUUID();
   const jobId = crypto.randomUUID();
   await db.query(
@@ -352,7 +360,10 @@ async function seedTrainingJob(db: PGlite) {
 }
 
 describe("persona training recovery over persisted jobs", () => {
-  const pool = setupPgliteTestPool();
+  let template: Blob;
+  beforeAll(async () => {
+    template = await createTrainingTemplate();
+  });
 
   it.each([
     "a lost response",
@@ -361,7 +372,10 @@ describe("persona training recovery over persisted jobs", () => {
   ] as const)(
     "keeps one reservation and one training POST across restarts after %s",
     async (outcome) => {
-      const db = await pool.acquire();
+      // A timed-out case can still have pending queries. Never hand its
+      // engine to another case or replay the schema over a partial setup.
+      const db = new PGlite({ loadDataDir: template });
+      onTestFinished(() => db.close());
       const { sql, jobId, workspaceId } = await seedTrainingJob(db);
       const reservationId = "training-reservation";
       const billing = {
