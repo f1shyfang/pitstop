@@ -2,7 +2,15 @@ import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { appendAuditReturningId } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
@@ -54,10 +62,17 @@ if (process.env.PILOT_CONNECTION_NATIVE_REQUIRED === "true" && !url)
 const native = url ? describe : describe.skip;
 native.each([20, undefined])("OAuth expiry progress prefix %s", (prefix) => {
   let h: ResearchFixture;
+  let shared: ResearchFixture | undefined;
   const origin = "http://localhost:3107";
   beforeEach(async () => {
     if (!url) throw new Error("explicit owned database required");
-    h = await openResearchFixture(url, prefix);
+    shared ??= await openResearchFixture(url, prefix);
+    h = shared;
+    // The scan is global to this migration prefix, even across workspaces.
+    expect(await snapshot()).toBeUndefined();
+    expect(
+      await h.client`SELECT id FROM publishing_connections_oauth WHERE status IN ('pending','selecting')`,
+    ).toHaveLength(0);
     state.db = h.db;
     vi.stubEnv("APP_ORIGIN", origin);
     vi.stubEnv("GOOGLE_CLIENT_ID", "controlled-progress-client");
@@ -77,9 +92,22 @@ native.each([20, undefined])("OAuth expiry progress prefix %s", (prefix) => {
   }, 120_000);
   afterEach(async () => {
     state.db = null;
-    if (h) await h.close();
+    state.clerkUserId = "";
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
+    if (!shared) return;
+    // The CLI case leaves 51 blocked originals. Retire that namespace
+    // even when tests are shuffled. Never rewrite a flow or Billing proof.
+    const [open] =
+      await shared.client`SELECT id FROM publishing_connections_oauth WHERE status IN ('pending','selecting') LIMIT 1`;
+    if (open) {
+      await shared.close();
+      shared = undefined;
+    } else {
+      await shared.client`DELETE FROM publishing_oauth_expiry_progress`;
+    }
+  });
+  afterAll(async () => {
+    if (shared) await shared.close();
   });
   async function owner(empty = true) {
     const f = await h.ownerFixture();
