@@ -318,19 +318,22 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       setBusy(false);
     }
   }
+  const clearReview = useCallback(() => {
+    setSelection(undefined);
+    setPosts([]);
+    setPreview(undefined);
+    setDrafts({});
+    setContext(undefined);
+    setInstruction("");
+    setTicket(undefined);
+    setConsent(false);
+  }, []);
   const update = useCallback(
     (status: Run) => {
       setLost(undefined);
       setRun(status);
       if (status.superseded) {
-        setSelection(undefined);
-        setPosts([]);
-        setPreview(undefined);
-        setDrafts({});
-        setContext(undefined);
-        setInstruction("");
-        setTicket(undefined);
-        setConsent(false);
+        clearReview();
         setPolling(false);
         remember();
         return;
@@ -371,7 +374,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
         );
       }
     },
-    [remember],
+    [clearReview, remember],
   );
   // A refinement returns one slot. Resolve all three from the original
   // run under one current-head guard instead of merging stale siblings.
@@ -416,14 +419,20 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           update(result);
           return;
         }
-        const base =
-          result.purpose === "full"
-            ? result
-            : saved.fullId
-              ? await api.status(saved.fullId)
-              : null;
+        let base: Run | null = result.purpose === "full" ? result : null;
+        if (!base && saved.fullId) {
+          try {
+            base = await api.status(saved.fullId);
+          } catch (cause) {
+            if (
+              result.purpose !== "validate" ||
+              (cause instanceof DOMException && cause.name === "AbortError")
+            )
+              throw cause;
+          }
+        }
         if (!current) return;
-        if (base?.superseded) {
+        if (base?.superseded && result.purpose !== "validate") {
           update(base);
           return;
         }
@@ -442,7 +451,12 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           setContext(heads.contextId);
           setPosts(heads.posts);
           setSelection(heads.selection);
-        } else update(result);
+        } else {
+          // Adoption can supersede the original generation while the exact
+          // validation of its new revision remains authorized and pending.
+          if (result.purpose === "validate") clearReview();
+          update(result);
+        }
         setPolling(
           ["queued", "generating", "validating"].includes(result.phase),
         );
@@ -465,7 +479,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     return () => {
       current = false;
     };
-  }, [api, deny, lost, readRun, remember, restore, update]);
+  }, [api, clearReview, deny, lost, readRun, remember, restore, update]);
   // Poll only the existing operation. Text being edited lives separately
   // from server snapshots so an arriving status cannot discard keystrokes.
   useEffect(() => {
@@ -552,11 +566,12 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   async function submit() {
     if (!ticket || !consent || !choice) return;
     const { operationId, purpose } = ticket;
+    const fullId = purpose === "prepare" ? undefined : marker.current?.fullId;
     const saved: RunMarker = {
       operationId,
       purpose,
       mode: choice,
-      fullId: purpose === "full" ? operationId : marker.current?.fullId,
+      fullId: purpose === "full" ? operationId : fullId,
       target: selection,
     };
     setConsent(false);

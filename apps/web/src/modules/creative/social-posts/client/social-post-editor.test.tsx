@@ -598,3 +598,98 @@ it("requires the original recovery selection before confirming or adopting refre
     server.mock.calls.filter(([url]) => url.endsWith("/context-adoption")),
   ).toHaveLength(0);
 }, 12000);
+
+it.each(["superseded", "stale"])(
+  "tracks validation of an adopted revision when the original generation is %s",
+  async (original) => {
+    const operationId = crypto.randomUUID();
+    const fullId = crypto.randomUUID();
+    const storageKey = JSON.stringify([
+      "social.run.v1",
+      identity.actorId,
+      workspaceId,
+    ]);
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        operationId,
+        fullId,
+        purpose: "validate",
+        mode: "brand_only",
+        target: { ...selected, revisionId: "adopted", version: 2 },
+      }),
+    );
+    let validationReads = 0;
+    const server = vi.fn(async (url: string, _init: RequestInit) => {
+      const path = url.split("?")[0];
+      if (path.endsWith("/capabilities"))
+        return Response.json({ available: true, modes: ["brand_only"] });
+      if (path.endsWith("/briefs"))
+        return Response.json({ selection: { subject, platform: "x" } });
+      if (path.endsWith(`/runs/${operationId}`)) {
+        const version = ++validationReads;
+        return Response.json({
+          operationId,
+          purpose: "validate",
+          phase: version === 1 ? "queued" : "completed",
+          version,
+          checks: version === 1 ? {} : { adopted: "valid" },
+        });
+      }
+      if (path.endsWith(`/runs/${fullId}`))
+        return original === "superseded"
+          ? Response.json({
+              operationId: fullId,
+              purpose: "full",
+              phase: "completed",
+              version: 5,
+              superseded: true,
+            })
+          : Response.json({ code: "CONTEXT_STALE" }, { status: 409 });
+      throw new Error("Unexpected request");
+    });
+    vi.stubGlobal("fetch", server);
+    render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+    await click("Create social post");
+    await screen.findByText("Run queued");
+    await screen.findByText("Run completed", {}, { timeout: 3000 });
+    expect(sessionStorage.getItem(storageKey)).toContain(operationId);
+    expect(validationReads).toBe(2);
+    expect(server.mock.calls.every(([, init]) => init.method === "GET")).toBe(
+      true,
+    );
+    expect(screen.queryByRole("button", { name: "Export text" })).toBeNull();
+
+    for (const name of ["Audience", "Topic", "Objective", "Takeaway"])
+      fireEvent.change(screen.getByRole("textbox", { name }), {
+        target: { value: name },
+      });
+    server
+      .mockResolvedValueOnce(Response.json(brief))
+      .mockImplementationOnce(async (_url, init) =>
+        Response.json({
+          operationId: JSON.parse(String(init.body)).operationId,
+          quoteId: "new-quote",
+          units: "2",
+          expiresAt: "2099-01-01T00:00:00Z",
+        }),
+      )
+      .mockImplementationOnce(async (_url, init) =>
+        Response.json({
+          operationId: JSON.parse(String(init.body)).operationId,
+          purpose: "prepare",
+          phase: "queued",
+          version: 1,
+          checks: {},
+        }),
+      );
+    await click("Get preparation quote");
+    await approve("Start preparation");
+    expect(
+      JSON.parse(sessionStorage.getItem(storageKey) ?? "{}"),
+    ).toMatchObject({
+      purpose: "prepare",
+    });
+    expect(sessionStorage.getItem(storageKey)).not.toContain(fullId);
+  },
+);
