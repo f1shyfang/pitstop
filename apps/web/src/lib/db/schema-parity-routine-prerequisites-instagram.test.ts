@@ -123,8 +123,27 @@ describe("six closed custom routines and one existing extension function", () =>
     );
     expect(() => validateParityRoutinePrerequisites(rows, [shape])).toThrow();
   });
-  it("allows only actual pgcrypto1.3 membership and exact digest declaration", () => {
+  it("requires actual pgcrypto membership and the exact digest declaration", () => {
     expect(() => validateParityExtensionPrerequisite(digest)).not.toThrow();
+    const current = { ...digest, extension_version: "1.4" };
+    expect(() =>
+      validateParityExtensionPrerequisite(current, "180007"),
+    ).not.toThrow();
+    for (const version of ["170010", "190000", "18", "18000a"])
+      expect(() =>
+        validateParityExtensionPrerequisite(current, version),
+      ).toThrow();
+    for (const change of [
+      { strict: false },
+      { symbol: "other" },
+      { extension_version: "1.5" },
+    ])
+      expect(() =>
+        validateParityExtensionPrerequisite(
+          { ...current, ...change },
+          "180007",
+        ),
+      ).toThrow();
   });
   it.each([
     { namespace: "other" },

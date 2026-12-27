@@ -6,7 +6,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { libraryReply } from "@/modules/chat/library";
+import { libraryQuestion, libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
   chatChanged,
@@ -17,6 +17,7 @@ import {
   migrateBrowserChats,
   notifyChatsChanged,
 } from "./chat-client";
+import { GuidoSuggestions } from "./guido-suggestions";
 import { LibraryAnswer } from "./library-answer";
 import { RelayUsage } from "./relay-usage";
 import { Button, GuidoAvatar, Icon, PageHeader, useStored } from "./ui";
@@ -28,6 +29,8 @@ function MessageComposer({
   large = false,
   disabled = false,
   initialLibrary = false,
+  workspace,
+  hasGoal,
 }: {
   onSend: (text: string) => undefined | boolean | Promise<undefined | boolean>;
   busy?: boolean;
@@ -35,22 +38,35 @@ function MessageComposer({
   large?: boolean;
   disabled?: boolean;
   initialLibrary?: boolean;
+  workspace?: string;
+  hasGoal?: boolean;
 }) {
   const [message, setMessage] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
   const [tool, setTool] = useState(large ? "Image" : "");
   const [useLibrary, setUseLibrary] = useState(initialLibrary);
   const [sending, setSending] = useState(false);
+  const limit = useLibrary ? 2000 : 11980;
+  const outgoing = (value: string) =>
+    useLibrary
+      ? `/posts ${value.trim()}`
+      : tool
+        ? `${tool}: ${value.trim()}`
+        : value.trim();
+  // A library question can also come from a typed /posts command or
+  // the combined draft and suggestion. Match the server before saving.
+  const validQuestion = (value: string) => {
+    const question = libraryQuestion(outgoing(value));
+    return (
+      question === null || (question.length > 0 && question.length <= 2000)
+    );
+  };
+  const invalid = Boolean(message.trim()) && !validQuestion(message);
   const submit = async () => {
-    if (!message.trim() || busy || disabled || sending) return;
+    if (!message.trim() || invalid || busy || disabled || sending) return;
     setSending(true);
     try {
-      const sent = await onSend(
-        useLibrary
-          ? `/posts ${message.trim()}`
-          : tool
-            ? `${tool}: ${message.trim()}`
-            : message.trim(),
-      );
+      const sent = await onSend(outgoing(message));
       if (sent !== false) setMessage("");
     } finally {
       setSending(false);
@@ -69,7 +85,8 @@ function MessageComposer({
           aria-label="Message Guido"
           rows={large ? 3 : 1}
           value={message}
-          maxLength={useLibrary ? 2000 : 11980}
+          ref={input}
+          maxLength={limit}
           disabled={disabled || sending}
           placeholder="Ask Guido for an ad, a campaign, or anything about Pitstop"
           onChange={(e) => setMessage(e.target.value)}
@@ -93,7 +110,7 @@ function MessageComposer({
             type="submit"
             className="icon-button"
             aria-label="Send"
-            disabled={disabled || sending || !message.trim()}
+            disabled={disabled || sending || !message.trim() || invalid}
           >
             <Icon name="send" />
           </button>
@@ -136,6 +153,30 @@ function MessageComposer({
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
       </div>
+      {invalid && (
+        <p role="alert">
+          Ask the post library a question of up to 2,000 characters.
+        </p>
+      )}
+      {workspace && (
+        <GuidoSuggestions
+          workspace={workspace}
+          hasGoal={hasGoal}
+          task={
+            useLibrary || (!tool && /^\/posts(?:\s|$)/i.test(message.trim()))
+              ? "library"
+              : tool
+          }
+          canInsert={validQuestion}
+          message={message}
+          limit={limit}
+          disabled={disabled || busy || sending}
+          onInsert={(value) => {
+            setMessage(value);
+            input.current?.focus();
+          }}
+        />
+      )}
       <RelayUsage busy={busy || sending} />
     </form>
   );
@@ -144,9 +185,11 @@ function MessageComposer({
 export function Composer({
   large = false,
   workspace: suppliedWorkspace,
+  hasGoal,
 }: {
   large?: boolean;
   workspace?: string;
+  hasGoal?: boolean;
 }) {
   const router = useRouter();
   const { user, isLoaded } = useUser();
@@ -157,6 +200,9 @@ export function Composer({
     <>
       {error && <p role="alert">{error}</p>}
       <MessageComposer
+        key={JSON.stringify([user?.id, workspace])}
+        workspace={isLoaded && user ? suppliedWorkspace : undefined}
+        hasGoal={hasGoal}
         large={large}
         disabled={!isLoaded}
         onSend={async (text) => {
@@ -495,6 +541,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       </div>
       <div className="home-composer">
         <MessageComposer
+          workspace={workspace}
           busy={busy}
           disabled={(!busy && current.busy) || !!syncError}
           onStop={() => void stop()}

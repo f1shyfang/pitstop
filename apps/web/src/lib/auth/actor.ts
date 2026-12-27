@@ -29,11 +29,27 @@ export async function requireActor(
     sessionId: session.sessionId,
   } as Actor;
 }
+
+function profileImageUrl(value: string | null) {
+  if (!value || value.length > 2048) return null;
+  const url = URL.parse(value);
+  if (url?.protocol !== "https:" || url.username || url.password) return null;
+  return url.href.length <= 2048 ? url.href : null;
+}
+
 export async function provisionActor(): Promise<Actor> {
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
-  const profile = await currentUser();
+  let profile: Awaited<ReturnType<typeof currentUser>>;
+  try {
+    profile = await currentUser();
+  } catch {
+    throw new IdentityError(
+      "PROVIDER_UNAVAILABLE",
+      "Your profile could not be loaded. Please try again.",
+    );
+  }
   if (!profile || profile.id !== session.userId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
   const primary = profile.emailAddresses.find(
@@ -41,31 +57,24 @@ export async function provisionActor(): Promise<Actor> {
       item.id === profile.primaryEmailAddressId &&
       item.verification?.status === "verified",
   );
-  const name =
-    [profile.firstName, profile.lastName]
-      .filter(Boolean)
-      .join(" ")
-      .slice(0, 200) || null;
+  const fullName =
+    profile.fullName ??
+    [profile.firstName, profile.lastName].filter(Boolean).join(" ");
+  const name = fullName.trim() || profile.username?.trim();
+  const syncedAt = new Date();
+  const mirror = {
+    email: primary?.emailAddress.toLowerCase() ?? null,
+    displayName: name
+      ? Array.from(name).slice(0, 200).join("").trimEnd()
+      : null,
+    imageUrl: profileImageUrl(profile.imageUrl),
+    profileSyncedAt: syncedAt,
+    updatedAt: syncedAt,
+  };
   const [user] = await getDb()
     .insert(users)
-    .values({
-      clerkUserId: session.userId,
-      email: primary?.emailAddress.toLowerCase() ?? null,
-      displayName: name,
-      imageUrl: profile.imageUrl || null,
-      profileSyncedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: users.clerkUserId,
-      set: {
-        email: primary?.emailAddress.toLowerCase() ?? null,
-        displayName: name,
-        imageUrl: profile.imageUrl || null,
-        profileSyncedAt: new Date(),
-        updatedAt: new Date(),
-      },
-    })
+    .values({ clerkUserId: session.userId, ...mirror })
+    .onConflictDoUpdate({ target: users.clerkUserId, set: mirror })
     .returning({ id: users.id });
   return {
     userId: userId(user.id),

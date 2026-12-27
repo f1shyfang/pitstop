@@ -28,8 +28,9 @@ vi.mock("@clerk/nextjs", () => ({
     sessionId: "checked-session",
   }),
 }));
+const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.query),
 }));
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
@@ -88,6 +89,7 @@ vi.mock("@/components/fastlane/ui", () => ({
 }));
 afterEach(() => {
   cleanup();
+  search.query = "";
   uploadState.upload.mockReset();
   uploadState.onFiles = null;
 });
@@ -123,8 +125,8 @@ it("loads older compatible sets and saves the selected member versions in order 
       if (++pages === 1) throw new Error("Sets temporarily unavailable");
       return { sets: [older], nextCursor: null };
     }
-    if (path.endsWith("/creatives")) return { creative: { id: "saved" } };
-    if (path.endsWith("/variants")) return { variant: { id: "variant" } };
+    if (path.endsWith("/creative/variants"))
+      return { creative: { id: "saved" }, variant: { id: "variant" } };
     throw new Error(`Unexpected request ${path}`);
   });
   render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
@@ -166,19 +168,13 @@ it("saves Wall of Text as an image draft while its static renderer remains unava
     if (path.endsWith("/creative/capabilities")) return { capabilities: [] };
     if (path.includes("/creative/media?")) return { media: [] };
     if (path.includes("/creative/sets?")) return { sets: [] };
-    if (path.endsWith("/creative/creatives") && init?.method === "POST")
+    if (path.endsWith("/creative/variants") && init?.method === "POST")
       return {
         creative: {
-          ...JSON.parse(String(init.body)),
+          ...JSON.parse(String(init.body)).creative,
           id: "saved-wall",
           version: 1,
         },
-      };
-    if (
-      path.endsWith("/creative/creatives/saved-wall/variants") &&
-      init?.method === "POST"
-    )
-      return {
         variant: {
           id: "wall-variant",
           creativeId: "saved-wall",
@@ -207,12 +203,12 @@ it("saves Wall of Text as an image draft while its static renderer remains unava
   );
   expect(writes.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
     {
-      title: "Wall of Text draft",
-      formatKey: "wall-of-text",
-      modeKey: "image",
-      origin: { source: "studio" },
-    },
-    {
+      creative: {
+        title: "Wall of Text draft",
+        formatKey: "wall-of-text",
+        modeKey: "image",
+        origin: { source: "studio" },
+      },
       input: {
         formatKey: "wall-of-text",
         modeKey: "image",
@@ -222,7 +218,7 @@ it("saves Wall of Text as an image draft while its static renderer remains unava
         sets: [],
       },
       script: "A clear statement",
-      language: "en",
+      language: "workspace",
     },
   ]);
   expect(
@@ -287,24 +283,60 @@ function configureBuilder({
           { ...referenceSet, id: "empty", name: "Empty set", members: [] },
         ],
       };
-    if (path.endsWith("/creatives"))
-      return {
-        creative: {
-          id: "draft",
-          title: JSON.parse(String(init?.body)).title,
-          version: 1,
-        },
-      };
     if (init?.method === "PATCH" && titleConflict)
       throw new ApiError("CONFLICT", "Title changed", 409);
     if (path.endsWith("/variants")) {
       if (variantConflict && ++variantWrites === 1)
         throw new ApiError("CONFLICT", "Selected media changed", 409);
-      return { variant: { id: "variant" } };
+      const { creative } = JSON.parse(String(init?.body));
+      return {
+        creative: creative
+          ? { ...creative, id: "draft", version: 1 }
+          : undefined,
+        variant: { id: "variant" },
+      };
     }
     throw Error(`Unexpected ${path}`);
   });
 }
+it("retries the entire first save after choosing a supported script language, then revises only the saved parent", async () => {
+  configureBuilder();
+  const original = request.getMockImplementation();
+  if (!original) throw Error("Missing transport");
+  const writes: string[] = [];
+  request.mockImplementation((path, init) => {
+    if (init?.method === "POST") {
+      writes.push(path);
+      if (JSON.parse(String(init.body)).language === "workspace")
+        return Promise.reject(
+          new ApiError("VALIDATION_ERROR", "Choose a supported language.", 400),
+        );
+    }
+    return original(path, init);
+  });
+  const onSaved = vi.fn();
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={onSaved} />);
+  await screen.findByLabelText("Caption style");
+  const script = screen.getByLabelText("Script or prompt");
+  fireEvent.change(script, { target: { value: "Bonjour" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Choose a supported language.");
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(script).toHaveProperty("value", "Bonjour");
+  fireEvent.change(screen.getByLabelText("Script language"), {
+    target: { value: "fr" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Save a new draft revision" }),
+  );
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+  expect(writes).toEqual([
+    "/api/workspaces/:workspaceId/creative/variants",
+    "/api/workspaces/:workspaceId/creative/variants",
+    "/api/workspaces/:workspaceId/creative/creatives/draft/variants",
+  ]);
+});
 it("offers explicit choice reload only after a linked variant conflict and retains text inputs", async () => {
   configureBuilder({ variantConflict: true });
   render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
@@ -314,7 +346,7 @@ it("offers explicit choice reload only after a linked variant conflict and retai
   fireEvent.change(screen.getByLabelText("Draft title"), {
     target: { value: "Retained title" },
   });
-  fireEvent.change(screen.getByLabelText("Language"), {
+  fireEvent.change(screen.getByLabelText("Script language"), {
     target: { value: "es" },
   });
   fireEvent.change(screen.getByLabelText("Caption style"), {
@@ -347,10 +379,11 @@ it("offers explicit choice reload only after a linked variant conflict and retai
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await screen.findByRole("button", { name: "Save a new draft revision" });
   expect(variants()).toHaveLength(2);
-  expect(JSON.parse(String(variants()[1][1]?.body))).toMatchObject({
+  const retried = JSON.parse(String(variants()[1][1]?.body));
+  expect(retried.input.options).toEqual({ captionStyle: "Outline" });
+  expect(retried).toMatchObject({
     input: {
       prompt: "Retained prompt",
-      options: { language: "es", captionStyle: "Outline" },
       sets: [
         {
           setId: "set-a",
@@ -765,3 +798,175 @@ it.each([
       ).toBeNull();
   },
 );
+
+it.each([true, false])(
+  "opens the Videos draft with its own name and controls when available=%s",
+  async (available) => {
+    search.query = "tab=videos";
+    request.mockReset();
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          capabilities: [
+            {
+              formatKey: "ai",
+              modeKey: "ai:image",
+              available: true,
+              models: [{ id: "image", operation: "image" }],
+            },
+            {
+              formatKey: "ai",
+              modeKey: "ai:video",
+              available,
+              ...(available
+                ? {
+                    models: [
+                      {
+                        id: "replicate-video",
+                        operation: "video",
+                        label: "Configured video",
+                      },
+                    ],
+                    options: ["durationSeconds", "language"],
+                  }
+                : {
+                    reason: "Video generation is not configured.",
+                    options: ["language"],
+                  }),
+            },
+          ],
+        };
+      if (path.includes("/creative/media?")) return { media: [] };
+      if (path.includes("/creative/sets?")) return { sets: [] };
+      throw new Error("Unexpected builder request");
+    });
+    render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+    if (available) {
+      await screen.findByText("Configured video");
+      expect(screen.getByLabelText("Duration")).toBeTruthy();
+      expect(screen.getByLabelText("Language")).toBeTruthy();
+      expect(screen.queryByText("Aspect ratio")).toBeNull();
+      expect(screen.queryByLabelText("Caption style")).toBeNull();
+    } else {
+      await screen.findByText("Video generation is not configured.");
+      expect(screen.queryByLabelText("Duration")).toBeNull();
+      expect(screen.queryByLabelText("Language")).toBeNull();
+    }
+    expect(
+      (screen.getByLabelText("Draft title") as HTMLInputElement).value,
+    ).toBe("Videos draft");
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Get current quote",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  },
+);
+
+it("quotes the language resolved at save and requires a fresh draft after an override", async () => {
+  search.query = "tab=videos";
+  request.mockReset();
+  const saves: string[] = [];
+  const quotes: string[] = [];
+  const late = Promise.withResolvers<unknown>();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "ai",
+            modeKey: "ai:video",
+            available: true,
+            models: [
+              {
+                id: "replicate-video",
+                operation: "video",
+                label: "Test video",
+              },
+            ],
+            options: ["language"],
+          },
+        ],
+      };
+    if (path.includes("/media?")) return { media: [] };
+    if (path.includes("/sets?")) return { sets: [] };
+    const body = JSON.parse(String(init?.body));
+    if (path.endsWith("/variants")) {
+      saves.push(body.input.options.language);
+      return {
+        creative: body.creative
+          ? { ...body.creative, id: "video", version: 1 }
+          : undefined,
+        variant: {
+          id: "variant",
+          input: {
+            writingLanguage:
+              body.language === "workspace"
+                ? { code: "es", version: 7, source: "workspace" }
+                : { code: body.language, source: "explicit" },
+          },
+        },
+      };
+    }
+    if (path.endsWith("/quotes")) {
+      quotes.push(body.options.language);
+      if (quotes.length === 3) return late.promise;
+      return {
+        quoteId: "quote",
+        price: { credits: 1 },
+        expiresAt: "2032-01-01",
+      };
+    }
+    throw new Error("Unexpected request");
+  });
+  render(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Test video");
+  fireEvent.change(screen.getByLabelText("Prompt"), {
+    target: { value: "An announcement" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · Spanish (workspace default)");
+  expect(saves).toEqual(["workspace"]);
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+  expect(quotes).toEqual(["es"]);
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "de" },
+  });
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Get current quote" }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · German (this draft)");
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+  expect(saves).toEqual(["workspace", "de"]);
+  expect(quotes).toEqual(["es", "de"]);
+  // Saving again can change the workspace default. A late quote for an
+  // earlier variant may never be approved against the new draft.
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "workspace" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Saved language · Spanish (workspace default)");
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  expect(quotes).toHaveLength(3);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save a new draft revision" }),
+  );
+  await waitFor(() => expect(saves).toHaveLength(4));
+  await act(async () => {
+    late.resolve({
+      quoteId: "late",
+      price: { credits: 2 },
+      expiresAt: "2032-01-01",
+    });
+  });
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(request.mock.calls.some(([path]) => path.includes("/jobs"))).toBe(
+    false,
+  );
+});

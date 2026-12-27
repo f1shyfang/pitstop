@@ -10,6 +10,7 @@ registerAuditActions("performance", {
     targetType: "performance_decision",
     metadata: { to: { kind: "enum", values: ["dismissed", "handed_off"] } },
   },
+  "decision.reconciled": { targetType: "performance_decision", metadata: {} },
   "decision.resumed": {
     targetType: "performance_decision",
     metadata: { replayed: { kind: "boolean" } },

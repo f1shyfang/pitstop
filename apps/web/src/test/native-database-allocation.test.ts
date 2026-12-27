@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { creativeRecoveryAllocation } from "./creative-recovery-allocation";
 import {
   assertNativeDatabaseIdentity,
   type NativeDatabaseIdentity,
@@ -90,5 +91,74 @@ describe("explicit native test database allocation", () => {
       { ...allocation, connectionUrl: url },
     ])
       expect(() => nativeAllocationForUrl(url, manifest([changed]))).toThrow();
+  });
+});
+
+describe("disposable Creative recovery database", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses a missing, shared or conflicting allocation before opening a connection", () => {
+    vi.stubEnv("CREATIVE_RECOVERY_NATIVE_REQUIRED", "true");
+    vi.stubEnv("CREATIVE_RECOVERY_TEST_DATABASE_URL", undefined);
+    expect(() => creativeRecoveryAllocation()).toThrow("Incomplete");
+    vi.stubEnv("CREATIVE_RECOVERY_TEST_DATABASE_URL", url);
+    vi.stubEnv("CREATIVE_RECOVERY_TEST_SERVER_ADDRESS", "172.17.0.2");
+    vi.stubEnv(
+      "CREATIVE_RECOVERY_TEST_POSTMASTER_START",
+      "2026-01-01T00:00:00Z",
+    );
+    vi.stubEnv("NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST", manifest());
+    expect(() => creativeRecoveryAllocation()).toThrow("dedicated");
+    vi.stubEnv("SLOWLANE_TEST_CREATIVE_C2_ROOT_AUTHORITY", "{}");
+    expect(() => creativeRecoveryAllocation()).toThrow("Conflicting");
+  });
+
+  it("verifies container identity independently from the mapped host port", async () => {
+    const database = "test_creative_recovery_fixture";
+    vi.stubEnv(
+      "CREATIVE_RECOVERY_TEST_DATABASE_URL",
+      url.replace(allocation.database, database),
+    );
+    vi.stubEnv("CREATIVE_RECOVERY_TEST_SERVER_ADDRESS", "172.17.0.2");
+    vi.stubEnv(
+      "CREATIVE_RECOVERY_TEST_POSTMASTER_START",
+      "2026-01-01T00:00:00Z",
+    );
+    vi.stubEnv(
+      "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST",
+      manifest([{ ...allocation, database }]),
+    );
+    const fixture = creativeRecoveryAllocation();
+    if (!fixture) throw new Error("Expected a disposable fixture");
+    const connected = {
+      database,
+      directory: allocation.directory,
+      oid: allocation.oid,
+      owner: allocation.role,
+      currentUser: allocation.role,
+      sessionUser: allocation.role,
+      serverVersionNum: Number(allocation.version),
+      serverAddress: "172.17.0.2/32",
+      serverPort: 5432,
+      postmasterStart: "2026-01-01T00:00:00Z",
+    };
+    const unsafe = vi.fn().mockResolvedValue([connected]);
+    const client = { unsafe } as unknown as Parameters<
+      typeof fixture.verify
+    >[0];
+    await fixture.verify(client);
+    for (const changed of [
+      { oid: "12346" },
+      { directory: "/tmp/other" },
+      { postmasterStart: "2026-01-02T00:00:00Z" },
+      { serverAddress: "172.17.0.3/32" },
+      { serverPort: allocation.port },
+      { sessionUser: "other" },
+    ]) {
+      unsafe.mockResolvedValueOnce([{ ...connected, ...changed }]);
+      await expect(fixture.verify(client)).rejects.toThrow("differs");
+    }
   });
 });

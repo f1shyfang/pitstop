@@ -27,7 +27,7 @@
     "@repo/datasets": "workspace:*",
     "@repo/env": "workspace:*",
     "ai": "^7.0.153",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.7",
     "zod": "^4.6.7"
   }

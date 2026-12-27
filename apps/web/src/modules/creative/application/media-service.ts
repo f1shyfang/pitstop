@@ -468,6 +468,7 @@ export interface MediaUploadRepository {
     cursor?: { createdAt: string; id: string };
     search?: string;
     context?: UploadContext;
+    forMessage?: boolean;
   }): Promise<
     Array<{
       id: string;
@@ -823,6 +824,7 @@ export function createMediaService(dependencies: {
       cursor?: string;
       search?: string;
       context?: UploadContext;
+      forMessage?: boolean;
     }) {
       const limit = input.limit ?? 24;
       const search = input.search?.trim() ?? "";
@@ -843,6 +845,7 @@ export function createMediaService(dependencies: {
         cursor: decodeMediaCursor(input.cursor),
         search: search || undefined,
         context: input.context,
+        forMessage: input.forMessage,
       });
       const page = mediaPage(rows, limit);
       return { media: page.items, nextCursor: page.nextCursor };

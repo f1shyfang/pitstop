@@ -255,7 +255,7 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
       [clock] = await h.client`SELECT clock_timestamp()::text AS at`;
     const input = {
       ...fixture.reviewInput(),
-      localDateTime: new Date(Date.parse(String(clock.at)) + 3000)
+      localDateTime: new Date(Date.parse(String(clock.at)) + 8000)
         .toISOString()
         .slice(0, 23),
     };
@@ -413,23 +413,32 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
     },
     240000,
   );
+  it("never sends an approved Reel if the workspace grant is revoked before dispatch", async () => {
+    const { fixture } = await n2Original();
+    const { workspaceId } = fixture.owner;
+    let providerCalls = 0;
+    bound.transport = async () => {
+      providerCalls++;
+      throw Error("revoked_grant_no_provider_transport");
+    };
+    const revoked = await h.client`UPDATE billing_pilot_grants
+      SET state='revoked',revoked_at=greatest(clock_timestamp(),created_at)
+      WHERE workspace_id=${workspaceId} AND state='active' RETURNING id`;
+    expect(revoked).toHaveLength(1);
+    await n2Due(workspaceId);
+    expect((await n2Run()).status).toBe(200);
+    expect((await n2Run()).status).toBe(200);
+    const facts = await n2Facts(workspaceId);
+    expect(providerCalls).toBe(0);
+    expect(facts.phases).toEqual([]);
+    expect(facts.outcomes).toEqual([
+      { kind: "unsent", reason: "grant_revoked" },
+    ]);
+    expect(facts.usage).toEqual({ used: "0", held: "0" });
+    expect(facts.retention.released_at).not.toBeNull();
+  }, 120000);
   it("N2 genuine unused cancellation releases only its original reservation and derived retention", async () => {
-    const fixture = await createGenuineInstagramReviewFixture(h, bound),
-      input = fixture.reviewInput(),
-      reviewed = await reviewRoute(
-        n2Request(fixture.owner.workspaceId, "review", input),
-      ),
-      data = await reviewed.json();
-    expect(reviewed.status).toBe(200);
-    const confirmed = await confirmRoute(
-      n2Request(fixture.owner.workspaceId, "confirm", {
-        requestKey: randomUUID(),
-        placementId: data.data.placementId,
-        expectedRevision: data.data.revision,
-        reviewDigest: data.data.digest,
-      }),
-    );
-    expect(confirmed.status).toBe(200);
+    const { fixture, review } = await n2Original();
     let mutationHttp = 0;
     bound.transport = async (input, init) => {
       if ((init?.method ?? "GET") !== "GET") mutationHttp++;
@@ -438,12 +447,16 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
     const cancelled = await cancelN2Route(
         n2Request(fixture.owner.workspaceId, "cancel", {
           requestKey: randomUUID(),
-          placementId: data.data.placementId,
-          expectedRevision: data.data.revision,
+          placementId: review.placementId,
+          expectedRevision: review.revision,
         }),
       ),
       body = await cancelled.json();
     expect(cancelled.status, JSON.stringify(body)).toBe(200);
+    // The scheduler may still tick after a user cancels the approved placement.
+    await n2Due(fixture.owner.workspaceId);
+    expect((await n2Run()).status).toBe(200);
+    expect((await n2Run()).status).toBe(200);
     const facts = await n2Facts(fixture.owner.workspaceId);
     expect(mutationHttp).toBe(0);
     expect(facts.phases).toEqual([]);

@@ -3,7 +3,11 @@ import { auth } from "@clerk/nextjs/server";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closeDb } from "@/lib/db";
-import { hashRefreshCommand } from "../infrastructure/refresh-jobs";
+import type { BrandDatabase } from "../infrastructure/drizzle-brand-repository";
+import {
+  BrandRefreshJobs,
+  hashRefreshCommand,
+} from "../infrastructure/refresh-jobs";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 
@@ -386,6 +390,7 @@ routeSuite(
         };
       };
 
+      const log = vi.spyOn(console, "info").mockImplementation(() => {});
       try {
         const sameKeyWorkspace = randomUUID();
         await prepareWorkspace(sameKeyWorkspace);
@@ -403,6 +408,18 @@ routeSuite(
         expect(sameKeyData.filter((data) => data.replayed)).toHaveLength(1);
         expect(sameKeyData.filter((data) => !data.replayed)).toHaveLength(1);
         expect(sameKeyData[0].jobId).toBe(sameKeyData[1].jobId);
+        const events = log.mock.calls.map(([line]) => JSON.parse(line));
+        for (const [index, response] of sameKeyRace.responses.entries()) {
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              event: "request",
+              operation: "refresh.queued",
+              requestId: response.headers.get("x-request-id"),
+              outcome: sameKeyData[index].replayed ? "replayed" : "committed",
+              status: response.status,
+            }),
+          );
+        }
         expect(await counts(sameKeyWorkspace)).toEqual({
           jobs: 1,
           receipts: 1,
@@ -493,6 +510,7 @@ routeSuite(
           audits: 1,
         });
       } finally {
+        log.mockRestore();
         await locker.end();
       }
     });
@@ -1218,6 +1236,120 @@ routeSuite(
       });
     });
 
+    it("observes persisted queue delay, application replay and only actual corrections after commit", async () => {
+      if (!client) throw new Error("Expected test database");
+      const workspace = randomUUID();
+      await createWorkspace(workspace);
+      const { PATCH } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: apply } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/[jobId]/route"
+      );
+      const { getDb } = await import("@/lib/db");
+      const jobs = new BrandRefreshJobs(
+        getDb() as unknown as BrandDatabase,
+        () => new Date(0),
+      );
+      const baseline = await jobs.queueMetrics();
+      const request = (path: string, body: unknown, key = randomUUID()) =>
+        new Request(`https://brand.test/api/brand/${workspace}/${path}`, {
+          method: path === "profile" ? "PATCH" : "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "idempotency-key": key,
+          },
+          body: JSON.stringify(body),
+        });
+      const params = Promise.resolve({ workspaceId: workspace });
+      const website = "https://private.example/";
+      const log = vi.spyOn(console, "info").mockImplementation(() => {});
+      try {
+        log.mockImplementationOnce(() => {
+          throw new Error("private sink failure");
+        });
+        const write = await PATCH(
+          request("profile", { expectedRevision: 0, patch: { website } }),
+          { params },
+        );
+        expect(write.status).toBe(200);
+        const jobId = randomUUID();
+        await client`INSERT INTO brand_refresh_jobs(id, workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, created_at)
+        SELECT ${jobId},workspace_id,id,${actorId},${website},revision,now()-interval '6 minutes' FROM brand_profiles WHERE workspace_id=${workspace}`;
+        const delayed = await jobs.queueMetrics();
+        expect(delayed.active).toBe(baseline.active + 1);
+        expect(delayed.runnable).toBe(baseline.runnable + 1);
+        expect(delayed.delayed).toBe(baseline.delayed + 1);
+        expect(delayed.oldestRunnableMs).toBeGreaterThanOrEqual(360_000);
+        await client`UPDATE brand_refresh_jobs SET status='running',lease_expires_at=now()+interval '1 minute' WHERE id=${jobId}`;
+        expect((await jobs.queueMetrics()).runnable).toBe(baseline.runnable);
+        await client`UPDATE brand_refresh_jobs SET lease_expires_at=now()-interval '1 minute' WHERE id=${jobId}`;
+        expect((await jobs.queueMetrics()).runnable).toBe(
+          baseline.runnable + 1,
+        );
+        const suggestions = ["name", "whatYouDo"].map((field) => ({
+          id: randomUUID(),
+          field,
+          value: `private ${field}`,
+          sourceUrl: website,
+          retrievedAt: new Date().toISOString(),
+        }));
+        await client`UPDATE brand_refresh_jobs SET status='succeeded',suggestions=${JSON.stringify(suggestions)}::jsonb,lease_expires_at=null WHERE id=${jobId}`;
+        expect((await jobs.queueMetrics()).active).toBe(baseline.active);
+        const key = randomUUID();
+        for (const replayed of [false, true]) {
+          const response = await apply(
+            request(
+              `refresh/${jobId}`,
+              {
+                expectedRevision: 1,
+                jobRevision: 1,
+                selectedSuggestionIds: suggestions.map((item) => item.id),
+              },
+              key,
+            ),
+            { params: Promise.resolve({ workspaceId: workspace, jobId }) },
+          );
+          expect(response.status).toBe(200);
+          expect((await response.json()).data.replayed).toBe(replayed);
+        }
+        const patch = {
+          name: "private correction",
+          whatYouDo: "private whatYouDo",
+        };
+        for (const expectedRevision of [2, 3]) {
+          const response = await PATCH(
+            request("profile", { expectedRevision, patch }),
+            { params },
+          );
+          expect(response.status).toBe(200);
+          expect((await response.json()).data).not.toHaveProperty(
+            "correctionCount",
+          );
+        }
+        const events = log.mock.calls.map(([line]) => JSON.parse(line));
+        expect(
+          events.filter((event) => event.event === "suggestions_applied"),
+        ).toMatchObject([{ acceptedSuggestionCount: 2, revision: 2 }]);
+        expect(
+          events.filter((event) => event.event === "save_committed"),
+        ).toMatchObject([
+          { correctionCount: 0, revision: 1 },
+          { correctionCount: 1, revision: 3 },
+          { correctionCount: 0, revision: 4 },
+        ]);
+        expect(
+          events.filter((event) => event.outcome === "replayed"),
+        ).toHaveLength(1);
+        for (const secret of ["private", actorId, workspace, jobId, key])
+          expect(JSON.stringify(events)).not.toContain(secret);
+      } finally {
+        log.mockRestore();
+      }
+    });
+
     it("rolls back the business mutation and receipt when same-transaction audit insert fails", async () => {
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
@@ -1237,6 +1369,7 @@ routeSuite(
       await client.unsafe(
         "ALTER TABLE identity_audit_events ADD CONSTRAINT test_reject_brand_profile_audit CHECK (action <> 'brand.profile.updated')",
       );
+      const log = vi.spyOn(console, "info").mockImplementation(() => {});
       const failed = await PATCH(
         new Request(`https://brand.test/api/brand/${workspaceId}/profile`, {
           method: "PATCH",
@@ -1253,6 +1386,11 @@ routeSuite(
         }),
         { params: Promise.resolve({ workspaceId }) },
       );
+      const events = log.mock.calls.map(([line]) => JSON.parse(line));
+      log.mockRestore();
+      expect(events).toMatchObject([
+        { event: "request", outcome: "failed", status: 500 },
+      ]);
       expect(failed.status).toBe(500);
       const afterResponse = await GET(
         new Request(`https://brand.test/api/brand/${workspaceId}/profile`),

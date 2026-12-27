@@ -58,8 +58,16 @@ export async function runPilotRelayBatch(
         ) due
         WHERE q.pilot_protocol='pilot_planning_relay_v1' AND b.state='held'
           AND due.action IS NOT NULL
-          -- Only work that can call the gateway observes its retry schedule.
-          AND (due.action IN ('settle','unstarted') OR q.next_attempt_at<=statement_timestamp())
+          -- Removed initiators cannot authorize gateway work. Skip them before
+          -- LIMIT so an unresolved original cannot monopolize every batch.
+          -- Claims still recheck membership under lock. Local accounting needs
+          -- neither current membership nor a gateway retry window.
+          AND (due.action IN ('settle','unstarted') OR (
+            q.next_attempt_at<=statement_timestamp() AND EXISTS (
+              SELECT 1 FROM identity_memberships m
+              WHERE m.workspace_id=o.workspace_id AND m.user_id=o.actor_user_id
+            )
+          ))
         ORDER BY CASE due.action WHEN 'settle' THEN 0 WHEN 'unstarted' THEN 1
           WHEN 'seal' THEN 2 WHEN 'status' THEN 2 ELSE 3 END,
           q.next_attempt_at,q.created_at,q.id

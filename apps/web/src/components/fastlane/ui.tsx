@@ -311,21 +311,32 @@ export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial);
   const [readyKey, setReadyKey] = useState("");
   const initialRef = useRef(initial);
+  const previous = useRef(initial);
   initialRef.current = initial;
   useEffect(() => {
+    let restored = initialRef.current;
     try {
       const saved = localStorage.getItem(`fastlane:${key}`);
-      setValue(saved ? JSON.parse(saved) : initialRef.current);
+      if (saved !== null) {
+        const parsed: unknown = JSON.parse(saved);
+        if (parsed !== null && typeof parsed === typeof restored)
+          restored = parsed as T;
+      }
     } catch {
-      setValue(initialRef.current);
+      // The device may temporarily deny access to storage.
     }
+    previous.current = restored;
+    setValue(restored);
     setReadyKey(key);
   }, [key]);
   useEffect(() => {
-    if (readyKey === key) {
-      try {
-        localStorage.setItem(`fastlane:${key}`, JSON.stringify(value));
-      } catch {}
+    // A failed read must not replace a saved preference with the fallback.
+    if (readyKey !== key || Object.is(previous.current, value)) return;
+    previous.current = value;
+    try {
+      localStorage.setItem(`fastlane:${key}`, JSON.stringify(value));
+    } catch {
+      // Keep the change in memory when the device cannot persist it.
     }
   }, [value, key, readyKey]);
   return [value, setValue] as const;

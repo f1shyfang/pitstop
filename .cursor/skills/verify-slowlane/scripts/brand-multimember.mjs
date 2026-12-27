@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
+import { workspaceAccess } from "./workspace-access.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,7 +20,8 @@ const {
   clerkSetup,
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: baseExpect } = require("@playwright/test");
+const expect = baseExpect.configure({ timeout: 45_000 });
 const envKeys = [
   "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
   "CLERK_SECRET_KEY",
@@ -136,6 +138,15 @@ try {
   if (error.code !== "ENOENT") throw error;
 }
 
+const checkAccess = process.env.VERIFY_WORKSPACE_ACCESS === "1";
+if (
+  checkAccess &&
+  (state.live_relay ||
+    state.producer_fixtures ||
+    state.brand_refresh?.enabled ||
+    state.performance_jobs)
+)
+  throw new Error("Use a separate multi-member instance for workspace access.");
 const runId = randomUUID().slice(0, 8);
 const network = [];
 let workspaceId = "";
@@ -218,7 +229,8 @@ async function setupNetwork(page) {
     const url = new URL(response.url());
     if (
       url.origin === state.url &&
-      /^\/api\/(?:identity|brand)\//.test(url.pathname)
+      (/^\/api\/(?:identity|brand)\//.test(url.pathname) ||
+        (checkAccess && url.pathname === "/api/planning/objective"))
     )
       network.push({
         method: response.request().method(),
@@ -315,6 +327,19 @@ try {
       .first(),
   ).toBeVisible();
   await capture("multimember-owner-brand", ownerPage);
+  const access = checkAccess
+    ? workspaceAccess({
+        expect,
+        state,
+        workspaceId,
+        ownerPage,
+        runId,
+        capture,
+        setupNetwork,
+        evidence,
+      })
+    : null;
+  await access?.prepare();
 
   await ownerPage.goto(`${state.url}/settings/members`);
   await expect(
@@ -385,12 +410,33 @@ try {
   await expect(ownerPage.getByText(/Delivery: accepted/)).toBeVisible();
   await capture("multimember-owner-invitation", ownerPage);
 
+  // Next dev can reload both tabs the first time it compiles an API route.
+  // Compile before the member opens the single-use link or types a draft.
+  // OPTIONS runs no mutation handler. All writes below use browser controls.
+  for (const route of [
+    "/api/identity/invitations/accept",
+    ...(access ? [`/api/identity/workspaces/${workspaceId}/transfer`] : []),
+    `/api/identity/workspaces/${workspaceId}/members/${ownerActorId}`,
+  ]) {
+    const response = await ownerPage.request.fetch(
+      new URL(route, state.url).href,
+      {
+        method: "OPTIONS",
+        maxRedirects: 0,
+        timeout: 45_000,
+      },
+    );
+    network.push({ method: "OPTIONS", path: route, status: response.status() });
+    expect(response.status()).toBe(204);
+  }
+
   memberContext = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
   memberPage = await memberContext.newPage();
   await setupNetwork(memberPage);
   await signIn(memberPage, member);
+  await access?.beforeAcceptance(memberPage);
   await memberPage.goto(inviteUrl.href);
   await expect(
     memberPage.getByRole("heading", { name: "Join a workspace", exact: true }),
@@ -463,6 +509,7 @@ try {
     ),
   );
 
+  await access?.beforeRemoval(memberPage, owner.email, member.email);
   const memberField = memberPage
     .locator("button.brand-field")
     .filter({ has: memberPage.getByText("What you do", { exact: true }) })
@@ -474,11 +521,9 @@ try {
     .fill(`Member pending edit ${runId}`);
 
   await ownerPage.goto(`${state.url}/settings/members`);
-  const peopleSection = ownerPage
-    .locator("section")
-    .filter({
-      has: ownerPage.getByRole("heading", { name: "People", exact: true }),
-    });
+  const peopleSection = ownerPage.locator("section").filter({
+    has: ownerPage.getByRole("heading", { name: "People", exact: true }),
+  });
   const memberRow = peopleSection
     .locator(".info-row")
     .filter({ hasText: member.email });
@@ -497,9 +542,7 @@ try {
   const removed = await removeWait;
   if (!removed.ok())
     throw new Error(`Member revocation returned HTTP ${removed.status()}.`);
-  await expect(
-    peopleSection.getByText(member.email, { exact: true }),
-  ).toHaveCount(0);
+  await expect(memberRow).toHaveCount(0);
   await capture("multimember-owner-revoked", ownerPage);
   const mutationWait = memberPage.waitForResponse(
     (response) =>
@@ -536,6 +579,7 @@ try {
     );
   evidence.revokedBrandReadStatus = denied;
   await capture("multimember-member-denied", memberPage);
+  await access?.afterRemoval();
   const ownerFinal = await ownerPage.evaluate(async (id) => {
     const response = await fetch(`/api/brand/${id}/profile`, {
       cache: "no-store",

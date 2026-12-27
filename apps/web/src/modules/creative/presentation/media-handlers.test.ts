@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  CreativePrincipal,
-  CreativeTransaction,
+import {
+  CreativeAuthorizationError,
+  type CreativePrincipal,
+  type CreativeTransaction,
 } from "../domain/contracts";
 import { createMediaHandlers } from "./media-handlers";
 
@@ -12,7 +13,7 @@ const principal: CreativePrincipal = {
 };
 
 describe("private media preview HTTP boundary", () => {
-  it("issues a version-checked signed redirect with private cache headers", async () => {
+  function setup(currentVersion = 7) {
     const tx = { unsafe: vi.fn() } as unknown as CreativeTransaction;
     const withRead = vi.fn(
       async (
@@ -61,7 +62,7 @@ describe("private media preview HTTP boundary", () => {
             return {
               id: input.uploadId,
               status: "ready",
-              version: 7,
+              version: currentVersion,
               objectKey: "private/key",
               storageVersion: "immutable-v7",
             };
@@ -71,17 +72,44 @@ describe("private media preview HTTP boundary", () => {
       personaRepository: () => ({}) as never,
     });
 
-    const response = await handlers.preview.GET(
-      new Request(
-        `https://app.test/api/workspaces/${principal.workspaceId}/creative/media/00000000-0000-4000-8000-000000000003/preview?version=7`,
-      ),
-      {
-        params: Promise.resolve({
-          mediaId: "00000000-0000-4000-8000-000000000003",
-        }),
-      },
-    );
+    const preview = () =>
+      handlers.preview.GET(
+        new Request(
+          `https://app.test/api/workspaces/${principal.workspaceId}/creative/media/00000000-0000-4000-8000-000000000003/preview?version=7`,
+        ),
+        {
+          params: Promise.resolve({
+            mediaId: "00000000-0000-4000-8000-000000000003",
+          }),
+        },
+      );
 
+    return { preview, withRead, issueRead };
+  }
+
+  it("denies a changed image revision without issuing private access", async () => {
+    const { preview, issueRead } = setup(8);
+    const response = await preview();
+    expect(response.status).toBe(400);
+    expect(response.headers.has("location")).toBe(false);
+    expect(issueRead).not.toHaveBeenCalled();
+  });
+
+  it("rechecks membership on slide retry and never replays earlier private access", async () => {
+    const { preview, withRead, issueRead } = setup();
+    expect((await preview()).status).toBe(302);
+    withRead
+      .mockResolvedValueOnce(principal.workspaceId)
+      .mockRejectedValueOnce(new CreativeAuthorizationError());
+    const denied = await preview();
+    expect(denied.status).toBe(403);
+    expect(denied.headers.has("location")).toBe(false);
+    expect(issueRead).toHaveBeenCalledOnce();
+  });
+
+  it("issues a version-checked signed redirect with private cache headers", async () => {
+    const { preview, issueRead } = setup();
+    const response = await preview();
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
       "https://private-storage.test/object?signature=secret",

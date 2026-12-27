@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
@@ -10,21 +7,15 @@ import type { AppTx } from "@/lib/db";
 import type { DraftEditIntent } from "../application/draft-edit";
 import { editUnscheduledDraft } from "../application/draft-edit";
 import { PublishingRepository } from "./repository";
-import * as schema from "./schema";
+import {
+  openSchedulingDatabase,
+  type SchedulingDatabase,
+  schedulingConfigured,
+} from "./scheduling-native.test-fixture";
 
-const databaseUrl = process.env.SLOWLANE_SCHEDULING_TEST_DATABASE_URL;
-const attestedDataDirectory = process.env.SLOWLANE_SCHEDULING_TEST_DATA_DIR;
-if (Boolean(databaseUrl) !== Boolean(attestedDataDirectory)) {
-  throw new Error(
-    "Set both SLOWLANE_SCHEDULING_TEST_DATABASE_URL and SLOWLANE_SCHEDULING_TEST_DATA_DIR to run native draft-edit tests.",
-  );
-}
-const explicitlyConfigured = Boolean(databaseUrl && attestedDataDirectory);
-const client =
-  databaseUrl && attestedDataDirectory
-    ? postgres(databaseUrl, { max: 6, prepare: false, connect_timeout: 5 })
-    : null;
-const db = client ? drizzle(client, { schema }) : null;
+let client: SchedulingDatabase["client"];
+let db: SchedulingDatabase["db"];
+let close: SchedulingDatabase["close"] | undefined;
 
 type NativeFixture = {
   workspaceId: string;
@@ -223,23 +214,14 @@ async function cleanupFixture(fixture: NativeFixture) {
   });
 }
 
-describe.skipIf(!explicitlyConfigured)(
+describe.skipIf(!schedulingConfigured)(
   "Publishing native unscheduled draft edits",
   () => {
     beforeAll(async () => {
-      if (!client || !attestedDataDirectory)
-        throw new Error("Native target was not configured");
-      const [server] = await client<{ data_directory: string }[]>`
-      SELECT current_setting('data_directory') AS data_directory
-    `;
-      if (!server) throw new Error("PostgreSQL data directory was unavailable");
-      expect(await realpath(server.data_directory)).toBe(
-        await realpath(attestedDataDirectory),
-      );
-    });
-
+      ({ client, db, close } = await openSchedulingDatabase());
+    }, 120_000);
     afterAll(async () => {
-      if (client) await client.end({ timeout: 5 });
+      await close?.();
     });
 
     it("serializes different edit keys at one revision to one winner", async () => {

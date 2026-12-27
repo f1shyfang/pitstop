@@ -199,15 +199,25 @@ const callbackOutcome = identityRoute(async (request) => {
   )
     ? "provider_denied"
     : undefined;
-  const result = await createMetaConnectionRuntime(actor, wid).callback({
-    actor,
-    workspaceId: wid,
-    requestUrl: request.url,
-    state,
-    code,
-    providerError,
-  });
-  return { status: result.status, workspaceId: wid };
+  try {
+    const result = await createMetaConnectionRuntime(actor, wid).callback({
+      actor,
+      workspaceId: wid,
+      requestUrl: request.url,
+      state,
+      code,
+      providerError,
+    });
+    return { status: result.status, workspaceId: wid };
+  } catch (error) {
+    if (
+      error instanceof IdentityError &&
+      error.code === "INTERNAL_ERROR" &&
+      error.fields?.outcome === "unknown"
+    )
+      return { status: "unknown" as const, workspaceId: wid };
+    throw error;
+  }
 });
 
 export async function getMetaOAuthCallback(
@@ -222,7 +232,9 @@ export async function getMetaOAuthCallback(
     if (
       result.ok &&
       data &&
-      ["connected", "denied", "restart_required"].includes(data.status)
+      ["connected", "denied", "restart_required", "unknown"].includes(
+        data.status,
+      )
     ) {
       status = data.status;
       workspaceId =

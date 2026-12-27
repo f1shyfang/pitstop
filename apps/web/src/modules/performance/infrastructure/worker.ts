@@ -5,6 +5,7 @@ import { performanceBillingEntitlement } from "./billing-entitlement";
 import { remainingConsentJobBudget } from "./consent-job-budget";
 import type { ConsentJobLocator } from "./consent-jobs";
 import { performanceDate } from "./database";
+import { reconcilePlanningReceipt } from "./planning-receipt-recovery";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
 import {
@@ -14,6 +15,7 @@ import {
   failAttributionJob,
   finishSync,
   persistProviderPage,
+  rotateLockedRetentionJob,
   runRetentionSweep,
 } from "./repository";
 import type { PinnedPerformanceSource } from "./source-connection";
@@ -57,6 +59,13 @@ export interface PerformanceJobCapabilityPort {
     limit: number,
     deadline?: number,
   ): Promise<{ id: string; workspaceId: string; initiatorUserId: string }[]>;
+  listPlanningReceiptRepairs?(
+    capability: unknown,
+    limit: number,
+    deadline: number,
+  ): Promise<
+    { workspaceId: string; initiatorUserId: string; decisionId: string }[]
+  >;
   listRetentionScopes(
     capability: unknown,
     limit: number,
@@ -87,6 +96,15 @@ const sanitizedCode = (error: unknown) => {
     ? message.toLowerCase()
     : "provider_failed";
 };
+
+function isLockConflict(error: unknown): boolean {
+  // Drizzle wraps the PostgreSQL error in its query error.
+  const causes = [error, error instanceof Error ? error.cause : null];
+  return causes.some(
+    (cause) =>
+      cause instanceof Error && "code" in cause && cause.code === "55P03",
+  );
+}
 
 export function providerCursorValue(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -444,11 +462,60 @@ export async function runPerformanceJobsWithCapability(input: {
           status: String(sweep.state),
         });
       } catch (error) {
+        if (isLockConflict(error) && Date.now() < deadline) {
+          try {
+            // Recheck the owner in a new transaction after rollback.
+            await withWorkspace(input.capability, scope, (transaction) =>
+              rotateLockedRetentionJob({ ...scope, transaction, deadline }),
+            );
+          } catch {
+            // Even if rotation fails, the original job is still due.
+          }
+        }
         outcomes.push({
           runId: `retention:${scope.workspaceId}`,
           status: "failed",
           error: sanitizedCode(error),
         });
+      }
+    }
+  }
+  if (
+    !input.jobIds &&
+    !input.signal?.aborted &&
+    Date.now() < deadline &&
+    input.authority.listPlanningReceiptRepairs
+  ) {
+    let repairs: Awaited<
+      ReturnType<typeof input.authority.listPlanningReceiptRepairs>
+    > = [];
+    try {
+      repairs = await input.authority.listPlanningReceiptRepairs(
+        input.capability,
+        Math.min(5, limit),
+        deadline,
+      );
+    } catch (error) {
+      // Preserve completed outcomes even if discovery runs out of time.
+      outcomes.push({
+        runId: "handoff:discovery",
+        status: "failed",
+        error: sanitizedCode(error),
+      });
+    }
+    for (const repair of repairs) {
+      if (input.signal?.aborted || Date.now() >= deadline) break;
+      const runId = `handoff:${repair.decisionId}`;
+      try {
+        const status = await withWorkspace(
+          input.capability,
+          repair,
+          (transaction, context) =>
+            reconcilePlanningReceipt(transaction, context, repair.decisionId),
+        );
+        outcomes.push({ runId, status });
+      } catch (error) {
+        outcomes.push({ runId, status: "failed", error: sanitizedCode(error) });
       }
     }
   }

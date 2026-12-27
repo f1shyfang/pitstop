@@ -1060,11 +1060,11 @@ export async function insertTouchpointBatch(input: {
         );
       }
       if (existing) {
-        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}+interval '8 days'
+        await sql`UPDATE performance_touchpoints SET revision=${item.revision},payload_hash=${itemHash},token_hash=${tokenHash},placement_id=${item.placementId},clicked_at=${item.clickedAt},consent_generation=${input.consentGeneration},expires_at=${item.clickedAt}::timestamptz+interval '192 hours'
           WHERE workspace_id=${input.context.workspaceId} AND id=${existing.id}`;
       } else {
         await sql`INSERT INTO performance_touchpoints(workspace_id,source_id,source_event_id,revision,payload_hash,namespace_id,token_hash,placement_id,clicked_at,consent_generation,expires_at)
-          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}+interval '8 days')`;
+          VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${itemHash},${input.namespaceId},${tokenHash},${item.placementId},${item.clickedAt},${input.consentGeneration},${item.clickedAt}::timestamptz+interval '192 hours')`;
       }
       await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
         VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
@@ -1800,13 +1800,33 @@ export async function listRetentionWorkspaceScopes(
     )`SELECT w.id AS workspace_id,w.owner_user_id AS initiator_user_id
       FROM identity_workspaces w
       JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id
-      WHERE NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
-        AND j.run_date=current_date AND j.status='done')
-        AND NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
-          AND j.run_date=current_date AND ((j.status='queued' AND j.next_attempt_at > now())
-            OR (j.status='running' AND j.lease_until >= now())))
-      ORDER BY w.id LIMIT ${limit}`,
+      LEFT JOIN performance_retention_jobs j ON j.workspace_id=w.id AND j.run_date=current_date
+      WHERE j.id IS NULL OR (j.next_attempt_at <= now()
+        AND (j.status='queued' OR (j.status='running' AND j.lease_until < now())))
+      ORDER BY coalesce(j.next_attempt_at,w.created_at),w.id LIMIT ${limit}`,
   );
+}
+
+/** A NOWAIT conflict rolls back the whole sweep, including its claim.
+ * Put this workspace behind other due work without delaying its next retry.
+ * Never replace a concurrent completion, live lease or scheduled continuation.
+ */
+export async function rotateLockedRetentionJob(input: {
+  workspaceId: string;
+  initiatorUserId: string;
+  transaction: AppTx;
+  deadline: number;
+}) {
+  return withPerformanceTx(input.transaction, async (unbounded) => {
+    const sql = workerQueryBudget(unbounded, input.deadline);
+    await sql`INSERT INTO performance_retention_jobs AS j
+        (workspace_id,initiator_user_id,run_date,next_attempt_at)
+      VALUES(${input.workspaceId},${input.initiatorUserId},current_date,clock_timestamp())
+      ON CONFLICT(workspace_id,run_date) DO UPDATE
+      SET next_attempt_at=clock_timestamp(),updated_at=clock_timestamp()
+      WHERE j.next_attempt_at <= now()
+        AND (j.status='queued' OR (j.status='running' AND j.lease_until < now()))`;
+  });
 }
 
 /** Daily retention batch, bounded by 500 clicks and 500 linkage tokens per tenant transaction. */
@@ -1832,10 +1852,13 @@ export async function runRetentionSweep(input: {
       RETURNING id,fence`;
     if (!job)
       return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
+    // The daily job is already exclusive. Skipping a locked fact can make
+    // a partial batch look complete. Fail fast and retry the whole transaction
+    // on the next worker pass instead of closing the day with expired data.
     const expiredClicks =
       await sql`SELECT id,namespace_id,token_hash,clicked_at FROM performance_touchpoints
       WHERE workspace_id=${input.workspaceId} AND expires_at <= now() ORDER BY expires_at,id
-      FOR UPDATE SKIP LOCKED LIMIT 500`;
+      FOR UPDATE NOWAIT LIMIT 500`;
     for (const click of expiredClicks) {
       await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash)
         VALUES(${input.workspaceId},${click.namespace_id},${click.token_hash})
@@ -1870,7 +1893,7 @@ export async function runRetentionSweep(input: {
     const expiredTokens =
       await sql`SELECT id,source_id,source_event_id,token_namespace_id,token_hash FROM performance_conversion_revisions
       WHERE workspace_id=${input.workspaceId} AND occurred_at < now()-interval '30 days'
-        AND token_hash IS NOT NULL ORDER BY occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+        AND token_hash IS NOT NULL ORDER BY occurred_at,id FOR UPDATE NOWAIT LIMIT 500`;
     for (const conversion of expiredTokens) {
       const namespaceId = String(conversion.token_namespace_id);
       const tokenHash = String(conversion.token_hash);
@@ -1914,7 +1937,7 @@ export async function runRetentionSweep(input: {
             AND r.occurred_at >= now()-interval '30 days')
         AND NOT EXISTS (SELECT 1 FROM performance_touchpoints t
           WHERE t.workspace_id=e.workspace_id AND t.namespace_id=e.namespace_id AND t.token_hash=e.token_hash)
-      ORDER BY e.updated_at,e.namespace_id,e.token_hash FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY e.updated_at,e.namespace_id,e.token_hash FOR UPDATE NOWAIT LIMIT 500`;
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
@@ -1929,7 +1952,7 @@ export async function runRetentionSweep(input: {
     }
     const expiredDecisions = await sql`SELECT id FROM performance_decisions
       WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '374 days'
-      ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY created_at,id FOR UPDATE NOWAIT LIMIT 500`;
     if (expiredDecisions.length) {
       const ids = sql.array(expiredDecisions.map((row) => String(row.id)));
       await sql`DELETE FROM performance_handoff_outbox WHERE workspace_id=${input.workspaceId}
@@ -1951,7 +1974,7 @@ export async function runRetentionSweep(input: {
       await sql`SELECT h.source_id,h.source_event_id FROM performance_conversion_heads h
       JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
       WHERE h.workspace_id=${input.workspaceId} AND r.occurred_at < now()-interval '374 days'
-      ORDER BY r.occurred_at,h.source_id,h.source_event_id FOR UPDATE OF h SKIP LOCKED LIMIT 500`;
+      ORDER BY r.occurred_at,h.source_id,h.source_event_id FOR UPDATE OF h NOWAIT LIMIT 500`;
     if (expiredConversions.length) {
       const sourceIds = expiredConversions.map((row) => String(row.source_id));
       const eventIds = expiredConversions.map((row) =>
@@ -1995,7 +2018,7 @@ export async function runRetentionSweep(input: {
       WHERE r.workspace_id=${input.workspaceId} AND r.interval_end < now()-interval '374 days'
         AND NOT EXISTS (SELECT 1 FROM performance_learnings l
           WHERE l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids))
-      ORDER BY r.interval_end,r.id FOR UPDATE SKIP LOCKED LIMIT 500`;
+      ORDER BY r.interval_end,r.id FOR UPDATE NOWAIT LIMIT 500`;
     if (expiredMetricRevisions.length) {
       const ids = sql.array(
         expiredMetricRevisions.map((row) => String(row.id)),
@@ -2771,8 +2794,8 @@ async function learningReadProjection(
     sources,
     windows,
   );
-  const now = new Date(Date.now());
-  return (learning: LearningRow) => {
+  const readTime = new Date(Date.now());
+  return (learning: LearningRow, now = readTime) => {
     const evidenceIds =
       (learning.evidence_revision_ids as string[] | undefined) ?? [];
     const evidence = evidenceIds.flatMap((id) => {
@@ -2836,12 +2859,16 @@ async function requireCurrentLearning(
     [learning],
     lockedSources,
   );
-  if (project(learning) !== "ready")
-    throw new PerformanceError(
-      "CONFLICT",
-      "Learning evidence is stale or insufficient",
-      409,
-    );
+  const checkFreshness = () => {
+    if (project(learning, new Date(Date.now())) !== "ready")
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence is stale or insufficient",
+        409,
+      );
+  };
+  checkFreshness();
+  return checkFreshness;
 }
 
 export async function computeLearning(
@@ -3104,7 +3131,7 @@ export async function transitionDecision(
         "Learning evidence is incomplete",
         409,
       );
-    await requireCurrentLearning(
+    const recheckFreshness = await requireCurrentLearning(
       sql,
       context,
       {
@@ -3169,12 +3196,6 @@ export async function transitionDecision(
       context: context.workspaceContext,
       command,
     });
-    if (recovering && learningExpired(decision.computed_at))
-      throw new PerformanceError(
-        "CONFLICT",
-        "Learning evidence expired during recovery.",
-        409,
-      );
     const [row] =
       await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()
       WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
@@ -3232,6 +3253,9 @@ export async function transitionDecision(
         "The Planning receipt could not be verified.",
         409,
       );
+    // Even under the source locks, the learning or its older coverage can
+    // expire while Planning saves. Roll back all effects in the shared AppTx.
+    recheckFreshness();
     return {
       ...row,
       ...destination,
