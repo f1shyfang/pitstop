@@ -10,7 +10,9 @@ import {
   analyticsQuerySchema,
   conversionItemSchema,
   conversionsQuerySchema,
+  learningRequestSchema,
   parseBigintString,
+  syncRequestSchema,
   validate,
 } from "./validation";
 
@@ -185,46 +187,52 @@ describe("performance domain boundaries", () => {
     }
   });
 
-  it("rejects non-UTC, unsupported, reversed and oversized query ranges", () => {
+  it("rejects unsupported analytics filters", () => {
     const valid = { from: "2026-01-01T00:00:00Z", to: "2026-01-02T00:00:00Z" };
     expect(validate(analyticsQuerySchema, valid).from).toBeInstanceOf(Date);
     expect(
       analyticsQuerySchema.safeParse({ ...valid, extra: "filter" }).success,
     ).toBe(false);
-    expect(
-      analyticsQuerySchema.safeParse({
-        ...valid,
-        from: "2026-01-01T00:00:00+02:00",
-      }).success,
-    ).toBe(false);
-    expect(
-      analyticsQuerySchema.safeParse({ ...valid, from: valid.to }).success,
-    ).toBe(false);
-    expect(
-      analyticsQuerySchema.safeParse({ ...valid, to: "2027-01-03T00:00:00Z" })
-        .success,
-    ).toBe(false);
   });
 
-  it("preserves millisecond boundaries and pairs conversion amount with currency", () => {
-    expect(
-      analyticsQuerySchema.safeParse({
-        from: "2026-01-01T00:00:00.000Z",
-        to: "2026-01-01T00:00:00.001Z",
-      }).success,
-    ).toBe(true);
-    expect(
-      conversionsQuerySchema.safeParse({
-        from: "2026-01-01T00:00:00.000Z",
-        to: "2026-01-01T00:00:00.001Z",
-      }).success,
-    ).toBe(true);
-    expect(
-      analyticsQuerySchema.safeParse({
-        from: "2026-01-01T00:00:00.000Z",
-        to: "2027-01-02T00:00:00.001Z",
-      }).success,
-    ).toBe(false);
+  describe.each([
+    { name: "analytics", schema: analyticsQuerySchema, fields: {} },
+    { name: "conversions", schema: conversionsQuerySchema, fields: {} },
+    {
+      name: "sync",
+      schema: syncRequestSchema,
+      fields: { sourceId: "a156b085-9015-4e70-9d53-c2b725085030" },
+    },
+    {
+      name: "learning",
+      schema: learningRequestSchema,
+      fields: { platform: "youtube", dimension: "campaignId" },
+    },
+  ])("$name date ranges", ({ schema, fields }) => {
+    const from = "2026-01-01T00:00:00.000Z";
+
+    it.each([
+      ["equal endpoints", from],
+      ["a reversed range", "2025-12-31T23:59:59.999Z"],
+      ["366 days plus one millisecond", "2027-01-02T00:00:00.001Z"],
+      ["a non-UTC timestamp", "2026-01-02T00:00:00+02:00"],
+    ])("rejects %s", (_, to) => {
+      expect(schema.safeParse({ ...fields, from, to }).success).toBe(false);
+    });
+
+    it.each([
+      ["one millisecond", "2026-01-01T00:00:00.001Z"],
+      ["exactly 366 days", "2027-01-02T00:00:00.000Z"],
+    ])("accepts %s", (_, to) => {
+      expect(schema.parse({ ...fields, from, to })).toEqual({
+        ...fields,
+        from: new Date(from),
+        to: new Date(to),
+      });
+    });
+  });
+
+  it("pairs conversion amount with currency", () => {
     const event = {
       sourceEventId: "evt",
       revision: 1,
