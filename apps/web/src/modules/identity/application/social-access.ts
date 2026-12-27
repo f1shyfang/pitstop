@@ -71,10 +71,10 @@ async function requireGrant(
   workspace: string,
   actorId: string,
   clerkId: string,
-  permission: Exclude<SocialPermission, "manage_grants">,
+  ...permissions: Exclude<SocialPermission, "manage_grants">[]
 ) {
   const grant = await currentGrants(tx, workspace, actorId, clerkId);
-  if (grant[permission] !== true)
+  if (permissions.some((permission) => grant[permission] !== true))
     throw new IdentityError("FORBIDDEN", "Social permission required.");
   return grant.version;
 }
@@ -138,12 +138,15 @@ export const socialIdentity: SocialIdentity = {
       "member",
     );
     const { clerkId, membershipId } = await mapping(tx, workspaceId, actorId);
+    // A legacy job may have been admitted with a generate-only grant. Reject
+    // that initiator before entering the worker's workspace readiness check.
     const version = await requireGrant(
       tx,
       workspaceId,
       actorId,
       clerkId,
       "generate",
+      "read",
     );
 
     // Workers have no interactive Actor. Follow the same binding, allowed roles
