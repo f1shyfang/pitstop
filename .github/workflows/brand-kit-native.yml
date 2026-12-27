@@ -1,13 +1,7 @@
 name: Brand Kit native PostgreSQL
 
 on:
-  pull_request:
   workflow_dispatch:
-  push:
-    branches:
-      - MichaelF/brand-kit-cloud-20261026
-      - MichaelF/brand-kit-media-atomic-20261030
-      - MichaelF/brand-kit-current-20261030
 
 permissions:
   contents: read

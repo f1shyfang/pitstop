@@ -9,4 +9,4 @@
 ## Pull request verification
 
 - Run `./tools/ci/pr.sh --fast` during development and `./tools/ci/pr.sh` before opening a PR. Use `--native` for database and integration work and `--all` for high-risk or CI changes. See [local CI](docs/development.md#local-pr-checks) for prerequisites and coverage.
-- Report failed or blocked checks and rerun them with `./tools/ci/pr.sh --only CHECK`. Hosted CI remains the merge gate. Keep test commands in `tools/ci/` shared with Actions. Keep live provider acceptance and releases separate from local checks.
+- Report failed or blocked checks and rerun them with `./tools/ci/pr.sh --only CHECK`. GitHub Actions run only when dispatched manually, so the local runner is the merge gate; record its output in the PR. Keep test commands in `tools/ci/` shared with Actions. Keep live provider acceptance and releases separate from local checks.
