@@ -8,9 +8,22 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { IndustryProfileEditor } from "@/modules/brand/client/industry-profile";
+import { IndustryProfileScope } from "@/modules/brand/client/industry-profile-scope";
 import { SocialPostEditor } from "./social-post-editor";
 
 const workspaceId = "studio";
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => {
+    const identity = {
+      status: "ready",
+      generation: 1,
+      actor: { id: "user" },
+      selectedWorkspace: { id: workspaceId },
+    };
+    return { ...identity, current: () => identity };
+  },
+}));
 const subject = { brandId: "brand", productId: null, speakerId: null };
 const brief = {
   workspaceId,
@@ -50,7 +63,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-function fixture() {
+function fixture(mode = "brand_only", withProfile = false) {
   const calls: string[] = [];
   let purpose = "prepare",
     operationId = "";
@@ -61,7 +74,7 @@ function fixture() {
     const send = (value: unknown, status = 200) =>
       Response.json(value, { status });
     if (path === "capabilities")
-      return send({ available: true, modes: ["brand_only"] });
+      return send({ available: true, modes: [mode] });
     if (path === "briefs")
       return send(body ? brief : { selection: { subject, platform: "x" } });
     if (path.endsWith("-quote")) {
@@ -125,14 +138,21 @@ function fixture() {
       return send({
         previewId: "preview",
         signature: "signature",
-        mode: "brand_only",
+        mode,
         brief,
         facts: ["Identity", "Business summary"].map((statement) => ({
           statement,
           qualifiers: [],
         })),
         rules: [],
-        examples: [],
+        examples:
+          mode === "rag"
+            ? ["one", "two"].map((sourceId) => ({
+                sourceId,
+                platform: "x",
+                body: `Sample ${sourceId}`,
+              }))
+            : [],
       });
     if (path === "contexts/preview/confirm")
       return send({
@@ -149,13 +169,26 @@ function fixture() {
     return send({ error: { code: "SELECTION_CONFLICT" } }, 409);
   });
   vi.stubGlobal("fetch", server);
-  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  const editor = <SocialPostEditor workspaceId={workspaceId} scope={{}} />;
+  render(
+    withProfile ? (
+      <IndustryProfileScope>
+        <IndustryProfileEditor workspaceId={workspaceId} niche="finance" />
+        {editor}
+      </IndustryProfileScope>
+    ) : (
+      editor
+    ),
+  );
   return { server, calls };
 }
-async function fill() {
+async function fill(mode = "Brand only") {
   await click("Create social post");
-  fireEvent.click(await screen.findByRole("radio", { name: "Brand only" }));
-  expect(screen.queryByRole("radio", { name: "Brand + examples" })).toBeNull();
+  fireEvent.click(await screen.findByRole("radio", { name: mode }));
+  if (mode === "Brand only")
+    expect(
+      screen.queryByRole("radio", { name: "Brand + examples" }),
+    ).toBeNull();
   for (const name of ["Audience", "Topic", "Objective", "Takeaway"])
     fireEvent.change(screen.getByRole("textbox", { name }), {
       target: { value: name },
@@ -320,4 +353,116 @@ it("retries the status read after a completed enqueue without offering a second 
   expect(
     calls.filter((path) => path.endsWith("/generation-quote")),
   ).toHaveLength(1);
+}, 12000);
+
+it("excludes references locally, invalidates confirmation and requires a fresh quote and consent", async () => {
+  const { calls, server } = fixture("rag");
+  await fill("Brand + examples");
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  const exclude = await screen.findByRole("checkbox", {
+    name: "Exclude example 1",
+  });
+  const count = calls.length;
+  fireEvent.click(exclude);
+  expect(screen.queryByRole("button", { name: "Confirm sources" })).toBeNull();
+  await click("Return to brief with exclusions");
+  expect(screen.queryByText("Sample one")).toBeNull();
+  expect(calls).toHaveLength(count);
+  await click("Get preparation quote");
+  await screen.findByRole("checkbox", {
+    name: "I approve this cost and processing",
+  });
+  expect(button("Start preparation").disabled).toBe(true);
+  const quotes = server.mock.calls
+    .filter(([url]) => url.endsWith("/preparation-quote"))
+    .map(([, init]) => JSON.parse(String(init.body)));
+  expect(quotes.map((q) => q.exclusions)).toEqual([[], ["one"]]);
+  expect(quotes[1].operationId).not.toBe(quotes[0].operationId);
+  expect(calls.filter((path) => path.endsWith("/preparations"))).toHaveLength(
+    1,
+  );
+}, 12000);
+
+it("removes reviewed references if permission is revoked on confirmation", async () => {
+  const { server } = fixture("rag");
+  await fill("Brand + examples");
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await screen.findByText("Sample one");
+  server.mockResolvedValueOnce(
+    Response.json({ error: { code: "SOURCE_QUARANTINED" } }, { status: 409 }),
+  );
+  await click("Confirm sources");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Access changed",
+  );
+  expect(screen.queryByText("Sample one")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Get generation quote" }),
+  ).toBeNull();
+}, 12000);
+
+it("keeps optional guidance separate from quotes, acceptance, export and user edits", async () => {
+  const { calls, server } = fixture("brand_only", true);
+  await click("Review industry profile");
+  fireEvent.change(screen.getByLabelText("Private terms"), {
+    target: { value: "Private codename" },
+  });
+  fireEvent.change(screen.getByLabelText("Claims to verify"), {
+    target: { value: "Draft number 1" },
+  });
+  await click("Use in Studio");
+  expect(calls).toEqual([]);
+  await click("Create social post");
+  fireEvent.click(await screen.findByRole("radio", { name: "Brand only" }));
+  const audience = screen.getByRole("textbox", {
+    name: "Audience",
+  }) as HTMLInputElement;
+  expect(audience.value).toBe("");
+  await click("Use suggested audience · Finance and risk teams");
+  expect(audience.value).toBe("Finance and risk teams");
+  fireEvent.change(audience, { target: { value: "Founders" } });
+  await click("Edit industry profile");
+  fireEvent.change(screen.getByLabelText("Suggested audience"), {
+    target: { value: "New suggestion" },
+  });
+  await click("Use in Studio");
+  expect(audience.value).toBe("Founders");
+  expect(
+    screen.queryByRole("button", { name: /Use suggested audience/ }),
+  ).toBeNull();
+  for (const name of ["Topic", "Objective", "Takeaway"])
+    fireEvent.change(screen.getByRole("textbox", { name }), {
+      target: { value: name },
+    });
+  expect(calls).toEqual(["capabilities", "briefs"]);
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await click("Confirm sources");
+  await click("Get generation quote");
+  await approve("Generate 3 posts");
+  await click("Select post 1");
+  const text = screen.getByRole("textbox", {
+    name: "Post 1",
+  }) as HTMLTextAreaElement;
+  const before = calls.length;
+  fireEvent.click(screen.getByText("Optional review (1)"));
+  await click("Claim · Show phrase");
+  expect(calls).toHaveLength(before);
+  expect(text.value).toEqual(variants[0].body);
+  await click("Accept revision");
+  expect(await screen.findByText("Accepted")).toBeTruthy();
+  expect(button("Export text").disabled).toBe(false);
+  fireEvent.change(text, { target: { value: "A 50% improvement!" } });
+  expect(button("Export text").disabled).toBe(true);
+  await click("Clear industry profile");
+  expect(text.value).toBe("A 50% improvement!");
+  expect(screen.queryByText(/Optional review/)).toBeNull();
+  expect(JSON.stringify(server.mock.calls)).not.toMatch(
+    /Private codename|New suggestion|claimsToVerify/,
+  );
 }, 12000);

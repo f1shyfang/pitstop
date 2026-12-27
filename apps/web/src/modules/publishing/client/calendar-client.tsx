@@ -867,10 +867,12 @@ function CalendarContent() {
                         }
                       }}
                     />
-                    <PublicationDelivery
-                      placementId={item.placementId}
-                      refreshKey={`${item.revision}:${item.state}`}
-                    />
+                    {item.state !== "draft" && (
+                      <PublicationDelivery
+                        placementId={item.placementId}
+                        refreshKey={`${item.revision}:${item.state}`}
+                      />
+                    )}
                   </div>
                 ))
               ) : visible?.phase === "ready" && visible.exhausted ? (

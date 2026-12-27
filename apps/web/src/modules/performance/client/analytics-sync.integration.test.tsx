@@ -14,6 +14,7 @@ import {
   WorkspaceProvider,
 } from "@/components/providers/workspace-provider";
 import { AnalyticsDashboard } from "./AnalyticsDashboard";
+import { AttributionConsent } from "./AttributionConsent";
 import {
   syncRecoveryStorageKey,
   syncRecoveryTtl,
@@ -46,6 +47,7 @@ const refused = ([status, code, message]: Refusal) =>
     { error: { code, message }, meta: { requestId: "controlled" } },
     { status },
   );
+let measurementDenial: Refusal | undefined;
 let admissionError: Refusal | undefined, readError: Refusal | undefined;
 let mode = "lost",
   writes: { body: string; key: string }[] = [],
@@ -77,6 +79,7 @@ beforeEach(() => {
   statusFailure = 0;
   admissionError = readError = undefined;
   analyticsFailure = false;
+  measurementDenial = undefined;
   mode = "lost";
   writes = [];
   statusReads = 0;
@@ -149,6 +152,8 @@ beforeEach(() => {
       }
       if (path.endsWith("/analytics")) {
         analyticsReads.push(url);
+        if (measurementDenial && analyticsReads.length === 1)
+          return refused(measurementDenial);
         if (analyticsFailure) throw new TypeError("Analytics unavailable");
         return ok({
           range: {
@@ -986,3 +991,142 @@ it.each(["read", "access"])(
     expect(writes).toEqual([writes[0], writes[0]]);
   },
 );
+
+it.each([403, 404])(
+  "rechecks a %i measurement refusal without reloading the same resource until explicit retry",
+  async (status) => {
+    measurementDenial = [
+      status,
+      status === 403 ? "FORBIDDEN" : "NOT_FOUND",
+      "private diagnostic",
+    ];
+    render(app());
+    await waitFor(() => expect(boots).toBe(2));
+    expect(analyticsReads).toHaveLength(1);
+    await screen.findByText(/Analytics could not be loaded/);
+    expect(screen.queryByText(/private diagnostic/)).toBeNull();
+    await click("Refresh");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Queue sync" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(analyticsReads).toHaveLength(2);
+    expect(boots).toBe(2);
+    expect(writes).toHaveLength(0);
+  },
+);
+
+it("reloads measurements if the refusal recheck finds a demoted owner", async () => {
+  measurementDenial = [403, "FORBIDDEN", "private diagnostic"];
+  const fetcher = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    if (String(args[0]).includes("/performance/analytics")) role = "member";
+    return fetcher(...args);
+  });
+  render(app());
+  await waitFor(() => expect(analyticsReads).toHaveLength(2));
+  expect(boots).toBe(2);
+  expect(screen.queryByText(/Analytics could not be loaded/)).toBeNull();
+  await screen.findByText(/Only a current workspace owner/);
+  expect(screen.getByRole("button", { name: "Queue sync" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(writes).toHaveLength(0);
+});
+
+it("restores only the selected actor's report filters on reload and fetches fresh measurements", async () => {
+  const first = render(app());
+  await screen.findByRole("button", { name: "Refresh" });
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Range"), {
+      target: { value: "7" },
+    }),
+  );
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Platform"), {
+      target: { value: "youtube" },
+    }),
+  );
+  first.unmount();
+  analyticsReads = [];
+  const second = render(app());
+  await screen.findByRole("button", { name: "Refresh" });
+  expect(analyticsReads).toHaveLength(1);
+  const params = analyticsReads[0]?.searchParams;
+  expect(params?.get("platform")).toBe("youtube");
+  expect(
+    Date.parse(params?.get("to") ?? "") - Date.parse(params?.get("from") ?? ""),
+  ).toBe(7 * 86400000);
+  expect(screen.getByLabelText("Range")).toHaveProperty("value", "7");
+  second.unmount();
+  analyticsReads = [];
+  actorId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  render(app());
+  await screen.findByRole("button", { name: "Refresh" });
+  await waitFor(() => expect(analyticsReads).toHaveLength(1));
+  expect(analyticsReads.at(-1)?.searchParams.has("platform")).toBe(false);
+  expect(screen.getByLabelText("Range")).toHaveProperty("value", "28");
+  expect(writes).toHaveLength(0);
+});
+
+it.each(["read", "write"])(
+  "clears verified consent after a denied %s until the owner checks again",
+  async (kind) => {
+    const fetcher = globalThis.fetch;
+    let attempts = 0;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (!String(args[0]).endsWith("/performance/consent"))
+        return fetcher(...args);
+      attempts++;
+      if (attempts === 2) return refused([403, "FORBIDDEN", "private denial"]);
+      return ok({ enabled: true, generation: "3", changedAt: null });
+    });
+    render(
+      <WorkspaceProvider>
+        <AttributionConsent />
+      </WorkspaceProvider>,
+    );
+    await screen.findByText("Enabled");
+    await click(
+      kind === "read" ? "Refresh consent status" : "Disable attribution",
+    );
+    await screen.findByText("Unavailable");
+    expect(boots).toBe(2);
+    expect(attempts).toBe(2);
+    expect(screen.queryByText(/private denial/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Enable attribution" }),
+    ).toHaveProperty("disabled", true);
+    await click("Refresh consent status");
+    await screen.findByText("Enabled");
+    expect(attempts).toBe(3);
+  },
+);
+
+it("restores the rolling platform when leaving a sync range", async () => {
+  mode = "ok";
+  const view = await start();
+  await screen.findByText(/Sync completed/);
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Platform"), {
+      target: { value: "youtube" },
+    }),
+  );
+  await click("Refresh measurements for this sync");
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "all");
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Range"), {
+      target: { value: "7" },
+    }),
+  );
+  expect(analyticsReads.at(-1)?.searchParams.get("platform")).toBe("youtube");
+  view.unmount();
+  render(app());
+  await screen.findByRole("button", { name: "Refresh" });
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "youtube");
+  expect(screen.getByLabelText("Range")).toHaveProperty("value", "7");
+  expect(writes).toHaveLength(1);
+});

@@ -307,6 +307,28 @@ describe("MetaConnectionPanel", () => {
     );
   });
 
+  it("rechecks saved state after an unknown disconnect outcome without replaying the mutation", async () => {
+    let attempts = 0;
+    installFetch((url, init) => {
+      if (init.method === "DELETE") {
+        attempts++;
+        return apiError("INTERNAL_ERROR", "private detail", 504, {
+          outcome: "unknown",
+        });
+      }
+      if (url.searchParams.get("kind") === "connections")
+        return page(attempts ? [] : [connection]);
+      return page([]);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    expect(await screen.findByText(/outcome is unknown/)).toBeTruthy();
+    expect(screen.queryByText(/private detail/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(attempts).toBe(1);
+  });
+
   it("renders disabled pending-account status but does not allow selection", async () => {
     const disabledCandidate = { ...candidate, accountStatus: 2 };
     installFetch((url) => {
@@ -667,6 +689,26 @@ describe("MetaConnectionPanel", () => {
     rejectDelete?.(new Error("late unmounted mutation rejection"));
     await act(async () => Promise.resolve());
     expect(notify).toHaveBeenCalledTimes(notificationsBeforeUnmount);
+  });
+
+  it("checks saved state after an uncertain callback without restarting OAuth", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/integrations/ad-account?meta_status=unknown&workspaceId=aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    );
+    installFetch();
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    expect(
+      await screen.findByRole("button", { name: "Disconnect" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/outcome is unknown/)).toBeTruthy();
+    expect(window.location.search).toBe("");
+    expect(
+      testState.fetch.mock.calls.every(
+        ([, init]) => (init?.method ?? "GET") === "GET",
+      ),
+    ).toBe(true);
   });
 
   it("treats callback query hints as prompts to reload, then removes them without accepting foreign workspace context", async () => {

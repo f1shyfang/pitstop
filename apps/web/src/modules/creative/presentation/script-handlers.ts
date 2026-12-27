@@ -3,6 +3,7 @@ import {
   type createScriptService,
   ScriptConflictError,
 } from "../application/scripts";
+import { UnsupportedWritingLanguage } from "../application/writing-language";
 import type { CreativeIdentityPort } from "../domain/contracts";
 import {
   errorResponse,
@@ -58,6 +59,8 @@ export function createScriptHandlers(dependencies: {
       } catch (error) {
         const sharedError = sharedIdentityErrorResponse(error);
         if (sharedError) return sharedError;
+        if (error instanceof UnsupportedWritingLanguage)
+          return errorResponse("VALIDATION_ERROR", error.message, 400);
         if (error instanceof ScriptConflictError)
           return errorResponse("CONFLICT", error.message, 409);
         dependencies.logError?.(error);

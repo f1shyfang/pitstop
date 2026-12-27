@@ -7,6 +7,7 @@ import {
 } from "@/modules/billing/domain/pilot-policy";
 import { resolveReadyMediaReference } from "../application/ready-media";
 import { creativeSqlRows, creativeSqlStatement } from "./drizzle-sql-bridge";
+import { instagramDerivedMedia } from "./media/message-source";
 import { creativeStorageBindingHash } from "./media/pilot-storage-evidence";
 
 export type CustomSourceAttachmentEvidence = Readonly<{
@@ -108,9 +109,7 @@ export async function resolveCustomSourceAttachmentEvidence(
     derived: boolean;
   }>(
     await tx.execute(sql`SELECT m.id,m.workspace_id,m.created_by,m.version,m.context,m.status,m.upload_state,m.quota_state,m.quota_ledger_family,m.source_job_id,m.declared_bytes::text,m.byte_size::text,m.object_key,m.storage_version,m.checksum_sha256,m.reservation_id,
-    (EXISTS(SELECT 1 FROM creative_instagram_copy_preparations p WHERE p.workspace_id=m.workspace_id AND p.output_media_id=m.id)
-     OR EXISTS(SELECT 1 FROM creative_instagram_technical_receipts r WHERE r.workspace_id=m.workspace_id AND r.media_id=m.id)
-     OR EXISTS(SELECT 1 FROM creative_instagram_copy_approvals a WHERE a.workspace_id=m.workspace_id AND a.media_id=m.id)) AS derived
+    ${sql.raw(instagramDerivedMedia)} AS derived
     FROM creative_media m WHERE m.workspace_id=${input.workspaceId} AND m.id=${input.mediaId} AND m.version=${input.version} FOR SHARE OF m`),
   );
   if (

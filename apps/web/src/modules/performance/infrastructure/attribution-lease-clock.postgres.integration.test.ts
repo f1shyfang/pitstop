@@ -14,6 +14,11 @@ import {
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import {
+  clockSetupTimeout,
+  clockTestUrl,
+  openClockFixture,
+} from "./performance-clock.test-fixture";
+import {
   claimAttributionJob,
   completeAttributionJob,
   failAttributionJob,
@@ -227,9 +232,12 @@ describe("Performance attribution native guard controls", () => {
   });
 });
 
-describe.skipIf(!nativeUrl)(
+describe.skipIf(!nativeUrl && !clockTestUrl)(
   "Performance attribution lease clocks on guarded native PostgreSQL",
   () => {
+    let observedDatabase = targetDatabase;
+    let observedRole = "slowlane_test";
+    let canonical: Awaited<ReturnType<typeof openClockFixture>> | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let fixture: ReturnType<typeof postgres> | undefined;
@@ -245,7 +253,7 @@ describe.skipIf(!nativeUrl)(
     const observerApplication = `perf-attrib-observer-${runTag}`;
     const fixtureApplication = `perf-attrib-fixture-${runTag}`;
     const serviceApplication = `perf-attrib-service-${runTag}`;
-    const schema = `performance_attribution_clock_${randomUUID().replaceAll("-", "")}`;
+    let schema = `performance_attribution_clock_${randomUUID().replaceAll("-", "")}`;
     const ownerId = randomUUID();
     const workspaceId = randomUUID();
     const activeReleases = new Set<() => void>();
@@ -283,20 +291,16 @@ describe.skipIf(!nativeUrl)(
       return guardedTargetUrl(nativeUrl);
     }
 
-    beforeAll(async () => {
-      previousDb = performanceAttributionClockDbRef.current;
-      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        "fetch",
-      );
-      previousScopes = process.env.INTERNAL_JOB_SCOPES;
-      previousToken = process.env.INTERNAL_JOB_TOKEN;
-      globalThis.fetch = (async () => {
-        outboundFetchAttempts += 1;
-        throw new Error(
-          "Unexpected outbound request in Performance attribution clock test",
-        );
-      }) as typeof fetch;
+    async function prepareSchema() {
+      if (clockTestUrl) {
+        canonical = await openClockFixture(clockTestUrl, nativeUrl);
+        admin = canonical.client;
+        schema = canonical.namespace;
+        const url = new URL(clockTestUrl);
+        observedDatabase = url.pathname.slice(1);
+        observedRole = decodeURIComponent(url.username);
+        return url;
+      }
       const url = guardedUrl();
       const expectedOid = Number(
         process.env
@@ -361,6 +365,48 @@ describe.skipIf(!nativeUrl)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
+      return url;
+    }
+
+    async function applyLegacyPrefix(fixture: ReturnType<typeof postgres>) {
+      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
+        const migrationBytes = await readFile(
+          fileURLToPath(
+            new URL(`../../../../drizzle/${name}`, import.meta.url),
+          ),
+        );
+        if (
+          createHash("sha256").update(migrationBytes).digest("hex") !==
+          expectedHash
+        )
+          throw new Error(`Canonical migration hash mismatch: ${name}`);
+        const migration = migrationBytes
+          .toString("utf8")
+          .replaceAll('"public".', `"${schema}".`)
+          .replaceAll(/\bpublic\./g, `"${schema}".`);
+        for (const statement of migration
+          .split(/-->\s*statement-breakpoint/g)
+          .map((part) => part.trim())
+          .filter(Boolean))
+          await fixture.unsafe(statement);
+      }
+    }
+
+    beforeAll(async () => {
+      previousDb = performanceAttributionClockDbRef.current;
+      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "fetch",
+      );
+      previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      previousToken = process.env.INTERNAL_JOB_TOKEN;
+      globalThis.fetch = (async () => {
+        outboundFetchAttempts += 1;
+        throw new Error(
+          "Unexpected outbound request in Performance attribution clock test",
+        );
+      }) as typeof fetch;
+      const url = await prepareSchema();
       const connectionOptions = {
         max: 8,
         prepare: false,
@@ -395,27 +441,7 @@ describe.skipIf(!nativeUrl)(
         },
       });
 
-      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
-        const migrationBytes = await readFile(
-          fileURLToPath(
-            new URL(`../../../../drizzle/${name}`, import.meta.url),
-          ),
-        );
-        if (
-          createHash("sha256").update(migrationBytes).digest("hex") !==
-          expectedHash
-        )
-          throw new Error(`Canonical migration hash mismatch: ${name}`);
-        const migration = migrationBytes
-          .toString("utf8")
-          .replaceAll('"public".', `"${schema}".`)
-          .replaceAll(/\bpublic\./g, `"${schema}".`);
-        for (const statement of migration
-          .split(/-->\s*statement-breakpoint/g)
-          .map((part) => part.trim())
-          .filter(Boolean))
-          await fixture.unsafe(statement);
-      }
+      if (!canonical) await applyLegacyPrefix(fixture);
 
       const drizzleDb = drizzle(serviceClient, { schema: schemaExports });
       const transactionLocalDb = new Proxy(drizzleDb, {
@@ -447,7 +473,7 @@ describe.skipIf(!nativeUrl)(
           drizzleSql`insert into identity_memberships(workspace_id,user_id) values(${workspaceId},${ownerId})`,
         );
       });
-    }, 30_000);
+    }, clockSetupTimeout);
 
     afterAll(async () => {
       let cleanupFailure: unknown;
@@ -505,7 +531,8 @@ describe.skipIf(!nativeUrl)(
           await close("owned Performance schema", () =>
             adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
           );
-        if (adminToClose)
+        if (canonical) await close("canonical clock schema", canonical.close);
+        else if (adminToClose)
           await close("Performance admin client", () =>
             adminToClose.end({ timeout: 5 }),
           );
@@ -565,12 +592,13 @@ describe.skipIf(!nativeUrl)(
             exists (
               select 1 from pg_stat_activity blocker
               where blocker.pid=any(pg_blocking_pids(blocked.pid))
-                and blocker.datname=${targetDatabase}
-                and blocker.usename='slowlane_test'
+                and blocker.datname=${observedDatabase}
+                and blocker.usename=${observedRole}
                 and blocker.application_name=${fixtureApplication}
             ) as blocked_by_fixture
           from pg_stat_activity blocked
-          where blocked.datname=current_database()
+          where blocked.datname=${observedDatabase}
+            and blocked.usename=${observedRole}
             and blocked.application_name=${serviceApplication}
             and blocked.wait_event_type='Lock'
             and blocked.query ilike ${`%${queryFragment}%`}
@@ -635,8 +663,8 @@ describe.skipIf(!nativeUrl)(
           select pg_cancel_backend(blocked.pid)
           from pg_stat_activity blocked
           where blocked.pid=${pid}
-            and blocked.datname=${targetDatabase}
-            and blocked.usename='slowlane_test'
+            and blocked.datname=${observedDatabase}
+            and blocked.usename=${observedRole}
             and blocked.application_name=${serviceApplication}
             and blocked.backend_start::text=${observed.backendStart}
             and blocked.wait_event_type='Lock'
@@ -644,8 +672,8 @@ describe.skipIf(!nativeUrl)(
             and exists (
               select 1 from pg_stat_activity blocker
               where blocker.pid=any(pg_blocking_pids(blocked.pid))
-                and blocker.datname=${targetDatabase}
-                and blocker.usename='slowlane_test'
+                and blocker.datname=${observedDatabase}
+                and blocker.usename=${observedRole}
                 and blocker.application_name=${fixtureApplication}
             )
         `.catch(() => undefined);

@@ -19,7 +19,8 @@ import {
   renewAdvertisingLease,
   reserveAdvertisingStep,
 } from "./operations-repository";
-import { createCampaign, updateCampaign } from "./repository";
+import { createAdvertisingCampaignWithPilotInTransaction } from "./pilot-campaign-lifecycle";
+import { updateCampaign } from "./repository";
 import { cancelLocalAdvertisingInTransaction } from "./stopping-repository";
 
 const harness = vi.hoisted(() => ({
@@ -92,8 +93,13 @@ describe.skipIf(!url)(
         run,
       );
     async function draft(f: Owner) {
-      return ownerTx(f, (tx) =>
-        createCampaign(tx, f.workspaceId, { name: "Cancellation fixture" }),
+      return ownerTx(f, (tx, current) =>
+        createAdvertisingCampaignWithPilotInTransaction(
+          tx,
+          current,
+          randomUUID(),
+          { name: "Cancellation fixture" },
+        ),
       );
     }
     async function cancel(
@@ -122,14 +128,21 @@ describe.skipIf(!url)(
     async function seedOperation(f: Owner) {
       const connection = randomUUID(),
         account = randomUUID(),
-        campaign = randomUUID(),
         review = randomUUID(),
         operation = randomUUID();
       // Controlled queued command facts, not a provider acceptance receipt. All
       // subsequent claim/reserve/result/cancel transitions use actual production code.
       await h.client`INSERT INTO advertising_connections(id,workspace_id,provider,provider_connection_subject,state) VALUES(${connection},${f.workspaceId},'meta',${randomUUID()},'connected')`;
       await h.client`INSERT INTO advertising_accounts(id,workspace_id,connection_id,provider,external_account_id,name,currency,minor_unit_exponent,provider_timezone,state,verified_at) VALUES(${account},${f.workspaceId},${connection},'meta',${`act_${randomUUID()}`},'Controlled account','USD',2,'UTC','connected',clock_timestamp())`;
-      await h.client`INSERT INTO advertising_campaigns(id,workspace_id,account_id,name,lifecycle) VALUES(${campaign},${f.workspaceId},${account},'Controlled queued execution','submitting')`;
+      const { id: campaign } = await ownerTx(f, (tx, current) =>
+        createAdvertisingCampaignWithPilotInTransaction(
+          tx,
+          current,
+          randomUUID(),
+          { name: "Controlled campaign", accountId: account },
+        ),
+      );
+      await h.client`UPDATE advertising_campaigns SET lifecycle='submitting' WHERE workspace_id=${f.workspaceId} AND id=${campaign}`;
       await h.client`INSERT INTO advertising_reviews(id,workspace_id,campaign_id,actor_id,campaign_revision,canonical_snapshot,snapshot_hash,dependency_versions,expires_at,consumed_at) VALUES(${review},${f.workspaceId},${campaign},${f.actor.userId},1,'{}',${"a".repeat(64)},${JSON.stringify({ advertisingExecution: { accountRevision: 1, connectionRevision: 1 } })}::jsonb,clock_timestamp()+interval '10 minutes',clock_timestamp())`;
       await h.client`INSERT INTO advertising_operations(id,workspace_id,campaign_id,review_id,actor_id,request_key,request_hash,snapshot,snapshot_hash,account_revision,connection_revision,state) VALUES(${operation},${f.workspaceId},${campaign},${review},${f.actor.userId},${randomUUID()},${"b".repeat(64)},'{}',${"a".repeat(64)},1,1,'queued')`;
       await h.client`INSERT INTO advertising_operation_steps(workspace_id,operation_id,ordinal,kind,stable_provider_key,request_hash,request,state,fence) VALUES(${f.workspaceId},${operation},0,'campaign',${`campaign:${campaign}`},${"c".repeat(64)},'{}','prepared',1)`;
@@ -225,7 +238,7 @@ describe.skipIf(!url)(
     }
     for (const phase of ["reserve", "renew", "record", "finish"]) {
       it(`post-lock database clock: ${phase} rejects a lease expired while blocked`, async () => {
-        const f = await h.ownerFixture(),
+        const f = await h.ownerFixture({ includeAdvertising: true }),
           o = await prepareClockOperation(f, phase),
           at = new Date();
         const result = await clockWait(f, () =>
@@ -295,7 +308,7 @@ describe.skipIf(!url)(
       });
     }
     it("post-lock database clock: claim gives a fresh lease after a blocked claim", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         at = new Date();
       const result = await clockWait(f, () =>
@@ -319,7 +332,7 @@ describe.skipIf(!url)(
       ).toBeGreaterThan(new Date(result.releasedAt).getTime());
     });
     it("records mounted owner cancellation without eligibility/config and preserves a genuine held reservation and quota", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f);
       await h.reserve(f);
       const before = await digest(f);
@@ -371,7 +384,7 @@ describe.skipIf(!url)(
       ).rejects.toThrow();
     });
     it("the mounted user route rejects cross-site, anonymous and authority-bearing bodies before cancellation", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f);
       const endpoint = `http://localhost:3107/api/advertising/${f.workspaceId}/campaigns/${c.id}/cancel`;
       function post(body: unknown, origin = "http://localhost:3107") {
@@ -406,7 +419,7 @@ describe.skipIf(!url)(
       ).toHaveLength(0);
     });
     it("replays exact keys and coalesces simultaneous distinct keys with one generation advance and immutable outcome", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f),
         a = command(),
         b = command();
@@ -436,8 +449,8 @@ describe.skipIf(!url)(
       expect(count.count).toBe(1);
     });
     it("authorizes current owner before replay and allows a current successor after credential/eligibility loss", async () => {
-      const f = await h.ownerFixture(),
-        successor = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
+        successor = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f),
         key = command();
       await cancel(f, c.id, key);
@@ -460,8 +473,8 @@ describe.skipIf(!url)(
       });
     });
     it("rejects member and cross-tenant cancellation without mutation", async () => {
-      const f = await h.ownerFixture(),
-        otherOwner = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
+        otherOwner = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f);
       const before = await state(f, c.id);
       await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${otherOwner.actor.userId})`;
@@ -481,7 +494,7 @@ describe.skipIf(!url)(
       expect(await state(f, c.id)).toEqual(before);
     });
     it("rolls back generation, operational state, command and actual audit when the supplied transaction fails", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         before = await state(f, o.campaign);
       const [events] =
@@ -509,7 +522,7 @@ describe.skipIf(!url)(
       ).toHaveLength(0);
     });
     it("committed cancellation wins against a waiting second-client claim and forbids fresh execution", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f);
       let release = () => {},
         locked = () => {};
@@ -544,7 +557,7 @@ describe.skipIf(!url)(
       expect(step.state).toBe("prepared");
     });
     it("a claimed but unsent old generation cannot reserve or renew after local cancellation", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         claimed = await claim(f, o.operation);
       if (!claimed) throw new Error("claim_required");
@@ -575,7 +588,7 @@ describe.skipIf(!url)(
       ).toBe(false);
     });
     it("cancellation serializes against an already claimed second-client reserve before any provider boundary", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         claimed = await claim(f, o.operation);
       if (!claimed) throw new Error("claim_required");
@@ -633,7 +646,7 @@ describe.skipIf(!url)(
       expect(step.state).toBe("prepared");
     });
     it("a reserve that commits first is observed by a waiting cancellation without rewriting its review or command facts", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         claimed = await claim(f, o.operation);
       if (!claimed) throw new Error("claim_required");
@@ -681,7 +694,7 @@ describe.skipIf(!url)(
       expect(step.state).toBe("dispatching");
     });
     it("reservation before cancellation preserves possible remote effects and all late IDs without accepted or stopped finality", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         o = await seedOperation(f),
         claimed = await claim(f, o.operation);
       if (!claimed) throw new Error("claim_required");
@@ -771,7 +784,7 @@ describe.skipIf(!url)(
       ).toBeNull();
     });
     it("enforces both immutable tables against UPDATE, DELETE and TRUNCATE with native55000", async () => {
-      const f = await h.ownerFixture(),
+      const f = await h.ownerFixture({ includeAdvertising: true }),
         c = await draft(f);
       await cancel(f, c.id);
       for (const table of [

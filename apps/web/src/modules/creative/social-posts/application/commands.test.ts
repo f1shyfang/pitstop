@@ -13,6 +13,7 @@ const mock = vi.hoisted(() => ({
   enqueue: vi.fn(),
   cancel: vi.fn(),
   context: vi.fn(),
+  preview: vi.fn(),
   revision: vi.fn(),
   quote: vi.fn(),
 }));
@@ -30,6 +31,7 @@ vi.mock("../infrastructure/source-repository", async (orig) => ({
 vi.mock("../infrastructure/revision-repository", () => ({
   loadRevision: mock.revision,
 }));
+vi.mock("./preparation", () => ({ preparePreview: mock.preview }));
 vi.mock("./source-authorization", () => ({ authorizeSocialContext: vi.fn() }));
 vi.mock("../infrastructure/runtime", () => ({
   operationIdentity: (a: SocialScope, operationId: string) => ({
@@ -224,3 +226,27 @@ it.each(["preparationQuote", "prepare"] as const)(
     expect(mock.enqueue).not.toHaveBeenCalled();
   },
 );
+
+it("identifies reviewed examples for exclusion without leaking author or permission data", async () => {
+  const saved = context();
+  mock.operation.mockResolvedValue({
+    binding: { purpose: "prepare", platform: "x" },
+  });
+  mock.preview.mockResolvedValue({ context: saved, signature: "signed" });
+  const preview = await executeSocialCommand(
+    tx,
+    scope,
+    "preview",
+    operationId,
+    { workspaceId },
+  );
+  expect(mock.authorize).toHaveBeenLastCalledWith(tx, scope, "read");
+  expect(preview).toHaveProperty(
+    "examples",
+    saved.examples.map(({ ref, body, platform }) => ({
+      sourceId: ref.id,
+      body,
+      platform,
+    })),
+  );
+});

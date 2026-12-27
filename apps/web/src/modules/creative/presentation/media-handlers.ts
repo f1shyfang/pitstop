@@ -537,6 +537,7 @@ export function createMediaHandlers(dependencies: {
                 cursor,
                 search,
                 context: context?.data,
+                forMessage: url.searchParams.get("forMessage") === "true",
               }),
           );
           return successResponse({

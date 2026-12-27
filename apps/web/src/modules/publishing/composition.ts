@@ -468,19 +468,9 @@ export async function listPlanningRelayAccountsInTransaction(
     if (!providerConfigured(providerByMode[mode], keyring))
       unavailablePlaces.push(place);
   }
-  if (selectedId) {
-    // Hold the same account and its credential stable through the preference write.
-    await tx.execute(
-      sql`SELECT id FROM publishing_accounts WHERE workspace_id=${context.workspaceId} AND id=${selectedId}::uuid FOR UPDATE`,
-    );
-    await tx.execute(sql`SELECT v.id FROM publishing_credential_vault v JOIN publishing_accounts a
-      ON v.workspace_id=a.workspace_id AND v.id=a.credential_id
-      WHERE a.workspace_id=${context.workspaceId} AND a.id=${selectedId}::uuid FOR UPDATE OF v`);
-  }
-  const accounts = await new PublishingRepository(
-    tx,
-    context.workspaceId,
-  ).listPlanningAccountOptions();
+  const repository = new PublishingRepository(tx, context.workspaceId);
+  if (selectedId) await repository.lockPolicyAccount(selectedId);
+  const accounts = await repository.listPlanningAccountOptions();
   const items = accounts.flatMap((account) => {
     if (selectedId && account.id !== selectedId) return [];
     const { option, modes } = projectPlanningAccount(account, keyring);
@@ -630,6 +620,7 @@ export async function savePolicy(
   actorInput: {
     accountId: string;
     mode: PublishingMode;
+    expectedRevision: number;
     automationEnabled: boolean;
     dailyLimit: number;
     timeZone: string;
@@ -657,20 +648,34 @@ export async function savePolicy(
     "owner",
     async (tx, context) => {
       const repository = new PublishingRepository(tx, context.workspaceId);
-      let result: Awaited<ReturnType<PublishingRepository["savePolicy"]>>;
-      try {
-        result = await repository.savePolicy({
-          ...actorInput,
-          dailyLimit: limit,
-        });
-      } catch (error) {
+      const { expectedRevision, ...policy } = actorInput;
+      // A disable must remain possible even after a disconnect or key loss.
+      if (
+        !(await repository.lockPolicyAccount(
+          policy.accountId,
+          policy.automationEnabled,
+        ))
+      )
+        throw new PublishingError("NOT_FOUND", "Account not found.");
+      if (policy.automationEnabled) {
+        const account = await repository.getPolicyAccount(policy.accountId);
         if (
-          error instanceof Error &&
-          error.message.includes("Account not found")
+          !account ||
+          !projectAccountCapabilities(account).some(
+            (capability) =>
+              capability.mode === policy.mode && capability.available,
+          )
         )
-          throw new PublishingError("NOT_FOUND", "Account not found.");
-        throw error;
+          throw new PublishingError(
+            "CONFLICT",
+            "This publishing mode is unavailable for the selected account. Refresh connections before enabling it.",
+          );
       }
+      const result = await repository.savePolicy({
+        ...policy,
+        expectedRevision,
+        dailyLimit: limit,
+      });
       await appendPublishingAudit(tx, {
         workspaceId: context.workspaceId,
         actorUserId: actor.userId,
@@ -680,7 +685,7 @@ export async function savePolicy(
         targetId: `${actorInput.accountId}:${actorInput.mode}`,
         metadata: { enabled: actorInput.automationEnabled },
       });
-      return { ...actorInput, dailyLimit: limit, revision: result.revision };
+      return { ...policy, dailyLimit: limit, revision: result.revision };
     },
   );
 }
