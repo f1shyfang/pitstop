@@ -9,6 +9,7 @@
     "format": "biome format --write .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:native:billing-summary": "BILLING_SUMMARY_NATIVE_REQUIRED=1 vitest run src/modules/billing/infrastructure/summary.postgres.integration.test.ts",
     "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
     "publishing:runner": "node --conditions=react-server --import tsx src/modules/publishing/publication-cli.ts",
     "publishing:oauth-expiry": "node --conditions=react-server --import tsx src/modules/publishing/oauth-expiry-cli.ts",
