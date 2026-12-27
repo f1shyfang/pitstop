@@ -27,11 +27,18 @@ class socket:
         if address[1] == 27152:
             raise OSError(errno.EADDRINUSE, "busy")
 PY
+cat > bin/openssl <<'OPENSSL'
+#!/usr/bin/env bash
+set -eu
+[[ $# == 3 && $1 == rand && $2 == -hex && $3 == 24 ]]
+printf '%048d\n' 1
+OPENSSL
 cat > bin/docker <<'DOCKER'
 #!/usr/bin/env bash
 set -eu
 case "$1" in
   run)
+    [[ "$*" == *" -e POSTGRES_PASSWORD=$(printf '%048d' 1) "* ]]
     [[ "$*" == *" --network host "* && "$*" == *" -h 127.0.0.1 -p 27153" ]]
     [[ -d web-port-27153 ]]
     echo owned ;;
@@ -73,7 +80,7 @@ set -eu
 [[ $DATABASE_URL == *@127.0.0.1:27153/postgres ]]
 echo test >> events
 CHECK
-chmod +x bin/docker tools/ci/check.sh
+chmod +x bin/openssl bin/docker tools/ci/check.sh
 
 SCENARIO=ECONNREFUSED tools/ci/local-db.sh web-2
 [[ $(paste -sd ' ' events) == 'ready probe end probe end extensions test cleanup' ]]
