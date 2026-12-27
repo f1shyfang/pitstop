@@ -78,6 +78,26 @@ Inspect the selected runner's configuration before starting it. The dataset work
 
 ## Verification
 
+### Local PR checks
+
+Run from the repository root with the pinned Node and pnpm versions above, Bash 5, Git, Python 3, rsync and GNU coreutils.
+
+| Command | Checks |
+| --- | --- |
+| `./tools/ci/pr.sh --fast` | Frozen install, database trust, project sync policy, runner tests, lint and types. No Docker needed. |
+| `./tools/ci/pr.sh` | Fast checks, all three web shards with PostgreSQL 18, non-web tests and production build. |
+| `./tools/ci/pr.sh --native` | Brand core, creative deletion, research (including Billing and Provisioning), linked drafts, PostgreSQL 18 schema parity, social tests, native diagnostics and social build. |
+| `./tools/ci/pr.sh --all` | Standard and native checks plus a cache-only Linux amd64 dataset worker build. |
+| `./tools/ci/pr.sh --only research` | Rerun one check with a fresh install. Use `--help` for check names. |
+
+Database checks need OpenSSL and a local Linux Docker engine with host networking and a Unix socket. The web shards use ephemeral loopback ports. Schema parity requires port 55507. Brand uses PostgreSQL 16 and social uses PostgreSQL 18 on Docker-assigned loopback ports. The core media fixture requires FFmpeg and ImageMagick (`ffmpeg`, `ffprobe`, `identify`, `convert`) in `/usr/bin` or `/bin`. The worker build needs Docker Buildx. Allow space for up to three parallel test copies and the Docker build cache.
+
+The runner copies current tracked and non-ignored untracked files into temporary storage, excludes dotenv files except examples, and passes a limited environment. No development database configuration is needed. It removes disposable containers and scratch files on exit. Jobs in each parallel group print their logs together. A failed or blocked check makes the command exit nonzero.
+
+Actions and the runner share scripts in `tools/ci/` and the existing schema parity script. Local checks test the working tree. GitHub checks the PR head for Brand and the proposed merge for the standard and social workflows. Fetch and reconcile current `origin/main` before relying on results from an older branch. Hosted checks also verify GitHub event metadata. The manual public website acceptance and worker release stay outside the local runner.
+
+### Individual checks
+
 ```sh
 pnpm lint
 pnpm typecheck
