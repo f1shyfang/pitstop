@@ -5,7 +5,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 repo="$fixture/repo with spaces"
 mkdir -p "$repo/tools/ci" "$repo/apps/web/scripts" "$fixture/bin"
-cp tools/ci/{pr,brand}.sh "$repo/tools/ci/"
+cp tools/ci/{pr,brand,local-job}.sh "$repo/tools/ci/"
 cd "$repo"
 git init -q
 cat > tools/ci/check.sh <<'CHECK'
@@ -14,6 +14,12 @@ set -eu
 [[ "$CI" == true && ! -v BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE && ! -v TEST_DATABASE_URL ]]
 [[ "$DATABASE_URL" != *external* && ! -e apps/web/.env.local && -f apps/web/.env.example ]]
 [[ -f new-file && ! -f removed-file && $(cat tracked) == edited ]]
+if [[ $1 == core && -f cancel-test ]]; then
+  timeout 30s held-test
+fi
+if [[ $1 == web-2 && -f check-context ]]; then
+  [[ $DOCKER_HOST == unix:///tmp/selected.sock && ! -v DOCKER_CONTEXT ]]
+fi
 echo "job $1"
 [[ ! -e "fail-$1" ]]
 CHECK
@@ -24,13 +30,24 @@ echo 'echo "job parity"' > apps/web/scripts/verify-schema-parity-ci.sh
 cat > "$fixture/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 case "$1" in
-  context) echo unix:///tmp/test.sock ;;
+  context)
+    case ${DOCKER_CONTEXT:-} in
+      selected) echo unix:///tmp/selected.sock ;;
+      remote) echo tcp://example.invalid:2376 ;;
+      *) echo unix:///tmp/test.sock ;;
+    esac ;;
   info) [[ ! -f no-docker ]] ;;
   inspect) exit 17 ;;
   *) exit 1 ;;
 esac
 DOCKER
-chmod +x tools/ci/*.sh "$fixture/bin/docker"
+cat > "$fixture/bin/held-test" <<'HELD'
+#!/usr/bin/env bash
+echo "$PPID $$ $RUNNER_TEMP" > "$(dirname "$0")/../running"
+exec sleep 30
+HELD
+chmod +x tools/ci/*.sh "$fixture/bin/"*
+unset DOCKER_HOST DOCKER_CONTEXT
 export PATH="$fixture/bin:$PATH"
 export DATABASE_URL=postgres://external/db TEST_DATABASE_URL=postgres://external/test
 export BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE=true
@@ -60,6 +77,32 @@ check_jobs "install $native" --native
 check_jobs "$standard $native worker" --all
 check_jobs 'install web-2' --only web-2
 if tools/ci/pr.sh --only unknown >/dev/null 2>&1; then exit 1; else test "$?" = 2; fi
+touch check-context
+DOCKER_CONTEXT=selected DOCKER_HOST=unix:///tmp/other.sock check_jobs 'install web-2' --only web-2
+if DOCKER_CONTEXT=remote tools/ci/pr.sh --only web-2 > "$fixture/out" 2>&1; then exit 1; fi
+grep -q '^BLOCKED web-2 ' "$fixture/out"
+rm check-context
+
+# Use a real timeout process group within the runner's isolated job.
+touch cancel-test
+tools/ci/pr.sh --only core > "$fixture/out" 2>&1 &
+runner=$!
+for _ in {1..100}; do
+  if [[ -s $fixture/running ]]; then break; fi
+  sleep 0.1
+done
+kill -TERM "$runner"
+if wait "$runner"; then exit 1; else test "$?" = 130; fi
+read -r timer child scratch < "$fixture/running"
+[[ ! -d $scratch ]]
+for pid in "$timer" "$child"; do
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "Timed job process $pid survived cancellation" >&2
+    exit 1
+  fi
+done
+rm cancel-test
+
 touch fail-web-2
 if tools/ci/pr.sh > "$fixture/out" 2>&1; then exit 1; fi
 grep -Eq '^FAIL web-2 \([0-9]+s\).*--only web-2$' "$fixture/out"

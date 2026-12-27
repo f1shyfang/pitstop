@@ -33,15 +33,28 @@ if (( $# > 1 )); then usage >&2; exit 2; fi
 # dependencies out of the test tree. The clone supplies Git metadata for tests.
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-# Put background jobs in their own process groups so interruption reaches
-# their database cleanup traps before the temporary directory disappears.
-set -m
+# Each asynchronous setsid process becomes a session leader. Job control
+# must stay off so setsid does not fork and change the PID we track.
+set +m
 # shellcheck disable=SC2317 # Invoked by the signal trap.
 interrupt() {
-  trap - INT TERM
+  trap '' INT TERM
   local pid
-  for pid in $(jobs -pr); do kill -TERM -- "-$pid" 2>/dev/null || true; done
-  wait
+  local -a active
+  mapfile -t active < <(jobs -pr)
+  # GNU timeout starts its own process group. Cancel every group in each
+  # owned session, including the database wrapper with its cleanup trap.
+  for pid in "${active[@]}"; do
+    pkill -TERM -s "$pid" || kill -TERM "$pid" 2>/dev/null || true
+  done
+  for pid in "${active[@]}"; do
+    for _ in {1..100}; do
+      if ! pgrep -s "$pid" >/dev/null; then break; fi
+      sleep 0.1
+    done
+    pkill -KILL -s "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
   exit 130
 }
 trap interrupt INT TERM
@@ -63,7 +76,13 @@ require_docker() {
   if [[ $docker_status == unknown ]]; then
     docker_status=unavailable
     local endpoint
-    endpoint=${DOCKER_HOST:-$("${clean[@]}" docker context inspect --format '{{.Endpoints.docker.Host}}')}
+    # A named Docker context takes precedence over DOCKER_HOST. Resolve it
+    # once, then pass only the validated socket to the jobs.
+    if [[ -n ${DOCKER_CONTEXT:-} || -z ${DOCKER_HOST:-} ]]; then
+      endpoint=$("${clean[@]}" "DOCKER_CONTEXT=${DOCKER_CONTEXT:-}" docker context inspect --format '{{.Endpoints.docker.Host}}') || return 1
+    else
+      endpoint=$DOCKER_HOST
+    fi
     if [[ $endpoint != unix://* ]]; then
       echo 'Local Docker socket required for disposable services' >&2
       return 1
@@ -80,19 +99,6 @@ require_docker() {
 
 results=()
 failed=0
-run_check() {
-  local check=$1
-  local -a cmd
-  case "$check" in
-    web-[123]|core|creative-deletion|research|linked-draft|social) cmd=(tools/ci/local-db.sh "$check") ;;
-    parity) cmd=(bash apps/web/scripts/verify-schema-parity-ci.sh) ;;
-    biome|web-types) cmd=(tools/ci/brand-reports.sh "${check#web-}") ;;
-    worker) cmd=(tools/ci/worker.sh) ;;
-    *) cmd=(tools/ci/check.sh "$check") ;;
-  esac
-  # Type generation and static builds validate the app URL even without a DB.
-  "${clean[@]}" RUNNER_TEMP="$scratch/$check" DATABASE_URL=postgres://postgres:postgres@127.0.0.1:1/postgres "${cmd[@]}"
-}
 
 for group in install "${checks[@]}"; do
   read -ra jobs <<< "$group"
@@ -113,17 +119,8 @@ for group in install "${checks[@]}"; do
   pids=()
   for job in "${jobs[@]}"; do
     mkdir "$scratch/$job"
-    (
-      # shellcheck disable=SC2034 # Read by the EXIT trap below.
-      start=$SECONDS
-      # Record elapsed time here. The parent may be waiting on a slower sibling.
-      trap 'echo "$((SECONDS-start))s" > "$scratch/$job/duration"' EXIT
-      if (( ${#jobs[@]} > 1 )); then
-        rsync -a --exclude=.next --exclude='*.tsbuildinfo' ./ "$scratch/$job/src/"
-        cd "$scratch/$job/src"
-      fi
-      run_check "$job"
-    ) > "$scratch/$job/log" 2>&1 &
+    "${clean[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
+      > "$scratch/$job/log" 2>&1 &
     pids+=("$!")
   done
   for i in "${!jobs[@]}"; do

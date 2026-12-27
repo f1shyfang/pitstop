@@ -80,7 +80,7 @@ Inspect the selected runner's configuration before starting it. The dataset work
 
 ### Local PR checks
 
-Run from the repository root with the pinned Node and pnpm versions above, Bash 5, Git, Python 3, rsync and GNU coreutils.
+Run from the repository root with the pinned Node and pnpm versions above, Bash 5, Git, Python 3, rsync, GNU coreutils, `setsid` (util-linux), and `pgrep` and `pkill` (procps).
 
 | Command | Checks |
 | --- | --- |
@@ -90,7 +90,7 @@ Run from the repository root with the pinned Node and pnpm versions above, Bash 
 | `./tools/ci/pr.sh --all` | Standard and native checks plus a cache-only Linux amd64 dataset worker build. |
 | `./tools/ci/pr.sh --only research` | Rerun one check with a fresh install. Use `--help` for check names. |
 
-Database checks need OpenSSL and a local Linux Docker engine with host networking and a Unix socket. The web shards use ephemeral loopback ports. Schema parity requires port 55507. Brand uses PostgreSQL 16 and social uses PostgreSQL 18 on Docker-assigned loopback ports. The core media fixture requires FFmpeg and ImageMagick (`ffmpeg`, `ffprobe`, `identify`, `convert`) in `/usr/bin` or `/bin`. The worker build needs Docker Buildx. Allow space for up to three parallel test copies and the Docker build cache.
+Database checks need OpenSSL and a local Linux Docker engine with host networking and a Unix socket. The runner respects `DOCKER_CONTEXT` before `DOCKER_HOST` and rejects remote endpoints. The web shards use ephemeral loopback ports. Schema parity requires port 55507. Brand uses PostgreSQL 16 and social uses PostgreSQL 18 on Docker-assigned loopback ports. The core media fixture requires FFmpeg and ImageMagick (`ffmpeg`, `ffprobe`, `identify`, `convert`) in `/usr/bin` or `/bin`. The worker build needs Docker Buildx. Allow space for up to three parallel test copies and the Docker build cache.
 
 The runner copies current tracked and non-ignored untracked files into temporary storage, excludes dotenv files except examples, and passes a limited environment. No development database configuration is needed. It removes disposable containers and scratch files on exit. Jobs in each parallel group print their logs together. A failed or blocked check makes the command exit nonzero.
 
