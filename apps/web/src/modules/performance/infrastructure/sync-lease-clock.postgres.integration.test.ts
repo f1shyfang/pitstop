@@ -13,6 +13,11 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import {
+  clockSetupTimeout,
+  clockTestUrl,
+  openClockFixture,
+} from "./performance-clock.test-fixture";
 import type { ProviderPage } from "./provider-adapter";
 import {
   claimSyncBatch,
@@ -61,9 +66,10 @@ const migrationHashes: Record<string, string> = {
     "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
 };
 
-describe.skipIf(!nativeUrl)(
+describe.skipIf(!nativeUrl && !clockTestUrl)(
   "Performance sync lease clocks on guarded native PostgreSQL",
   () => {
+    let canonical: Awaited<ReturnType<typeof openClockFixture>> | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let fixture: ReturnType<typeof postgres> | undefined;
@@ -73,7 +79,7 @@ describe.skipIf(!nativeUrl)(
     let schemaCreated = false;
     let previousScopes: string | undefined;
     let previousToken: string | undefined;
-    const schema = `performance_sync_clock_${randomUUID().replaceAll("-", "")}`;
+    let schema = `performance_sync_clock_${randomUUID().replaceAll("-", "")}`;
     const ownerId = randomUUID();
     const workspaceId = randomUUID();
     const rangeStart = new Date("2026-06-01T00:00:00.000Z");
@@ -101,16 +107,13 @@ describe.skipIf(!nativeUrl)(
       return url;
     }
 
-    beforeAll(async () => {
-      previousDb = performanceSyncClockDbRef.current;
-      previousFetch = globalThis.fetch;
-      previousScopes = process.env.INTERNAL_JOB_SCOPES;
-      previousToken = process.env.INTERNAL_JOB_TOKEN;
-      globalThis.fetch = (async () => {
-        throw new Error(
-          "Unexpected outbound request in Performance sync clock test",
-        );
-      }) as typeof fetch;
+    async function prepareSchema() {
+      if (clockTestUrl) {
+        canonical = await openClockFixture(clockTestUrl, nativeUrl);
+        admin = canonical.client;
+        schema = canonical.namespace;
+        return new URL(clockTestUrl);
+      }
       const url = guardedUrl();
       const expectedOid = Number(
         process.env.SLOWLANE_PERFORMANCE_SYNC_CLOCK_EXPECTED_DATABASE_OID,
@@ -183,6 +186,44 @@ describe.skipIf(!nativeUrl)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
+      return url;
+    }
+
+    async function applyLegacyPrefix(fixture: ReturnType<typeof postgres>) {
+      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
+        const migrationBytes = await readFile(
+          fileURLToPath(
+            new URL(`../../../../drizzle/${name}`, import.meta.url),
+          ),
+        );
+        if (
+          createHash("sha256").update(migrationBytes).digest("hex") !==
+          expectedHash
+        )
+          throw new Error(`Canonical migration hash mismatch: ${name}`);
+        const migration = migrationBytes
+          .toString("utf8")
+          .replaceAll('"public".', `"${schema}".`)
+          .replaceAll(/\bpublic\./g, `"${schema}".`);
+        for (const statement of migration
+          .split(/-->\s*statement-breakpoint/g)
+          .map((part) => part.trim())
+          .filter(Boolean))
+          await fixture.unsafe(statement);
+      }
+    }
+
+    beforeAll(async () => {
+      previousDb = performanceSyncClockDbRef.current;
+      previousFetch = globalThis.fetch;
+      previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      previousToken = process.env.INTERNAL_JOB_TOKEN;
+      globalThis.fetch = (async () => {
+        throw new Error(
+          "Unexpected outbound request in Performance sync clock test",
+        );
+      }) as typeof fetch;
+      const url = await prepareSchema();
       observer = postgres(url.toString(), {
         max: 1,
         prepare: false,
@@ -205,27 +246,7 @@ describe.skipIf(!nativeUrl)(
           lock_timeout: 5_000,
         },
       });
-      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
-        const migrationBytes = await readFile(
-          fileURLToPath(
-            new URL(`../../../../drizzle/${name}`, import.meta.url),
-          ),
-        );
-        if (
-          createHash("sha256").update(migrationBytes).digest("hex") !==
-          expectedHash
-        )
-          throw new Error(`Canonical migration hash mismatch: ${name}`);
-        const migration = migrationBytes
-          .toString("utf8")
-          .replaceAll('"public".', `"${schema}".`)
-          .replaceAll(/\bpublic\./g, `"${schema}".`);
-        for (const statement of migration
-          .split(/-->\s*statement-breakpoint/g)
-          .map((part) => part.trim())
-          .filter(Boolean))
-          await fixture.unsafe(statement);
-      }
+      if (!canonical) await applyLegacyPrefix(fixture);
       serviceClient = postgres(url.toString(), {
         max: 8,
         prepare: false,
@@ -266,7 +287,7 @@ describe.skipIf(!nativeUrl)(
           drizzleSql`insert into identity_memberships(workspace_id,user_id) values(${workspaceId},${ownerId})`,
         );
       });
-    }, 30_000);
+    }, clockSetupTimeout);
 
     afterAll(async () => {
       performanceSyncClockDbRef.current = previousDb ?? null;
@@ -280,7 +301,8 @@ describe.skipIf(!nativeUrl)(
       if (observer) await observer.end();
       if (admin && schemaCreated)
         await admin.unsafe(`drop schema if exists "${schema}" cascade`);
-      if (admin) await admin.end();
+      if (canonical) await canonical.close();
+      else if (admin) await admin.end();
     });
 
     async function seedRun(

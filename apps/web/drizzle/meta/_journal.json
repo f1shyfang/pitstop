@@ -337,6 +337,13 @@
       "when": 1798274497170,
       "tag": "0061_social_generation_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798288048796,
+      "tag": "0062_linkedin_outbound",
+      "breakpoints": true
     }
   ]
 }

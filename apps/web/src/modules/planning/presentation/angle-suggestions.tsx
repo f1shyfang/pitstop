@@ -202,6 +202,11 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     request = usePlanningFetch();
   const requestRef = useRef(request);
   requestRef.current = request;
+  // Archived audiences deny the automatic history read. Recheck membership
+  // without remounting this draft and requesting the same history again.
+  const readHistory = usePlanningFetch("resource-denied");
+  const readHistoryRef = useRef(readHistory);
+  readHistoryRef.current = readHistory;
   const propsRef = useRef(props);
   propsRef.current = props;
   const authRef = useRef(auth);
@@ -317,7 +322,7 @@ function Suggestions({ scope, ...props }: Props & { scope: string }) {
     setHistoryReady(false);
     setError("");
     try {
-      const value = await requestRef.current<{ items: unknown[] }>(
+      const value = await readHistoryRef.current<{ items: unknown[] }>(
         `/api/planning/angle-suggestions?audienceId=${encodeURIComponent(propsRef.current.audienceId)}`,
       );
       if (!currentRef.current() || readFlight.current !== token) return;

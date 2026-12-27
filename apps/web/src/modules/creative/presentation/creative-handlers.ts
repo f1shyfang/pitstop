@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  UnsupportedLanguageOption,
+  UnsupportedWritingLanguage,
+} from "../application/writing-language";
+import {
   CreativeAuthorizationError,
   CreativeConflictError,
   type CreativeIdentityPort,
@@ -20,7 +24,7 @@ const listQuerySchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(24),
     search: z.string().max(200).optional(),
-    cursor: z.string().max(1024).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
     kind: z.enum(["image", "video", "slideshow"]).optional(),
     formatKey: z.string().max(120).optional(),
   })
@@ -45,25 +49,19 @@ function jsonError(message: string, status: number) {
   return errorResponse(code, message, status);
 }
 
-function decodeCursor(
-  value: string | undefined,
-): { createdAt: string; id: string } | undefined {
-  if (!value) return undefined;
+const creativeCursor = z.strictObject({
+  // Keep PostgreSQL microseconds intact and accept previous JS Date cursors.
+  createdAt: z
+    .union([z.iso.datetime({ precision: 3 }), z.iso.datetime({ precision: 6 })])
+    .refine((value) => !value.startsWith("0000-")),
+  id: z.guid(),
+});
+
+function decodeCursor(value: string) {
   try {
-    const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
-    ) as { createdAt?: unknown; id?: unknown };
-    if (
-      typeof parsed.createdAt !== "string" ||
-      !Number.isFinite(Date.parse(parsed.createdAt)) ||
-      typeof parsed.id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(parsed.id)
-    )
-      return undefined;
-    return {
-      createdAt: new Date(parsed.createdAt).toISOString(),
-      id: parsed.id,
-    };
+    const bytes = Buffer.from(value, "base64url");
+    if (bytes.toString("base64url") !== value) return undefined;
+    return creativeCursor.parse(JSON.parse(bytes.toString("utf8")));
   } catch {
     return undefined;
   }
@@ -245,6 +243,15 @@ export function createCreativeCollectionHandlers(dependencies: {
   };
 }
 
+const initialVariantSchema = createVariantSchema.safeExtend({
+  creative: createCreativeSchema.safeExtend({
+    origin: z
+      .strictObject({ source: z.literal("studio") })
+      .default({ source: "studio" }),
+  }),
+  parentVariantId: z.never().optional(),
+});
+
 export function createCreativeVariantHandler(dependencies: {
   identity: CreativeIdentityPort;
   service: ReturnType<
@@ -271,7 +278,7 @@ export function createCreativeVariantHandler(dependencies: {
     },
     async POST(
       request: Request,
-      context: { params: Promise<{ creativeId: string }> },
+      context?: { params: Promise<{ creativeId: string }> },
     ) {
       try {
         dependencies.identity.guardMutation(request);
@@ -292,6 +299,36 @@ export function createCreativeVariantHandler(dependencies: {
             : "Invalid JSON body.",
           400,
         );
+      }
+      // First saves are one mutation so a rejected language or stale source
+      // cannot leave an empty creative or its audit event in the Library.
+      if (!context) {
+        const parsed = initialVariantSchema.safeParse(body);
+        if (!parsed.success) return jsonError("Invalid initial draft.", 400);
+        const { creative: parent, ...draft } = parsed.data;
+        try {
+          const result = await dependencies.identity.withWorkspaceMutation(
+            request,
+            "member",
+            async (principal, tx) => {
+              const creative = await dependencies.service.createCreative(
+                tx,
+                principal,
+                parent,
+              );
+              const variant = await dependencies.service.createVariant(
+                tx,
+                principal,
+                creative.id,
+                draft,
+              );
+              return { creative, variant };
+            },
+          );
+          return successResponse(result, 201);
+        } catch (error) {
+          return mapError(error, dependencies.logError);
+        }
       }
       const parsed = createVariantSchema.safeParse(body);
       if (!parsed.success) return jsonError("Invalid variant draft.", 400);
@@ -319,6 +356,11 @@ export function createCreativeVariantHandler(dependencies: {
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const sharedError = sharedIdentityErrorResponse(error);
   if (sharedError) return sharedError;
+  if (
+    error instanceof UnsupportedWritingLanguage ||
+    error instanceof UnsupportedLanguageOption
+  )
+    return jsonError(error.message, 400);
   if (error instanceof CreativeAuthorizationError)
     return errorResponse("FORBIDDEN", "Workspace access denied.", 403);
   if (error instanceof CreativeNotFoundError)

@@ -12,6 +12,10 @@ import {
 import { POST as jobs } from "@/app/api/performance/jobs/route";
 import { GET as readPlanning } from "@/app/api/planning/[...segments]/route";
 import { GET as analytics } from "@/app/api/workspaces/[workspaceId]/performance/analytics/route";
+import { PUT as changeConsent } from "@/app/api/workspaces/[workspaceId]/performance/consent/route";
+import { POST as importAdjustments } from "@/app/api/workspaces/[workspaceId]/performance/conversions/adjustments/import/route";
+import { POST as importConversions } from "@/app/api/workspaces/[workspaceId]/performance/conversions/import/route";
+import { GET as listConversions } from "@/app/api/workspaces/[workspaceId]/performance/conversions/route";
 import { PATCH as acceptDecision } from "@/app/api/workspaces/[workspaceId]/performance/decisions/[id]/route";
 import {
   GET as listDecisions,
@@ -25,6 +29,7 @@ import {
 } from "@/app/api/workspaces/[workspaceId]/performance/sources/route";
 import { GET as readSync } from "@/app/api/workspaces/[workspaceId]/performance/sync/[id]/route";
 import { POST as syncSource } from "@/app/api/workspaces/[workspaceId]/performance/sync/route";
+import { POST as importTouchpoints } from "@/app/api/workspaces/[workspaceId]/performance/touchpoints/import/route";
 import type { Actor } from "@/lib/auth/actor";
 import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
@@ -35,9 +40,11 @@ import {
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import { acceptRecommendation } from "@/modules/planning/application/accept-recommendation";
 import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
+import { signSourceImport } from "../domain/source-import-signature";
 import {
   defaultPerformanceConnections,
   performanceJobAuthority,
+  runPerformanceJobsCli,
 } from "../presentation/jobs";
 import { performancePlanningHandoff } from "./planning-adapter";
 import {
@@ -275,6 +282,268 @@ describe.skipIf(!url)(
       };
       return () => calls;
     }
+    it("binds signed clicks to a published revision on the configured channel and attributes a refunded purchase", async ({
+      onTestFinished,
+    }) => {
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const { sourceId, accountId } = await configured();
+      const { workspaceId, actor } = owner;
+      const namespace = randomUUID();
+      const secret = Buffer.alloc(32, 37);
+      const token = randomUUID();
+      const now = Date.now() - 60_000;
+      const at = (offset: number) => new Date(now + offset).toISOString();
+      const q = h.client;
+      await q`UPDATE performance_sources SET token_namespace_id=${namespace} WHERE workspace_id=${workspaceId} AND id=${sourceId}`;
+      async function placement(
+        channel: string,
+        state: string,
+        approved = true,
+      ) {
+        const id = randomUUID();
+        await q`INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,created_by,approved_digest,created_at,updated_at)
+          VALUES (${id},${workspaceId},${randomUUID()},repeat('a',64),${state},${actor.userId},repeat('b',64),${at(-605100000)},${at(-7 * 86400000)})`;
+        await q`INSERT INTO publishing_placement_snapshots(
+          workspace_id,placement_id,revision,creative_version_id,media_id,media_sha256,media_bytes,
+          media_content_type,account_id,mode,caption,audience,disclosures,disclosure_policy_revision,
+          source_revision,provider_options,scheduled_at,time_zone,chosen_offset,snapshot_digest,created_at)
+          VALUES (${workspaceId},${id},1,${randomUUID()},${randomUUID()},repeat('c',64),10,'video/mp4',
+            ${channel},'youtube_shorts','Controlled','public','[]'::jsonb,1,1,'{}'::jsonb,${at(-604900000)},'UTC','+00:00',repeat('b',64),${at(-605100000)})`;
+        if (approved)
+          await q`INSERT INTO publishing_reviews(workspace_id,placement_id,revision,reviewer_id,approved_digest,created_at)
+        VALUES(${workspaceId},${id},1,${actor.userId},repeat('b',64),${at(-605000000)})`;
+        return id;
+      }
+      const published = await placement(accountId, "published");
+      const unrelated = await placement(
+        (await account()).accountId,
+        "published",
+      );
+      const scheduled = await placement(accountId, "scheduled");
+      vi.stubEnv(
+        "PERFORMANCE_SOURCE_IMPORT_GRANTS",
+        JSON.stringify([
+          {
+            sourceId,
+            workspaceId,
+            initiatorUserId: actor.userId,
+            tokenNamespaceId: namespace,
+            enabled: true,
+            operations: ["conversions", "adjustments", "touchpoints"],
+            secret: secret.toString("hex"),
+          },
+        ]),
+      );
+      vi.stubEnv(
+        "PERFORMANCE_LINKAGE_HMAC_KEY",
+        "controlled-linkage-key".repeat(2),
+      );
+      function signed(
+        path: string,
+        items: unknown[],
+        coverage?: unknown[],
+        timestamp = String(Date.now()),
+      ) {
+        const pathname = `/api/workspaces/${workspaceId}/performance/${path}/import`;
+        const nonce = randomUUID(),
+          idempotencyKey = randomUUID();
+        const body = JSON.stringify({ sourceId, items, coverage });
+        const signature = signSourceImport(secret, {
+          sourceId,
+          method: "POST",
+          pathname,
+          timestamp,
+          nonce,
+          requestHash: createHash("sha256").update(body).digest("hex"),
+          idempotencyKey,
+        });
+        return new Request(`https://slowlane.invalid${pathname}`, {
+          method: "POST",
+          body,
+          headers: {
+            authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+            "content-type": "application/json",
+            "idempotency-key": idempotencyKey,
+            "x-performance-source-id": sourceId,
+            "x-performance-timestamp": timestamp,
+            "x-performance-nonce": nonce,
+            "x-performance-signature": signature,
+          },
+        });
+      }
+      const click = {
+        sourceEventId: "click",
+        revision: 1,
+        clickedAt: at(-7 * 86400000),
+        placementId: published,
+        token,
+      };
+      const coverage = [
+        {
+          token,
+          start: click.clickedAt,
+          end: at(0),
+          closedThrough: at(0),
+          complete: true,
+        },
+      ];
+      const sendClick = (r: Request) => importTouchpoints(r, route());
+      const request = signed("touchpoints", [click], coverage);
+      expect((await sendClick(request.clone())).status).toBe(403);
+      await payload(
+        await changeConsent(req("consent", "PUT", { enabled: true }), route()),
+      );
+      expect(
+        (
+          await sendClick(
+            signed("touchpoints", [click], coverage, String(now - 300000)),
+          )
+        ).status,
+      ).toBe(401);
+      const unreviewed = await placement(accountId, "published", false);
+      expect(
+        (
+          await sendClick(
+            signed(
+              "touchpoints",
+              [{ ...click, clickedAt: at(-604900001) }],
+              coverage,
+            ),
+          )
+        ).status,
+      ).toBe(404);
+      // This click is after the scheduled time but just before the worker
+      // observes a public result. Do not truncate that boundary to milliseconds.
+      const delayed = await placement(accountId, "published");
+      await q`UPDATE publishing_placements SET updated_at=updated_at + interval '1 microsecond' WHERE id=${delayed}`;
+      for (const placementId of [
+        delayed,
+        scheduled,
+        unrelated,
+        unreviewed,
+        randomUUID(),
+      ]) {
+        const batch = signed(
+          "touchpoints",
+          [click, { ...click, sourceEventId: "invalid", placementId }],
+          coverage,
+        );
+        expect((await sendClick(batch)).status).toBe(404);
+      }
+      expect(
+        await q`SELECT nonce FROM performance_source_import_nonces WHERE workspace_id=${workspaceId}`,
+      ).toHaveLength(0);
+      const receipt = await payload(await sendClick(request.clone()));
+      expect(receipt).toEqual({ accepted: 1, coverageSegments: 1 });
+      expect(await payload(await sendClick(request.clone()))).toEqual(receipt);
+      await payload(
+        await importConversions(
+          signed("conversions", [
+            {
+              sourceEventId: "order",
+              revision: 1,
+              type: "purchase",
+              amountMinor: "350",
+              currency: "USD",
+              occurredAt: at(0),
+              token,
+            },
+          ]),
+          route(),
+        ),
+      );
+      const refund = signed("conversions/adjustments", [
+        {
+          sourceEventId: "refund",
+          conversionSourceEventId: "order",
+          revision: 1,
+          amountMinor: "-50",
+          currency: "USD",
+          reason: "refund",
+        },
+      ]);
+      const adjusted = await payload(
+        await importAdjustments(refund.clone(), route()),
+      );
+      expect(adjusted.accepted).toBe(1);
+      expect(await payload(await importAdjustments(refund, route()))).toEqual(
+        adjusted,
+      );
+      const [job] =
+        await q`SELECT id FROM performance_attribution_jobs WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`;
+      const result = await runPerformanceJobsCli();
+      expect(result.outcomes).toContainEqual({
+        runId: job.id,
+        status: "attributed",
+      });
+      expect(
+        await q`SELECT t.placement_id FROM performance_attribution_heads h
+        JOIN performance_attribution_results r ON r.id=h.result_id AND r.workspace_id=h.workspace_id
+        JOIN performance_touchpoints t ON t.id=r.touchpoint_id AND t.workspace_id=r.workspace_id
+        WHERE h.workspace_id=${workspaceId} AND h.source_id=${sourceId}`,
+      ).toEqual([{ placement_id: published }]);
+      const orders = await payload(
+        await listConversions(
+          req(`conversions?from=${at(-1)}&to=${at(1)}`),
+          route(),
+        ),
+      );
+      expect(orders).toMatchObject([
+        {
+          source_event_id: "order",
+          adjustment_minor: "-50",
+          net_amount_minor: "300",
+          attribution_state: "attributed",
+        },
+      ]);
+      // A late click invalidates prior coverage, even after the worker runs.
+      const later = { ...click, sourceEventId: "later", clickedAt: at(-1) };
+      await payload(await sendClick(signed("touchpoints", [later], [])));
+      expect(
+        await payload(
+          await listConversions(
+            req(`conversions?from=${at(-1)}&to=${at(1)}`),
+            route(),
+          ),
+        ),
+      ).toMatchObject([{ attribution_state: "unknown_history" }]);
+      expect((await runPerformanceJobsCli()).outcomes).toContainEqual({
+        runId: job.id,
+        status: "unknown_history",
+      });
+      // New coverage from the source is required to close the window again.
+      await payload(await sendClick(signed("touchpoints", [], coverage)));
+      expect((await runPerformanceJobsCli()).outcomes).toContainEqual({
+        runId: job.id,
+        status: "attributed",
+      });
+      expect(
+        await q`SELECT t.source_event_id FROM performance_attribution_heads h
+        JOIN performance_attribution_results r ON r.id=h.result_id AND r.workspace_id=h.workspace_id
+        JOIN performance_touchpoints t ON t.id=r.touchpoint_id AND t.workspace_id=r.workspace_id
+        WHERE h.workspace_id=${workspaceId} AND h.source_id=${sourceId}`,
+      ).toEqual([{ source_event_id: "later" }]);
+      await q`UPDATE publishing_placements SET current_revision=2 WHERE id=${published}`;
+      expect((await sendClick(request.clone())).status).toBe(404);
+      await q`UPDATE publishing_placements SET current_revision=1 WHERE id=${published}`;
+      await q`UPDATE publishing_accounts SET revision=revision+1 WHERE id=${accountId}`;
+      expect((await sendClick(request.clone())).status).toBe(404);
+      expect(
+        (await sendClick(signed("touchpoints", [], coverage))).status,
+      ).toBe(404);
+      await payload(
+        await changeConsent(req("consent", "PUT", { enabled: false }), route()),
+      );
+      await runPerformanceJobsCli();
+      expect(
+        await q`SELECT id FROM performance_touchpoints WHERE workspace_id=${workspaceId}`,
+      ).toHaveLength(0);
+      expect(
+        await q`SELECT id FROM performance_attribution_results WHERE workspace_id=${workspaceId} AND (state<>'disabled' OR touchpoint_id IS NOT NULL)`,
+      ).toHaveLength(0);
+    });
     it("actual source→queue→default fetch→configured revisions/coverage across Pacific DST", async () => {
       const x = await configured(),
         run = await queued(x.sourceId),
@@ -495,7 +764,7 @@ describe.skipIf(!url)(
       });
     });
 
-    it("opens and reloads the one Planning draft from a genuine accepted learning", async () => {
+    it("opens and reloads one Planning draft after concurrent acceptance of a learning", async () => {
       const { learning, firstCohort } = await cohortLearning(false);
       expect(learning).toMatchObject({
         status: "ready",
@@ -512,8 +781,14 @@ describe.skipIf(!url)(
       expect(decision.state).toBe("proposed");
       const path = `decisions/${decision.id}`;
       const command = { expectedVersion: decision.version, state: "accepted" };
+      const accept = () =>
+        acceptDecision(req(path, "PATCH", command), route(decision.id));
+      const attempts = await Promise.all([accept(), accept()]);
+      expect(attempts.map((response) => response.status).sort()).toEqual([
+        200, 409,
+      ]);
       const accepted = await payload(
-        await acceptDecision(req(path, "PATCH", command), route(decision.id)),
+        attempts[0].ok ? attempts[0] : attempts[1],
       );
       const receipts = await h.client`
         SELECT r.id,r.campaign_id,o.evidence_hash
@@ -556,10 +831,7 @@ describe.skipIf(!url)(
         await payload(await readPlanning(new Request(campaignUrl))),
       ).toEqual(campaign);
 
-      const repeated = await acceptDecision(
-        req(path, "PATCH", command),
-        route(decision.id),
-      );
+      const repeated = await accept();
       expect(repeated.status).toBe(409);
       const [counts] = await h.client`
         SELECT
@@ -581,6 +853,94 @@ describe.skipIf(!url)(
       ).toBe(404);
       expect((await readPlanning(new Request(campaignUrl))).status).toBe(404);
     }, 120000);
+
+    async function expectExpiryWhileSaving(
+      expiry: "learning" | "coverage",
+      handoff: () => Promise<Response>,
+    ) {
+      // Age only one input, so each expiry check is exercised independently.
+      if (expiry === "coverage")
+        await h.client`UPDATE performance_coverage_segments
+          SET verified_at=clock_timestamp()-interval '23 hours'
+          WHERE workspace_id=${owner.workspaceId} AND metric='impressions'`;
+      else
+        await h.client`UPDATE performance_learnings
+          SET computed_at=clock_timestamp()-interval '23 hours'
+          WHERE workspace_id=${owner.workspaceId}`;
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now");
+      const original = performancePlanningHandoff.acceptRecommendation;
+      const adapter = vi
+        .spyOn(performancePlanningHandoff, "acceptRecommendation")
+        .mockImplementationOnce(async (input) => {
+          const created = await original(input);
+          clock.mockReturnValue(now + 2 * 60 * 60 * 1000);
+          return created;
+        });
+      try {
+        expect((await handoff()).status).toBe(409);
+        expect(adapter).toHaveBeenCalledOnce();
+        expect(adapter).toHaveResolvedWith({
+          acknowledgmentId: expect.any(String),
+          replayed: false,
+        });
+      } finally {
+        adapter.mockRestore();
+        clock.mockRestore();
+      }
+    }
+
+    it.each(["learning", "coverage"] as const)(
+      "rolls back initial acceptance if %s expires while Planning saves the draft",
+      async (expiry) => {
+        const { learning } = await cohortLearning(false);
+        const decision = await payload(
+          await proposeDecision(
+            req("decisions", "POST", { learningId: learning.id }),
+            route(),
+          ),
+        );
+        await expectExpiryWhileSaving(expiry, () =>
+          acceptDecision(
+            req(`decisions/${decision.id}`, "PATCH", {
+              expectedVersion: decision.version,
+              state: "accepted",
+            }),
+            route(decision.id),
+          ),
+        );
+        expect(
+          await payload(await listDecisions(req("decisions"), route())),
+        ).toEqual([
+          expect.objectContaining({
+            id: decision.id,
+            state: "proposed",
+            version: decision.version,
+            planningCampaignId: null,
+          }),
+        ]);
+        const [effects] = await h.client`
+          SELECT
+            (SELECT count(*)::int FROM performance_handoff_outbox WHERE workspace_id=${owner.workspaceId}) AS outbox,
+            (SELECT count(*)::int FROM planning_recommendation_receipts WHERE workspace_id=${owner.workspaceId}) AS receipts,
+            (SELECT count(*)::int FROM planning_campaigns WHERE workspace_id=${owner.workspaceId}) AS campaigns,
+            (SELECT count(*)::int FROM identity_audit_events WHERE workspace_id=${owner.workspaceId}
+              AND action IN ('planning.campaign.created', 'performance.decision.transitioned')) AS audits,
+            used::text, held::text
+          FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='planning.campaigns'
+        `;
+        expect(effects).toEqual({
+          outbox: 0,
+          receipts: 0,
+          campaigns: 0,
+          audits: 0,
+          used: "0",
+          held: "0",
+        });
+      },
+      120_000,
+    );
+
     // Only the pending persistence boundary is controlled. Current acceptance
     // itself creates the draft and acknowledgement atomically (covered above).
     async function pendingDecision() {
@@ -719,6 +1079,141 @@ describe.skipIf(!url)(
         used: "1",
       });
     }, 120_000);
+    it("reconciles only an existing exact Planning receipt after worker interruption", async () => {
+      const { decision, read, resume, effects } = await pendingDecision();
+      const { workspaceId } = owner;
+      const run = () => runPerformanceJobsCli();
+      const runId = `handoff:${decision.id}`;
+      const journal = () =>
+        h.client`SELECT status, acknowledgment_id,attempts FROM performance_handoff_outbox WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+      const original = (await read()).handoffRecovery.review;
+      await run();
+      expect(await effects()).toEqual({ receipts: 0, campaigns: 0, used: "0" });
+      expect((await read()).handoffRecovery.review).toBe(original);
+      const delivered = await payload(await resume(original));
+      const [receipt] = await journal();
+      expect(receipt.acknowledgment_id).toEqual(expect.any(String));
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await tx`UPDATE performance_handoff_outbox SET status='running',attempts=1,lease_until=clock_timestamp()+interval '1 hour',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+      });
+      const pending = [
+        { status: "running", attempts: 1, acknowledgment_id: null },
+      ];
+      await run();
+      expect(await journal()).toEqual(pending);
+      await h.client`UPDATE performance_handoff_outbox SET lease_until=clock_timestamp()-interval '1 second',payload=payload||'{"extra":true}'::jsonb WHERE workspace_id=${workspaceId}`;
+      await run();
+      expect(await journal()).toEqual(pending);
+      await h.client`UPDATE performance_handoff_outbox SET payload=payload-'extra' WHERE workspace_id=${workspaceId}`;
+      const staleReview = (await read()).handoffRecovery.review;
+      // Suppress the second update to prove the first write rolls back.
+      await h.client`CREATE FUNCTION skip_handoff_write() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RETURN NULL; END $$`;
+      await h.client`CREATE TRIGGER skip_handoff_write BEFORE UPDATE ON performance_decisions
+        FOR EACH ROW EXECUTE FUNCTION skip_handoff_write()`;
+      try {
+        expect((await run()).outcomes).toContainEqual({
+          runId,
+          status: "failed",
+          error: "handoff_repair_incomplete",
+        });
+        expect(await journal()).toEqual(pending);
+      } finally {
+        await h.client`DROP TRIGGER skip_handoff_write ON performance_decisions`;
+        await h.client`DROP FUNCTION skip_handoff_write()`;
+      }
+      const workers = await Promise.all([run(), run()]);
+      expect(
+        workers
+          .flatMap((x) => x.outcomes)
+          .filter((x) => x.runId === runId && x.status === "acknowledged"),
+      ).toHaveLength(1);
+      expect(await journal()).toEqual([{ ...receipt, attempts: 1 }]);
+      expect((await resume(staleReview, 4)).status).toBe(409);
+      expect(await read()).toMatchObject({
+        state: "handed_off",
+        version: 5,
+        planningCampaignId: delivered.planningCampaignId,
+      });
+      await run();
+      expect(await effects()).toEqual({ receipts: 1, campaigns: 1, used: "1" });
+      expect(
+        await h.client`SELECT actor_kind,actor_user_id FROM identity_audit_events WHERE workspace_id=${workspaceId} AND target_id=${decision.id} AND action='performance.decision.reconciled'`,
+      ).toEqual([{ actor_kind: "system", actor_user_id: null }]);
+    }, 120000);
+
+    it.each([
+      "revoked",
+      "owner",
+      "hash",
+      "authorization",
+      "competitor",
+    ] as const)(
+      "leaves the acknowledgment pending when the %s check fails",
+      async (reason) => {
+        const { decision, read, resume, effects } = await pendingDecision();
+        const { workspaceId } = owner;
+        await payload(await resume((await read()).handoffRecovery.review));
+        const q = h.client;
+        await q`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await q`UPDATE performance_handoff_outbox SET status='queued',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+        if (reason === "revoked")
+          await q`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${workspaceId}`;
+        if (reason === "owner") {
+          const next = await h.ownerFixture();
+          await q`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${next.actor.userId})`;
+          await q`UPDATE identity_workspaces SET owner_user_id=${next.actor.userId} WHERE id=${workspaceId}`;
+        }
+        if (reason === "authorization")
+          await q`UPDATE identity_workspaces SET version=version+1 WHERE id=${workspaceId}`;
+        if (reason === "hash")
+          await q`UPDATE planning_recommendation_receipts SET input_hash=repeat('e',64) WHERE workspace_id=${workspaceId}`;
+        if (reason === "competitor")
+          await q`INSERT INTO planning_recommendation_receipts(workspace_id,request_key,input_hash,recommendation_id,source_version,campaign_id)
+            SELECT workspace_id,gen_random_uuid(),input_hash,recommendation_id,source_version,campaign_id FROM planning_recommendation_receipts WHERE workspace_id=${workspaceId}`;
+        const before = await effects();
+        await runPerformanceJobsCli();
+        expect(
+          await q`SELECT d.state,d.version,o.status,o.acknowledgment_id FROM performance_decisions d
+          JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+          WHERE d.workspace_id=${workspaceId} AND d.id=${decision.id}`,
+        ).toEqual([
+          {
+            state: "accepted",
+            version: 4,
+            status: "queued",
+            acknowledgment_id: null,
+          },
+        ]);
+        expect(await effects()).toEqual(before);
+      },
+      120000,
+    );
+
+    it("restores the historical link after a correction without reusing stale evidence", async () => {
+      const { decision, read, resume, effects } = await pendingDecision();
+      const { workspaceId } = owner;
+      const delivered = await payload(
+        await resume((await read()).handoffRecovery.review),
+      );
+      await h.client.begin(async (tx) => {
+        await tx`UPDATE performance_decisions SET state='accepted',version=4 WHERE workspace_id=${workspaceId} AND id=${decision.id}`;
+        await tx`UPDATE performance_handoff_outbox SET status='queued',acknowledgment_id=NULL WHERE workspace_id=${workspaceId} AND decision_id=${decision.id}`;
+        // The correction changes freshness, preserving the original evidence
+        // hash, recommendation command and already committed Planning receipt.
+        await tx`UPDATE performance_learnings SET status='stale',evidence_epoch=evidence_epoch+1 WHERE workspace_id=${workspaceId}`;
+      });
+      expect((await read()).handoffRecovery).toBeFalsy();
+      await runPerformanceJobsCli();
+      expect(await read()).toMatchObject({
+        state: "handed_off",
+        learning_status: "stale",
+        planningCampaignId: delivered.planningCampaignId,
+      });
+      expect(await effects()).toEqual({ receipts: 1, campaigns: 1, used: "1" });
+    }, 120000);
+
     it("guards the pending handoff against lease, command, version and evidence changes", async () => {
       const { read, resume, decision, learning, effects, draft } =
         await pendingDecision();
@@ -823,39 +1318,27 @@ describe.skipIf(!url)(
         used: "0",
       });
     }, 120_000);
-    it("rolls back an in-flight pending draft if its evidence expires while Planning is saving", async () => {
-      const { read, resume, effects } = await pendingDecision();
-      const review = (await read()).handoffRecovery.review;
-      const now = Date.now();
-      const clock = vi.spyOn(Date, "now");
-      const original = performancePlanningHandoff.acceptRecommendation;
-      const adapter = vi
-        .spyOn(performancePlanningHandoff, "acceptRecommendation")
-        .mockImplementationOnce(async (input) => {
-          const created = await original(input);
-          clock.mockReturnValue(now + 25 * 60 * 60 * 1000);
-          return created;
+    it.each(["learning", "coverage"] as const)(
+      "rolls back a pending draft if %s expires while Planning is saving",
+      async (expiry) => {
+        const { read, resume, effects } = await pendingDecision();
+        const review = (await read()).handoffRecovery.review;
+        await expectExpiryWhileSaving(expiry, () => resume(review));
+        expect(await effects()).toMatchObject({
+          receipts: 0,
+          campaigns: 0,
+          used: "0",
         });
-      try {
-        expect((await resume(review)).status).toBe(409);
-        expect(adapter).toHaveBeenCalledOnce();
-      } finally {
-        adapter.mockRestore();
-        clock.mockRestore();
-      }
-      expect(await effects()).toMatchObject({
-        receipts: 0,
-        campaigns: 0,
-        used: "0",
-      });
-      expect((await read()).handoffRecovery.review).toBe(review);
-      expect((await resume(review)).status).toBe(200);
-      expect(await effects()).toMatchObject({
-        receipts: 1,
-        campaigns: 1,
-        used: "1",
-      });
-    }, 120_000);
+        expect((await read()).handoffRecovery.review).toBe(review);
+        expect((await resume(review)).status).toBe(200);
+        expect(await effects()).toMatchObject({
+          receipts: 1,
+          campaigns: 1,
+          used: "1",
+        });
+      },
+      120_000,
+    );
     it("requires fresh owner authority for a pending draft including the same workspace member", async () => {
       const { read, resume, effects } = await pendingDecision();
       const review = (await read()).handoffRecovery.review;

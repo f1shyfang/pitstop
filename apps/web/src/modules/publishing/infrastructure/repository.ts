@@ -952,49 +952,87 @@ export class PublishingRepository {
       .where(eq(publishingPolicies.workspaceId, this.workspaceId));
   }
 
-  async savePolicy(input: {
-    accountId: string;
-    mode: string;
-    automationEnabled: boolean;
-    dailyLimit: number;
-    timeZone: string;
-  }) {
+  // Planning preferences and Publishing policy changes use the same lock
+  // order. Read the capability projection only after both locks are held.
+  async lockPolicyAccount(accountId: string, includeCredential = true) {
     const [account] = await this.tx
-      .select({ id: publishingAccounts.id })
+      .select({ credentialId: publishingAccounts.credentialId })
       .from(publishingAccounts)
       .where(
         and(
           eq(publishingAccounts.workspaceId, this.workspaceId),
-          eq(publishingAccounts.id, input.accountId),
+          eq(publishingAccounts.id, accountId),
         ),
       )
-      .limit(1);
-    if (!account) throw new Error("Account not found.");
-    const [policy] = await this.tx
-      .insert(publishingPolicies)
-      .values({
-        workspaceId: this.workspaceId,
-        accountId: input.accountId,
-        mode: input.mode,
-        automationEnabled: input.automationEnabled,
-        dailyLimit: input.dailyLimit,
-        timeZone: input.timeZone,
-      })
-      .onConflictDoUpdate({
-        target: [
-          publishingPolicies.workspaceId,
-          publishingPolicies.accountId,
-          publishingPolicies.mode,
-        ],
-        set: {
-          automationEnabled: input.automationEnabled,
-          dailyLimit: input.dailyLimit,
-          timeZone: input.timeZone,
-          revision: sql`${publishingPolicies.revision} + 1`,
-        },
-      })
-      .returning({ revision: publishingPolicies.revision });
-    if (!policy) throw new Error("Publishing policy was not persisted.");
+      .for("update");
+    if (!account) return false;
+    if (includeCredential && account.credentialId)
+      await this.tx
+        .select({ id: publishingCredentialVault.id })
+        .from(publishingCredentialVault)
+        .where(
+          and(
+            eq(publishingCredentialVault.workspaceId, this.workspaceId),
+            eq(publishingCredentialVault.id, account.credentialId),
+          ),
+        )
+        .for("update");
+    return true;
+  }
+
+  async getPolicyAccount(accountId: string) {
+    const [account] = await this.accountRows().where(
+      and(
+        eq(publishingAccounts.workspaceId, this.workspaceId),
+        eq(publishingAccounts.id, accountId),
+      ),
+    );
+    return account;
+  }
+
+  async savePolicy(input: {
+    accountId: string;
+    mode: string;
+    expectedRevision: number;
+    automationEnabled: boolean;
+    dailyLimit: number;
+    timeZone: string;
+  }) {
+    const { accountId, mode, expectedRevision, ...values } = input;
+    const returning = { revision: publishingPolicies.revision };
+    const [policy] =
+      expectedRevision === 0
+        ? await this.tx
+            .insert(publishingPolicies)
+            .values({
+              workspaceId: this.workspaceId,
+              accountId,
+              mode,
+              ...values,
+            })
+            .onConflictDoNothing()
+            .returning(returning)
+        : await this.tx
+            .update(publishingPolicies)
+            .set({
+              ...values,
+              revision: sql`${publishingPolicies.revision} + 1`,
+              updatedAt: sql`clock_timestamp()`,
+            })
+            .where(
+              and(
+                eq(publishingPolicies.workspaceId, this.workspaceId),
+                eq(publishingPolicies.accountId, accountId),
+                eq(publishingPolicies.mode, mode),
+                eq(publishingPolicies.revision, expectedRevision),
+              ),
+            )
+            .returning(returning);
+    if (!policy)
+      throw new PublishingError(
+        "CONFLICT",
+        "The publishing policy changed. Reload and review the current revision.",
+      );
     return policy;
   }
 }

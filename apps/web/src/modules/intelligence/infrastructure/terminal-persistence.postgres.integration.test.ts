@@ -34,6 +34,7 @@ import {
 } from "@/lib/jobs/service";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
 import { userId } from "@/modules/identity/domain/ids";
+import { assertCreativeDeletionTestTarget } from "@/test/creative-deletion-native-target";
 import type { ResearchType } from "../application/research";
 import type { ResearchProviderPorts } from "../application/research-worker";
 import {
@@ -141,7 +142,33 @@ const authorityWasSupplied = environmentNames.some(
 const nativeEnabled =
   process.env[optInEnv] === "root-approved-local-only" &&
   Boolean(process.env[rootPreflightEnv]);
-const nativeSuite = describe.skipIf(!nativeEnabled && !authorityWasSupplied);
+// Modern CI owns one migrated schema. Keep the original dedicated database
+// grant and its conditional database teardown strictly separate.
+const schemaUrl = process.env.INTELLIGENCE_TERMINAL_SCHEMA_TEST_DATABASE_URL;
+if (
+  schemaUrl !== undefined &&
+  (authorityWasSupplied ||
+    !schemaUrl ||
+    process.env.TEST_DATABASE_URL !== undefined ||
+    process.env.TEST_DATABASE_URL_UNPOOLED !== undefined)
+)
+  throw new Error("intelligence_terminal_ambiguous_authority");
+if (schemaUrl) assertCreativeDeletionTestTarget(schemaUrl);
+let isolated:
+  | {
+      url: string;
+      namespace: string;
+      database: string;
+      role: string;
+      oid: string;
+    }
+  | undefined;
+let schemaFixture:
+  | import("./pilot-research-protocol.test-fixture").ResearchFixture
+  | undefined;
+const nativeSuite = describe.skipIf(
+  !nativeEnabled && !authorityWasSupplied && !schemaUrl,
+);
 
 const canonicalMigrations = [
   [
@@ -1391,7 +1418,7 @@ function validateAuthorityEnvironment(): {
   };
 }
 
-function installExternalIoRestrictions() {
+function installExternalIoRestrictions(allowedPort = targetPort) {
   const restrictions: Array<{
     target: object;
     key: PropertyKey;
@@ -1508,7 +1535,7 @@ function installExternalIoRestrictions() {
           : { port: first as number, host: args[1] as string | undefined };
       if (
         (options.host ?? options.hostname) !== targetHost ||
-        Number(options.port) !== targetPort ||
+        Number(options.port) !== allowedPort ||
         options.path !== undefined ||
         options.socketPath !== undefined ||
         options.lookup !== undefined
@@ -1556,10 +1583,13 @@ function appName(purpose: string) {
 
 function makeNativeClient(applicationName: string, databaseName = targetName) {
   assertTime(`connect:${applicationName}`);
-  const url = exactTargetUrl();
+  const url = isolated ? new URL(isolated.url) : exactTargetUrl();
   if (databaseName !== targetName && databaseName !== "postgres")
     throw new Error("intelligence_terminal_maintenance_database_rejected");
-  url.pathname = `/${databaseName}`;
+  if (isolated) {
+    if (databaseName !== targetName)
+      throw new Error("intelligence_terminal_schema_maintenance_rejected");
+  } else url.pathname = `/${databaseName}`;
   const dispatchDeadline = cleanupMode
     ? cleanupDeadline
     : Math.min(suiteDeadline, caseDeadline);
@@ -1574,6 +1604,7 @@ function makeNativeClient(applicationName: string, databaseName = targetName) {
     onnotice: () => {},
     connection: {
       application_name: applicationName,
+      ...(isolated ? { search_path: isolated.namespace } : {}),
       statement_timeout: Math.max(1, Math.min(statementLimitMs, remainingMs)),
       lock_timeout: Math.max(1, Math.min(lockLimitMs, remainingMs)),
     },
@@ -1685,15 +1716,19 @@ async function trackOwnedBackend(
            a.backend_start::text as backend_start,
            a.datid::text as database_oid,
            a.application_name,
-           a.datname
+           a.datname, current_schema() AS namespace, current_user AS role
     from pg_stat_activity a where a.pid=pg_backend_pid()
   `;
   if (
     !session ||
     !Number.isSafeInteger(Number(session.pid)) ||
     session.application_name !== applicationName ||
-    session.datname !== targetName ||
-    String(session.database_oid) !== process.env[requiredAuthorityEnv[0]] ||
+    session.datname !== (isolated?.database ?? targetName) ||
+    (isolated &&
+      (session.namespace !== isolated.namespace ||
+        session.role !== isolated.role)) ||
+    String(session.database_oid) !==
+      (isolated?.oid ?? process.env[requiredAuthorityEnv[0]]) ||
     !session.backend_start
   )
     throw new Error(
@@ -3038,8 +3073,7 @@ nativeSuite(
   () => {
     const token = "slowlane-int-terminal-fixture-service-token-0123456789";
 
-    beforeAll(async () => {
-      saveEnvironment();
+    async function openDedicatedDatabase() {
       rootPreflight = parseRootPreflight(process.env[rootPreflightEnv]);
       configureRootDeadlines(rootPreflight);
       await verifyRootPreflight(rootPreflight);
@@ -3108,6 +3142,31 @@ nativeSuite(
       );
       await trackOwnedBackend(admin, adminName);
       await applyCanonicalMigrations();
+    }
+
+    beforeAll(async () => {
+      saveEnvironment();
+      if (schemaUrl) {
+        const { openResearchFixture } = await import(
+          "./pilot-research-protocol.test-fixture"
+        );
+        restoreIo = installExternalIoRestrictions(
+          Number(new URL(schemaUrl).port),
+        );
+        blockedCountAtNativeStart = blockedNetworkAttempts;
+        outgoingCountAtNativeStart = outgoingAttempts;
+        schemaFixture = await openResearchFixture(schemaUrl);
+        const [row] = await schemaFixture.client`
+          SELECT current_database() AS database, current_user AS role, oid::text
+          FROM pg_database WHERE datname=current_database()`;
+        isolated = {
+          url: schemaUrl,
+          namespace: schemaFixture.namespace,
+          database: row.database,
+          role: row.role,
+          oid: row.oid,
+        };
+      } else await openDedicatedDatabase();
 
       const appNameForClient = appName("app");
       appApplicationName = appNameForClient;
@@ -3165,7 +3224,7 @@ nativeSuite(
       );
     }, workLimitMs);
 
-    afterAll(async () => {
+    async function finishCases() {
       startCleanupWindow();
       for (const release of barrierReleases) {
         try {
@@ -3205,8 +3264,8 @@ nativeSuite(
                 backend.backendStart,
                 backend.applicationName,
                 backend.databaseOid,
-                targetName,
-                targetRole,
+                isolated?.database ?? targetName,
+                isolated?.role ?? targetRole,
               ],
             );
             if (!active) return;
@@ -3215,8 +3274,8 @@ nativeSuite(
               active.backend_start !== backend.backendStart ||
               active.application_name !== backend.applicationName ||
               String(active.database_oid) !== backend.databaseOid ||
-              active.datname !== targetName ||
-              active.usename !== targetRole ||
+              active.datname !== (isolated?.database ?? targetName) ||
+              active.usename !== (isolated?.role ?? targetRole) ||
               active.state !== "active" ||
               typeof active.query !== "string" ||
               !active.query ||
@@ -3232,8 +3291,8 @@ nativeSuite(
               backend.backendStart,
               backend.applicationName,
               backend.databaseOid,
-              targetName,
-              targetRole,
+              isolated?.database ?? targetName,
+              isolated?.role ?? targetRole,
               active.query,
               active.query_start,
             ]);
@@ -3276,6 +3335,7 @@ nativeSuite(
         cleanupFailures.push(error);
       }
       const restore = () => {
+        if (schemaUrl) return;
         testDbRef.current = null;
         restoreProcessState();
         if (restoreIo) {
@@ -3309,6 +3369,12 @@ nativeSuite(
         restore();
         throw new Error("intelligence_terminal_cleanup_deadline_exceeded");
       }
+      if (schemaUrl) {
+        restore();
+        if (nativeCaseFailures || nativeCaseSuccesses !== 12)
+          throw new Error("intelligence_terminal_incomplete_schema_run");
+        return;
+      }
       if (
         connectionIdentity &&
         connectionIdentity.database_name !== targetName
@@ -3332,7 +3398,22 @@ nativeSuite(
       } finally {
         restore();
       }
-    }, 25_000);
+    }
+    afterAll(async () => {
+      try {
+        await finishCases();
+      } finally {
+        if (schemaUrl) {
+          try {
+            await schemaFixture?.close();
+          } finally {
+            testDbRef.current = null;
+            restoreProcessState();
+            restoreIo = undefined;
+          }
+        }
+      }
+    }, 35_000);
 
     it("commits one synthetic discovery atomically with unknown settlement and no financial calls", async () => {
       await inCase("actual-worker-positive", async () => {
@@ -4169,7 +4250,7 @@ nativeSuite(
         );
         expect(firstReturned).toHaveLength(1);
         await raw(
-          `insert into intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,origin,provider,provider_version,external_id) values ($1,$2,1,'prior accepted excerpt','https://fixture.invalid/prior','provider','meta_ad_library','v1.0',$3)`,
+          `insert into intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,origin,provider,provider_version,external_id${isolated ? ",source_class" : ""}) values ($1,$2,1,'prior accepted excerpt','https://fixture.invalid/prior','provider','meta_ad_library','v1.0',$3${isolated ? ",'competitor_ad'" : ""})`,
           [f.workspaceId, evidenceId, externalId],
         );
         await raw(
