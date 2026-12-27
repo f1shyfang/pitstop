@@ -389,6 +389,7 @@ async function verifiedQuote(
   id: SocialOperationId,
   { binding: b }: Stored,
   key: SocialRequestKey,
+  billing: ReturnType<typeof createSocialBillingPort>,
 ) {
   const { workspaceId, actorId, operationId } = id;
   const { purpose, contextId, inputHash, use, target } = key;
@@ -410,6 +411,16 @@ async function verifiedQuote(
     b.requestHash !== requestHash
   )
     conflict();
+  if (!b.reservationId) {
+    // Billing locks the funding account before checking the original quote.
+    // Only an accepted operation can replay without current funding.
+    const { quoteId, units, expiresAt } = await billing.quote(
+      tx,
+      key,
+      b.quoteId,
+    );
+    return { operationId, quoteId, units, expiresAt };
+  }
   const action =
     purpose === "full"
       ? "generate"
@@ -420,12 +431,12 @@ async function verifiedQuote(
     SELECT q.units::text AS units,q.expires_at AS "expiresAt" FROM billing_quotes q
     WHERE q.id=${b.quoteId} AND q.actor_id=${actorId} AND q.workspace_id=${workspaceId}
       AND q.action=${`creative.social.${action}`} AND q.input_hash=${hash({ requestHash })}
-      AND q.accepted_operation_id::text IS NOT DISTINCT FROM ${b.reservationId}
-      AND (q.accepted_operation_id IS NULL OR EXISTS (
+      AND q.accepted_operation_id::text=${b.reservationId}
+      AND EXISTS (
         SELECT 1 FROM billing_operations f JOIN creative_social_text_operations o ON o.reservation_id=f.id::text
         WHERE f.id=q.accepted_operation_id AND f.quote_id=q.id AND f.account_id=q.account_id
           AND f.action=q.action AND f.payload_hash=q.input_hash AND f.actor_id=q.actor_id AND f.workspace_id=q.workspace_id
-          AND o.workspace_id=${workspaceId} AND o.actor_id=${actorId} AND o.operation_id=${operationId}))
+          AND o.workspace_id=${workspaceId} AND o.actor_id=${actorId} AND o.operation_id=${operationId})
     FOR SHARE OF q`);
   if (!row) conflict();
   return {
@@ -451,7 +462,7 @@ async function boundWork(
     rt.model.manifest,
     rt.policy.pins,
   );
-  const quote = await verifiedQuote(tx, id, source, key);
+  const quote = await verifiedQuote(tx, id, source, key, rt.billing);
   const existing = await rt.runner.lookup(tx, key);
   if (
     !!existing !== !!binding.reservationId ||
