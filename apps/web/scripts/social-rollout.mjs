@@ -141,9 +141,12 @@ export async function run(args, env, read = () => readFileSync(0, "utf8")) {
         : await sql`insert into creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at)
         values(${workspace},${deployment},${next.brand_only},${next.rag},${reviewer},clock_timestamp())`;
       check(written.count === 1);
-      await sql`insert into identity_audit_events(id,workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata)
+      // Health checks compare their start time with this audit event. Copy
+      // the exact post-lock approval time without rounding to JS milliseconds.
+      await sql`insert into identity_audit_events(id,workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata,created_at)
         values(${signed.id},${workspace},${reviewer},'user','creative.social_rollout.changed','workspace',${workspace},
-        ${sql.json({ deployment, mode, action, issuedAt: signed.issuedAt, previous, next })})`;
+        ${sql.json({ deployment, mode, action, issuedAt: signed.issuedAt, previous, next })},
+        (select approved_at from creative_social_rollouts where workspace_id=${workspace}))`;
       return { applied: signed.id, scope: request, next };
     });
   } finally {
