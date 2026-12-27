@@ -416,11 +416,12 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
         };
         await expect(
           db.transaction(async (tx) => {
-            const records = Array.from({ length: 100 }, (_, index) => ({
-              post: randomUUID(),
-              revision: randomUUID(),
-              body: `Writing ${index}`,
-            }));
+            const records: { post: string; revision: string; body: string }[] =
+              Array.from({ length: 100 }, (_, index) => ({
+                post: randomUUID(),
+                revision: randomUUID(),
+                body: `Writing ${index}`,
+              }));
             // Keep the lean originals as nearest neighbors, but make the
             // same-body alternatives win the probe's former ID tie-break.
             records.push(
