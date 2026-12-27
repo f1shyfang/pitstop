@@ -17,12 +17,18 @@ case "$suite" in
     # Keep a claim in pr.sh's shared scratch directory across the gap between
     # releasing the socket and Docker binding it. pr.sh removes all claims.
     port=$(python3 - "$RUNNER_TEMP/.." <<'PY'
-import os, socket, sys
+import errno, os, random, socket, sys
 
-for _ in range(16):
+# WSL's bind(..., 0) can select ports excluded by Windows. Stay below
+# both default dynamic ranges and check each candidate on loopback.
+for port in random.sample(range(20000, 30000), 16):
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                continue
+            raise
         try:
             os.mkdir(os.path.join(sys.argv[1], f"web-port-{port}"))
         except FileExistsError:
