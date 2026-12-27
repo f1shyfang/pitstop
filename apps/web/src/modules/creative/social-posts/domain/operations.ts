@@ -6,7 +6,10 @@ import { ZodError, z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
-import type { ServiceCapability } from "@/lib/jobs/service";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
 import { requireSocialReconciliationInTransaction } from "@/lib/jobs/social-reconciliation";
 import {
   type SocialDeliveryReceipt,
@@ -1150,6 +1153,84 @@ export async function resolveLateSocialAttempt(
   return receipts.issue(tx, scope, next.version);
 }
 
+async function saveOperation(
+  tx: AppTx,
+  job: Job,
+  state: Operation,
+  receipts: Services["receipts"],
+  leaseUntil: number | null = null,
+  source?: Source,
+) {
+  const id = locator(job);
+  const prior = job.state;
+  if (receipts && state.phase === "completed") {
+    if (!source) throw new SocialPostError("INVALID_OUTPUT_PUBLICATION");
+    await publish(tx, job, source, state);
+  }
+  const [updated] = await tx
+    .update(jobs)
+    .set({
+      state,
+      leaseUntil,
+      result: job.result,
+      observations: job.observations,
+    })
+    .where(
+      and(
+        identity(id),
+        sql`${jobs.state}->>'version' = ${String(prior.version)}`,
+        sql`${jobs.state}->>'lease' = ${prior.lease}`,
+      ),
+    )
+    .returning({ state: jobs.state });
+  if (!updated) throw new SocialPostError("STALE_OPERATION");
+  if (receipts) {
+    const current = state.admitted.at(-1);
+    if (
+      current &&
+      canonical(current) !== canonical(prior.admitted.at(-1) ?? null)
+    ) {
+      const { step, attempt } = current;
+      const entry = job.observations.find(
+        (item) => item.step === step && item.attempt === attempt,
+      );
+      await receipts.recordAttempt(
+        tx,
+        id,
+        state.version,
+        entry ?? { step, attempt },
+      );
+    }
+    if (!active(state) || state.phase === "reconciliation_pending")
+      await receipts.issue(tx, id, state.version);
+  }
+  return state;
+}
+
+// Historical recovery only transitions due work. It has no dispatch or
+// reservation dependencies and persists through the same receipt fence.
+export async function advanceSocialWatchdog(
+  tx: AppTx,
+  service: ServiceCapability,
+  id: SocialOperationId,
+  expectedVersion: number,
+  receipts: NonNullable<Services["receipts"]>,
+) {
+  assertServiceCapability(service, "creative.jobs.run");
+  const job = await read(tx, id, true);
+  if (!job || job.state.version !== expectedVersion)
+    throw new SocialPostError("STALE_OPERATION");
+  const now = Date.now();
+  const { state, leaseUntil } = job;
+  if (active(state) && state.phase !== "reconciliation_pending") {
+    if (now >= state.deadline)
+      return saveOperation(tx, job, stop(state, "expire", now), receipts);
+    if (leaseUntil !== null && now >= leaseUntil)
+      return saveOperation(tx, job, uncertain(state), receipts);
+  }
+  return state;
+}
+
 // Advance a single stage per invocation. The caller supplies a top-level
 // transaction factory so the intent transaction ends before dispatch.
 export function createSocialTextRunner(services: Services) {
@@ -1344,57 +1425,14 @@ export function createSocialTextRunner(services: Services) {
     return inserted.state;
   }
 
-  async function save(
+  function save(
     tx: AppTx,
     job: Job,
     state: Operation,
     leaseUntil: number | null = null,
     source?: Source,
   ) {
-    const id = locator(job);
-    const prior = job.state;
-    if (receipts && state.phase === "completed") {
-      if (!source) throw new SocialPostError("INVALID_OUTPUT_PUBLICATION");
-      await publish(tx, job, source, state);
-    }
-    const [updated] = await tx
-      .update(jobs)
-      .set({
-        state,
-        leaseUntil,
-        result: job.result,
-        observations: job.observations,
-      })
-      .where(
-        and(
-          identity(id),
-          sql`${jobs.state}->>'version' = ${String(prior.version)}`,
-          sql`${jobs.state}->>'lease' = ${prior.lease}`,
-        ),
-      )
-      .returning({ state: jobs.state });
-    if (!updated) throw new SocialPostError("STALE_OPERATION");
-    if (receipts) {
-      const current = state.admitted.at(-1);
-      if (
-        current &&
-        canonical(current) !== canonical(prior.admitted.at(-1) ?? null)
-      ) {
-        const { step, attempt } = current;
-        const entry = job.observations.find(
-          (item) => item.step === step && item.attempt === attempt,
-        );
-        await receipts.recordAttempt(
-          tx,
-          id,
-          state.version,
-          entry ?? { step, attempt },
-        );
-      }
-      if (!active(state) || state.phase === "reconciliation_pending")
-        await receipts.issue(tx, id, state.version);
-    }
-    return state;
+    return saveOperation(tx, job, state, receipts, leaseUntil, source);
   }
 
   async function claim(tx: AppTx, key: Locator) {

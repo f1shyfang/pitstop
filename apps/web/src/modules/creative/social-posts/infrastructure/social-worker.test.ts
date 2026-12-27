@@ -174,7 +174,7 @@ async function seed(
     await tx`INSERT INTO dataset_workspaces(id,name) VALUES(${datasetWorkspaceId},'fixture')`;
     await tx`INSERT INTO dataset_memberships(workspace_id,user_id,role) VALUES(${datasetWorkspaceId},${clerkUserId},'consumer')`;
     await tx`INSERT INTO identity_dataset_bindings(workspace_id,dataset_workspace_id,approved_by) VALUES(${workspaceId},${datasetWorkspaceId},${actorId})`;
-    await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate) VALUES(${workspaceId},${actorId},${clerkUserId},true)`;
+    await tx`INSERT INTO creative_social_permissions(workspace_id,actor_id,clerk_user_id,can_generate,can_read) VALUES(${workspaceId},${actorId},${clerkUserId},true,true)`;
     await tx`INSERT INTO brand_profiles(id,workspace_id) VALUES(${profileId},${workspaceId})`;
     await tx`INSERT INTO brand_social_defaults(workspace_id,profile_id,approved_by,platform,modes,rule_policy_version,mandatory_rule_ids,version)
  VALUES(${workspaceId},${profileId},${actorId},${platform},ARRAY['brand_only'],'v1',ARRAY[]::text[],1)`;
@@ -536,6 +536,70 @@ it.runIf(url && new URL(url).pathname === "/test_social_w")(
             },
           ]);
           expect(sent).not.toContain("retired");
+
+          const offline = await seed(
+            db,
+            client,
+            "offline watchdog",
+            "x",
+            false,
+            true,
+          );
+          await client`UPDATE creative_social_text_operations SET state=jsonb_set(state,'{deadline}','1'::jsonb) WHERE workspace_id=${offline}`;
+          const unavailableRuntime = vi.fn(() => {
+            throw new SocialPostError("FOUNDATION_UNAVAILABLE", 503);
+          });
+          const historical = createSocialWorker(db, unavailableRuntime);
+          await historical(service, 1);
+          expect(
+            await client`SELECT outcome,settlement_policy_version FROM creative_social_delivery_receipts WHERE workspace_id=${offline}`,
+          ).toEqual([
+            {
+              outcome: "confirmed_failure",
+              settlement_policy_version: "old-policy",
+            },
+          ]);
+
+          const stoppedWatchdog = await seed(
+            db,
+            client,
+            "stopped watchdog",
+            "x",
+            false,
+            true,
+          );
+          const future = await seed(
+            db,
+            client,
+            "future receipt",
+            "x",
+            false,
+            true,
+          );
+          await client`UPDATE creative_social_text_operations SET state=jsonb_set(state,'{deadline}','1'::jsonb) WHERE workspace_id=${stoppedWatchdog}`;
+          vi.stubEnv("SOCIAL_DEPLOYMENT_ID", undefined);
+          unavailableRuntime.mockClear();
+          try {
+            expect(await historical(service, 1)).toEqual({
+              claimed: 1,
+              completed: 1,
+            });
+            expect(unavailableRuntime).not.toHaveBeenCalled();
+            expect(
+              await client`SELECT outcome,settlement_policy_version FROM creative_social_delivery_receipts WHERE workspace_id=${stoppedWatchdog}`,
+            ).toEqual([
+              {
+                outcome: "confirmed_failure",
+                settlement_policy_version: "old-policy",
+              },
+            ]);
+            expect(
+              await client`SELECT state->>'phase' AS phase FROM creative_social_text_operations WHERE workspace_id=${future}`,
+            ).toEqual([{ phase: "queued" }]);
+          } finally {
+            vi.stubEnv("SOCIAL_DEPLOYMENT_ID", deploymentId);
+          }
+
           // More denied items than one discovery page must not hide
           // newer work, even if each request starts a fresh process.
           const deniedWorkspaces: string[] = [];

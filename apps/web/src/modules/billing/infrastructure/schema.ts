@@ -962,6 +962,9 @@ export const billingQuotes = pgTable(
       .onDelete("no action")
       .onUpdate("no action"),
     parityPrimaryKey({ name: "billing_quotes_pkey", columns: [t.id] }),
+    parityIndex("billing_quotes_unused_input_idx")
+      .using("btree", t.accountId, t.inputHash)
+      .where(paritySql.raw("accepted_operation_id IS NULL")),
   ],
 );
 

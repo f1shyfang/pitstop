@@ -93,7 +93,9 @@ it.runIf(nativeEnabled)(
         ).rejects.toThrow("refused");
       }
       const events = () =>
-        db`select workspace_id,actor_user_id,id,metadata from identity_audit_events where action='creative.social_rollout.changed'`;
+        db`select a.workspace_id,a.actor_user_id,a.id,a.metadata,a.created_at=r.approved_at as exact_application_time
+        from identity_audit_events a join creative_social_rollouts r using(workspace_id)
+        where a.action='creative.social_rollout.changed'`;
       expect(await events()).toHaveLength(0);
       const stale = await op.dry("both");
       const races = await Promise.allSettled([
@@ -108,6 +110,7 @@ it.runIf(nativeEnabled)(
           workspace_id: t.workspaceId,
           actor_user_id: t.actorId,
           metadata: { deployment: "local", next: proposal.next },
+          exact_application_time: true,
         },
       ]);
       expect(
@@ -117,6 +120,9 @@ it.runIf(nativeEnabled)(
       const first = await op.dry("brand_only", "enable");
       expect(first.previous).toBeNull();
       await op.apply(first);
+      expect((await events()).find(({ id }) => id === first.id)).toMatchObject({
+        exact_application_time: true,
+      });
       expect((await op.dry("both")).previous).toMatchObject({
         brand_only: true,
         rag: false,

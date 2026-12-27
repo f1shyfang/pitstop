@@ -435,6 +435,19 @@ describe.skipIf(!connection)(
       await expect(dispatch()).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
+    it("denies queued legacy generate-only jobs even when the grant version matches", async () => {
+      const { dispatch, id, scope } = await fixture();
+      await expect(dispatch()).resolves.toMatchObject(id);
+      // A legacy binding could be created with only can_generate. Keep its
+      // original version so the binding fence does not mask the missing read.
+      await client`UPDATE creative_social_permissions SET can_read=false
+        WHERE workspace_id=${id.workspaceId} AND actor_id=${id.actorId}`;
+      await expect(
+        db.transaction((tx) => socialIdentity.authorize(tx, scope, "generate")),
+      ).resolves.toMatchObject({ permission: "generate" });
+      await expect(dispatch()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
     it("sees binding and membership revocation in the caller transaction and respects rollback", async () => {
       const { scope, id, service, dispatch, datasetWorkspaceId, workspaceId } =
         await fixture();

@@ -35,7 +35,10 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Pull requests run on GitHub's test merge, the tree proposed for the base.
+      SOURCE_SHA: ${{ github.sha }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       SOCIAL_TEST_BASE: postgres://postgres:postgres@127.0.0.1:55432
       # Next loads the server environment during both route generation and build.
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:55432/social_ci
@@ -57,7 +60,14 @@ jobs:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          printf 'Source %s, event %s\n' "$SOURCE_SHA" "$GITHUB_SHA"
+          printf 'Tested source %s\n' "$SOURCE_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            mapfile -t parents < <(git cat-file -p HEAD | sed -n 's/^parent //p')
+            test "${#parents[@]}" = 2
+            test "${parents[0]}" = "$PR_BASE_SHA"
+            test "${parents[1]}" = "$PR_HEAD_SHA"
+            printf 'Pull request head %s on base %s\n' "$PR_HEAD_SHA" "$PR_BASE_SHA"
+          fi
           sha256sum pnpm-lock.yaml
           docker inspect "$POSTGRES_CONTAINER" --format 'PostgreSQL image {{.Image}}'
           test "$(docker port "$POSTGRES_CONTAINER" 5432/tcp)" = "127.0.0.1:55432"
