@@ -18,6 +18,7 @@ import type {
   ProviderSubmitInput,
 } from "./contracts";
 import { downloadReplicateArtifact } from "./replicate-artifact";
+import { readReplicateResponse } from "./replicate-response";
 
 const API_ORIGIN = "https://api.replicate.com/v1";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -270,7 +271,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       return snapshot("failed", undefined, "PROVIDER_REJECTED_REQUEST");
     }
 
-    const body = await readJson(response);
+    const body = await readReplicateResponse(response, MAX_RESPONSE_BYTES);
     if (!body || typeof body.id !== "string" || body.id.length > 200) {
       return snapshot("unknown", undefined, "SUBMIT_RESPONSE_UNREADABLE");
     }
@@ -368,7 +369,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
           retryAfter(response),
         );
       }
-      const body = await readJson(response);
+      const body = await readReplicateResponse(response, MAX_RESPONSE_BYTES);
       return body
         ? mapPrediction(body, expectedVersion, expectedId)
         : snapshot("unknown", undefined, "PROVIDER_RESPONSE_UNREADABLE");
@@ -439,44 +440,6 @@ export function createReplicateProviderFromEnv(
     models,
     fetch: fetchImpl,
   });
-}
-
-async function readJson(
-  response: Response,
-): Promise<Record<string, unknown> | undefined> {
-  const contentLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES)
-    return undefined;
-  try {
-    let text: string;
-    if (response.body) {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let totalBytes = 0;
-      let output = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        totalBytes += value.byteLength;
-        if (totalBytes > MAX_RESPONSE_BYTES) {
-          await reader.cancel();
-          return undefined;
-        }
-        output += decoder.decode(value, { stream: true });
-      }
-      text = output + decoder.decode();
-    } else {
-      text = await response.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE_BYTES)
-        return undefined;
-    }
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function mapPrediction(
