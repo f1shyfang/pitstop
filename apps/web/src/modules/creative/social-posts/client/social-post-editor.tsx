@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon } from "@/components/fastlane/ui";
+import { useIndustryProfile } from "@/modules/brand/client/industry-profile-scope";
 import type { CreativeWorkspaceApi } from "../../client/workspace-client";
+import { LocalDraftReview, ReviewedDraft } from "./industry-draft-review";
 import {
   type BriefFields,
   failureText,
@@ -61,6 +63,7 @@ type Props = {
 
 export function SocialPostEditor(props: Props) {
   const [open, setOpen] = useState(false);
+  const session = useIndustryProfile(props.workspaceId);
   return (
     <section
       aria-label="Social posts"
@@ -89,6 +92,16 @@ export function SocialPostEditor(props: Props) {
           </Button>
         )}
       </div>
+      {session?.selection ? (
+        <LocalDraftReview
+          key={session.key}
+          profile={session.selection.profile}
+        />
+      ) : session && !open ? (
+        <div>
+          <Button href="/brand">Set up industry guidance in Brand</Button>
+        </div>
+      ) : null}
       {open && (
         <Editor
           key={props.workspaceId}
@@ -105,8 +118,10 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     () => socialPostApi(workspaceId, scope),
     [scope, workspaceId],
   );
+  const profile = useIndustryProfile(workspaceId)?.selection?.profile;
   const [sources, setSources] = useState<Sources>();
   const [choice, setChoice] = useState<Mode>();
+  const [exclusions, setExclusions] = useState<string[]>([]);
   const [brief, setBrief] = useState(blank);
   const [ticket, setTicket] = useState<Ticket>();
   const [consent, setConsent] = useState(false);
@@ -134,6 +149,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
         cause.code === "SOURCE_QUARANTINED")
     ) {
       setSources(undefined);
+      setExclusions([]);
       setPosts([]);
       setPreview(undefined);
       setDrafts({});
@@ -345,7 +361,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }
   async function review() {
     if (!run || !choice || !sources) return;
-    const next = await api.preview(run.operationId, choice);
+    const next = await api.preview(run.operationId, choice, exclusions);
     if (
       next.brief.platform !== sources.platform ||
       next.brief.subject.brandId !== sources.subject.brandId ||
@@ -355,8 +371,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       throw new SocialApiError("CONTEXT_STALE");
     setPreview(next);
   }
+  const requiresPreparation = preview?.examples.some((e) =>
+    exclusions.includes(e.sourceId),
+  );
   async function confirm() {
-    if (!preview) return;
+    if (!preview || requiresPreparation) return;
     const confirmed = await api.confirm(preview);
     if (run?.purpose === "recovery_prepare") {
       if (!selected || !selection || dirty)
@@ -453,6 +472,25 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     </label>
                   ))}
                 </div>
+                {profile && (
+                  <div style={{ marginTop: 12 }}>
+                    <p>Voice · {profile.voice}</p>
+                    {!brief.audience && (
+                      <Button
+                        disabled={locked}
+                        onClick={() =>
+                          setBrief((current) =>
+                            current.audience
+                              ? current
+                              : { ...current, audience: profile.audience },
+                          )
+                        }
+                      >
+                        Use suggested audience · {profile.audience}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div style={grid}>
                   {(Object.keys(fields) as (keyof BriefFields)[]).map(
                     (field) => (
@@ -475,6 +513,14 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                 A quote saves your brief. Processing starts only after you
                 approve the price.
               </p>
+              {choice === "rag" && exclusions.length > 0 && (
+                <div style={row}>
+                  <span>Excluded examples: {exclusions.length}</span>
+                  <Button disabled={locked} onClick={() => setExclusions([])}>
+                    Clear exclusions
+                  </Button>
+                </div>
+              )}
               {!ticket && (
                 <Button
                   className="dark"
@@ -484,7 +530,8 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     Object.values(brief).some((s) => !s.trim())
                   }
                   onClick={() =>
-                    choice && price(() => api.prepare(sources, choice, brief))
+                    choice &&
+                    price(() => api.prepare(sources, choice, brief, exclusions))
                   }
                 >
                   Get preparation quote
@@ -572,9 +619,44 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
               {preview.examples.length > 0 && (
                 <div>
                   <span className="label">Examples for inspiration</span>
-                  {preview.examples.map((example) => (
-                    <p key={example.body}>{example.body}</p>
+                  <p>
+                    Use the structure for inspiration. These posts do not
+                    support claims about your brand.
+                  </p>
+                  {preview.examples.map((example, index) => (
+                    <div key={example.sourceId} style={{ marginTop: 12 }}>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{example.body}</p>
+                      {!contextId && run?.purpose === "prepare" && (
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={exclusions.includes(example.sourceId)}
+                            disabled={
+                              locked ||
+                              (exclusions.length >= 100 &&
+                                !exclusions.includes(example.sourceId))
+                            }
+                            onChange={(event) =>
+                              setExclusions(
+                                event.target.checked
+                                  ? [...exclusions, example.sourceId]
+                                  : exclusions.filter(
+                                      (id) => id !== example.sourceId,
+                                    ),
+                              )
+                            }
+                          />
+                          Exclude example {index + 1}
+                        </label>
+                      )}
+                    </div>
                   ))}
+                  {requiresPreparation && (
+                    <p>
+                      Changes require a new quote and review. Retrieval needs at
+                      least two eligible examples.
+                    </p>
+                  )}
                 </div>
               )}
               <div style={row}>
@@ -584,6 +666,17 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                     onClick={() => void perform(confirm)}
                   >
                     Confirm and adopt
+                  </Button>
+                ) : requiresPreparation ? (
+                  <Button
+                    disabled={locked}
+                    onClick={() => {
+                      setPreview(undefined);
+                      setRun(undefined);
+                      setError("");
+                    }}
+                  >
+                    Return to brief with exclusions
                   </Button>
                 ) : !contextId ? (
                   <Button
@@ -649,15 +742,13 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                               : post.check}
                         </strong>
                       </div>
-                      <label>
-                        Post {post.slot}
-                        <textarea
-                          rows={6}
-                          value={text}
-                          disabled={busy || !!ticket}
-                          onChange={(e) => changeDraft(post, e.target.value)}
-                        />
-                      </label>
+                      <ReviewedDraft
+                        label={`Post ${post.slot}`}
+                        profile={profile}
+                        value={text}
+                        disabled={busy || !!ticket}
+                        onChange={(value) => changeDraft(post, value)}
+                      />
                       <small className="muted">
                         {Array.from(text).length} /{" "}
                         {sources.platform === "x" ? 280 : 3000}

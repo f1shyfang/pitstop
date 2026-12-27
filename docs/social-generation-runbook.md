@@ -11,7 +11,7 @@ adapter, worker, cleanup and Studio. Do not deploy a dependency-only base branch
 
 1. Identify the build, deployment ID, workspace, actor, Brand subject and
    platform. Verify the backup, restore and retention policy. Apply reviewed
-   migrations through 0061 and validate the empty-install and upgrade paths.
+   migrations through 0062 and validate the empty-install and upgrade paths.
    Do not backfill permissions. Check enabled Dataset binding, current Clerk
    membership and distinct read, write and generate grants. The workspace
    owner must attest processing and public use for each fact, the complete
@@ -54,6 +54,10 @@ node apps/web/scripts/creative-runner.mjs --limit 10 --batches 1
 
 ## Authenticated evidence
 
+Start with the [signed-in disabled rehearsal](../scripts/workflow/staging.md#signed-in-rehearsal-with-both-modes-off).
+Keep both modes off. This step verifies identity, X defaults and refusal to
+generate. Only proceed below with separate approval for a paid run.
+
 Use the real Clerk form on the designated isolated staging deployment.
 Use a fresh browser and a UI-created test workspace. The repository's
 verify-slowlane local launcher isolates data but does not supply a paid
@@ -67,6 +71,7 @@ before the opt-in test. Use one mode per invocation.
 | VERIFY_SOCIAL_STAGE_ORIGIN and VERIFY_SOCIAL_STAGE_HOST | Exact HTTPS origin and matching isolated staging hostname |
 | VERIFY_SOCIAL_ACTOR_ID | Application user UUID |
 | VERIFY_SOCIAL_WORKSPACE_ID and VERIFY_SOCIAL_WORKSPACE_NAME | Approved test workspace UUID and visible name |
+| VERIFY_SOCIAL_BRAND_ID, VERIFY_SOCIAL_PRODUCT_ID and VERIFY_SOCIAL_SPEAKER_ID | For X Brand-only pin the exact Brand UUID. Omit product and speaker only if absent from the default subject. |
 | VERIFY_SOCIAL_MAX_UNITS | Approved cumulative positive integer limit |
 | VERIFY_SOCIAL_SPEND_APPROVED | YES only after actual approval |
 | VERIFY_TOOLS_DIR | Absolute tool directory containing Playwright |

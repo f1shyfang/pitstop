@@ -213,10 +213,23 @@ export function createPlanningReviewReferences(
     },
     async createVerifiedSnapshot(tx, scope, campaignId) {
       const campaign = await campaignIn(tx, scope, campaignId);
-      const context = await currentContext(tx, scope, campaign);
       try {
+        const context = await currentContext(tx, scope, campaign);
         return createBriefSnapshot(campaign, context);
       } catch (error) {
+        // The repeatable-read review can lose a race to a selected angle
+        // edit or archive. Roll back so the caller can check the new content
+        // before submitting the draft again.
+        let cause: unknown = error;
+        for (let depth = 0; depth < 8 && cause instanceof Error; depth++) {
+          if ("code" in cause && cause.code === "40001")
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "Campaign inputs changed during review. Reload and check them before submitting again.",
+              409,
+            );
+          cause = cause.cause;
+        }
         if (error instanceof CampaignValidationError)
           throw new PlanningError("INVALID_INPUT", error.message, 422);
         throw error;

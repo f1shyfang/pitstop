@@ -71,10 +71,18 @@ const summary: AnalyticsSummary = {
   series: [],
   sources: [],
 };
+function requestedReport(path: string) {
+  const query = new URL(path, "https://app.test").searchParams;
+  return {
+    ...summary,
+    range: { from: query.get("from") ?? "", to: query.get("to") ?? "" },
+  };
+}
 function reads(decisions: () => unknown[]) {
   return (path: string, init?: RequestInit): Promise<unknown> => {
     if (init?.method) throw Error("unexpected_mutation");
-    if (path.includes("/analytics?")) return Promise.resolve(summary);
+    if (path.includes("/analytics?"))
+      return Promise.resolve(requestedReport(path));
     if (path.endsWith("/decisions")) return Promise.resolve(decisions());
     return Promise.resolve([]);
   };
@@ -89,6 +97,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 beforeEach(() => {
+  sessionStorage.clear();
   fixture.workspace = {
     status: "ready",
     actor: { id: "actor-a" },
@@ -1004,7 +1013,7 @@ it.each(["success", "failure"] as const)(
         count++;
         if (count === 2) return old.promise;
         return Promise.resolve({
-          ...summary,
+          ...requestedReport(path),
           freshness: count === 1 ? "initial" : "latest-filter",
         });
       }
@@ -1033,3 +1042,44 @@ it.each(["success", "failure"] as const)(
     expect(recoveryWrites()).toHaveLength(0);
   },
 );
+
+it("rejects results from the wrong period before showing a rolling report", async () => {
+  fixture.request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.includes("/analytics?")
+        ? { ...summary, freshness: "wrong period" }
+        : [],
+    ),
+  );
+  render(<AnalyticsDashboard />);
+  await screen.findByText(/Analytics could not be loaded/);
+  expect(screen.queryByText(/wrong period/)).toBeNull();
+});
+
+it("resets saved filters on workspace change and rejects a malformed preference", async () => {
+  sessionStorage.setItem(
+    "analytics.filters.v1:actor-a:workspace-a",
+    JSON.stringify({ days: 7, platform: "youtube" }),
+  );
+  sessionStorage.setItem(
+    "analytics.filters.v1:actor-a:workspace-b",
+    JSON.stringify({ days: 365, platform: "unauthorized" }),
+  );
+  fixture.request.mockImplementation(reads(() => []));
+  const view = render(<AnalyticsDashboard />);
+  await screen.findByText(/complete · current/);
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "youtube");
+  fixture.workspace = {
+    ...fixture.workspace,
+    selectedWorkspace: { id: "workspace-b" },
+  };
+  view.rerender(<AnalyticsDashboard />);
+  await screen.findByText(/complete · current/);
+  expect(screen.getByLabelText("Range")).toHaveProperty("value", "28");
+  expect(screen.getByLabelText("Platform")).toHaveProperty("value", "all");
+  const reports = fixture.request.mock.calls.filter(([path]) =>
+    path.includes("/analytics?"),
+  );
+  expect(reports).toHaveLength(2);
+  expect(reports[1][0]).not.toContain("platform=");
+});

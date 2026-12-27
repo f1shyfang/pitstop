@@ -17,6 +17,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./evaluation": "./src/evaluation.ts",
+    "./scorecard": "./src/scorecard.ts",
     "./corpus": "./src/corpus.ts"
   },
   "dependencies": {

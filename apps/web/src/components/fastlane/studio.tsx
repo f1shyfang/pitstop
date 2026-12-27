@@ -10,9 +10,15 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { studioMode } from "@/modules/creative/domain/studio-catalog";
+import {
+  isStudioLanguage,
+  studioLanguages,
+} from "@/modules/creative/domain/writing-language";
 import { CustomAttachment } from "@/modules/creative/presentation/custom-attachment";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { PersonaWorkspace } from "@/modules/creative/presentation/persona-workspace";
+import { SlideshowDraftPreview } from "@/modules/creative/presentation/slideshow-draft-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { SocialPostEditor } from "@/modules/creative/social-posts/client/social-post-editor";
 import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
@@ -1285,7 +1291,7 @@ function PostGrid({
                 : "No generation job yet"}
           </div>
           <span className="post-title">
-            {formatForKey(creative.formatKey)} · {creative.title}
+            {formatName(creative)} · {creative.title}
           </span>
           <small>
             Saved · updated{" "}
@@ -1313,10 +1319,9 @@ function PostDetail({
   const [creative, setCreative] = useState(post);
   const [variants, setVariants] = useState<StudioVariant[]>([]);
   const [selectedVariantId, setSelectedVariantId] = useState("");
-  const [job, setJob] = useState<StudioGeneratedJob | null>(null);
   const [loading, setLoading] = useState(true);
-  const [jobLoading, setJobLoading] = useState(false);
   const [script, setScript] = useState("");
+  const [scriptLanguage, setScriptLanguage] = useState("workspace");
   const [caption, setCaption] = useState("");
   const [feedback, setFeedback] = useState<"good" | "not_for_us" | "">("");
   const [editingScript, setEditingScript] = useState(false);
@@ -1399,7 +1404,6 @@ function PostDetail({
       archiveController.current?.abort();
     };
   }, []);
-  const [jobError, setJobError] = useState("");
   const scriptDraft = useRef<{
     variantId: string | null;
     dirty: boolean;
@@ -1490,54 +1494,60 @@ function PostDetail({
     setCaption(selectedVariant?.annotation?.caption ?? "");
     setFeedback(selectedVariant?.annotation?.feedback ?? "");
     setAnnotationDraftOwner(annotationRevisionOwner);
-    setJob(null);
-    setJobError("");
   }, [selectedVariant, detailOwner, annotationRevisionOwner]);
 
-  const readJob = useCallback(
-    async (jobId: string) => {
-      setJobLoading(true);
-      setJobError("");
-      try {
-        const result = await api.request<{ job: StudioGeneratedJob }>(
-          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
-        );
-        if (api.isCurrent?.() !== false) setJob(result.job);
-        return result.job;
-      } catch (readError) {
-        if (api.isCurrent?.() !== false) setJobError(apiMessage(readError));
-        return null;
-      } finally {
-        if (api.isCurrent?.() !== false) setJobLoading(false);
-      }
-    },
-    [api],
-  );
-
+  const [resultRefresh, setResultRefresh] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    job?: StudioGeneratedJob;
+    error?: string;
+  }>();
+  const jobId = detailReady && !loading ? selectedVariant?.job?.id : undefined;
+  const resultKey = JSON.stringify([
+    detailOwner,
+    selectedVariantId,
+    jobId,
+    resultRefresh,
+  ]);
+  const job = result?.key === resultKey ? result.job : undefined;
+  const jobError = result?.key === resultKey ? result.error : undefined;
+  const jobLoading = Boolean(jobId && !job && !jobError);
   useEffect(() => {
-    const jobId = selectedVariant?.job?.id;
-    if (!jobId) {
-      setJob(null);
-      return;
-    }
-    let current = true;
+    setResult(undefined);
+    if (!jobId) return;
+    const controller = new AbortController();
+    const current = () =>
+      !controller.signal.aborted && api.isCurrent?.() !== false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
-      const next = await readJob(jobId);
-      if (!current || !next || api.isCurrent?.() === false) return;
-      const terminal =
-        (next.executionState === "output_verified" &&
-          next.settlementState === "captured") ||
-        next.executionState === "failed_definitive" ||
-        next.executionState === "cancelled_confirmed";
-      if (!terminal) timer = setTimeout(() => void poll(), 2500);
+      try {
+        const { job: next } = await api.request<{ job: StudioGeneratedJob }>(
+          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
+          { signal: controller.signal },
+        );
+        if (!current()) return;
+        if (next.id !== jobId) throw new Error("Unexpected creative job");
+        setResult({ key: resultKey, job: next });
+        const terminal =
+          (next.executionState === "output_verified" &&
+            next.settlementState === "captured") ||
+          next.executionState === "failed_definitive" ||
+          next.executionState === "cancelled_confirmed";
+        if (!terminal) timer = setTimeout(() => void poll(), 2500);
+      } catch {
+        if (current())
+          setResult({
+            key: resultKey,
+            error: "Result access is unavailable. Refresh to try again.",
+          });
+      }
     };
     void poll();
     return () => {
-      current = false;
+      controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [api, readJob, selectedVariant?.job?.id]);
+  }, [api, jobId, resultKey]);
 
   const saveRevision = async () => {
     const owner = detailOwner;
@@ -1568,7 +1578,7 @@ function PostDetail({
             expectedCreativeVersion:
               scriptDraft.current.expectedCreativeVersion ?? creative.version,
             body: script.trim(),
-            language: selectedVariant?.script?.language ?? "en",
+            language: scriptLanguage,
           }),
         },
       );
@@ -1716,10 +1726,14 @@ function PostDetail({
     }
   };
 
-  const outputs = job?.outputs ?? [];
+  const outputs =
+    job?.executionState === "output_verified" &&
+    job.settlementState === "captured"
+      ? (job.outputs ?? [])
+      : [];
   return (
     <Modal
-      title={`${formatForKey(creative.formatKey)} · ${creative.title}`}
+      title={`${formatName(creative)} · ${creative.title}`}
       onClose={onClose}
       wide
     >
@@ -1750,6 +1764,15 @@ function PostDetail({
                 creativeId={creative.id}
                 variantId={selectedVariant.id}
                 expectedMode={creative.modeKey}
+              />
+            ) : creative.formatKey === "slideshow" &&
+              creative.modeKey === "slideshow" &&
+              selectedVariant?.lifecycle === "draft" &&
+              !selectedVariant.job ? (
+              <SlideshowDraftPreview
+                key={JSON.stringify([detailOwner, selectedVariant.id])}
+                input={selectedVariant.draftInput}
+                caption={selectedVariant.annotation?.caption}
               />
             ) : outputs.length ? (
               outputs.map((output, index) => (
@@ -1805,9 +1828,7 @@ function PostDetail({
             )}
             {selectedVariant?.job && (
               <Button
-                onClick={() =>
-                  selectedVariant?.job && void readJob(selectedVariant.job.id)
-                }
+                onClick={() => setResultRefresh((value) => value + 1)}
                 disabled={jobLoading}
               >
                 Refresh result access
@@ -1913,6 +1934,10 @@ function PostDetail({
                     setScript(
                       scriptTextFromBody(selectedVariant?.script?.body),
                     );
+                    const prior = selectedVariant?.script?.language;
+                    setScriptLanguage(
+                      isStudioLanguage(prior) ? prior : "workspace",
+                    );
                     setEditingScript(true);
                   }}
                   disabled={loading}
@@ -1928,6 +1953,26 @@ function PostDetail({
               </div>
               {editingScript && (
                 <div className="form-panel">
+                  <label>
+                    Script language
+                    <select
+                      value={scriptLanguage}
+                      disabled={savingScript}
+                      onChange={(event) => {
+                        scriptDraft.current.dirty = true;
+                        setScriptLanguage(event.target.value);
+                      }}
+                    >
+                      <option value="workspace">
+                        Workspace default at save
+                      </option>
+                      {Object.entries(studioLanguages).map(([code, name]) => (
+                        <option key={code} value={code}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label>
                     New script revision
                     <textarea
@@ -2064,22 +2109,28 @@ function apiMessage(error: unknown) {
     : "Creative API request failed.";
 }
 
-function formatForKey(key: string) {
-  const format = formats.find((item) => item.slug === key);
-  return format?.name ?? key;
+function matchesFormat(
+  format: Format,
+  entry: { formatKey: string; modeKey: string },
+) {
+  const mode = studioMode(format.slug);
+  return (
+    entry.formatKey === format.slug.split("?")[0] &&
+    (mode === "custom"
+      ? entry.modeKey === "image" || entry.modeKey === "video"
+      : entry.modeKey === mode)
+  );
+}
+
+function formatName(creative: StudioCreative) {
+  return (
+    formats.find((item) => matchesFormat(item, creative))?.name ??
+    creative.formatKey
+  );
 }
 
 function findCapability(capabilities: CreativeCapability[], format: Format) {
-  if (format.slug === "ai?tab=images" || format.slug === "ai?tab=videos") {
-    const modeKey = format.slug === "ai?tab=images" ? "ai:image" : "ai:video";
-    return capabilities.find(
-      (capability) =>
-        capability.formatKey === "ai" && capability.modeKey === modeKey,
-    );
-  }
-  return capabilities.find(
-    (capability) => capability.formatKey === format.slug,
-  );
+  return capabilities.find((capability) => matchesFormat(format, capability));
 }
 
 function formatDate(value: string) {
