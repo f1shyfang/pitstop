@@ -12,7 +12,7 @@ import type {
   SocialSettlementLocator,
 } from "../application/ports";
 import { type Platform, SocialPostError } from "../domain/contracts";
-import { createSocialTextRunner } from "../domain/operations";
+import { advanceSocialWatchdog } from "../domain/operations";
 import {
   checkSocialStorage,
   deployment,
@@ -81,8 +81,7 @@ async function remember(tx: AppTx, retries: Retry[], limit: number) {
 
 // Pending operations have already fenced provider submission. Their current
 // signed receipt must remain stable while the separate settlement scan runs.
-async function discover(tx: AppTx, limit: number) {
-  const { deploymentId } = deployment();
+async function discover(tx: AppTx, limit: number, deploymentId?: string) {
   return Array.from(
     await tx.execute<Job>(sql`
  WITH due AS (
@@ -98,8 +97,9 @@ async function discover(tx: AppTx, limit: number) {
  LEFT JOIN creative_social_cleanup q ON q.workspace_id=o.workspace_id AND q.resource_type='worker_job' AND q.resource_id=o.reservation_id
  WHERE o.state->>'phase' IN ('queued','generating','validating')
  AND (o.lease_until IS NULL OR o.lease_until<=extract(epoch from now())*1000)
- AND ((o.state->>'deadline')::bigint<=extract(epoch from now())*1000 OR o.lease_until IS NOT NULL OR EXISTS (
-   SELECT 1 FROM creative_social_rollouts r WHERE r.workspace_id=o.workspace_id AND r.deployment_id=${deploymentId}
+ AND (((o.state->>'deadline')::bigint<=extract(epoch from now())*1000 OR o.lease_until IS NOT NULL)
+   AND (${deploymentId ?? null}::text IS NOT NULL OR e.metadata->>'settlementPolicyVersion' IS NOT NULL) OR EXISTS (
+   SELECT 1 FROM creative_social_rollouts r WHERE r.workspace_id=o.workspace_id AND r.deployment_id=${deploymentId ?? null}
    AND r.approved_at<=now() AND ((b.mode='brand_only' AND r.brand_only) OR (b.mode='rag' AND r.rag))
  ))
  ), ranked AS (
@@ -230,7 +230,6 @@ async function historicalWatchdog(
   db: Pick<AppDb, "transaction">,
   service: ServiceCapability,
   job: Job,
-  model: Runtime["model"],
 ) {
   const {
     workspaceId,
@@ -249,9 +248,6 @@ async function historicalWatchdog(
     planVersion,
     pin,
   );
-  const deny = async (): Promise<never> => {
-    throw new SocialPostError("DISPATCH_DENIED", 403);
-  };
   return db.transaction(async (tx) => {
     assertServiceCapability(service, "creative.jobs.run");
     const [approved] =
@@ -267,14 +263,14 @@ async function historicalWatchdog(
         'modelManifestVersion',b.model_manifest_version,'stagePlanVersion',b.stage_plan_version,
         'settlementPolicyVersion',${pin}::text,'policyVersion',b.policy_version)
       FOR UPDATE OF o FOR SHARE OF b,e`);
-    if (!approved) return deny();
-    return createSocialTextRunner({
-      db: { transaction: (run) => run(tx) },
-      model,
+    if (!approved) throw new SocialPostError("DISPATCH_DENIED", 403);
+    return advanceSocialWatchdog(
+      tx,
+      service,
+      { workspaceId, actorId, operationId },
+      job.version,
       receipts,
-      authorize: deny,
-      billing: { reserve: deny, lookup: deny },
-    }).runStep({ workspaceId, actorId, operationId });
+    );
   });
 }
 
@@ -330,7 +326,19 @@ export function createSocialWorker(
     const retries: Retry[] = [];
     const failedSettlements = new Set<string>(),
       failedWorkers = new Set<string>();
-    const cfg = configured ? deployment() : undefined;
+    let cfg: ReturnType<typeof deployment> | undefined;
+    if (configured) {
+      try {
+        cfg = deployment();
+      } catch (error) {
+        if (
+          !process.env.SOCIAL_SETTLEMENT_HISTORY ||
+          !(error instanceof SocialPostError) ||
+          error.code !== "FOUNDATION_UNAVAILABLE"
+        )
+          throw error;
+      }
+    }
     const reconcile = createSocialReconciler(db, service);
     let settled = 0;
     async function settle() {
@@ -429,7 +437,9 @@ export function createSocialWorker(
           }),
         );
     }
-    const due = cfg ? await db.transaction((tx) => discover(tx, limit)) : [];
+    const due = await db.transaction((tx) =>
+      discover(tx, limit, cfg?.deploymentId),
+    );
     const settlementAt = Date.now();
     await settle();
     if (cfg)
@@ -450,15 +460,29 @@ export function createSocialWorker(
       )
         continue;
       try {
-        const runtime = boot(platform);
+        let runtime: Runtime | undefined;
+        if (cfg) {
+          try {
+            runtime = boot(platform);
+          } catch (error) {
+            if (!job.pin || (!job.expired && !job.watchdog)) throw error;
+            assertServiceCapability(service, "creative.jobs.run");
+          }
+        }
         const rotated =
-          job.modelVersion !== runtime.model.manifest.version ||
-          job.planVersion !== cfg?.stagePlanVersion ||
-          (job.pin && job.pin !== runtime.settlementPolicyVersion);
+          runtime &&
+          (job.modelVersion !== runtime.model.manifest.version ||
+            job.planVersion !== cfg?.stagePlanVersion ||
+            (job.pin && job.pin !== runtime.settlementPolicyVersion));
         // BIND verifies the exact audit pin before dispatch and receipt issue.
-        const next = rotated
-          ? await historicalWatchdog(db, service, job, runtime.model)
-          : await runtime.runner.runStep({ workspaceId, actorId, operationId });
+        const next =
+          !runtime || rotated
+            ? await historicalWatchdog(db, service, job)
+            : await runtime.runner.runStep({
+                workspaceId,
+                actorId,
+                operationId,
+              });
         if (next.version !== job.version) {
           claimed++;
           if (
