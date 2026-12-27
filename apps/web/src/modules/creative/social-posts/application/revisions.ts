@@ -259,7 +259,11 @@ export async function executeRevision(
         : "revisionId" in input
           ? input.revisionId
           : pathId;
-  const { revision: source } = await loadRevision(tx, workspaceId, revisionId);
+  const { revision: source, selection: initial } = await loadRevision(
+    tx,
+    workspaceId,
+    revisionId,
+  );
   if (
     ((changing || action === "read") && source.variantId !== pathId) ||
     (["copy", "export", "select"].includes(action) && source.setId !== pathId)
@@ -269,6 +273,7 @@ export async function executeRevision(
   // Start with an unlocked locator. Authorize the current source under owner
   // guards, then re-read the immutable revision and its head under the set lock.
   if (action === "recoveryQuote") {
+    if (initial.version !== input.expectedSelectionVersion) conflict();
     return owners.quote(tx, access, source, input);
   }
   if (action === "validate" || action === "recover") {

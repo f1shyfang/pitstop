@@ -85,7 +85,7 @@ function revisionKey(workspaceId: string, revisionId: string) {
 
 // Status projects each original slot onto its current head. Never follow an
 // adoption into a different context using the original run's authorization.
-export async function loadRunVariant(
+export async function projectRunVariant(
   tx: AppTx,
   workspaceId: string,
   setId: string,
@@ -104,19 +104,44 @@ export async function loadRunVariant(
     );
   if (!original) stale();
   const [head] = await tx
-    .select({ id: revisions.revisionId })
+    .select({ id: revisions.revisionId, contextId: revisions.contextId })
     .from(revisions)
     .where(
       and(
         eq(revisions.workspaceId, workspaceId),
         eq(revisions.setId, setId),
         eq(revisions.variantId, original.variantId),
-        eq(revisions.contextId, contextId),
         eq(revisions.isHead, true),
       ),
     );
   if (!head) stale();
-  return loadRevision(tx, workspaceId, head.id);
+  if (head.contextId !== contextId) return null;
+  const current = await loadRevision(tx, workspaceId, head.id);
+  // A refinement projects just one slot. Its set-wide selection can point at
+  // a different sibling that was adopted into a new context.
+  const selected = current.selection.revisionId;
+  if (selected && selected !== head.id) {
+    const [sibling] = await tx
+      .select({ contextId: revisions.contextId })
+      .from(revisions)
+      .where(
+        and(
+          revisionKey(workspaceId, selected),
+          eq(revisions.setId, setId),
+          eq(revisions.isHead, true),
+        ),
+      );
+    if (!sibling) stale();
+    if (sibling.contextId !== contextId) return null;
+  }
+  return current;
+}
+
+// Strict readers require a current variant in the original context.
+export async function loadRunVariant(
+  ...args: Parameters<typeof projectRunVariant>
+) {
+  return (await projectRunVariant(...args)) ?? stale();
 }
 
 // Locate the context before taking Creative locks. Re-read under the set guard

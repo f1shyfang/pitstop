@@ -3,6 +3,8 @@
 import { z } from "zod";
 import type { CreativeWorkspaceApi } from "../../client/workspace-client";
 
+import { supersededRunSchema } from "../domain/contracts";
+
 const id = z.string().min(1).max(200);
 const mode = z.enum(["brand_only", "rag"]);
 const scopeSchema = z.object({
@@ -58,7 +60,7 @@ const revisionSchema = z.object({
 const variantSchema = revisionSchema
   .omit({ setId: true })
   .extend({ body: z.string(), slot: z.int().min(1).max(3) });
-const statusSchema = z.object({
+const statusSchema = z.strictObject({
   operationId: id,
   phase: z.enum([
     "queued",
@@ -90,7 +92,62 @@ export type BriefFields = Pick<
   "topic" | "audience" | "objective" | "takeaway"
 >;
 export type Sources = z.infer<typeof scopeSchema> & { modes: Mode[] };
-export type Run = z.infer<typeof statusSchema>;
+export type Run =
+  | (z.infer<typeof statusSchema> & { superseded?: false })
+  | (z.infer<typeof supersededRunSchema> & {
+      checks?: never;
+      setId?: never;
+      variants?: never;
+    });
+
+// Browser recovery stores locators only. Never retain a quote, approval,
+// instruction, source excerpt or draft. Every reopen reauthorizes via GET.
+const markerSchema = z.strictObject({
+  operationId: z.uuid(),
+  purpose: statusSchema.shape.purpose,
+  mode,
+  fullId: z.uuid().optional(),
+  target: selectionSchema.optional(),
+  targetSlot: z.int().min(1).max(3).optional(),
+});
+export type RunMarker = z.infer<typeof markerSchema>;
+export function runStorage(actorId: string, workspaceId: string) {
+  const key = JSON.stringify(["social.run.v1", actorId, workspaceId]);
+  return {
+    read() {
+      const raw = sessionStorage.getItem(key);
+      return raw ? markerSchema.parse(JSON.parse(raw)) : undefined;
+    },
+    save(marker: RunMarker) {
+      sessionStorage.setItem(key, JSON.stringify(markerSchema.parse(marker)));
+    },
+    clear() {
+      sessionStorage.removeItem(key);
+    },
+  };
+}
+export function sameSelection(a: Selection, b: Selection) {
+  return (
+    a.setId === b.setId &&
+    a.version === b.version &&
+    a.variantId === b.variantId &&
+    a.revisionId === b.revisionId
+  );
+}
+function matchesHead(selection: Selection, rows: Variant[], full: boolean) {
+  if (selection.variantId === null || selection.revisionId === null)
+    return selection.variantId === null && selection.revisionId === null;
+  const selected = rows.find(
+    (v) =>
+      v.variantId === selection.variantId ||
+      v.revisionId === selection.revisionId,
+  );
+  return selected
+    ? selected.variantId === selection.variantId &&
+        selected.revisionId === selection.revisionId
+    : !full;
+}
+
 export type Variant = z.infer<typeof variantSchema>;
 export type Ticket = z.infer<typeof quoteSchema> & {
   purpose: Run["purpose"];
@@ -278,11 +335,11 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         throw new SocialApiError("INSUFFICIENT_EXAMPLES");
       return result;
     },
-    confirm(preview: Preview) {
+    confirm(preview: Preview, operationId = mutation().operationId) {
       return request(
         `contexts/${segment(preview.previewId)}/confirm`,
         z.object({ contextId: id, admissionUntil: z.string().nullable() }),
-        { ...mutation(), signature: preview.signature, confirmed: true },
+        { operationId, signature: preview.signature, confirmed: true },
       );
     },
     generate(
@@ -336,14 +393,23 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         consent,
         expectedSelectionVersion,
       });
-      if (run.operationId !== operationId || run.purpose !== purpose)
+      if (
+        run.operationId !== operationId ||
+        run.purpose !== purpose ||
+        run.variants ||
+        run.setId
+      )
         throw new SocialApiError("CONTEXT_STALE");
       return run;
     },
-    async status(operationId: string) {
-      const state = await request(`runs/${segment(operationId)}`, statusSchema);
+    async status(operationId: string): Promise<Run> {
+      const state = await request(
+        `runs/${segment(operationId)}`,
+        z.union([supersededRunSchema, statusSchema]),
+      );
       if (state.operationId !== operationId)
         throw new SocialApiError("CONTEXT_STALE");
+      if ("superseded" in state) return state;
       if (
         state.phase === "completed" &&
         (state.purpose === "full" || state.purpose === "refine")
@@ -352,25 +418,44 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         if (
           !state.setId ||
           variants.length !== (state.purpose === "full" ? 3 : 1) ||
+          Object.keys(state.checks).length !== variants.length ||
+          variants.some((v) => !Object.hasOwn(state.checks, v.revisionId)) ||
+          !matchesHead(
+            variants[0].selection,
+            variants,
+            state.purpose === "full",
+          ) ||
           new Set(variants.map((v) => v.slot)).size !== variants.length ||
           new Set(variants.map((v) => v.variantId)).size !== variants.length ||
           new Set(variants.map((v) => v.revisionId)).size !== variants.length ||
           variants.some(
             (v) =>
               v.selection.setId !== state.setId ||
-              v.selection.version !== variants[0].selection.version ||
-              v.selection.revisionId !== variants[0].selection.revisionId ||
-              v.selection.variantId !== variants[0].selection.variantId,
+              !sameSelection(v.selection, variants[0].selection),
           )
         )
           throw new SocialApiError("CONTEXT_STALE");
-      }
+      } else if (state.setId || state.variants)
+        throw new SocialApiError("CONTEXT_STALE");
       return state;
     },
-    cancel(run: Run) {
-      return request(`runs/${segment(run.operationId)}/cancel`, statusSchema, {
-        version: run.version,
-      });
+    async cancel(run: Run) {
+      const next = await request(
+        `runs/${segment(run.operationId)}/cancel`,
+        statusSchema,
+        {
+          version: run.version,
+        },
+      );
+      if (
+        next.operationId !== run.operationId ||
+        next.purpose !== run.purpose ||
+        next.version < run.version ||
+        next.variants ||
+        next.setId
+      )
+        throw new SocialApiError("CONTEXT_STALE");
+      return next;
     },
     async select(
       setId: string,
@@ -411,15 +496,16 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
       );
     },
     adopt(
-      variant: Variant,
+      variant: Pick<Variant, "variantId" | "revisionId">,
       contextId: string,
       expectedSelectionVersion: number,
+      operationId = mutation().operationId,
     ) {
       return request(
         `variants/${segment(variant.variantId)}/context-adoption`,
         revisionSchema,
         {
-          ...mutation(),
+          operationId,
           revisionId: variant.revisionId,
           contextId,
           expectedSelectionVersion,
@@ -476,7 +562,8 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
         link.download = "social-post.txt";
         link.href = url;
         link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const revoke = URL.revokeObjectURL.bind(URL);
+        setTimeout(() => revoke(url), 1000);
       }
       current();
     },

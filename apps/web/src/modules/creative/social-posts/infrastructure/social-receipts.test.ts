@@ -54,10 +54,26 @@ const preparation = {
     relevance: [],
   },
 };
+const reviewed = {
+  candidates: ["one", "two"].map((id) => ({
+    ref: { id },
+    canonicalId: id,
+    authorId: "author",
+  })),
+  preparation: {
+    ...preparation.preparation,
+    relevance: ["one", "two"].map((exampleId) => ({
+      exampleId,
+      topic: "direct",
+      audience: "same",
+      objective: "same",
+    })),
+  },
+};
 const validation = { signature: "a".repeat(64), findings: [] };
 async function fixture(
   tx: AppTx,
-  purpose: "prepare" | "full" = "prepare",
+  purpose: "prepare" | "full" | "recovery_prepare" = "prepare",
   mode: "rag" | "brand_only" = "brand_only",
 ) {
   const id = { workspaceId, actorId, operationId: randomUUID() };
@@ -69,8 +85,17 @@ async function fixture(
     purpose,
     contextId: "ctx",
     inputHash,
-    use: "generation" as const,
-    target: null,
+    ...(purpose === "recovery_prepare"
+      ? {
+          use: "revision_recovery" as const,
+          target: {
+            revisionId: "r",
+            variantId: "v",
+            textHash: "a".repeat(64),
+            selectionVersion: 1,
+          },
+        }
+      : { use: "generation" as const, target: null }),
   };
   const state: Operation = {
     id: id.operationId,
@@ -201,7 +226,7 @@ it("validates RAG embedding, invalid response, one safe recovery and immutable a
     await f.respond("known_invalid_response");
     await f.intent("checker:prepare", true);
     await f.respond();
-    const receipt = await f.finish("completed", preparation);
+    const receipt = await f.finish("completed", reviewed);
     expect(receipt.outcome).toBe("delivered");
     expect(receipt.attemptIds).toHaveLength(3);
     expect(await store.issue(tx, f.id, f.state.version)).toEqual(receipt);
@@ -313,8 +338,32 @@ it("keeps an unresolved cancellation pending and rejects its stale evidence afte
     const final = await store.issue(tx, f.id, f.state.version);
     expect(final.outcome).toBe("confirmed_failure");
     expect(final.evidenceId).not.toBe(early.evidenceId);
+    expect(await store.resolveEvidence(tx, final.evidenceId)).toMatchObject({
+      outcome: "unknown",
+    });
   });
 });
+it.each([false, true])(
+  "keeps the original output observation across a redacted late result (had result %s)",
+  async (hadResult) => {
+    await db.transaction(async (tx) => {
+      const f = await fixture(tx);
+      await f.intent("checker:prepare");
+      await f.respond("provider_unknown");
+      await f.finish("reconciliation_pending", hadResult ? preparation : null);
+      await tx.execute(sql`UPDATE creative_social_text_operations SET result=NULL
+        WHERE workspace_id=${workspaceId} AND actor_id=${actorId} AND operation_id=${f.id.operationId}`);
+      f.state.stageEvidence = { "checker:prepare": "late_evidence" };
+      await f.respond("known_not_submitted");
+      const late = await f.finish("cancelled");
+      expect(late.outcome).toBe("confirmed_failure");
+      expect(await store.resolveEvidence(tx, late.evidenceId)).toMatchObject({
+        outcome: hadResult ? "unknown" : "confirmed_failure",
+      });
+    });
+  },
+);
+
 it("rejects fabricated checker outcomes, invalid identities and leases", async () => {
   await db.transaction(async (tx) => {
     for (const mismatch of [
@@ -354,5 +403,216 @@ it("rejects a missing RAG embedding and ambiguous retry", async () => {
     await g.intent("checker:prepare");
     await g.respond("provider_unknown");
     await expect(g.intent("checker:prepare", true)).rejects.toThrow();
+  });
+});
+
+it("charges only positive preparations, even when the legacy delivery receipt records a completed checker", async () => {
+  await db.transaction(async (tx) => {
+    for (const mode of ["brand_only", "rag"] as const) {
+      for (const decision of [
+        "positive",
+        "negative_preparation",
+        "conflict",
+        "insufficient",
+      ] as const) {
+        if (decision === "insufficient" && mode !== "rag") continue;
+        const f = await fixture(tx, "prepare", mode);
+        if (mode === "rag") {
+          await f.intent("embedding:query");
+          await f.respond();
+        }
+        await f.intent("checker:prepare");
+        await f.respond();
+        if (decision === "negative_preparation")
+          f.state.stageEvidence = { "checker:prepare": "negative_preparation" };
+        const result = mode === "rag" ? reviewed : preparation;
+        const receipt = await f.finish(
+          "completed",
+          decision === "conflict"
+            ? {
+                preparation: {
+                  ...result.preparation,
+                  conflicts: [{ verdict: "uncertain" }],
+                },
+              }
+            : decision === "insufficient"
+              ? preparation
+              : result,
+        );
+        expect(receipt.outcome).toBe("delivered");
+        expect(
+          await store.resolveEvidence(tx, receipt.evidenceId),
+        ).toMatchObject({
+          outcome: decision === "positive" ? "delivered" : "unknown",
+        });
+      }
+    }
+  });
+});
+it("keeps blocked or incomplete sets pending without fabricating checker success", async () => {
+  await db.transaction(async (tx) => {
+    for (const reason of [
+      "local_block",
+      "recovery_exhausted",
+      "local_preflight_failure",
+      "blocked",
+    ] as const) {
+      const f = await fixture(tx, "full");
+      await f.intent("generator:full");
+      await f.respond();
+      f.state.phase = "validating";
+      f.state.checks = {
+        a: "valid",
+        b: "valid",
+        c:
+          reason === "blocked" || reason === "local_block"
+            ? "blocked"
+            : "unavailable",
+      };
+      if (reason !== "blocked") f.state.stageEvidence = { "checker:c": reason };
+      for (const id of reason === "blocked" ? ["a", "b", "c"] : ["a", "b"]) {
+        await f.intent(`checker:${id}`);
+        await f.respond();
+      }
+      const variants = ["a", "b", "c"].map((revisionId) => ({
+        revisionId,
+        validation: { ...validation, findings: revisionId === "c" ? [{}] : [] },
+      }));
+      const receipt = await f.finish("completed", { variants });
+      expect(receipt.attemptIds).toHaveLength(reason === "blocked" ? 4 : 3);
+      expect(await store.resolveEvidence(tx, receipt.evidenceId)).toMatchObject(
+        { outcome: "unknown" },
+      );
+    }
+  });
+});
+it("distinguishes verified failure without submission from late responses, exhausted and partial work", async () => {
+  await db.transaction(async (tx) => {
+    for (const decision of [
+      "late_response",
+      "late_invalid",
+      "late_unsubmitted",
+      "exhausted",
+      "preflight",
+      "partial",
+      "blocked",
+    ] as const) {
+      const f = await fixture(tx, decision === "partial" ? "full" : "prepare");
+      if (decision === "partial") {
+        await f.intent("generator:full");
+        await f.respond();
+      } else if (decision === "preflight" || decision === "blocked") {
+        f.state.stageEvidence = {
+          "checker:prepare":
+            decision === "blocked" ? "local_block" : "local_preflight_failure",
+        };
+      } else {
+        await f.intent("checker:prepare");
+        if (decision === "exhausted") {
+          await f.respond("known_invalid_response");
+          await f.intent("checker:prepare", true);
+          await f.respond("known_invalid_response");
+          f.state.stageEvidence = { "checker:prepare": "recovery_exhausted" };
+        } else {
+          await f.respond("provider_unknown");
+          const fence = await f.finish("reconciliation_pending");
+          expect(
+            await store.resolveEvidence(tx, fence.evidenceId),
+          ).toMatchObject({ outcome: "unknown" });
+          f.state.stageEvidence = { "checker:prepare": "late_evidence" };
+          await f.respond(
+            decision === "late_response"
+              ? "response"
+              : decision === "late_invalid"
+                ? "known_invalid_response"
+                : "known_not_submitted",
+          );
+        }
+      }
+      const receipt = await f.finish("failed");
+      expect(receipt.outcome).toBe("confirmed_failure");
+      expect(await store.resolveEvidence(tx, receipt.evidenceId)).toMatchObject(
+        {
+          outcome: ["preflight", "late_unsubmitted"].includes(decision)
+            ? "confirmed_failure"
+            : "unknown",
+        },
+      );
+    }
+  });
+});
+it("rejects policy changes between a fenced intent and the next receipt", async () => {
+  await db.transaction(async (tx) => {
+    const f = await fixture(tx);
+    await f.intent("checker:prepare");
+    await f.respond("provider_unknown");
+    await f.finish("reconciliation_pending");
+    await f.respond("known_not_submitted");
+    f.state.phase = "failed";
+    await f.save();
+    const changed = createSocialReceipts({
+      ...policy,
+      settlementPolicyVersion: "new",
+    });
+    await expect(changed.issue(tx, f.id, f.state.version)).rejects.toThrow(
+      "SOCIAL_EVIDENCE_INVALID",
+    );
+  });
+});
+
+it("never upgrades a legacy negative preparation after an erasure has removed its conflicts", async () => {
+  await db.transaction(async (tx) => {
+    const f = await fixture(tx);
+    await f.intent("checker:prepare");
+    await f.respond();
+    const receipt = await f.finish("completed", {
+      preparation: {
+        ...preparation.preparation,
+        conflicts: [{ verdict: "conflict" }],
+      },
+    });
+    expect(await store.resolveEvidence(tx, receipt.evidenceId)).toMatchObject({
+      outcome: "unknown",
+    });
+    await tx.execute(sql`INSERT INTO creative_social_replay_tombstones(workspace_id,actor_id,operation_id,input_hash,erased)
+     VALUES(${workspaceId},${actorId},${f.id.operationId},${receipt.inputHash},true)`);
+    await tx.execute(sql`UPDATE creative_social_text_operations SET result=${JSON.stringify(preparation)}
+     WHERE operation_id=${f.id.operationId}`);
+    expect(await store.resolveEvidence(tx, receipt.evidenceId)).toMatchObject({
+      outcome: "unknown",
+    });
+  });
+});
+
+it("requires sufficient distinct examples and preserves every permitted recovery candidate", async () => {
+  await db.transaction(async (tx) => {
+    for (const decision of [
+      "positive",
+      "duplicate",
+      "missing",
+      "author-limit",
+    ] as const) {
+      const f = await fixture(tx, "recovery_prepare", "rag");
+      await f.intent("checker:prepare");
+      await f.respond();
+      const result = structuredClone(reviewed);
+      if (decision === "duplicate") result.candidates[1].canonicalId = "one";
+      if (decision === "missing") result.candidates.pop();
+      if (decision === "author-limit") {
+        result.candidates.push({
+          ref: { id: "three" },
+          canonicalId: "three",
+          authorId: "author",
+        });
+        result.preparation.relevance.push({
+          ...result.preparation.relevance[0],
+          exampleId: "three",
+        });
+      }
+      const receipt = await f.finish("completed", result);
+      expect(await store.resolveEvidence(tx, receipt.evidenceId)).toMatchObject(
+        { outcome: decision === "positive" ? "delivered" : "unknown" },
+      );
+    }
   });
 });

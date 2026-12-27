@@ -356,7 +356,7 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
       await pg.exec("ROLLBACK");
     }
   });
-  it("deduplicates before limiting the probe to the 100 shortest complete examples", async () => {
+  it("pages distinct sizing payloads without discarding alternative representatives", async () => {
     await pg.exec("BEGIN");
     try {
       await pg.query(
@@ -370,25 +370,40 @@ describe("generation dataset export SQL (PGlite supplement, not native AppTx evi
         ), revisions AS (
           INSERT INTO dataset_revisions(id,workspace_id,post_id,observed,patterns,state,created_by)
           SELECT f.revision,$1,f.post,jsonb_build_object('platform','linkedin','body',f.body,'author','Writer','completeness','complete'),
-            '{"topic":"tip"}','approved','reviewer' FROM fixtures f JOIN posts p ON p.id=f.post RETURNING post_id
+            jsonb_build_object('topic',CASE WHEN n=2 THEN 'alternate' ELSE 'tip' END),'approved','reviewer'
+            FROM fixtures f JOIN posts p ON p.id=f.post RETURNING post_id
         ) INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics)
           SELECT $1,post_id,$2,1,post_id::text,'[]','[]' FROM revisions`,
         [workspace, recordings.good],
       );
-      const rows = await socialFitCandidates(tx, {
+      const scope = {
         workspaceId: workspace,
-        platform: "linkedin",
+        platform: "linkedin" as const,
         embeddingModel: "fixture/model-v1",
         dimensions: 3,
         exclusions: [ids.linkedin],
         query: "tip",
-      });
-      expect(rows.map((r) => r.observed.body)).toEqual([
-        "Tip",
-        ...Array.from({ length: 99 }, (_, i) => `Tip ${"z".repeat(i + 1)}`),
-      ]);
+      };
+      const rows = await socialFitCandidates(tx, scope);
+      expect(rows).toHaveLength(100);
+      expect(
+        rows
+          .filter((r) => r.observed.body === "Tip")
+          .map((r) => r.patterns.topic)
+          .sort(),
+      ).toEqual(["alternate", "tip"]);
+      expect(rows.some((r) => r.observed.body === "Ｔｉｐ")).toBe(true);
       expect(rows[0].observed.author).toBe("Writer");
-      expect(rows[0].patterns).toEqual({ topic: "tip" });
+      const last = rows[rows.length - 1];
+      const next = await socialFitCandidates(tx, scope, {
+        bodyBytes: Buffer.byteLength(last.observed.body),
+        id: last.id,
+      });
+      expect(next).toHaveLength(7);
+      expect(next[0].observed.body.length).toBeGreaterThan(
+        last.observed.body.length,
+      );
+      expect(new Set([...rows, ...next].map((row) => row.id)).size).toBe(107);
     } finally {
       await pg.exec("ROLLBACK");
     }

@@ -12,6 +12,14 @@ import { IndustryProfileEditor } from "@/modules/brand/client/industry-profile";
 import { IndustryProfileScope } from "@/modules/brand/client/industry-profile-scope";
 import { SocialPostEditor } from "./social-post-editor";
 
+const identity = vi.hoisted(() => ({
+  actorId: "actor",
+  id: "studio",
+  status: "ready",
+}));
+vi.mock("../../client/workspace-client", () => ({
+  useWorkspace: () => identity,
+}));
 const workspaceId = "studio";
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => {
@@ -61,6 +69,8 @@ const click = async (name: string) => {
 };
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  identity.actorId = "actor";
   vi.unstubAllGlobals();
 });
 function fixture(mode = "brand_only", withProfile = false) {
@@ -79,13 +89,15 @@ function fixture(mode = "brand_only", withProfile = false) {
       return send(body ? brief : { selection: { subject, platform: "x" } });
     if (path.endsWith("-quote")) {
       operationId = body.operationId;
-      purpose = path.includes("preparation")
-        ? "prepare"
-        : path.includes("validation")
-          ? "validate"
-          : body.refine
-            ? "refine"
-            : "full";
+      purpose = path.includes("recovery-preparation")
+        ? "recovery_prepare"
+        : path.includes("preparation")
+          ? "prepare"
+          : path.includes("validation")
+            ? "validate"
+            : body.refine
+              ? "refine"
+              : "full";
       return send({
         quoteId: "quote",
         operationId,
@@ -103,6 +115,7 @@ function fixture(mode = "brand_only", withProfile = false) {
     if (
       path === "runs" ||
       path.endsWith("/preparations") ||
+      path.endsWith("/recovery-preparations") ||
       path.endsWith("/validations")
     )
       return send(job);
@@ -134,6 +147,34 @@ function fixture(mode = "brand_only", withProfile = false) {
               ? { checks: { r1: "blocked" } }
               : {}),
       });
+    if (path.startsWith("variants/") && !body) {
+      const variant = variants.find((v) => path.endsWith(v.variantId));
+      if (!variant) throw Error("missing variant");
+      return send({
+        ...variant,
+        setId: "set",
+        selection: initial,
+        contextId: "confirmed",
+        accepted: false,
+        validation: { id: "ok", state: "valid", warningIds: [] },
+      });
+    }
+    if (purpose === "refine" && path.startsWith("runs/") && !body) {
+      return send({
+        ...job,
+        operationId: path.slice(5),
+        purpose: "full",
+        phase: "completed",
+        version: 5,
+        setId: "set",
+        variants: variants.map((v) => ({
+          ...v,
+          ...(v.slot === 1 ? { revisionId: "new", body: "Refined post" } : {}),
+          selection: { ...selected, version: 2, revisionId: "new" },
+        })),
+        checks: { new: "valid", r2: "blocked", r3: "valid" },
+      });
+    }
     if (path.startsWith("preparations/"))
       return send({
         previewId: "preview",
@@ -466,3 +507,408 @@ it("keeps optional guidance separate from quotes, acceptance, export and user ed
     /Private codename|New suggestion|claimsToVerify/,
   );
 }, 12000);
+
+it("recovers only the existing run after a lost paid POST and reload without storing draft text or consent", async () => {
+  const { server } = fixture();
+  await fill();
+  await click("Get preparation quote");
+  await approve("Start preparation");
+  await click("Review sources");
+  await click("Confirm sources");
+  await click("Get generation quote");
+  server
+    .mockRejectedValueOnce(new TypeError("lost response"))
+    .mockRejectedValueOnce(new Error("offline"));
+  await approve("Generate 3 posts");
+  await screen.findByRole("alert");
+  expect(
+    screen.queryByRole("checkbox", {
+      name: "I approve this cost and processing",
+    }),
+  ).toBeNull();
+  const submitted = server.mock.calls.filter(([url]) => url.endsWith("/runs"));
+  const { operationId } = JSON.parse(String(submitted[0][1].body));
+  const stored = JSON.stringify(sessionStorage);
+  expect(stored).toContain(operationId);
+  expect(stored).not.toMatch(
+    /consent|quoteId|topic|Draft number|Business summary|signature|instruction/i,
+  );
+  cleanup();
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByDisplayValue("Draft number 1.", {}, { timeout: 3500 });
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/runs")),
+  ).toHaveLength(1);
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/generation-quote")),
+  ).toHaveLength(1);
+  expect(
+    server.mock.calls.some(([url]) => url.includes(`runs/${operationId}?`)),
+  ).toBe(true);
+  // The first hold may have used the last credits. A fresh admission
+  // probe fails, but the existing result is still readable.
+  cleanup();
+  const before = server.mock.calls.length;
+  server.mockResolvedValueOnce(
+    Response.json(
+      { code: "FOUNDATION_UNAVAILABLE", available: false, modes: [] },
+      { status: 503 },
+    ),
+  );
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  const post = await screen.findByDisplayValue("Draft number 1.");
+  expect((post as HTMLTextAreaElement).readOnly).toBe(true);
+  expect(
+    screen.queryByRole("button", { name: /quote|select post/i }),
+  ).toBeNull();
+  expect(
+    server.mock.calls.slice(before).every(([, init]) => init.method === "GET"),
+  ).toBe(true);
+  expect(
+    server.mock.calls
+      .slice(before)
+      .some(([url]) => url.includes(`runs/${operationId}?`)),
+  ).toBe(true);
+
+  cleanup();
+  server
+    .mockResolvedValueOnce(
+      Response.json({ code: "FOUNDATION_UNAVAILABLE" }, { status: 503 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    );
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByText(/Access changed/);
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
+  cleanup();
+  identity.actorId = "other";
+  render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+  await click("Create social post");
+  await screen.findByRole("radio", { name: "Brand only" });
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
+}, 12000);
+
+it("clears obsolete revision controls when a refinement is superseded", async () => {
+  const { server } = fixture();
+  await generate();
+  fireEvent.change(
+    await screen.findByRole("textbox", { name: "Refinement instruction" }),
+    { target: { value: "shorter" } },
+  );
+  await click("Get refinement quote");
+  let id = "";
+  server
+    .mockImplementationOnce(async (_url, init) => {
+      id = JSON.parse(String(init.body)).operationId;
+      return Response.json({
+        operationId: id,
+        purpose: "refine",
+        phase: "completed",
+        version: 5,
+        checks: {},
+      });
+    })
+    .mockImplementationOnce(async () =>
+      Response.json({
+        operationId: id,
+        purpose: "refine",
+        phase: "completed",
+        version: 5,
+        superseded: true,
+      }),
+    );
+  await approve("Refine post");
+  await screen.findByText(/superseded/i, {}, { timeout: 3500 });
+  expect(screen.queryByDisplayValue("Draft number 1.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Refresh status" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Export text" })).toBeNull();
+}, 12000);
+
+it("invalidates acceptance when refresh returns contradictory selections at one version", async () => {
+  const { server } = fixture();
+  await generate();
+  await click("Accept revision");
+  await waitFor(() => expect(button("Copy post").disabled).toBe(false));
+  for (const [i, v] of variants.entries()) {
+    server.mockResolvedValueOnce(
+      Response.json({
+        ...v,
+        setId: "set",
+        contextId: "confirmed",
+        validation: { id: "ok", state: "valid", warningIds: [] },
+        accepted: i === 0,
+        selection:
+          i === 1
+            ? { ...selected, variantId: "v2", revisionId: "r2" }
+            : selected,
+      }),
+    );
+  }
+  await click("Refresh drafts");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "draft changed",
+  );
+  expect(button("Copy post").disabled).toBe(true);
+}, 12000);
+
+it("requires the original recovery selection before confirming or adopting refreshed sources", async () => {
+  const { server } = fixture();
+  await generate();
+  fireEvent.click(await screen.findByText("Refresh historical sources"));
+  await click("Get recovery quote");
+  await approve("Prepare recovery");
+  await click("Review sources");
+  server.mockResolvedValueOnce(
+    Response.json({ code: "SELECTION_CONFLICT" }, { status: 409 }),
+  );
+  await click("Confirm and adopt");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "draft changed",
+  );
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/confirm")),
+  ).toHaveLength(2);
+  expect(
+    server.mock.calls.filter(([url]) => url.endsWith("/context-adoption")),
+  ).toHaveLength(0);
+}, 12000);
+
+it.each([false, true])(
+  "uses the paid recovery target through changed source facts (reload %s)",
+  async (reload) => {
+    const { server } = fixture();
+    await generate();
+    fireEvent.click(await screen.findByText("Refresh historical sources"));
+    await click("Get recovery quote");
+    await approve("Prepare recovery");
+    if (reload) {
+      cleanup();
+      render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+      await click("Create social post");
+    }
+    await click("Review sources");
+    await screen.findByRole("button", { name: "Confirm and adopt" });
+    expect(screen.queryByDisplayValue(variants[0].body)).toBeNull();
+    const replacement = { ...selected, revisionId: "adopted", version: 2 };
+    const adopted = {
+      ...replacement,
+      selection: replacement,
+      contextId: "current-facts",
+      body: "Draft with current source approval",
+      accepted: false,
+      validation: null,
+    };
+    const before = server.mock.calls.length;
+    server
+      .mockResolvedValueOnce(
+        Response.json({ contextId: "current-facts", admissionUntil: null }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ ...replacement, selection: replacement }),
+      )
+      .mockResolvedValueOnce(Response.json(adopted));
+    await click("Confirm and adopt");
+    await screen.findByDisplayValue("Draft with current source approval");
+    expect(screen.queryByDisplayValue(variants[1].body)).toBeNull();
+    const requests = server.mock.calls.slice(before);
+    expect(
+      requests.map(([url, init]) => [url.split("?")[0], init.method]),
+    ).toEqual([
+      ["/api/creative/social-posts/contexts/preview/confirm", "POST"],
+      ["/api/creative/social-posts/variants/v1/context-adoption", "POST"],
+      ["/api/creative/social-posts/variants/v1", "GET"],
+    ]);
+    expect(JSON.parse(String(requests[1][1].body))).toMatchObject({
+      revisionId: selected.revisionId,
+      expectedSelectionVersion: selected.version,
+    });
+    expect(
+      server.mock.calls.filter(([url]) =>
+        url.endsWith("/recovery-preparations"),
+      ),
+    ).toHaveLength(1);
+    server.mockResolvedValueOnce(Response.json(adopted));
+    await click("Refresh drafts");
+    await waitFor(() =>
+      expect(button("Get validation quote").disabled).toBe(false),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Get refinement quote" }),
+    ).toBeNull();
+    expect(screen.getByDisplayValue(adopted.body)).toBeDefined();
+  },
+  12000,
+);
+
+it.each([
+  ["cancelled", true],
+  ["failed", true],
+  ["expired", true],
+  ["expired", false],
+] as const)(
+  "restores original drafts after %s recovery only while authorized (%s)",
+  async (phase, authorized) => {
+    const operationId = crypto.randomUUID();
+    const fullId = crypto.randomUUID();
+    sessionStorage.setItem(
+      JSON.stringify(["social.run.v1", identity.actorId, workspaceId]),
+      JSON.stringify({
+        operationId,
+        fullId,
+        purpose: "recovery_prepare",
+        mode: "brand_only",
+        target: selected,
+        targetSlot: 1,
+      }),
+    );
+    const server = vi.fn(async (url: string, _init: RequestInit) => {
+      const path = url.split("?")[0];
+      if (path.endsWith("/capabilities"))
+        return Response.json({ available: true, modes: ["brand_only"] });
+      if (path.endsWith("/briefs"))
+        return Response.json({ selection: { subject, platform: "x" } });
+      if (path.endsWith(`/runs/${operationId}`))
+        return Response.json({
+          operationId,
+          purpose: "recovery_prepare",
+          phase,
+          version: 3,
+          checks: {},
+        });
+      if (path.endsWith(`/runs/${fullId}`))
+        return Response.json({
+          operationId: fullId,
+          purpose: "full",
+          phase: "completed",
+          version: 5,
+          checks: { r1: "valid", r2: "valid", r3: "valid" },
+          setId: selected.setId,
+          variants: variants.map((post) => ({ ...post, selection: selected })),
+        });
+      const post = variants.find(({ variantId }) =>
+        path.endsWith(`/variants/${variantId}`),
+      );
+      if (!post) throw new Error("Unexpected request");
+      if (!authorized && post.slot === 2)
+        return Response.json({ code: "SOURCE_QUARANTINED" }, { status: 409 });
+      return Response.json({
+        ...post,
+        setId: selected.setId,
+        selection: selected,
+        contextId: "confirmed",
+        accepted: false,
+        validation: { id: "ok", state: "valid", warningIds: [] },
+      });
+    });
+    vi.stubGlobal("fetch", server);
+    render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+    await click("Create social post");
+    await screen.findByText(`Run ${phase}`);
+    for (const post of variants) {
+      if (authorized) expect(screen.getByDisplayValue(post.body)).toBeDefined();
+      else expect(screen.queryByDisplayValue(post.body)).toBeNull();
+    }
+    expect(server.mock.calls.every(([, init]) => init.method === "GET")).toBe(
+      true,
+    );
+  },
+);
+
+it.each(["superseded", "stale"])(
+  "tracks validation of an adopted revision when the original generation is %s",
+  async (original) => {
+    const operationId = crypto.randomUUID();
+    const fullId = crypto.randomUUID();
+    const storageKey = JSON.stringify([
+      "social.run.v1",
+      identity.actorId,
+      workspaceId,
+    ]);
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        operationId,
+        fullId,
+        purpose: "validate",
+        mode: "brand_only",
+        target: { ...selected, revisionId: "adopted", version: 2 },
+      }),
+    );
+    let validationReads = 0;
+    const server = vi.fn(async (url: string, _init: RequestInit) => {
+      const path = url.split("?")[0];
+      if (path.endsWith("/capabilities"))
+        return Response.json({ available: true, modes: ["brand_only"] });
+      if (path.endsWith("/briefs"))
+        return Response.json({ selection: { subject, platform: "x" } });
+      if (path.endsWith(`/runs/${operationId}`)) {
+        const version = ++validationReads;
+        return Response.json({
+          operationId,
+          purpose: "validate",
+          phase: version === 1 ? "queued" : "completed",
+          version,
+          checks: version === 1 ? {} : { adopted: "valid" },
+        });
+      }
+      if (path.endsWith(`/runs/${fullId}`))
+        return original === "superseded"
+          ? Response.json({
+              operationId: fullId,
+              purpose: "full",
+              phase: "completed",
+              version: 5,
+              superseded: true,
+            })
+          : Response.json({ code: "CONTEXT_STALE" }, { status: 409 });
+      throw new Error("Unexpected request");
+    });
+    vi.stubGlobal("fetch", server);
+    render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+    await click("Create social post");
+    await screen.findByText("Run queued");
+    await screen.findByText("Run completed", {}, { timeout: 3000 });
+    expect(sessionStorage.getItem(storageKey)).toContain(operationId);
+    expect(validationReads).toBe(2);
+    expect(server.mock.calls.every(([, init]) => init.method === "GET")).toBe(
+      true,
+    );
+    expect(screen.queryByRole("button", { name: "Export text" })).toBeNull();
+
+    for (const name of ["Audience", "Topic", "Objective", "Takeaway"])
+      fireEvent.change(screen.getByRole("textbox", { name }), {
+        target: { value: name },
+      });
+    server
+      .mockResolvedValueOnce(Response.json(brief))
+      .mockImplementationOnce(async (_url, init) =>
+        Response.json({
+          operationId: JSON.parse(String(init.body)).operationId,
+          quoteId: "new-quote",
+          units: "2",
+          expiresAt: "2099-01-01T00:00:00Z",
+        }),
+      )
+      .mockImplementationOnce(async (_url, init) =>
+        Response.json({
+          operationId: JSON.parse(String(init.body)).operationId,
+          purpose: "prepare",
+          phase: "queued",
+          version: 1,
+          checks: {},
+        }),
+      );
+    await click("Get preparation quote");
+    await approve("Start preparation");
+    expect(
+      JSON.parse(sessionStorage.getItem(storageKey) ?? "{}"),
+    ).toMatchObject({
+      purpose: "prepare",
+    });
+    expect(sessionStorage.getItem(storageKey)).not.toContain(fullId);
+  },
+);

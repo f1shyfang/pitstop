@@ -5,6 +5,7 @@ import type { AppTx } from "@/lib/db";
 import { requireServiceCapability, type ServiceCapability } from "./service";
 import {
   assertSocialReconciliation,
+  findPendingSocialEffect,
   requireSocialReconciliationInTransaction,
 } from "./social-reconciliation";
 
@@ -98,5 +99,50 @@ describe("existing social effect authority", () => {
     expect(() => assertSocialReconciliation(tx, context, locator)).toThrow(
       IdentityError,
     );
+  });
+  it("never broadens a late-proof lookup to another version or service", async () => {
+    const execute = vi.fn().mockResolvedValue([]);
+    const tx = { execute } as unknown as AppTx;
+    const service = requireServiceCapability(request, "creative.jobs.run");
+    const { reservationId, evidenceId, ...id } = locator;
+    const key = { ...id, operationVersion: 4 };
+    await expect(
+      findPendingSocialEffect(
+        tx,
+        requireServiceCapability(request, "billing.jobs.run"),
+        key,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    for (const invalid of [
+      { ...key, operationVersion: 0 },
+      { ...locator, operationVersion: 4 },
+      { ...key, actorId: "" },
+    ])
+      await expect(
+        findPendingSocialEffect(tx, service, invalid),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(execute).not.toHaveBeenCalled();
+    const row = {
+      reservationId,
+      evidenceId,
+      platform: "x",
+      modelVersion: "v1",
+      planVersion: "social-text-v1",
+      settlementVersion: "original",
+    };
+    for (const rows of [[], [row, row]]) {
+      execute.mockResolvedValueOnce([{}]).mockResolvedValueOnce(rows);
+      await expect(
+        findPendingSocialEffect(tx, service, key),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    execute.mockResolvedValueOnce([{}]).mockResolvedValueOnce([row]);
+    expect(await findPendingSocialEffect(tx, service, key)).toEqual({
+      locator,
+      platform: "x",
+      modelVersion: "v1",
+      planVersion: "social-text-v1",
+      settlementVersion: "original",
+    });
   });
 });

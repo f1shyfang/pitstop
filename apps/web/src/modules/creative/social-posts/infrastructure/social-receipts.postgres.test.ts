@@ -3,10 +3,13 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
 import { socialOperationBindings } from "./schema";
-import { createSocialReceipts } from "./social-receipts";
+import {
+  createSocialReceipts,
+  historicalSocialReceipts,
+} from "./social-receipts";
 
 const config = {
   migrationsFolder: fileURLToPath(
@@ -14,6 +17,7 @@ const config = {
   ),
 };
 const target = process.env.TEST_DATABASE_URL_UNPOOLED;
+afterEach(() => vi.unstubAllEnvs());
 
 function controlUrl(raw: string) {
   const u = new URL(raw);
@@ -63,7 +67,8 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
     await isolated(async (client) => {
       const db = drizzle(client) as unknown as AppDb;
       await migrate(db, config);
-      const actorId = randomUUID(),
+      const ownerId = randomUUID(),
+        actorId = randomUUID(),
         workspaceId = randomUUID(),
         operationId = randomUUID(),
         reservationId = randomUUID();
@@ -76,7 +81,7 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
         use: "generation" as const,
         target: null,
       };
-      const receipt = createSocialReceipts({
+      const original = {
         settlementPolicyVersion: "test-v1",
         stagePlanVersion: "social-text-v1",
         manifest: {
@@ -86,11 +91,12 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
           generationServedId: "g",
           checkerServedId: "c",
         },
-      });
+      };
+      const receipt = createSocialReceipts(original);
       await client.begin(async (tx) => {
-        await tx`INSERT INTO users(id) VALUES(${actorId})`;
-        await tx`INSERT INTO identity_workspaces(id,owner_user_id,name) VALUES(${workspaceId},${actorId},'test')`;
-        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${actorId})`;
+        await tx`INSERT INTO users(id) VALUES(${actorId}),(${ownerId})`;
+        await tx`INSERT INTO identity_workspaces(id,owner_user_id,name) VALUES(${workspaceId},${ownerId},'test')`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${actorId}),(${workspaceId},${ownerId})`;
       });
       await db.insert(socialOperationBindings).values({
         ...id,
@@ -148,6 +154,67 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
           await receipt.resolveEvidence(tx, first.evidenceId),
         ).toMatchObject({ outcome: "confirmed_failure" });
       });
+      // Retain support for a provably never-dispatched pre-migration receipt.
+      // No attempts or result existed, so its original proof survives intact.
+      await client.begin(async (tx) => {
+        const [stored] = await tx<{ createdAt: string }[]>`
+          DELETE FROM creative_social_delivery_receipts
+          WHERE evidence_id=${first.evidenceId}
+          RETURNING created_at::text AS "createdAt"`;
+        await tx`INSERT INTO creative_social_delivery_receipts(workspace_id,actor_id,operation_id,evidence_id,reservation_id,purpose,input_hash,request_hash,operation_version,settlement_policy_version,outcome,created_at)
+          VALUES(${workspaceId},${actorId},${operationId},${first.evidenceId},${reservationId},${first.purpose},${first.inputHash},${first.requestHash},${first.operationVersion},${first.settlementPolicyVersion},${first.outcome},${stored.createdAt})`;
+      });
+      // A restarted worker has no access to live generation settings or
+      // initiator privileges. It must match the original platform and pins.
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${actorId}`;
+      vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", "");
+      vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "next");
+      vi.stubEnv(
+        "SOCIAL_SETTLEMENT_HISTORY",
+        JSON.stringify([
+          { platform: "x", ...original },
+          { platform: "linkedin", ...original },
+        ]),
+      );
+      const historical = (platform: string) =>
+        historicalSocialReceipts(platform, "v1", "social-text-v1", "test-v1");
+      expect(historical("x").approvedModel("checker:prepare")).toEqual({
+        requested: "vendor/c",
+        served: "c",
+      });
+      expect(() => historical("x").approvedModel("arbitrary:query")).toThrow();
+      await expect(
+        db.transaction((tx) =>
+          historical("linkedin").lockEvidence(tx, locator),
+        ),
+      ).rejects.toThrow("SOCIAL_EVIDENCE_INVALID");
+      for (const changed of [
+        { ...original, settlementPolicyVersion: "next" },
+        { ...original, manifest: { ...original.manifest, version: "v2" } },
+      ]) {
+        await expect(
+          db.transaction((tx) =>
+            createSocialReceipts(changed).lockEvidence(tx, locator),
+          ),
+        ).rejects.toThrow("SOCIAL_EVIDENCE_INVALID");
+      }
+      const restarted = historical("x");
+      await db.transaction(async (tx) => {
+        await restarted.lockEvidence(tx, locator);
+        expect(await restarted.resolveEvidence(tx, locator.evidenceId)).toEqual(
+          {
+            evidenceId: locator.evidenceId,
+            reservationId,
+            requestHash: first.requestHash,
+            outcome: "confirmed_failure",
+          },
+        );
+      });
+      await client`UPDATE creative_social_text_operations SET request=${JSON.stringify({ ...request, inputHash: "a".repeat(64) })} WHERE operation_id=${operationId}`;
+      await expect(
+        db.transaction((tx) => restarted.lockEvidence(tx, locator)),
+      ).rejects.toThrow("SOCIAL_EVIDENCE_INVALID");
+      await client`UPDATE creative_social_text_operations SET request=${JSON.stringify(request)} WHERE operation_id=${operationId}`;
       await client`UPDATE creative_social_text_operations SET state=${JSON.stringify({ ...state, version: 3 })} WHERE operation_id=${operationId}`;
       await expect(
         db.transaction((tx) => receipt.lockEvidence(tx, locator)),

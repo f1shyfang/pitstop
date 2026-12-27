@@ -191,25 +191,30 @@ const fitScope = socialIndex.extend({
   query: rankingQuery,
   embeddingModel: rankingModel,
 });
+export const socialFitCandidateLimit = 100;
 
 // An optimistic fit bound before the paid query embedding. As in ranking,
-// keyword-only rows are eligible, and duplicates cannot fill the entire
-// window. The caller still checks availability and fits the actual ranks.
+// keyword-only rows are eligible. Equal normalized bodies can have different
+// prompt costs. Collapse only exact payloads, which differ in fixed-width
+// source refs, and let the caller require distinct bodies when testing pairs.
 export async function socialFitCandidates(
   tx: GenerationReadTx,
   raw: z.infer<typeof fitScope>,
+  after?: { bodyBytes: number; id: string },
 ) {
   const input = fitScope.parse(raw);
   requireRankingQuery(input.query);
   const rows = await tx.query(
-    `${socialCandidates}, shortest AS (
-      SELECT DISTINCT ON (e.body_key) e.*, octet_length(e.observed->>'body') AS bytes
+    `${socialCandidates}, representatives AS (
+      SELECT DISTINCT ON (e.observed,e.patterns) e.*, octet_length(e.observed->>'body') AS bytes
       FROM candidates e LEFT ${semanticIndex}
       WHERE b.revision_id IS NOT NULL
         OR ${eligibleKeywordDocumentSql} @@ plainto_tsquery('simple',$6)
-      ORDER BY e.body_key,bytes,e.id
+      ORDER BY e.observed,e.patterns,e.id
     ), bounded AS (
-      SELECT * FROM shortest ORDER BY bytes,id LIMIT 100
+      SELECT * FROM representatives
+      WHERE $7::integer IS NULL OR (bytes,id) > ($7::integer,$8::uuid)
+      ORDER BY bytes,id LIMIT ${socialFitCandidateLimit}
     )
     SELECT e.id,e.revision_id,e.observed,e.patterns,${socialPermissions} AS source_permissions
     FROM bounded e ORDER BY e.bytes,e.id`,
@@ -220,6 +225,8 @@ export async function socialFitCandidates(
       input.embeddingModel,
       input.dimensions,
       input.query,
+      after?.bodyBytes ?? null,
+      after?.id ?? null,
     ],
   );
   return fitRows.parse(rows);
@@ -313,7 +320,7 @@ const fitRows = z
       source_permissions: generationSourceIdentitySchema.shape.evidence,
     }),
   )
-  .max(100);
+  .max(socialFitCandidateLimit);
 
 const generationSourceRowSchema = generationSourceIdentitySchema.extend({
   excerpt: z.string().min(1).max(8000),

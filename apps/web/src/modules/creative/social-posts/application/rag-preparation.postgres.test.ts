@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
@@ -15,6 +16,7 @@ import {
 } from "@/modules/identity/application/social-access";
 import { userId } from "@/modules/identity/domain/ids";
 import { hash } from "../domain/context";
+import { preflightSocialFit } from "../infrastructure/ai";
 import {
   attachReservation,
   saveBrief,
@@ -332,10 +334,73 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
           }),
         ).rejects.toThrow("rolled back intent");
         expect(await canRetrieve()).toBe(true);
-        const query = await reserve();
-        expect(query).toBe("Writing\nFounders\nTeach\nBe clear.");
-        expect(await canRetrieve()).toBe(false);
-        await expect(reserve()).rejects.toThrow();
+        // A text-only request just fits, but even the smallest RAG pair
+        // cannot. Reject before consuming the sole remaining allowance.
+        const { brief, briefProcessing, facts, rules } = context;
+        const empty = { brief, briefProcessing, facts, rules, examples: [] };
+        const bounds = preflightSocialFit(empty, manifest);
+        const tight = {
+          ...manifest,
+          framingTokenReserve:
+            manifest.framingTokenReserve +
+            16000 -
+            Math.max(...Object.values(bounds)),
+        };
+        expect(() => preflightSocialFit(empty, tight)).not.toThrow();
+        const oversized = createSocialRetrieval(
+          tight,
+          serviceCapabilityForCli("creative.jobs.run"),
+        );
+        await expect(
+          db.transaction((tx) => oversized.stage.reserve(tx, id, context)),
+        ).rejects.toThrow("CONTEXT_TOO_LARGE");
+        expect(
+          await client`select calls from dataset_budget where calls>0`,
+        ).toHaveLength(0);
+        // Real candidates can exceed the downstream checker budget even
+        // when the shortest theoretical pair fits. Leave the last call free.
+        await expect(
+          db.transaction(async (tx) => {
+            await tx.execute(
+              sql`update dataset_revisions set observed=jsonb_set(observed,'{body}',to_jsonb(post_id::text || repeat('"',4800))) where workspace_id=${datasetWorkspaceId}`,
+            );
+            await worker.stage.reserve(tx, id, context);
+          }),
+        ).rejects.toThrow("CONTEXT_TOO_LARGE");
+        expect(
+          await client`select calls from dataset_budget where calls>0`,
+        ).toHaveLength(0);
+        // The 100 shortest bodies are all too expensive once their pattern
+        // IDs are included. Two slightly longer eligible examples still fit.
+        const pair = [11, 12].map((index) => ({
+          ref: {
+            id: posts[index],
+            revision: randomUUID(),
+            contentHash: hash(index),
+            permissionVersion: hash({ index }),
+          },
+          platform: "x" as const,
+          body: `Writing for teams ${index}`,
+          processing: "allowed" as const,
+          publicOutput: "allowed" as const,
+          authorId: hash({ author: index }),
+          canonicalId: hash({ body: index }),
+          patternIds: [hash("hook")],
+        }));
+        const pairBounds = preflightSocialFit(
+          { ...empty, examples: pair },
+          manifest,
+        );
+        const exactWorker = createSocialRetrieval(
+          {
+            ...manifest,
+            framingTokenReserve:
+              manifest.framingTokenReserve +
+              16000 -
+              Math.max(...Object.values(pairBounds)),
+          },
+          serviceCapabilityForCli("creative.jobs.run"),
+        );
         const generating = {
           ...state,
           phase: "generating",
@@ -349,6 +414,70 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             },
           ],
         };
+        await expect(
+          db.transaction(async (tx) => {
+            const records: { post: string; revision: string; body: string }[] =
+              Array.from({ length: 100 }, (_, index) => ({
+                post: randomUUID(),
+                revision: randomUUID(),
+                body: `Writing ${index}`,
+              }));
+            // Keep the lean originals as nearest neighbors, but make the
+            // same-body alternatives win the probe's former ID tie-break.
+            records.push(
+              ...pair.map(({ body }, index) => ({
+                post: `00000000-0000-4000-8000-00000000000${index + 1}`,
+                revision: randomUUID(),
+                body,
+              })),
+            );
+            const rows = sql`jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS r(post uuid, revision uuid, body text)`;
+            const patterns = Object.fromEntries(
+              Array.from({ length: 30 }, (_, index) => [
+                `pattern-${index}`,
+                "theme",
+              ]),
+            );
+            await tx.execute(sql`UPDATE dataset_revisions SET patterns=${JSON.stringify(patterns)}::jsonb
+              WHERE workspace_id=${datasetWorkspaceId} AND post_id NOT IN (${pair[0].ref.id},${pair[1].ref.id})`);
+            await tx.execute(sql`INSERT INTO dataset_posts(id,workspace_id)
+              SELECT post,${datasetWorkspaceId} FROM ${rows}`);
+            await tx.execute(sql`INSERT INTO dataset_revisions(id,workspace_id,post_id,observed,patterns,state,created_by)
+              SELECT revision,${datasetWorkspaceId},post,
+                jsonb_build_object('platform','x','body',body,'author','Writer','completeness','complete'),
+                ${JSON.stringify(patterns)}::jsonb,'approved','reviewer' FROM ${rows}`);
+            await tx.execute(sql`UPDATE dataset_posts SET current_revision_id=r.revision
+              FROM ${rows} WHERE id=r.post`);
+            await tx.execute(sql`INSERT INTO dataset_embeddings(workspace_id,revision_id,model,content_hash,vector)
+              SELECT ${datasetWorkspaceId},revision,'fixture/model','hash','[0,1,0]'::vector FROM ${rows}`);
+            await tx.execute(sql`INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics)
+              SELECT ${datasetWorkspaceId},post,${secondary},1,post::text,'[]','[]' FROM ${rows}`);
+            const query = "Writing\nFounders\nTeach\nBe clear.";
+            await tx.execute(sql`UPDATE creative_social_text_operations SET state=${JSON.stringify(generating)}::jsonb
+              WHERE workspace_id=${workspaceId} AND operation_id=${operationId}`);
+            const ranked = await exactWorker.stage.rank(
+              tx,
+              id,
+              context,
+              query,
+              [1, 0, 0],
+              "fixture/model",
+            );
+            expect(ranked.map(({ ref }) => ref.id)).toEqual(
+              pair.map(({ ref }) => ref.id),
+            );
+            await tx.execute(sql`UPDATE creative_social_text_operations SET state=${JSON.stringify(state)}::jsonb
+              WHERE workspace_id=${workspaceId} AND operation_id=${operationId}`);
+            expect(await exactWorker.stage.reserve(tx, id, context)).toBe(
+              query,
+            );
+            throw new Error("rolled back broad corpus");
+          }),
+        ).rejects.toThrow("rolled back broad corpus");
+        const query = await reserve();
+        expect(query).toBe("Writing\nFounders\nTeach\nBe clear.");
+        expect(await canRetrieve()).toBe(false);
+        await expect(reserve()).rejects.toThrow();
         await client`update creative_social_text_operations set state=${JSON.stringify(generating)}::jsonb`;
         const rank = (vector: number[], served = "fixture/model") =>
           db.transaction((tx) =>
@@ -381,6 +510,14 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
             ),
           ),
         ).rejects.toThrow("SOURCE_QUARANTINED");
+        // Check revocation while the embedding attempt is still current.
+        await client`update dataset_recordings set permissions=permissions-'downstreamUse' where id=${secondary}`;
+        await expect(
+          db.transaction((tx) =>
+            worker.stage.recheck(tx, id, context, candidates),
+          ),
+        ).rejects.toThrow("SOURCE_QUARANTINED");
+        await client`update dataset_recordings set permissions=permissions || '{"downstreamUse":"allowed"}'::jsonb where id=${secondary}`;
         const result = {
           preparation: {
             conflictsCompleted: true,

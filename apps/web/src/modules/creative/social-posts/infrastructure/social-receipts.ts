@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppTx } from "@/lib/db";
 import type { SocialBillingEvidence } from "@/modules/billing/application/consumer-contracts";
@@ -25,6 +25,7 @@ import {
 // A server-approved version names this delivery policy. There is deliberately
 // no fallback when the deployment has no settlement or served-model approvals.
 export type SocialReceiptPolicy = {
+  platform?: "x" | "linkedin";
   settlementPolicyVersion: string;
   stagePlanVersion: string;
   manifest: {
@@ -50,6 +51,9 @@ type Snapshot = SocialOperationId & {
   state: Operation;
   observations: Entry[];
   prepared: boolean | null;
+  positive: boolean | null;
+  hasResult: boolean;
+  erased: boolean;
   validation: Check | null;
   variants: Check[] | null;
 };
@@ -102,8 +106,13 @@ export function historicalSocialReceipts(
       p.settlementPolicyVersion === settlementVersion,
   );
   requireProof(matches.length === 1);
+  requireProof(
+    Boolean(matches[0].manifest.embeddingId) ===
+      Boolean(matches[0].manifest.embeddingServedId),
+  );
   const { manifest, stagePlanVersion, settlementPolicyVersion } = matches[0];
   return createSocialReceipts({
+    platform: matches[0].platform,
     manifest,
     stagePlanVersion,
     settlementPolicyVersion,
@@ -112,6 +121,12 @@ export function historicalSocialReceipts(
 
 function identity(policy: SocialReceiptPolicy, step: string) {
   const model = policy.manifest;
+  requireProof(
+    step === "embedding:query" ||
+      step === "generator:full" ||
+      step === "generator:refine" ||
+      /^checker:.+$/.test(step),
+  );
   const kind = step.split(":")[0];
   const [requested, served] =
     kind === "generator"
@@ -136,6 +151,32 @@ function scope(
   );
 }
 
+// Legacy preparations might not have a negative stage marker. Recheck the
+// positive decision using only the noncontent projection. Two distinct
+// relevant canonicals meet the generation threshold even for one author.
+// Recovery requires every candidate to survive both diversity limits.
+const erasedOperation = sql`EXISTS (
+    SELECT 1 FROM creative_social_replay_tombstones t
+    WHERE (t.workspace_id,t.actor_id,t.operation_id)=(o.workspace_id,o.actor_id,o.operation_id) AND t.erased)`;
+const positivePreparation = sql`NOT (${erasedOperation})
+  AND o.result#>'{preparation,conflicts}'='[]'::jsonb AND CASE WHEN b.mode='rag' THEN (
+    WITH candidates AS (
+      SELECT c#>>'{ref,id}' AS id,c->>'canonicalId' AS canonical,c->>'authorId' AS author
+      FROM jsonb_array_elements(o.result->'candidates') c
+    ), scores AS (
+      SELECT r->>'exampleId' AS id, r->>'topic' IN ('direct','transferable')
+        AND (r->>'audience' IN ('same','adjacent') OR r->>'objective' IN ('same','compatible')) AS relevant
+      FROM jsonb_array_elements(o.result#>'{preparation,relevance}') r
+    )
+    SELECT count(*)=count(distinct c.id) AND count(*)=count(distinct s.id)
+      AND count(*)=count(c.canonical) AND count(*)<=10
+      AND count(distinct c.canonical) FILTER (WHERE s.relevant)>=2
+      AND (b.purpose<>'recovery_prepare' OR (
+        count(*)<=5 AND count(*)=count(distinct c.canonical) FILTER (WHERE s.relevant)
+        AND NOT EXISTS(SELECT 1 FROM candidates WHERE author IS NOT NULL GROUP BY author HAVING count(*)>2)))
+    FROM candidates c FULL JOIN scores s ON c.id=s.id
+  ) ELSE o.result#>'{preparation,relevance}'='[]'::jsonb END`;
+
 // Project validation metadata, never the draft, source text or checker reasons.
 // The 0060 worker state and 0061 binding must describe the same frozen request.
 async function load(
@@ -153,7 +194,8 @@ async function load(
   const result = await tx.execute<Snapshot>(sql`
     SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
       o.reservation_id AS "reservationId", b.input_hash AS "inputHash", b.request_hash AS "requestHash",
-      b.mode,o.state,o.observations,
+      b.mode,o.state,o.observations, o.result IS NOT NULL AS "hasResult",
+      (${positivePreparation}) AS positive, (${erasedOperation}) AS erased,
       (o.result->'preparation' @> '{"conflictsCompleted":true,"relevanceCompleted":true}'::jsonb
         AND jsonb_typeof(o.result#>'{preparation,conflicts}')='array'
         AND jsonb_typeof(o.result#>'{preparation,relevance}')='array') AS prepared,
@@ -170,12 +212,26 @@ async function load(
       AND o.request->>'use'=b."use" AND o.request->'target'=coalesce(b.target,'null'::jsonb)
       AND o.state->>'id'=o.operation_id AND o.state->>'purpose'=b.purpose
       AND b.model_manifest_version=${policy.manifest.version}
-      AND b.stage_plan_version=${policy.stagePlanVersion} ${lock}`);
+      AND b.stage_plan_version=${policy.stagePlanVersion}
+      ${policy.platform ? sql`AND b.platform=${policy.platform}` : sql.empty()}
+      AND NOT EXISTS (
+        SELECT 1 FROM creative_social_delivery_receipts prior
+        WHERE (prior.workspace_id,prior.actor_id,prior.operation_id)=(o.workspace_id,o.actor_id,o.operation_id)
+        AND (prior.settlement_policy_version<>${policy.settlementPolicyVersion}
+          OR prior.operation_version>(o.state->>'version')::integer))
+      ${lock}`);
   const [job] = Array.isArray(result)
     ? result
     : (result as { rows: Snapshot[] }).rows;
   requireProof(
-    job && Array.isArray(job.state.admitted) && Array.isArray(job.observations),
+    job &&
+      Array.isArray(job.state.admitted) &&
+      Array.isArray(job.observations) &&
+      Number.isSafeInteger(job.state.version) &&
+      job.state.version > 0 &&
+      (!policy.platform ||
+        job.mode !== "rag" ||
+        (policy.manifest.embeddingId && policy.manifest.embeddingServedId)),
   );
   const query = tx
     .select()
@@ -237,7 +293,9 @@ function proof(policy: SocialReceiptPolicy, job: Snapshot, rows: Row[]) {
         intent.step === step &&
         intent.attempt === attempt &&
         intent.recovery === recovery &&
-        !latest.some((r) => r.attemptId === intent.attemptId),
+        !latest.some(
+          (r) => r.attemptId === intent.attemptId || r.lease === intent.lease,
+        ),
     );
     const pin = identity(policy, step);
     let row = intent;
@@ -302,7 +360,15 @@ function proof(policy: SocialReceiptPolicy, job: Snapshot, rows: Row[]) {
       responses.size === job.observations.length &&
       (!latest.length || latest.at(-1)?.lease === state.lease),
   );
-  return { latest, success, initial, expected, preparation, plan };
+  return {
+    latest,
+    success,
+    initial,
+    expected,
+    preparation,
+    plan,
+    late: rows.some((r) => r.outcome === "provider_unknown"),
+  };
 }
 
 function outcome(
@@ -347,10 +413,56 @@ function outcome(
   return "delivered";
 }
 
+// Delivery receipts are immutable records of what the worker published. A
+// completed negative check or a failed publication after a paid call does
+// not itself authorize a ledger transition. There is no commercial approval
+// for exceptional outcomes. Keep the original receipt and hold for review.
+function billingOutcome(
+  job: Snapshot,
+  trace: ReturnType<typeof proof>,
+  delivery: SocialDeliveryReceipt["outcome"],
+): SocialBillingEvidence["outcome"] {
+  const reasons = Object.entries(job.state.stageEvidence ?? {});
+  const checks = Object.values(job.state.checks);
+  if (delivery === "confirmed_failure") {
+    // Recorded preflight failures and verified non-submissions can only
+    // release when no other call produced a response or partial output.
+    // A worker that skipped dispatch can prove non-submission before the
+    // watchdog records an unknown outcome.
+    if (
+      job.hasResult ||
+      trace.latest.some((row) => row.outcome !== "known_not_submitted") ||
+      checks.some((check) => check === "blocked" || check === "valid") ||
+      reasons.some(
+        ([step, reason]) =>
+          reason !== "local_preflight_failure" &&
+          !(
+            reason === "late_evidence" &&
+            trace.latest.some(
+              (row) =>
+                row.step === step && row.outcome === "known_not_submitted",
+            )
+          ),
+      )
+    )
+      return "unknown";
+    return "confirmed_failure";
+  }
+  if (
+    delivery !== "delivered" ||
+    trace.late ||
+    reasons.length ||
+    checks.some((check) => check !== "valid")
+  )
+    return "unknown";
+  if (trace.preparation && !job.positive) return "unknown";
+  return "delivered";
+}
+
 export function createSocialReceipts(input: SocialReceiptPolicy) {
   const policy = { ...input, manifest: { ...input.manifest } };
   identifier.parse(policy.settlementPolicyVersion);
-  identifier.parse(policy.stagePlanVersion);
+  requireProof(policy.stagePlanVersion === "social-text-v1");
   identifier.parse(policy.manifest.version);
   identity(policy, "generator:full");
   identity(policy, "checker:prepare");
@@ -409,7 +521,10 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
     tx: AppTx,
     locator: SocialSettlementLocator,
     guard: Guard,
-  ): Promise<SocialDeliveryReceipt> {
+  ): Promise<{
+    receipt: SocialDeliveryReceipt;
+    decision: SocialBillingEvidence["outcome"];
+  }> {
     const { job, rows } = await load(tx, locator, policy, guard);
     const trace = proof(policy, job, rows);
     const query = tx
@@ -424,7 +539,14 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
     const records = await (guard === "read" ? query : query.for("share"));
     const [receipt] = records;
     requireProof(
-      records.length === 1 &&
+      [
+        "completed",
+        "cancelled",
+        "expired",
+        "failed",
+        "reconciliation_pending",
+      ].includes(job.state.phase) &&
+        records.length === 1 &&
         receipt.evidenceId === locator.evidenceId &&
         receipt.reservationId === locator.reservationId &&
         receipt.reservationId === job.reservationId &&
@@ -450,11 +572,28 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
           ),
         ),
     );
-    return { ...receipt, attemptIds: trace.latest.map((a) => a.attemptId) };
+    const {
+      billingOutcome: frozen,
+      hadResult: _hadResult,
+      ...delivery
+    } = receipt;
+    return {
+      receipt: {
+        ...delivery,
+        attemptIds: trace.latest.map((a) => a.attemptId),
+      },
+      // A legacy run that made a provider attempt can lack its original result
+      // after cleanup. A never-dispatched run still has its complete proof.
+      decision:
+        frozen ??
+        (job.erased || (!job.hasResult && trace.latest.length > 0)
+          ? "unknown"
+          : billingOutcome(job, trace, delivery.outcome)),
+    };
   }
 
   async function lockEvidence(tx: AppTx, locator: SocialSettlementLocator) {
-    const receipt = await verify(tx, locator, "share");
+    const { receipt } = await verify(tx, locator, "share");
     const entries = guarded.get(tx) ?? new Map();
     entries.set(locator.evidenceId, { ...locator });
     guarded.set(tx, entries);
@@ -486,6 +625,24 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
     };
     const evidenceId = existing?.evidenceId ?? randomUUID();
     if (!existing) {
+      const [prior] = await tx
+        .select({ hadResult: deliveries.hadResult })
+        .from(deliveries)
+        .where(
+          and(scope(deliveries, id), lt(deliveries.operationVersion, version)),
+        )
+        .orderBy(desc(deliveries.operationVersion))
+        .limit(1);
+      // A late verifier advances the receipt version without creating output.
+      // Carry forward the previous observation if cleanup removed the result.
+      const hadResult = job.hasResult
+        ? true
+        : prior
+          ? prior.hadResult
+          : job.erased
+            ? null
+            : false;
+      const delivery = outcome(job, trace);
       await tx.insert(deliveries).values({
         ...scopeId,
         evidenceId,
@@ -495,7 +652,12 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
         purpose: job.state.purpose,
         operationVersion: version,
         settlementPolicyVersion: policy.settlementPolicyVersion,
-        outcome: outcome(job, trace),
+        outcome: delivery,
+        billingOutcome:
+          hadResult === null
+            ? "unknown"
+            : billingOutcome({ ...job, hasResult: hadResult }, trace, delivery),
+        hadResult,
       });
       if (trace.latest.length)
         await tx.insert(links).values(
@@ -523,11 +685,10 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
     const locator = guarded.get(tx)?.get(evidenceId);
     if (!locator) return null;
     try {
-      const { reservationId, requestHash, outcome } = await verify(
-        tx,
-        locator,
-        "read",
-      );
+      const {
+        receipt: { reservationId, requestHash },
+        decision: outcome,
+      } = await verify(tx, locator, "read");
       return { evidenceId, reservationId, requestHash, outcome };
     } catch (error) {
       if (error instanceof SocialPostError || error instanceof z.ZodError)
@@ -535,5 +696,11 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
       throw error;
     }
   }
-  return { recordAttempt, issue, lockEvidence, resolveEvidence };
+  return {
+    recordAttempt,
+    issue,
+    lockEvidence,
+    resolveEvidence,
+    approvedModel: (step: string) => identity(policy, step),
+  };
 }

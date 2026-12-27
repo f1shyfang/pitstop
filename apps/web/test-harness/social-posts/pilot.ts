@@ -71,7 +71,10 @@ export function disabledTarget(
   return target(env);
 }
 
-export async function evidencePath({ directory, tools }: Target) {
+export async function evidencePath({
+  directory,
+  tools,
+}: Pick<Target, "directory" | "tools">) {
   const root = await realpath(
     fileURLToPath(new URL("../../../../", import.meta.url)),
   );

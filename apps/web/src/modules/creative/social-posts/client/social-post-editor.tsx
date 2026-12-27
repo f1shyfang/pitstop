@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon } from "@/components/fastlane/ui";
 import { useIndustryProfile } from "@/modules/brand/client/industry-profile-scope";
-import type { CreativeWorkspaceApi } from "../../client/workspace-client";
+import {
+  type CreativeWorkspaceApi,
+  useWorkspace,
+} from "../../client/workspace-client";
 import { LocalDraftReview, ReviewedDraft } from "./industry-draft-review";
 import {
   type BriefFields,
@@ -10,9 +13,12 @@ import {
   type Mode,
   type Preview,
   type Run,
+  type RunMarker,
+  runStorage,
   type Selection,
   SocialApiError,
   type Sources,
+  sameSelection,
   socialPostApi,
   type Ticket,
   type Variant,
@@ -64,6 +70,7 @@ type Props = {
 export function SocialPostEditor(props: Props) {
   const [open, setOpen] = useState(false);
   const session = useIndustryProfile(props.workspaceId);
+  const { actorId } = useWorkspace();
   return (
     <section
       aria-label="Social posts"
@@ -104,12 +111,80 @@ export function SocialPostEditor(props: Props) {
       ) : null}
       {open && (
         <Editor
-          key={props.workspaceId}
+          key={JSON.stringify([props.workspaceId, actorId])}
           {...props}
           close={() => setOpen(false)}
         />
       )}
     </section>
+  );
+}
+
+async function currentPosts(
+  api: ReturnType<typeof socialPostApi>,
+  posts: Variant[],
+  contextId?: string,
+) {
+  const rows = await Promise.all(posts.map((p) => api.read(p.variantId)));
+  const current = rows[0].selection;
+  if (
+    rows.some(
+      (r, index) =>
+        r.variantId !== posts[index].variantId ||
+        !sameSelection(r.selection, current) ||
+        r.setId !== current.setId ||
+        r.setId !== posts[index].selection.setId,
+    ) ||
+    (current.variantId === null) !== (current.revisionId === null) ||
+    (current.variantId !== null &&
+      !rows.some(
+        (r) =>
+          r.variantId === current.variantId &&
+          r.revisionId === current.revisionId,
+      ))
+  )
+    throw new SocialApiError("SELECTION_CONFLICT");
+  const context = contextId ?? rows[0].contextId;
+  return {
+    selection: current,
+    contextId: context,
+    posts: rows.map((r, index) => ({
+      ...r,
+      slot: posts[index].slot,
+      check: r.validation?.state ?? "unchecked",
+      historical: r.contextId !== context,
+    })),
+  };
+}
+
+function verifyRevision(
+  saved: Pick<Variant, "variantId" | "revisionId" | "selection"> & {
+    setId: string;
+  },
+  post: Pick<Variant, "variantId" | "revisionId">,
+  selection: Selection,
+) {
+  const next =
+    selection.revisionId === post.revisionId
+      ? {
+          ...selection,
+          revisionId: saved.revisionId,
+          version: selection.version + 1,
+        }
+      : selection;
+  if (
+    saved.setId !== selection.setId ||
+    saved.variantId !== post.variantId ||
+    saved.revisionId === post.revisionId ||
+    !sameSelection(next, saved.selection)
+  )
+    throw new SocialApiError("SELECTION_CONFLICT");
+}
+
+function terminalRecovery(run: Run) {
+  return (
+    run.purpose === "recovery_prepare" &&
+    ["cancelled", "failed", "expired"].includes(run.phase)
   );
 }
 
@@ -119,6 +194,34 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     [scope, workspaceId],
   );
   const profile = useIndustryProfile(workspaceId)?.selection?.profile;
+  const { actorId, id, status: workspaceStatus } = useWorkspace();
+  const storage = useMemo(
+    () =>
+      actorId && id === workspaceId && workspaceStatus === "ready"
+        ? runStorage(actorId, workspaceId)
+        : null,
+    [actorId, id, workspaceId, workspaceStatus],
+  );
+  const [lost, setLost] = useState<RunMarker>();
+  const [restore, setRestore] = useState(false);
+  const marker = useRef<RunMarker | undefined>(undefined);
+  const adoption = useRef<
+    { confirmId: string; adoptId: string; contextId?: string } | undefined
+  >(undefined);
+  const [memoryOnly, setMemoryOnly] = useState(false);
+  const remember = useCallback(
+    (value?: RunMarker) => {
+      marker.current = value;
+      try {
+        if (!storage) throw new Error("No active user");
+        if (value) storage.save(value);
+        else storage.clear();
+      } catch {
+        setMemoryOnly(true);
+      }
+    },
+    [storage],
+  );
   const [sources, setSources] = useState<Sources>();
   const [choice, setChoice] = useState<Mode>();
   const [exclusions, setExclusions] = useState<string[]>([]);
@@ -128,7 +231,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const [run, setRun] = useState<Run>();
   const [polling, setPolling] = useState(false);
   const [preview, setPreview] = useState<Preview>();
-  const [contextId, setContext] = useState<string>();
+  const [context, setContext] = useState<{
+    id: string;
+    use: "generation" | "revision_recovery";
+  }>();
+  const contextId = context?.id;
   const [selection, setSelection] = useState<Selection>();
   const [posts, setPosts] = useState<Post[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -149,6 +256,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
         cause.code === "SOURCE_QUARANTINED")
     ) {
       setSources(undefined);
+      setConsent(false);
+      setContext(undefined);
+      setSelection(undefined);
+      setLost(undefined);
+      setInstruction("");
       setExclusions([]);
       setPosts([]);
       setPreview(undefined);
@@ -176,18 +288,45 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }, []);
   useEffect(() => {
     let current = true;
+    function restoreMarker() {
+      try {
+        const saved = storage?.read();
+        if (!saved) return false;
+        marker.current = saved;
+        setLost(saved);
+        setRestore(true);
+        setChoice(saved.mode);
+        return true;
+      } catch {
+        setMemoryOnly(true);
+        return false;
+      }
+    }
     api.sources().then(
       (result) => {
-        if (current) setSources(result);
+        if (!current) return;
+        restoreMarker();
+        setSources(result);
       },
       (cause) => {
-        if (current) deny(cause);
+        if (!current) return;
+        // Admission may fail after the last credit is held. The marker
+        // grants no access. Reauthorize the run and its heads via GET.
+        if (
+          cause instanceof SocialApiError &&
+          [403, 503].includes(cause.status) &&
+          restoreMarker()
+        ) {
+          setSources(undefined);
+          return;
+        }
+        deny(cause);
       },
     );
     return () => {
       current = false;
     };
-  }, [api, deny]);
+  }, [api, deny, storage]);
 
   async function perform(action: () => Promise<void>) {
     if (executing.current) return;
@@ -204,49 +343,194 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       setBusy(false);
     }
   }
-  const update = useCallback((status: Run) => {
-    setRun(status);
-    if (status.phase !== "completed") {
-      if (
-        status.purpose === "validate" &&
-        ["cancelled", "failed", "expired"].includes(status.phase)
-      )
-        setPosts((old) =>
-          old.map((post) =>
-            post.check === "running"
-              ? { ...post, check: "unavailable", accepted: false }
-              : post,
+  const clearReview = useCallback(() => {
+    setSelection(undefined);
+    setPosts([]);
+    setPreview(undefined);
+    setDrafts({});
+    setContext(undefined);
+    setInstruction("");
+    setTicket(undefined);
+    setConsent(false);
+  }, []);
+  const update = useCallback(
+    (status: Run) => {
+      setLost(undefined);
+      setRun(status);
+      if (status.superseded) {
+        clearReview();
+        setPolling(false);
+        remember();
+        return;
+      }
+      if (status.phase !== "completed") {
+        if (
+          status.purpose === "validate" &&
+          ["cancelled", "failed", "expired"].includes(status.phase)
+        )
+          setPosts((old) =>
+            old.map((post) =>
+              post.check === "running"
+                ? { ...post, check: "unavailable", accepted: false }
+                : post,
+            ),
+          );
+        return;
+      }
+      if (status.variants?.length) {
+        const variants = status.variants;
+        setSelection(variants[0].selection);
+        setPosts(() => {
+          const incoming = variants.map((p) => ({
+            ...p,
+            check: status.checks[p.revisionId] ?? "unavailable",
+            accepted: false,
+          }));
+          return incoming.sort((a, b) => a.slot - b.slot);
+        });
+        setInstruction("");
+      } else if (status.purpose === "validate") {
+        setPosts((previous) =>
+          previous.map((v) =>
+            status.checks[v.revisionId]
+              ? { ...v, check: status.checks[v.revisionId], accepted: false }
+              : v,
           ),
         );
-      return;
+      }
+    },
+    [clearReview, remember],
+  );
+  // A refinement returns one slot. Resolve all three from the original
+  // run under one current-head guard instead of merging stale siblings.
+  const readRun = useCallback(
+    async (locator: RunMarker, minimum = 0) => {
+      const status = await api.status(locator.operationId);
+      if (status.purpose !== locator.purpose || status.version < minimum)
+        throw new SocialApiError("CONTEXT_STALE");
+      if (
+        status.superseded ||
+        status.phase !== "completed" ||
+        status.purpose !== "refine"
+      )
+        return status;
+      if (!locator.fullId) throw new SocialApiError("CONTEXT_STALE");
+      const base = await api.status(locator.fullId);
+      if (base.superseded) return base;
+      const changed = status.variants?.[0];
+      if (
+        base.purpose !== "full" ||
+        base.phase !== "completed" ||
+        base.setId !== status.setId ||
+        !changed ||
+        !base.variants?.some(
+          (p) => p.variantId === changed.variantId && p.slot === changed.slot,
+        )
+      )
+        throw new SocialApiError("CONTEXT_STALE");
+      return base;
+    },
+    [api],
+  );
+  // Reconnect via authorized reads only, even if the original quote expired.
+  useEffect(() => {
+    if (!restore || !lost) return;
+    let current = true;
+    async function reconnect(saved: RunMarker) {
+      try {
+        const result = await readRun(saved);
+        if (!current) return;
+        if (result.superseded) {
+          update(result);
+          return;
+        }
+        const restoreOriginal = terminalRecovery(result);
+        if (result.purpose === "recovery_prepare" && !restoreOriginal) {
+          clearReview();
+          update(result);
+          setPolling(
+            ["queued", "generating", "validating"].includes(result.phase),
+          );
+          return;
+        }
+        const baseOptional = result.purpose === "validate" || restoreOriginal;
+        let base: Run | null = result.purpose === "full" ? result : null;
+        if (!base && saved.fullId) {
+          try {
+            base = await api.status(saved.fullId);
+          } catch (cause) {
+            if (
+              !baseOptional ||
+              (cause instanceof DOMException && cause.name === "AbortError")
+            )
+              throw cause;
+          }
+        }
+        if (!current) return;
+        if (base?.superseded && !baseOptional) {
+          update(base);
+          return;
+        }
+        let heads: Awaited<ReturnType<typeof currentPosts>> | undefined;
+        if (base?.variants) {
+          const variants = base.variants;
+          try {
+            if (
+              restoreOriginal &&
+              (base.purpose !== "full" || base.setId !== saved.target?.setId)
+            )
+              throw new SocialApiError("CONTEXT_STALE");
+            const refreshed = await currentPosts(api, variants);
+            if (
+              refreshed.posts.some(
+                (post, index) =>
+                  post.historical ||
+                  post.revisionId !== variants[index].revisionId,
+              )
+            )
+              throw new SocialApiError("CONTEXT_STALE");
+            heads = refreshed;
+          } catch (cause) {
+            if (
+              !restoreOriginal ||
+              (cause instanceof DOMException && cause.name === "AbortError")
+            )
+              throw cause;
+          }
+        }
+        if (!current) return;
+        if (heads) {
+          update(result);
+          setContext({ id: heads.contextId, use: "generation" });
+          setPosts(heads.posts);
+          setSelection(heads.selection);
+        } else {
+          if (baseOptional) clearReview();
+          update(result);
+        }
+        setPolling(
+          ["queued", "generating", "validating"].includes(result.phase),
+        );
+      } catch (cause) {
+        if (!current) return;
+        if (
+          cause instanceof SocialApiError &&
+          cause.status === 404 &&
+          cause.code === "NOT_FOUND"
+        ) {
+          // A deleted run has no status to restore. Never submit a replacement.
+          remember();
+        }
+        deny(cause);
+      } finally {
+        if (current) setRestore(false);
+      }
     }
-    if (status.variants?.length) {
-      const variants = status.variants;
-      setSelection(variants[0].selection);
-      setPosts((previous) => {
-        const incoming = variants.map((p) => ({
-          ...p,
-          check: status.checks[p.revisionId] ?? "unavailable",
-          accepted: false,
-        }));
-        return [
-          ...previous.filter(
-            (p) => !incoming.some((v) => p.variantId === v.variantId),
-          ),
-          ...incoming,
-        ].sort((a, b) => a.slot - b.slot);
-      });
-      setInstruction("");
-    } else if (status.purpose === "validate") {
-      setPosts((previous) =>
-        previous.map((v) =>
-          status.checks[v.revisionId]
-            ? { ...v, check: status.checks[v.revisionId], accepted: false }
-            : v,
-        ),
-      );
-    }
-  }, []);
+    void reconnect(lost);
+    return () => {
+      current = false;
+    };
+  }, [api, clearReview, deny, lost, readRun, remember, restore, update]);
   // Poll only the existing operation. Text being edited lives separately
   // from server snapshots so an arriving status cannot discard keystrokes.
   useEffect(() => {
@@ -254,10 +538,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await api.status(run.operationId);
-        if (!current) return;
-        if (result.purpose !== run.purpose || result.version < run.version)
+        const saved = marker.current;
+        if (!saved || saved.operationId !== run.operationId)
           throw new SocialApiError("CONTEXT_STALE");
+        const result = await readRun(saved, run.version);
+        if (!current) return;
         update(result);
         if (!["queued", "generating", "validating"].includes(result.phase))
           setPolling(false);
@@ -272,7 +557,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [api, busy, deny, polling, run, update]);
+  }, [busy, deny, polling, run, update, readRun]);
 
   const active =
     !!run &&
@@ -285,8 +570,9 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const needsResult =
     run?.phase === "completed" &&
     (run.purpose === "full" || run.purpose === "refine") &&
+    !run.superseded &&
     !run.variants?.length;
-  const locked = busy || active || needsResult || polling || !!ticket;
+  const locked = busy || !!lost || active || needsResult || polling || !!ticket;
   const selected = posts.find(
     (post) =>
       post.variantId === selection?.variantId &&
@@ -317,32 +603,53 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
     });
   }
   async function refresh() {
-    const rows = await Promise.all(posts.map((p) => api.read(p.variantId)));
-    const current = rows[0].selection;
+    const heads = await currentPosts(api, posts, contextId);
     if (
-      rows.some(
-        (r, index) =>
-          r.variantId !== posts[index].variantId ||
-          r.selection.version !== current.version ||
-          r.setId !== current.setId,
-      )
+      selection &&
+      (heads.selection.version < selection.version ||
+        (heads.selection.version === selection.version &&
+          !sameSelection(selection, heads.selection)))
     )
       throw new SocialApiError("SELECTION_CONFLICT");
-    setSelection(current);
-    setPosts(
-      rows.map((r, index) => ({
-        ...r,
-        slot: posts[index].slot,
-        check: r.validation?.state ?? "unchecked",
-        historical: r.contextId !== contextId,
-      })),
-    );
+    setSelection(heads.selection);
+    setPosts(heads.posts);
   }
   async function submit() {
-    if (!ticket || !consent) return;
-    const state = await api.submit(ticket, consent);
+    if (!ticket || !consent || !choice) return;
+    const { operationId, purpose } = ticket;
+    const fullId = purpose === "prepare" ? undefined : marker.current?.fullId;
+    const saved: RunMarker = {
+      operationId,
+      purpose,
+      mode: choice,
+      fullId: purpose === "full" ? operationId : fullId,
+      target: selection,
+      targetSlot: purpose === "recovery_prepare" ? selected?.slot : undefined,
+    };
     setConsent(false);
     setTicket(undefined);
+    const previous = marker.current;
+    if (purpose === "recovery_prepare") adoption.current = undefined;
+    remember(saved);
+    let state: Run;
+    try {
+      state = await api.submit(ticket, true);
+    } catch (cause) {
+      if (
+        cause instanceof SocialApiError &&
+        cause.status < 500 &&
+        cause.code !== "CONTEXT_STALE"
+      ) {
+        remember(previous);
+        throw cause;
+      }
+      // The server may already have accepted the hold. Do not issue a
+      // replacement quote or repeat consent while the outcome is unknown.
+      setRun(undefined);
+      setLost(saved);
+      setRestore(true);
+      return;
+    }
     setRun(state);
     setPolling(true);
     if (state.purpose === "prepare" || state.purpose === "recovery_prepare")
@@ -361,6 +668,8 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }
   async function review() {
     if (!run || !choice || !sources) return;
+    if (run.purpose === "recovery_prepare" && dirty)
+      throw new SocialApiError("SELECTION_CONFLICT");
     const next = await api.preview(run.operationId, choice, exclusions);
     if (
       next.brief.platform !== sources.platform ||
@@ -369,6 +678,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       next.brief.subject.speakerId !== sources.subject.speakerId
     )
       throw new SocialApiError("CONTEXT_STALE");
+    if (run.purpose === "recovery_prepare") clearReview();
     setPreview(next);
   }
   const requiresPreparation = preview?.examples.some((e) =>
@@ -376,34 +686,64 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   );
   async function confirm() {
     if (!preview || requiresPreparation) return;
-    const confirmed = await api.confirm(preview);
     if (run?.purpose === "recovery_prepare") {
-      if (!selected || !selection || dirty)
+      const saved = marker.current;
+      const target = saved?.target;
+      const slot = saved?.targetSlot;
+      if (
+        dirty ||
+        saved?.operationId !== run.operationId ||
+        !target?.variantId ||
+        !target.revisionId ||
+        !slot ||
+        (selection && !sameSelection(target, selection))
+      )
         throw new SocialApiError("SELECTION_CONFLICT");
+      const revision = {
+        variantId: target.variantId,
+        revisionId: target.revisionId,
+      };
+      adoption.current ??= {
+        confirmId: crypto.randomUUID(),
+        adoptId: crypto.randomUUID(),
+      };
+      const attempt = adoption.current;
+      // The recovery commands lock and verify the original head, while the
+      // ordinary revision reader correctly rejects its obsolete source facts.
+      attempt.contextId ??= (
+        await api.confirm(preview, attempt.confirmId)
+      ).contextId;
       const next = await api.adopt(
-        selected,
-        confirmed.contextId,
-        selection.version,
+        revision,
+        attempt.contextId,
+        target.version,
+        attempt.adoptId,
       );
+      verifyRevision(next, revision, target);
+      const adopted = await api.read(next.variantId);
+      if (
+        adopted.variantId !== next.variantId ||
+        adopted.revisionId !== next.revisionId ||
+        adopted.setId !== next.setId ||
+        adopted.contextId !== attempt.contextId ||
+        !sameSelection(adopted.selection, next.selection)
+      )
+        throw new SocialApiError("SELECTION_CONFLICT");
+      adoption.current = undefined;
       setSelection(next.selection);
-      setPosts((old) =>
-        old.map((p) =>
-          p.variantId === selected.variantId
-            ? {
-                ...p,
-                ...next,
-                accepted: false,
-                check: "unchecked",
-                historical: true,
-              }
-            : p,
-        ),
-      );
+      setContext({ id: adopted.contextId, use: "revision_recovery" });
+      setPosts([{ ...adopted, slot, check: "unchecked" }]);
+      remember();
       setMessage(
         "Context adopted. Validate the saved revision before acceptance.",
       );
       setPreview(undefined);
-    } else setContext(confirmed.contextId);
+    } else {
+      setContext({
+        id: (await api.confirm(preview)).contextId,
+        use: "generation",
+      });
+    }
     setRun(undefined);
   }
   const status = run?.phase.replaceAll("_", " ");
@@ -415,8 +755,36 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   const canUse = !!selected && !actionsDisabled && selected.check === "valid";
   return (
     <>
-      {!sources && !error && (
-        <div role="status">Checking workspace access…</div>
+      {!sources && !run && !error && (
+        <div role="status">
+          {restore
+            ? "Checking the existing request…"
+            : "Checking workspace access…"}
+        </div>
+      )}
+      {!sources && run && (
+        <div style={stack}>
+          <p role="status">
+            {run.superseded ? "This run was superseded." : `Run ${status}.`} New
+            generation is unavailable.
+          </p>
+          {posts.map((post) => (
+            <label key={post.variantId}>
+              Post {post.slot}
+              <textarea readOnly rows={6} value={post.body} />
+            </label>
+          ))}
+          {active && !polling && (
+            <Button
+              onClick={() => {
+                setError("");
+                setPolling(true);
+              }}
+            >
+              Refresh status
+            </Button>
+          )}
+        </div>
       )}
       {sources && (
         <>
@@ -437,7 +805,30 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
             )}
             {choice && <span className="label">{modes[choice]}</span>}
           </div>
-          {!contextId && !pendingReview && !preview && !active && (
+          {lost && (
+            <div role="status">
+              {restore
+                ? "Checking the existing request…"
+                : "Submission uncertain. Check the existing request before continuing."}
+              {!restore && (
+                <Button
+                  onClick={() => {
+                    setError("");
+                    setRestore(true);
+                  }}
+                >
+                  Refresh status
+                </Button>
+              )}
+            </div>
+          )}
+          {memoryOnly && (
+            <p role="status">
+              Reload recovery is unavailable. Keep this tab open until the
+              request finishes.
+            </p>
+          )}
+          {!lost && !contextId && !pendingReview && !preview && !active && (
             <div className="form-panel">
               <h3>1. Define the brief</h3>
               <fieldset
@@ -545,17 +936,23 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
               style={{ ...row, justifyContent: "space-between" }}
             >
               <span role="status">
-                {run.phase === "reconciliation_pending"
-                  ? "Submission uncertain. Check its status before starting again."
-                  : run.phase === "failed" &&
-                      choice === "rag" &&
-                      run.purpose === "prepare"
-                    ? "Preparation failed. Check example availability and access."
-                    : `Run ${status}`}
+                {run.superseded
+                  ? "This run was superseded. Start a new brief to continue."
+                  : run.phase === "reconciliation_pending"
+                    ? "Submission uncertain. Check its status before starting again."
+                    : run.phase === "failed" &&
+                        choice === "rag" &&
+                        run.purpose === "prepare"
+                      ? "Preparation failed. Check example availability and access."
+                      : `Run ${status}`}
               </span>
               {pendingReview && (
                 <Button
-                  disabled={busy || polling}
+                  disabled={
+                    busy ||
+                    polling ||
+                    (run.purpose === "recovery_prepare" && dirty)
+                  }
                   onClick={() => void perform(review)}
                 >
                   Review sources
@@ -787,6 +1184,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                                       text,
                                       selection.version,
                                     );
+                                    verifyRevision(revision, post, selection);
                                     setSelection(revision.selection);
                                     setPosts((old) =>
                                       old.map((p) =>
@@ -826,6 +1224,10 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                                     post.revisionId,
                                     selection.version,
                                   );
+                                  if (next.variantId !== post.variantId)
+                                    throw new SocialApiError(
+                                      "SELECTION_CONFLICT",
+                                    );
                                   setSelection(next.selection);
                                   setPosts((old) =>
                                     old.map((p) => ({ ...p, accepted: false })),
@@ -867,7 +1269,9 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                             );
                             if (
                               next.revisionId !== selected.revisionId ||
-                              next.selection.version !== selection.version
+                              next.setId !== selection.setId ||
+                              next.variantId !== selected.variantId ||
+                              !sameSelection(next.selection, selection)
                             )
                               throw new SocialApiError("SELECTION_CONFLICT");
                             setPosts((old) =>
@@ -912,7 +1316,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                       Get validation quote
                     </Button>
                   </div>
-                  {contextId && !selected.historical && (
+                  {context?.use === "generation" && !selected.historical && (
                     <div>
                       <label>
                         Refinement instruction
@@ -928,7 +1332,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
                         disabled={!!actionsDisabled || !instruction.trim()}
                         onClick={() =>
                           price(() =>
-                            api.generate(contextId, {
+                            api.generate(context.id, {
                               revisionId: selected.revisionId,
                               expectedSelectionVersion: selection.version,
                               instruction,
@@ -1020,7 +1424,23 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       )}
       {message && <div role="status">{message}</div>}
       <div>
-        <Button disabled={busy || active || polling || dirty} onClick={close}>
+        {sources && posts.length > 0 && (
+          <Button
+            disabled={locked || dirty}
+            onClick={() => {
+              remember();
+              close();
+            }}
+          >
+            Start new brief
+          </Button>
+        )}
+        <Button
+          disabled={
+            busy || (!!sources && (active || polling)) || dirty || restore
+          }
+          onClick={close}
+        >
           Close editor
         </Button>
       </div>
