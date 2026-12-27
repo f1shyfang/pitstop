@@ -157,9 +157,12 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
       // Retain support for a provably never-dispatched pre-migration receipt.
       // No attempts or result existed, so its original proof survives intact.
       await client.begin(async (tx) => {
-        await tx`DELETE FROM creative_social_delivery_receipts WHERE evidence_id=${first.evidenceId}`;
+        const [stored] = await tx<{ createdAt: string }[]>`
+          DELETE FROM creative_social_delivery_receipts
+          WHERE evidence_id=${first.evidenceId}
+          RETURNING created_at::text AS "createdAt"`;
         await tx`INSERT INTO creative_social_delivery_receipts(workspace_id,actor_id,operation_id,evidence_id,reservation_id,purpose,input_hash,request_hash,operation_version,settlement_policy_version,outcome,created_at)
-          VALUES(${workspaceId},${actorId},${operationId},${first.evidenceId},${reservationId},${first.purpose},${first.inputHash},${first.requestHash},${first.operationVersion},${first.settlementPolicyVersion},${first.outcome},${first.createdAt.toISOString()})`;
+          VALUES(${workspaceId},${actorId},${operationId},${first.evidenceId},${reservationId},${first.purpose},${first.inputHash},${first.requestHash},${first.operationVersion},${first.settlementPolicyVersion},${first.outcome},${stored.createdAt})`;
       });
       // A restarted worker has no access to live generation settings or
       // initiator privileges. It must match the original platform and pins.
