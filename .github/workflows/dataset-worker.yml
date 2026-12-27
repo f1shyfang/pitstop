@@ -5,6 +5,7 @@ on:
     paths:
       - .dockerignore
       - .github/workflows/dataset-worker.yml
+      - tools/ci/worker.sh
       - Dockerfile.dataset-worker
       - .npmrc
       - package.json
@@ -18,6 +19,7 @@ on:
     paths:
       - .dockerignore
       - .github/workflows/dataset-worker.yml
+      - tools/ci/worker.sh
       - Dockerfile.dataset-worker
       - .npmrc
       - package.json
@@ -48,6 +50,9 @@ jobs:
 
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
 
+      - id: worker
+        run: tools/ci/worker.sh --github-output
+
       - name: Log in to Heroku Container Registry
         if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1 # v3.5.0
@@ -60,9 +65,9 @@ jobs:
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
-          file: Dockerfile.dataset-worker
-          platforms: linux/amd64
-          outputs: ${{ github.event_name == 'workflow_dispatch' && 'type=image,name=registry.heroku.com/slowlane-datasets/worker,push=true,oci-mediatypes=false' || 'type=cacheonly' }}
+          file: ${{ steps.worker.outputs.file }}
+          platforms: ${{ steps.worker.outputs.platform }}
+          outputs: ${{ github.event_name == 'workflow_dispatch' && 'type=image,name=registry.heroku.com/slowlane-datasets/worker,push=true,oci-mediatypes=false' || steps.worker.outputs.output }}
           cache-from: type=gha,scope=dataset-worker
           cache-to: type=gha,mode=max,scope=dataset-worker
           provenance: false
