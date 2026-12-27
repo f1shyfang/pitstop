@@ -370,6 +370,69 @@ describe.skipIf(!target?.includes("/test_social_r2"))(
         expect(
           await client`select calls from dataset_budget where calls>0`,
         ).toHaveLength(0);
+        // The 100 shortest bodies are all too expensive once their pattern
+        // IDs are included. Two slightly longer eligible examples still fit.
+        const pair = [11, 12].map((index) => ({
+          ref: {
+            id: posts[index],
+            revision: randomUUID(),
+            contentHash: hash(index),
+            permissionVersion: hash({ index }),
+          },
+          platform: "x" as const,
+          body: `Writing for teams ${index}`,
+          processing: "allowed" as const,
+          publicOutput: "allowed" as const,
+          authorId: hash({ author: index }),
+          canonicalId: hash({ body: index }),
+          patternIds: [hash("hook")],
+        }));
+        const pairBounds = preflightSocialFit(
+          { ...empty, examples: pair },
+          manifest,
+        );
+        const exactWorker = createSocialRetrieval(
+          {
+            ...manifest,
+            framingTokenReserve:
+              manifest.framingTokenReserve +
+              16000 -
+              Math.max(...Object.values(pairBounds)),
+          },
+          serviceCapabilityForCli("creative.jobs.run"),
+        );
+        await expect(
+          db.transaction(async (tx) => {
+            const records = Array.from({ length: 100 }, (_, index) => ({
+              post: randomUUID(),
+              revision: randomUUID(),
+              body: `Writing ${index}`,
+            }));
+            const rows = sql`jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS r(post uuid, revision uuid, body text)`;
+            const patterns = Object.fromEntries(
+              Array.from({ length: 30 }, (_, index) => [
+                `pattern-${index}`,
+                "theme",
+              ]),
+            );
+            await tx.execute(sql`INSERT INTO dataset_posts(id,workspace_id)
+              SELECT post,${datasetWorkspaceId} FROM ${rows}`);
+            await tx.execute(sql`INSERT INTO dataset_revisions(id,workspace_id,post_id,observed,patterns,state,created_by)
+              SELECT revision,${datasetWorkspaceId},post,
+                jsonb_build_object('platform','x','body',body,'author','Writer','completeness','complete'),
+                ${JSON.stringify(patterns)}::jsonb,'approved','reviewer' FROM ${rows}`);
+            await tx.execute(sql`UPDATE dataset_posts SET current_revision_id=r.revision
+              FROM ${rows} WHERE id=r.post`);
+            await tx.execute(sql`INSERT INTO dataset_embeddings(workspace_id,revision_id,model,content_hash,vector)
+              SELECT ${datasetWorkspaceId},revision,'fixture/model','hash','[1,0,0]'::vector FROM ${rows}`);
+            await tx.execute(sql`INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics)
+              SELECT ${datasetWorkspaceId},post,${secondary},1,post::text,'[]','[]' FROM ${rows}`);
+            expect(await exactWorker.stage.reserve(tx, id, context)).toBe(
+              "Writing\nFounders\nTeach\nBe clear.",
+            );
+            throw new Error("rolled back broad corpus");
+          }),
+        ).rejects.toThrow("rolled back broad corpus");
         const query = await reserve();
         expect(query).toBe("Writing\nFounders\nTeach\nBe clear.");
         expect(await canRetrieve()).toBe(false);
