@@ -21,6 +21,5 @@ export default defineConfig({
       "test-harness/**/*.test.ts",
       "scripts/creative-decoder/*.test.mjs",
     ],
-    passWithNoTests: true,
   },
 });

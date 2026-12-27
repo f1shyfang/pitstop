@@ -1,18 +1,47 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const generator = new URL(
-  "../scripts/database-trust-option.mjs",
-  import.meta.url,
-);
-const generated = spawnSync(process.execPath, [generator.pathname], {
-  env: { ...process.env, NODE_OPTIONS: "" },
-  encoding: "utf8",
-});
-assert.equal(generated.status, 0, generated.stderr);
-const option = generated.stdout.trim();
+function generateTrustOption() {
+  const fixture = mkdtempSync(join(tmpdir(), "database trust-"));
+  try {
+    mkdirSync(join(fixture, "scripts"));
+    mkdirSync(join(fixture, "ops"));
+    const generator = pathToFileURL(
+      join(fixture, "scripts", "database-trust-option.mjs"),
+    );
+    copyFileSync(
+      new URL("../scripts/database-trust-option.mjs", import.meta.url),
+      generator,
+    );
+    copyFileSync(
+      new URL("./database-trust.mjs", import.meta.url),
+      join(fixture, "ops", "database-trust.mjs"),
+    );
+
+    const generated = spawnSync(process.execPath, [fileURLToPath(generator)], {
+      cwd: fixture,
+      env: { ...process.env, NODE_OPTIONS: "" },
+      encoding: "utf8",
+    });
+    assert.equal(generated.status, 0, generated.stderr);
+    return generated.stdout.trim();
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+}
+
+const option = generateTrustOption();
 const ca = readFileSync(
   new URL("./fixtures/database-ca.pem", import.meta.url),
   "utf8",
