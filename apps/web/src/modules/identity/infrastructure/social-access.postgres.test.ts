@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/identity/social-permissions/route";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -14,10 +15,16 @@ import {
 } from "@/lib/jobs/social-reconciliation";
 import { bindDatasetWorkspaceWithDb } from "../application/dataset-bindings";
 import {
+  authorizeSocialRetirement,
+  readSocialPermissionsInTransaction,
   setSocialPermissionsInTransaction,
   socialIdentity,
 } from "../application/social-access";
 import { userId } from "../domain/ids";
+
+const session = vi.hoisted(() => ({ userId: "", sessionId: "local" }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => session }));
+vi.mock("@/lib/db", () => ({ getDb: () => db }));
 
 const connection = process.env.TEST_DATABASE_URL_UNPOOLED;
 const namespace = `social_identity_${randomUUID().replaceAll("-", "")}`;
@@ -25,7 +32,7 @@ let admin: ReturnType<typeof postgres>;
 let client: ReturnType<typeof postgres>;
 let db: AppDb;
 
-async function fixture(generate = true) {
+async function workspaceFixture() {
   const actor = () =>
     ({
       userId: userId(randomUUID()),
@@ -36,13 +43,6 @@ async function fixture(generate = true) {
     member = actor();
   const workspaceId = randomUUID(),
     datasetWorkspaceId = randomUUID();
-  const id = { workspaceId, actorId: member.userId, operationId: randomUUID() };
-  const locator = {
-    ...id,
-    reservationId: randomUUID(),
-    evidenceId: randomUUID(),
-  };
-  const service = serviceCapabilityForCli("creative.jobs.run");
   const membershipId = randomUUID();
   await client.begin(async (tx) => {
     for (const a of [owner, member]) {
@@ -63,6 +63,19 @@ async function fixture(generate = true) {
     expectedVersion: 0,
     enabled: true,
   });
+  return { workspaceId, datasetWorkspaceId, membershipId, owner, member };
+}
+
+async function fixture(generate = true) {
+  const { workspaceId, datasetWorkspaceId, membershipId, owner, member } =
+    await workspaceFixture();
+  const id = { workspaceId, actorId: member.userId, operationId: randomUUID() };
+  const locator = {
+    ...id,
+    reservationId: randomUUID(),
+    evidenceId: randomUUID(),
+  };
+  const service = serviceCapabilityForCli("creative.jobs.run");
   const change = (by: Actor, expectedVersion: number, generate: boolean) =>
     db.transaction((tx) =>
       setSocialPermissionsInTransaction(
@@ -136,6 +149,7 @@ describe.skipIf(!connection)(
         !/^\/test_[a-z0-9_]+$/i.test(url.pathname)
       )
         throw new Error("Requires a local disposable test database");
+      vi.stubEnv("APP_ORIGIN", "https://social.test");
       vi.stubEnv("INTERNAL_JOB_TOKEN", randomUUID());
       vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
       admin = postgres(connection, {
@@ -161,6 +175,7 @@ describe.skipIf(!connection)(
         "0003_identity_foundation",
         "0004_identity_dataset_bridge",
         "0060_creative_social_text_operations",
+        "0061_social_generation_foundations",
       ]) {
         const ddl = await readFile(
           new URL(`../../../../drizzle/${file}.sql`, import.meta.url),
@@ -174,20 +189,22 @@ describe.skipIf(!connection)(
             )
           )
             continue;
+          if (
+            file === "0061_social_generation_foundations" &&
+            !/^(?:CREATE TABLE|ALTER TABLE) "creative_social_permissions"/.test(
+              statement.trim(),
+            )
+          )
+            continue;
           if (statement.trim())
             await client.unsafe(
               statement.replaceAll('"public".', `"${namespace}".`),
             );
         }
       }
-      // Minimal projections of Track E's access/evidence columns. The runner,
-      // workspace, membership and binding tables above use their own migrations.
+      // Only the out-of-scope operation and receipt columns are projected.
+      // The grant table and membership cascade use the deployed migration.
       await client.unsafe(`
-      CREATE TABLE creative_social_permissions (
-        workspace_id uuid, actor_id uuid, clerk_user_id text NOT NULL,
-        can_read boolean, can_write boolean, can_generate boolean, version int DEFAULT 1,
-        PRIMARY KEY (workspace_id,actor_id),
-        FOREIGN KEY (workspace_id,actor_id) REFERENCES identity_memberships(workspace_id,user_id) ON DELETE CASCADE);
       CREATE TABLE creative_social_operation_bindings (
         workspace_id uuid, actor_id uuid, operation_id varchar(200), reservation_id text,
         clerk_user_id text, membership_id uuid, dataset_workspace_id uuid,
@@ -206,6 +223,126 @@ describe.skipIf(!connection)(
         await admin.unsafe(`DROP SCHEMA IF EXISTS "${namespace}" CASCADE`);
         await admin.end();
       }
+    });
+
+    it("bootstraps and revokes through the owner route with exact target, version and audit guards", async () => {
+      const { owner, member, workspaceId, membershipId } =
+        await workspaceFixture();
+      const other = await workspaceFixture();
+      const empty = { read: false, write: false, generate: false };
+      const grants = { read: true, write: false, generate: true };
+      const change = { actorId: member.userId, expectedVersion: 0, ...grants };
+      const url = (workspace = workspaceId) =>
+        `https://social.test/api/identity/social-permissions?workspaceId=${workspace}`;
+      const get = () => GET(new Request(`${url()}&actorId=${member.userId}`));
+      function post(body: object, workspace = workspaceId) {
+        return POST(
+          new Request(url(workspace), {
+            method: "POST",
+            headers: {
+              origin: "https://social.test",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+      }
+      session.userId = member.clerkUserId;
+      expect((await get()).status).toBe(403);
+      expect((await post(change)).status).toBe(403);
+      expect((await post({ ...change, actor: owner })).status).toBe(400);
+      session.userId = owner.clerkUserId;
+      expect((await post(change, other.workspaceId)).status).toBe(404);
+      expect(
+        (await post({ ...change, actorId: other.member.userId })).status,
+      ).toBe(404);
+      expect((await (await get()).json()).data).toEqual({
+        ...empty,
+        version: 0,
+      });
+      const attempts = await Promise.all([post(change), post(change)]);
+      expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await (await get()).json()).data).toEqual({
+        ...grants,
+        version: 1,
+      });
+      const scope = { actor: member, workspaceId };
+      await expect(
+        db.transaction((tx) => socialIdentity.authorize(tx, scope, "generate")),
+      ).resolves.toMatchObject({ permission: "generate" });
+      await expect(
+        db.transaction((tx) => authorizeSocialRetirement(tx, scope)),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const revoke = { ...change, ...empty, expectedVersion: 1 };
+      expect((await (await post(revoke)).json()).data).toEqual({ version: 2 });
+      expect((await post(revoke)).status).toBe(409);
+      expect((await (await get()).json()).data).toEqual({
+        ...empty,
+        version: 2,
+      });
+      for (const permission of ["read", "write", "generate"] as const)
+        await expect(
+          db.transaction((tx) =>
+            socialIdentity.authorize(tx, scope, permission),
+          ),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const audit =
+        await client`SELECT actor_user_id, target_id, metadata FROM identity_audit_events
+        WHERE workspace_id=${workspaceId} AND action='identity.social_permissions.changed'
+        ORDER BY metadata->>'version'`;
+      expect([...audit]).toEqual(
+        [grants, empty].map((flags, index) => ({
+          actor_user_id: owner.userId,
+          target_id: membershipId,
+          metadata: { ...flags, version: index + 1 },
+        })),
+      );
+      await client`UPDATE identity_dataset_bindings SET enabled=false WHERE workspace_id=${workspaceId}`;
+      expect((await get()).status).toBe(404);
+      expect((await post({ ...change, expectedVersion: 2 })).status).toBe(404);
+    });
+
+    it("allows retirement after unbinding only for a mapped member with write, never ordinary access or dispatch", async () => {
+      const { owner, member, workspaceId, scope, dispatch } = await fixture();
+      const retire = (actor = member) =>
+        db.transaction((tx) =>
+          authorizeSocialRetirement(tx, { workspaceId, actor }),
+        );
+      await expect(retire()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await db.transaction((tx) =>
+        setSocialPermissionsInTransaction(
+          tx,
+          { actor: owner, workspaceId },
+          {
+            actorId: member.userId,
+            expectedVersion: 1,
+            read: true,
+            write: true,
+            generate: true,
+          },
+        ),
+      );
+      await client`UPDATE identity_dataset_bindings SET enabled=false WHERE workspace_id=${workspaceId}`;
+      await expect(retire()).resolves.toBeUndefined();
+      await expect(retire({ ...member, sessionId: "" })).rejects.toMatchObject({
+        code: "UNAUTHENTICATED",
+      });
+      await expect(
+        retire({ ...member, clerkUserId: owner.clerkUserId }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(retire(owner)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      for (const permission of ["read", "write", "generate"] as const)
+        await expect(
+          db.transaction((tx) =>
+            socialIdentity.authorize(tx, scope, permission),
+          ),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(dispatch()).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${member.userId}`;
+      await expect(retire()).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${member.userId})`;
+      await expect(retire()).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
     it("separates rights, requires an owner for changes and serializes concurrent grants", async () => {
@@ -251,8 +388,15 @@ describe.skipIf(!connection)(
     });
 
     it("checks the original operation and current mapping without fabricating a session", async () => {
-      const { member, scope, id, service, dispatch, datasetWorkspaceId } =
-        await fixture();
+      const {
+        owner,
+        member,
+        scope,
+        id,
+        service,
+        dispatch,
+        datasetWorkspaceId,
+      } = await fixture();
       expect(await dispatch()).toEqual({
         ...id,
         permission: "generate",
@@ -274,6 +418,20 @@ describe.skipIf(!connection)(
       await expect(
         db.transaction((tx) => socialIdentity.authorize(tx, scope, "read")),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(
+        await db.transaction((tx) =>
+          readSocialPermissionsInTransaction(
+            tx,
+            { actor: owner, workspaceId: scope.workspaceId },
+            member.userId,
+          ),
+        ),
+      ).toEqual({
+        version: 1,
+        read: false,
+        write: false,
+        generate: false,
+      });
       await expect(dispatch()).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
