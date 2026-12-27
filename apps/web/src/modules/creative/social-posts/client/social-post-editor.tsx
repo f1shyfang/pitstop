@@ -161,7 +161,7 @@ function verifyRevision(
   saved: Pick<Variant, "variantId" | "revisionId" | "selection"> & {
     setId: string;
   },
-  post: Variant,
+  post: Pick<Variant, "variantId" | "revisionId">,
   selection: Selection,
 ) {
   const next =
@@ -433,6 +433,14 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
           update(result);
           return;
         }
+        if (result.purpose === "recovery_prepare") {
+          clearReview();
+          update(result);
+          setPolling(
+            ["queued", "generating", "validating"].includes(result.phase),
+          );
+          return;
+        }
         let base: Run | null = result.purpose === "full" ? result : null;
         if (!base && saved.fullId) {
           try {
@@ -587,6 +595,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       mode: choice,
       fullId: purpose === "full" ? operationId : fullId,
       target: selection,
+      targetSlot: purpose === "recovery_prepare" ? selected?.slot : undefined,
     };
     setConsent(false);
     setTicket(undefined);
@@ -630,6 +639,8 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   }
   async function review() {
     if (!run || !choice || !sources) return;
+    if (run.purpose === "recovery_prepare" && dirty)
+      throw new SocialApiError("SELECTION_CONFLICT");
     const next = await api.preview(run.operationId, choice, exclusions);
     if (
       next.brief.platform !== sources.platform ||
@@ -638,6 +649,7 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
       next.brief.subject.speakerId !== sources.subject.speakerId
     )
       throw new SocialApiError("CONTEXT_STALE");
+    if (run.purpose === "recovery_prepare") clearReview();
     setPreview(next);
   }
   const requiresPreparation = preview?.examples.some((e) =>
@@ -646,55 +658,53 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
   async function confirm() {
     if (!preview || requiresPreparation) return;
     if (run?.purpose === "recovery_prepare") {
-      const target = marker.current?.target;
+      const saved = marker.current;
+      const target = saved?.target;
+      const slot = saved?.targetSlot;
       if (
-        !selected ||
-        !selection ||
         dirty ||
-        !target ||
-        !sameSelection(target, selection)
+        saved?.operationId !== run.operationId ||
+        !target?.variantId ||
+        !target.revisionId ||
+        !slot ||
+        (selection && !sameSelection(target, selection))
       )
         throw new SocialApiError("SELECTION_CONFLICT");
+      const revision = {
+        variantId: target.variantId,
+        revisionId: target.revisionId,
+      };
       adoption.current ??= {
         confirmId: crypto.randomUUID(),
         adoptId: crypto.randomUUID(),
       };
       const attempt = adoption.current;
-      if (!attempt.contextId) {
-        const latest = await api.read(selected.variantId);
-        if (
-          !sameSelection(latest.selection, target) ||
-          latest.revisionId !== selected.revisionId ||
-          latest.variantId !== selected.variantId ||
-          latest.setId !== target.setId
-        )
-          throw new SocialApiError("SELECTION_CONFLICT");
-        attempt.contextId = (
-          await api.confirm(preview, attempt.confirmId)
-        ).contextId;
-      }
+      // The recovery commands lock and verify the original head, while the
+      // ordinary revision reader correctly rejects its obsolete source facts.
+      attempt.contextId ??= (
+        await api.confirm(preview, attempt.confirmId)
+      ).contextId;
       const next = await api.adopt(
-        selected,
+        revision,
         attempt.contextId,
-        selection.version,
+        target.version,
         attempt.adoptId,
       );
-      verifyRevision(next, selected, selection);
+      verifyRevision(next, revision, target);
+      const adopted = await api.read(next.variantId);
+      if (
+        adopted.variantId !== next.variantId ||
+        adopted.revisionId !== next.revisionId ||
+        adopted.setId !== next.setId ||
+        adopted.contextId !== attempt.contextId ||
+        !sameSelection(adopted.selection, next.selection)
+      )
+        throw new SocialApiError("SELECTION_CONFLICT");
       adoption.current = undefined;
       setSelection(next.selection);
-      setPosts((old) =>
-        old.map((p) =>
-          p.variantId === selected.variantId
-            ? {
-                ...p,
-                ...next,
-                accepted: false,
-                check: "unchecked",
-                historical: true,
-              }
-            : p,
-        ),
-      );
+      setContext(adopted.contextId);
+      setPosts([{ ...adopted, slot, check: "unchecked", historical: true }]);
+      remember();
       setMessage(
         "Context adopted. Validate the saved revision before acceptance.",
       );
@@ -904,7 +914,11 @@ function Editor({ workspaceId, scope, close }: Props & { close(): void }) {
               </span>
               {pendingReview && (
                 <Button
-                  disabled={busy || polling}
+                  disabled={
+                    busy ||
+                    polling ||
+                    (run.purpose === "recovery_prepare" && dirty)
+                  }
                   onClick={() => void perform(review)}
                 >
                   Review sources

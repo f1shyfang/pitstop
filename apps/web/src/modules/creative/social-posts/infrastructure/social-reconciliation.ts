@@ -16,6 +16,7 @@ import type {
 import { canonical } from "../domain/context";
 import { SocialPostError } from "../domain/contracts";
 import {
+  advanceSocialWatchdog,
   resolveLateSocialAttempt,
   type SocialLateChallenge,
 } from "../domain/operations";
@@ -152,6 +153,32 @@ async function stored(
   AND action=${action} AND target_type='social_operation' AND target_id=${operationId}
   FOR SHARE`);
   return row;
+}
+
+export async function expirePendingSocialEffect(
+  tx: AppTx,
+  service: ServiceCapability,
+  locator: SocialSettlementLocator,
+  version: number,
+  receipts: Pick<
+    ReturnType<typeof historicalSocialReceipts>,
+    "lockEvidence" | "recordAttempt" | "issue"
+  >,
+) {
+  // Intake and expiry share the workspace and operation locks. Treat a
+  // recorded signature as belonging to this receipt version until resolved.
+  const effect = await findPendingSocialEffect(tx, service, locator);
+  if (await stored(tx, effect.locator)) return false;
+  const receipt = await receipts.lockEvidence(tx, effect.locator);
+  if (receipt.operationVersion !== version) return false;
+  const next = await advanceSocialWatchdog(
+    tx,
+    service,
+    effect.locator,
+    version,
+    receipts,
+  );
+  return next.version !== version;
 }
 
 // One service audit event per globally unique delivery receipt. Retain the

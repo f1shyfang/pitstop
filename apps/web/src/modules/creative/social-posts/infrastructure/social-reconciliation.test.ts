@@ -167,6 +167,63 @@ function observed(status: "response" | "invalid_response") {
   };
 }
 const absent = { status: "known_not_submitted" };
+
+it.runIf(nativeEnabled)(
+  "expires a lost submission with its hold intact and reconciles later against the new receipt",
+  async () => {
+    await isolated(false, async (db, transport) => {
+      const job = await lostPreparation(db, transport);
+      const { getDb } = await import("@/lib/db");
+      const { runSocialBatch } = await import("./social-worker");
+      const { ingestSocialLateEvidence, readSocialLateChallenge } =
+        await import("./social-reconciliation");
+      const { id, service } = job;
+      await db`update creative_social_text_operations set state=jsonb_set(state,'{deadline}','1'::jsonb)
+        where workspace_id=${id.workspaceId} and actor_id=${id.actorId} and operation_id=${id.operationId}`;
+      await runSocialBatch(service);
+      expect(
+        await db`select state->>'phase' as phase from creative_social_text_operations where operation_id=${id.operationId}`,
+      ).toEqual([{ phase: "expired" }]);
+      const [expired] =
+        await db`select evidence_id,operation_version,outcome from creative_social_delivery_receipts
+        where workspace_id=${id.workspaceId} and actor_id=${id.actorId} and operation_id=${id.operationId} order by operation_version desc limit 1`;
+      expect(expired).toMatchObject({
+        outcome: "unknown",
+        operation_version: job.version + 1,
+      });
+      expect(expired.evidence_id).not.toBe(job.locator.evidenceId);
+      await job.expectPending();
+      expect(transport).toHaveBeenCalledTimes(1);
+
+      const authority = reviewer();
+      vi.stubEnv(
+        "SOCIAL_LATE_EVIDENCE_KEYS",
+        JSON.stringify([authority.config]),
+      );
+      const locator = { ...job.locator, evidenceId: expired.evidence_id };
+      const challenge = await getDb().transaction((tx) =>
+        readSocialLateChallenge(tx, service, locator),
+      );
+      await getDb().transaction((tx) =>
+        ingestSocialLateEvidence(
+          tx,
+          service,
+          locator,
+          authority.issue(challenge, absent),
+        ),
+      );
+      await runSocialBatch(service);
+      await runSocialBatch(service);
+      expect(await job.ledger()).toEqual([
+        { event_kind: "released" },
+        { event_kind: "reserve" },
+      ]);
+      expect(transport).toHaveBeenCalledTimes(1);
+    });
+  },
+  60000,
+);
+
 async function scenario(db: Sql, transport: Transport) {
   const job = await lostPreparation(db, transport);
   const { getDb, closeDb } = await import("@/lib/db");

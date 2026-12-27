@@ -22,7 +22,10 @@ import {
 import { socialWorkerRuntime } from "./runtime";
 import { purgeSocialPartials } from "./social-cleanup";
 import { historicalSocialReceipts } from "./social-receipts";
-import { createSocialReconciler } from "./social-reconciliation";
+import {
+  createSocialReconciler,
+  expirePendingSocialEffect,
+} from "./social-reconciliation";
 
 type Scope = { workspaceId: string; platform: Platform; mode: SocialMode };
 type Job = SocialOperationId &
@@ -42,6 +45,7 @@ type Settlement = SocialSettlementLocator &
     settlementVersion: string;
     version: number;
     proof: boolean;
+    expiredPending: boolean;
   };
 type Services = ReturnType<typeof socialWorkerRuntime>;
 type Runtime = Pick<
@@ -51,7 +55,7 @@ type Runtime = Pick<
   runner: Pick<Services["runner"], "runStep" | "reconcile">;
   model: Services["model"];
   settlement: Pick<Services["settlement"], "finish">;
-  receipts: Pick<Services["receipts"], "approvedModel">;
+  receipts: Services["receipts"];
 };
 type Boot = (service: ServiceCapability, platform: Platform) => Runtime;
 const extraCandidates = 8;
@@ -116,6 +120,8 @@ async function discover(tx: AppTx, limit: number, deploymentId?: string) {
 }
 
 async function outstanding(tx: AppTx, limit: number) {
+  const expiredPending = sql`(o.state->>'phase'='reconciliation_pending' AND
+    (o.state->>'deadline')::bigint<=extract(epoch from now())*1000)`;
   return Array.from(
     await tx.execute<Settlement>(sql`
  WITH candidates AS (
@@ -123,6 +129,7 @@ async function outstanding(tx: AppTx, limit: number) {
  ORDER BY q.purge_at NULLS FIRST,(a.id IS NOT NULL) DESC,r.created_at,r.evidence_id) AS platform_rank,
  b.model_manifest_version AS "modelVersion",b.stage_plan_version AS "planVersion",b.mode,
  r.settlement_policy_version AS "settlementVersion",r.operation_version AS version,a.id IS NOT NULL AS proof,
+ ${expiredPending} AS "expiredPending",
  o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
  b.platform,o.reservation_id AS "reservationId",r.evidence_id AS "evidenceId"
  FROM creative_social_text_operations o
@@ -136,7 +143,7 @@ async function outstanding(tx: AppTx, limit: number) {
    AND r.outcome='unknown' AND o.state#>>'{admitted,-1,outcome}'='provider_unknown'
  WHERE f.state='reserved' AND f.action LIKE 'creative.social.%'
  AND r.operation_version=(o.state->>'version')::integer
- AND (a.id IS NOT NULL OR f.reconciliation_reason IS NULL OR
+ AND (a.id IS NOT NULL OR ${expiredPending} OR f.reconciliation_reason IS NULL OR
      (r.outcome='confirmed_failure' AND o.state#>>'{admitted,-1,outcome}'='known_not_submitted'))
  AND o.state->>'phase' IN ('completed','expired','cancelled','failed','reconciliation_pending')
  )
@@ -384,17 +391,32 @@ export function createSocialWorker(
             runtime.model.manifest.version === modelVersion &&
             cfg?.stagePlanVersion === planVersion &&
             cfg.settlementPolicyVersion === settlementVersion;
+          const receipts =
+            current && runtime
+              ? runtime.receipts
+              : historicalSocialReceipts(
+                  platform,
+                  modelVersion,
+                  planVersion,
+                  settlementVersion,
+                );
+          if (row.expiredPending) {
+            const expired = await db.transaction((tx) =>
+              expirePendingSocialEffect(
+                tx,
+                service,
+                locator,
+                row.version,
+                receipts,
+              ),
+            );
+            if (expired) settled++;
+            continue;
+          }
           const settlement =
             current && runtime
               ? runtime.settlement
-              : createSocialSettlement(
-                  historicalSocialReceipts(
-                    platform,
-                    modelVersion,
-                    planVersion,
-                    settlementVersion,
-                  ),
-                );
+              : createSocialSettlement(receipts);
           const decision = await db.transaction((tx) =>
             settlement.finish(tx, service, locator),
           );

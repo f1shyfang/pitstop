@@ -108,6 +108,7 @@ const markerSchema = z.strictObject({
   mode,
   fullId: z.uuid().optional(),
   target: selectionSchema.optional(),
+  targetSlot: z.int().min(1).max(3).optional(),
 });
 export type RunMarker = z.infer<typeof markerSchema>;
 export function runStorage(actorId: string, workspaceId: string) {
@@ -495,7 +496,7 @@ export function socialPostApi(workspaceId: string, scope: ApiScope) {
       );
     },
     adopt(
-      variant: Variant,
+      variant: Pick<Variant, "variantId" | "revisionId">,
       contextId: string,
       expectedSelectionVersion: number,
       operationId = mutation().operationId,

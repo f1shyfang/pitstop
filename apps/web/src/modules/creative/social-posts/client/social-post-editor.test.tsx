@@ -663,14 +663,7 @@ it("requires the original recovery selection before confirming or adopting refre
   await approve("Prepare recovery");
   await click("Review sources");
   server.mockResolvedValueOnce(
-    Response.json({
-      ...variants[0],
-      setId: "set",
-      contextId: "confirmed",
-      selection: { ...selected, version: 2 },
-      accepted: false,
-      validation: null,
-    }),
+    Response.json({ code: "SELECTION_CONFLICT" }, { status: 409 }),
   );
   await click("Confirm and adopt");
   expect((await screen.findByRole("alert")).textContent).toContain(
@@ -678,11 +671,70 @@ it("requires the original recovery selection before confirming or adopting refre
   );
   expect(
     server.mock.calls.filter(([url]) => url.endsWith("/confirm")),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
   expect(
     server.mock.calls.filter(([url]) => url.endsWith("/context-adoption")),
   ).toHaveLength(0);
 }, 12000);
+
+it.each([false, true])(
+  "uses the paid recovery target through changed source facts (reload %s)",
+  async (reload) => {
+    const { server } = fixture();
+    await generate();
+    fireEvent.click(await screen.findByText("Refresh historical sources"));
+    await click("Get recovery quote");
+    await approve("Prepare recovery");
+    if (reload) {
+      cleanup();
+      render(<SocialPostEditor workspaceId={workspaceId} scope={{}} />);
+      await click("Create social post");
+    }
+    await click("Review sources");
+    await screen.findByRole("button", { name: "Confirm and adopt" });
+    expect(screen.queryByDisplayValue(variants[0].body)).toBeNull();
+    const replacement = { ...selected, revisionId: "adopted", version: 2 };
+    const before = server.mock.calls.length;
+    server
+      .mockResolvedValueOnce(
+        Response.json({ contextId: "current-facts", admissionUntil: null }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ ...replacement, selection: replacement }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ...replacement,
+          selection: replacement,
+          contextId: "current-facts",
+          body: "Draft with current source approval",
+          accepted: false,
+          validation: null,
+        }),
+      );
+    await click("Confirm and adopt");
+    await screen.findByDisplayValue("Draft with current source approval");
+    expect(screen.queryByDisplayValue(variants[1].body)).toBeNull();
+    const requests = server.mock.calls.slice(before);
+    expect(
+      requests.map(([url, init]) => [url.split("?")[0], init.method]),
+    ).toEqual([
+      ["/api/creative/social-posts/contexts/preview/confirm", "POST"],
+      ["/api/creative/social-posts/variants/v1/context-adoption", "POST"],
+      ["/api/creative/social-posts/variants/v1", "GET"],
+    ]);
+    expect(JSON.parse(String(requests[1][1].body))).toMatchObject({
+      revisionId: selected.revisionId,
+      expectedSelectionVersion: selected.version,
+    });
+    expect(
+      server.mock.calls.filter(([url]) =>
+        url.endsWith("/recovery-preparations"),
+      ),
+    ).toHaveLength(1);
+  },
+  12000,
+);
 
 it.each(["superseded", "stale"])(
   "tracks validation of an adopted revision when the original generation is %s",

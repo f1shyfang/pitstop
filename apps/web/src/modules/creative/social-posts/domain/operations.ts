@@ -1222,10 +1222,14 @@ export async function advanceSocialWatchdog(
     throw new SocialPostError("STALE_OPERATION");
   const now = Date.now();
   const { state, leaseUntil } = job;
-  if (active(state) && state.phase !== "reconciliation_pending") {
+  if (active(state)) {
     if (now >= state.deadline)
       return saveOperation(tx, job, stop(state, "expire", now), receipts);
-    if (leaseUntil !== null && now >= leaseUntil)
+    if (
+      state.phase !== "reconciliation_pending" &&
+      leaseUntil !== null &&
+      now >= leaseUntil
+    )
       return saveOperation(tx, job, uncertain(state), receipts);
   }
   return state;
