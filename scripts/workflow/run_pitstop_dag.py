@@ -18,8 +18,9 @@ ROOT = HERE.parents[1]
 SQL = "apps/web/drizzle/*.sql"
 JOURNAL = "apps/web/drizzle/meta/_journal.json"
 SNAPSHOT = "apps/web/drizzle/meta/0048_snapshot.json"
+SOCIAL_CONTRACT = "apps/web/src/modules/creative/social-posts/domain/contracts.ts"
 LOCKS = {SQL: "E", JOURNAL: "E", SNAPSHOT: "E", "pnpm-lock.yaml": "F",
-         "apps/web/src/modules/creative/social-posts/domain/contracts.ts": "F"}
+         SOCIAL_CONTRACT: "F"}
 WAVES = {"0": 0, **dict.fromkeys("ABCDEFGH", 1)}
 TSC = "pnpm --filter web exec tsc --noEmit --incremental false"
 VITEST = "pnpm --filter web exec vitest run --no-passWithNoTests --maxWorkers=2"
@@ -44,6 +45,7 @@ def write(path, obj):
 
 def validate(manifest):
     require(re.fullmatch("[a-f0-9]{40}", manifest["baseline"]), "pin the baseline")
+    require(re.fullmatch("[a-f0-9]{40}", manifest["wave_baseline"]), "pin the verified wave")
     require(re.fullmatch("[a-f0-9]{40}", manifest["track_base"]), "pin the track base")
     require(manifest["locks"] == LOCKS, "reserved file locks changed")
     nodes = {n["id"]: n for n in manifest["nodes"]}
@@ -161,13 +163,53 @@ def check_tests(data, targets):
     return len(cases)
 
 
+def changed(base, head, *paths):
+    return git(ROOT, "diff", "--no-renames", "--name-only", "-z",
+               base, head, "--", *paths).split("\0")[:-1]
+
+
+def check_reserved(paths):
+    for path in paths:
+        require(path not in LOCKS and not path.startswith("apps/web/drizzle/"),
+                f"reserved pilot change: {path}")
+
+
+def check_upstream_contract(wave, main, receipt):
+    """Only upstream #243 changed a reserved file before the pilot series."""
+    commit = receipt["commit"]
+    require(re.fullmatch("[a-f0-9]{40}", commit) and receipt["pr_url"] ==
+            "https://github.com/f1shyfang/pitstop/pull/243", "invalid upstream receipt")
+    git(ROOT, "merge-base", "--is-ancestor", wave, commit)
+    git(ROOT, "merge-base", "--is-ancestor", commit, main)
+    check_reserved(changed(wave, commit + "^1"))
+    changes = changed(commit + "^1", commit)
+    require(SOCIAL_CONTRACT in changes and git(ROOT, "rev-parse", commit + ":" + SOCIAL_CONTRACT)
+            == receipt["blob"], "upstream Social contract differs")
+    check_reserved([p for p in changes if p != SOCIAL_CONTRACT])
+    check_reserved(changed(commit, main))
+
+
+def successors(wave, baseline, tracked):
+    """Bind each reviewed replacement to its final Git mode and blob."""
+    replacements = {}
+    for path in changed(wave, baseline, *tracked):
+        entry = git(ROOT, "ls-tree", baseline, "--", path).split()
+        require(len(entry) >= 4 and entry[:2] == ["100644", "blob"],
+                f"missing or non-regular successor: {path}")
+        replacements[path] = entry[2]
+    return replacements
+
+
 def check_main(manifest, report):
     """Verify inclusion of the tested commits and their exact file contents."""
     nodes = validate(manifest)
     main = git(ROOT, "rev-parse", "--verify", "origin/main^{commit}")
     base = manifest["track_base"]
-    git(ROOT, "merge-base", "--is-ancestor", base, manifest["baseline"])
-    git(ROOT, "merge-base", "--is-ancestor", manifest["baseline"], main)
+    wave, baseline = manifest["wave_baseline"], manifest["baseline"]
+    git(ROOT, "merge-base", "--is-ancestor", base, wave)
+    git(ROOT, "merge-base", "--is-ancestor", wave, baseline)
+    tracked = []
+    git(ROOT, "merge-base", "--is-ancestor", baseline, main)
     heads = {}
     for i, n in nodes.items():
         row = report[i].copy()
@@ -178,16 +220,92 @@ def check_main(manifest, report):
                 and re.fullmatch("[0-9a-f]{40}", head)
                 and (head == base if i == "0" else head != base), f"{i}: invalid verification")
         git(ROOT, "merge-base", "--is-ancestor", base, head)
-        git(ROOT, "merge-base", "--is-ancestor", head, main)
+        git(ROOT, "merge-base", "--is-ancestor", head, wave)
         files = git(ROOT, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")[:-1]
         require(files == row["touched_files"], f"{i}: changed file list")
         check_paths(n, files)
         check_content(ROOT, n, base, head, files)
         if i != "0":
-            require(files and not git(ROOT, "diff", "--name-only", head, main, "--", *files),
-                    f"{i}: verified files changed on main")
+            require(files and not git(ROOT, "diff", "--name-only", head, wave, "--", *files),
+                    f"{i}: verified files changed at wave baseline")
+            tracked.extend(files)
         heads[i] = head
+    require(report["integration"] == dict(main=baseline, track_base=base, heads=heads,
+                                          status="integrated"), "integration pins changed")
+    require(all(report[g["id"]] == g for g in manifest["manual"]), "manual gates changed")
+    check_upstream_contract(wave, main, report["upstream_contract"])
+    require(successors(wave, baseline, tracked) == report["successors"],
+            "reviewed successor list or contents changed")
+    check_coordinator(baseline, main)
     return {"main": main, "track_base": base, "heads": heads, "status": "integrated"}
+
+
+def evidence_hash():
+    # Normalize line endings so a Windows checkout reproduces the same receipt.
+    return hashlib.sha256((HERE / "pilot-review.md").read_text(encoding="utf-8").encode()).hexdigest()
+
+
+def validate_pilots(manifest, plan):
+    body = dict(plan)
+    recorded = body.pop("input_hash")
+    require(digest(body) == recorded, "pilot inputs changed")
+    require(body["evidence_sha256"] == evidence_hash(), "pilot evidence changed")
+    require(body["main"] == manifest["baseline"] and body["tracks"], "stale or empty pilot plan")
+    for pin in ("base", "tree", "main"):
+        require(re.fullmatch("[0-9a-f]{40}", body[pin]), "invalid pilot pin")
+    require(body["brand_only"] is False and body["rag"] is False
+            and body["live_spend"] is False, "pilot release controls changed")
+    branches, heads, prs = set(), set(), set()
+    for row in body["tracks"]:
+        branch, head, url = row["branch"], row["head"], row["pr_url"]
+        require(re.fullmatch(r"MichaelF/pilot-[a-z0-9-]+", branch) and branch not in branches
+                and re.fullmatch("[0-9a-f]{40}", head) and head not in heads
+                and re.fullmatch("[0-9a-f]{40}", row["merge"])
+                and re.fullmatch(URL, url) and url not in prs, "invalid or duplicate pilot")
+        branches.add(branch)
+        heads.add(head)
+        prs.add(url)
+
+
+# The coordinator lands last. Neither staging.md nor experiment code is exempt.
+COORDINATOR = {"scripts/workflow/" + name for name in (
+    "README.md", "checkpoint.json", "manifest.json", "pilot-review.md", "pilots.json",
+    "run_pitstop_dag.py", "test_pilot_checkpoint.py", "test_pitstop_dag.py",
+)}
+
+
+def check_coordinator(baseline, main):
+    if main == baseline:
+        return
+    parents = git(ROOT, "show", "-s", "--format=%P", main).split()
+    require(len(parents) == 2 and parents[0] == baseline
+            and set(changed(baseline, main)) == COORDINATOR
+            and not git(ROOT, "diff", "--name-only", main, "--", *sorted(COORDINATOR)),
+            "main advanced beyond the reviewed coordinator")
+
+
+def check_pilots(manifest, plan, main):
+    """Reproduce every reviewed merge without touching a worktree or the index."""
+    validate_pilots(manifest, plan)
+    previous = plan["base"]
+    git(ROOT, "merge-base", "--is-ancestor", manifest["wave_baseline"], previous)
+    touched = {}
+    for row in plan["tracks"]:
+        head, merge = row["head"], row["merge"]
+        parents = git(ROOT, "show", "-s", "--format=%P", merge).split()
+        require(parents == [previous, head], "unexpected pilot order or head")
+        paths = changed(git(ROOT, "merge-base", previous, head), head)
+        require(paths, "empty pilot")
+        check_reserved(paths)
+        for path in paths:
+            touched.setdefault(path, []).append(row["branch"])
+        tree = git(ROOT, "merge-tree", "--write-tree", previous, head)
+        require(tree == git(ROOT, "rev-parse", merge + "^{tree}"), "pilot merge differs")
+        previous = merge
+    require(previous == plan["main"] and tree == plan["tree"], "combined pilot tree differs from local CI")
+    check_coordinator(previous, main)
+    return {"status": "integrated", "main": main, "tree": tree, "input_hash": plan["input_hash"],
+            "touched_files": touched, "brand_only": False, "rag": False, "live_spend": False}
 
 
 def cached(path, expected):
@@ -314,6 +432,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "manifest.json")
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--check-pilots", action="store_true",
+                        help="verify merged pilots against their parents and the local CI tree")
     parser.add_argument("--check-main", action="store_true",
                         help="verify checkpoint heads against fetched origin/main, without rerunning workers")
     parser.add_argument("--through", type=int, choices=range(4), default=0)
@@ -328,11 +448,19 @@ def main():
     manifest = json.loads(args.manifest.read_text())
     nodes = validate(manifest)
     args.baseline = manifest["track_base"]
-    if args.check_main:
+    if args.check_main or args.check_pilots:
+        require(not (args.check_main and args.check_pilots), "choose one checkpoint")
         require(not (args.run or args.prepare or args.worker or args.only or args.pr or args.through),
-                "use --check-main separately")
+                "use checkpoint checks separately")
         report = json.loads(args.manifest.with_name("checkpoint.json").read_text())
         integration = check_main(manifest, report)
+        if args.check_pilots:
+            plan = json.loads(args.manifest.with_name("pilots.json").read_text())
+            require(plan["input_hash"] == report["pilot_input_hash"], "checkpoint inputs differ")
+            result = check_pilots(manifest, plan, integration["main"])
+            write(args.state / "pilots.json", result)
+            print("verified merged pilot tree", result["tree"], "on", integration["main"])
+            return 0
         write(args.state / "main.json", {**report, "integration": integration})
         print("verified integration", integration["main"])
         return 0

@@ -210,10 +210,11 @@
       "G": "d58c2898e5dea9e9710907b35d376d1cc6c9f1ff",
       "H": "404519490ca4424d987b41a848c8a57d1873644a"
     },
-    "main": "52da66d03943e223cfd0f8120c9fc86b89876463",
+    "main": "6cbbe2999450dd29eb15f9ad944f81f5bc02e8ab",
     "status": "integrated",
     "track_base": "a65db8eee687d047122f7c67b77dfcc2c2340e05"
   },
+  "pilot_input_hash": "5ee28b6876530b51389a981a091aac53751a47691c538718dc137c7ff478bd7e",
   "rag": {
     "blockers": [
       "Separate approval, spend cap and authorized X corpus with two eligible examples required."
@@ -229,5 +230,24 @@
     "id": "release",
     "status": "blocked",
     "wave": 2
+  },
+  "successors": {
+    "apps/web/src/components/fastlane/app.test.tsx": "603d1df86b378c30e1b966f5e1b101be57a91783",
+    "apps/web/src/components/fastlane/app.tsx": "660ff03f34c431e08fec4e9409da004ee92c81ea",
+    "apps/web/src/modules/brand/application/brand-service.test.ts": "025cb07d327f5e1b9698dc9c0d1bdd711d1f80c9",
+    "apps/web/src/modules/brand/evaluation/extraction-review.test.ts": "35940088fa72c8dc2e0628f3b5a6cf9d0d8bb367",
+    "apps/web/src/modules/brand/evaluation/extraction-review.ts": "0c720d4ff6405da6a2b2c0645b3154fc5fe2095e",
+    "apps/web/src/modules/brand/evaluation/pdf-fixture.ts": "7b2126a93e31cb821592f55f82589f060c1f13a9",
+    "apps/web/src/modules/creative/social-posts/client/social-post-editor.test.tsx": "0a66ab3679af2280d8cc67afbb63d02faf887092",
+    "apps/web/src/modules/creative/social-posts/client/social-post-editor.tsx": "c8343230d8567ff87116524cf1bf656d76d2e487",
+    "apps/web/src/test/social-posts/retrieval-runtime.postgres.test.ts": "44eea13f40f850062b9bfa915fe7f3dc20e0266d",
+    "docs/brand-extraction-validation.md": "3fb1112d60654240dc42be68a46bb5e58df8f102",
+    "docs/dataset-acceptance.md": "06ff2af0fa48e28a440b705bbb40fe169918b3c3",
+    "docs/linkedin-outbound-recovery.md": "fd16cbefb1c3994d05c08d75b15d84e10d2a13f2"
+  },
+  "upstream_contract": {
+    "blob": "d6ac308c2e76d8f091a4415f0ee16da2932551ad",
+    "commit": "073e90787bd170d97749f951bd917aa548916d08",
+    "pr_url": "https://github.com/f1shyfang/pitstop/pull/243"
   }
 }

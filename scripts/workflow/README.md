@@ -1,8 +1,8 @@
-# Technical content workflow · 26 December 2026
+# Technical content workflow
 
-[Product epic #15](https://github.com/f1shyfang/pitstop/issues/15) tracks acceptance. The [manifest](manifest.json) keeps two revisions. The branch comparison point, `track_base`, is the merge of [#231](https://github.com/f1shyfang/pitstop/pull/231) at `a65db8eee687d047122f7c67b77dfcc2c2340e05`. The integrated `baseline` is main after the eight product PRs. This preserves the independent branch diffs and hashes when the coordinator lands last.
+[Product epic #15](https://github.com/f1shyfang/pitstop/issues/15) tracks acceptance. The [manifest](manifest.json) pins three points in the history. `track_base` is the merge of [#231](https://github.com/f1shyfang/pitstop/pull/231), `wave_baseline` is the original verified main at `12bfbcbf`, and `baseline` includes the nine follow-up merges through #266. The [pilot review](pilot-review.md) describes the integration checks and remaining decisions.
 
-[Checkpoint JSON](checkpoint.json) records branch heads, PRs, file lists, input hashes and verification. **Both generation modes remain off by default.** The [Wave 2 operator checklist](staging.md) requires separate staging evidence and named decisions. Wave 3 stays deferred.
+[Checkpoint JSON](checkpoint.json) records branch heads, PRs, file lists, input hashes and verification. **Both generation modes remain off by default.** The [Wave 2 operator checklist](staging.md) requires separate staging evidence and named decisions. Publishing and release remain deferred.
 
 ## Wave 0
 
@@ -11,6 +11,8 @@ The reviewed PR was already merged. Its edits preserve omitted fields under the 
 The detached gate verified ancestry, runbook controls, TypeScript and 80 tests including native PostgreSQL and pgvector. The local journeys simulate Clerk and model calls. They supply no live acceptance.
 
 ## Wave 1 kickoff briefs
+
+The evidence below describes the original merged wave. See the [pilot review](pilot-review.md) for later work on PostgreSQL 18, PDF review, Studio and evaluation.
 
 Each linked brief specifies the isolated branch, exact write boundary, tasks, local verification and handoff. The model and reasoning fields are dispatch hints. The Python runner has no model client.
 
@@ -25,7 +27,7 @@ Each linked brief specifies the isolated branch, exact write boundary, tasks, lo
 | [G · Guido suggestions](briefs/G.md) | [#242](https://github.com/f1shyfang/pitstop/pull/242) | 46 tests including the outgoing library question limit. The chat suite emitted a TimeoutNaNWarning. |
 | [H · Dataset acceptance](briefs/H.md) | [#237](https://github.com/f1shyfang/pitstop/pull/237) | Documentation diff and 4 separate dataset evaluator tests. Both platform scorecards await held-out evidence, costs and rights signoff. |
 
-## Local verification
+## Original Wave 0 and Wave 1 verification
 
 The DAG verified the original gate and all eight reviewed heads. A second run with eight workers produced byte-identical reports. The coordinator passed TypeScript and 26 web tests. The product branches changed 51 files, with no edits to the lockfile or the shared Social contracts file.
 
@@ -39,14 +41,17 @@ A fresh PostgreSQL 16 database contained 49 migrations, no rollout rows and fals
 
 ## Check the merged tree
 
-From a full clone, fetch main and validate the reviewed commits and file contents. This requires Git and Python only.
+From a full clone, fetch main and validate the reviewed commits and file contents. Use Git with `merge-tree --write-tree` support and Python 3.10 or later. Run in a clean checkout of the coordinator or its merged revision.
 
 ```sh
 git fetch origin main
 python3 scripts/workflow/run_pitstop_dag.py --check-main
+python3 scripts/workflow/run_pitstop_dag.py --check-pilots
 ```
 
-The command checks ancestry, artifact integrity, ownership and the migration journal, then compares every touched path with the verified head. It writes the checkpoint with the exact fetched SHA to `../pitstop-state/main.json`. The versioned checkpoint records the application revision immediately before the coordination PR. A commit cannot contain its own eventual merge SHA. Review any later file drift before refreshing the record.
+The first check validates the original receipts, ancestry, ownership and migration journal against the wave baseline. It checks the exact set of reviewed successor files and their Git blob IDs against the product baseline. The second check verifies the [pilot inputs](pilots.json), the SHA-256 digest of the [evidence](pilot-review.md), both parents and the reconstructed tree of each merge, including both edits to `brand-client.tsx`. It rejects reserved changes. Only the coordinator merge may follow, with exactly the listed workflow files matching this checkout.
+
+The commands write `main.json` and `pilots.json` under `../pitstop-state` with the fetched main SHA. The checked-in checkpoint pins the product merge immediately before #281 because the coordinator cannot contain its own merge SHA. Review later changes and rerun CI before advancing the pins.
 
 ## Reproduce
 
