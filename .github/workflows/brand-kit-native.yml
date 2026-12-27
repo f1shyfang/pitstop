@@ -571,7 +571,7 @@ jobs:
             src/lib/auth/actor-canonical.postgres.integration.test.ts \
             --no-file-parallelism --disableConsoleIntercept
       - name: Opt-in actual public website extractor acceptance
-        if: ${{ matrix.suite == 'core' && !cancelled() && steps.dependencies.outcome == 'success' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && matrix.suite == 'core' && !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
           BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE: "true"
         run: >-
