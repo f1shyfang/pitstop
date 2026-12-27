@@ -1,32 +1,6 @@
 name: Dataset worker image
 
 on:
-  pull_request:
-    paths:
-      - .dockerignore
-      - .github/workflows/dataset-worker.yml
-      - tools/ci/worker.sh
-      - Dockerfile.dataset-worker
-      - .npmrc
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - apps/web/**
-      - packages/**
-  push:
-    branches:
-      - main
-    paths:
-      - .dockerignore
-      - .github/workflows/dataset-worker.yml
-      - tools/ci/worker.sh
-      - Dockerfile.dataset-worker
-      - .npmrc
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - apps/web/**
-      - packages/**
   workflow_dispatch:
 
 permissions:

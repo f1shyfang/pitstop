@@ -94,7 +94,7 @@ Database checks need OpenSSL and a local Linux Docker engine with host networkin
 
 The runner copies current tracked and non-ignored untracked files into temporary storage, excludes dotenv files except examples, and passes a limited environment. No development database configuration is needed. It removes disposable containers and scratch files on exit. Jobs in each parallel group print their logs together. A failed or blocked check makes the command exit nonzero.
 
-Actions and the runner share scripts in `tools/ci/` and the existing schema parity script. Local checks test the working tree. GitHub checks the PR head for Brand and the proposed merge for the standard and social workflows. Fetch and reconcile current `origin/main` before relying on results from an older branch. Hosted checks also verify GitHub event metadata. The manual public website acceptance and worker release stay outside the local runner.
+All GitHub Actions workflows run only on manual `workflow_dispatch`; no pull request or push triggers them. The local runner is the pre-merge check, and a maintainer can dispatch a workflow from the Actions tab or with `gh workflow run` when hosted confirmation is wanted. Actions and the runner share scripts in `tools/ci/` and the existing schema parity script. Local checks test the working tree. GitHub checks the PR head for Brand and the proposed merge for the standard and social workflows. Fetch and reconcile current `origin/main` before relying on results from an older branch. Hosted checks also verify GitHub event metadata. The manual public website acceptance and worker release stay outside the local runner.
 
 ### Individual checks
 

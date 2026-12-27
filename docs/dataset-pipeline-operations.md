@@ -26,8 +26,9 @@ The internal dataset workspace is available at `/datasets` (also linked in the S
 The repository includes `Dockerfile.dataset-worker` and `heroku.yml` for a
 worker-only Heroku application on the `container` stack. The image includes
 FFmpeg/FFprobe, Python/OpenCV and the pinned Node/pnpm runtime. Deploy the
-worker from the GitHub Actions **Dataset worker image** workflow. Pull requests
-and pushes to `main` build the image with a persistent BuildKit cache; use
+worker from the GitHub Actions **Dataset worker image** workflow. The workflow
+runs only when dispatched manually; pull requests and pushes do not trigger it.
+Use `./tools/ci/pr.sh --only worker` for a local cache-only build. Use
 **Run workflow** on `main` to push and release it to Heroku. Configure the
 repository Actions secret `HEROKU_API_KEY` before using the manual release.
 Heroku's `heroku.yml` source-build path does not cache Docker layers. The worker
