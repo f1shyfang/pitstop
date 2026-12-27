@@ -343,6 +343,27 @@ it("keeps an unresolved cancellation pending and rejects its stale evidence afte
     });
   });
 });
+it.each([false, true])(
+  "keeps the original output observation across a redacted late result (had result %s)",
+  async (hadResult) => {
+    await db.transaction(async (tx) => {
+      const f = await fixture(tx);
+      await f.intent("checker:prepare");
+      await f.respond("provider_unknown");
+      await f.finish("reconciliation_pending", hadResult ? preparation : null);
+      await tx.execute(sql`UPDATE creative_social_text_operations SET result=NULL
+        WHERE workspace_id=${workspaceId} AND actor_id=${actorId} AND operation_id=${f.id.operationId}`);
+      f.state.stageEvidence = { "checker:prepare": "late_evidence" };
+      await f.respond("known_not_submitted");
+      const late = await f.finish("cancelled");
+      expect(late.outcome).toBe("confirmed_failure");
+      expect(await store.resolveEvidence(tx, late.evidenceId)).toMatchObject({
+        outcome: hadResult ? "unknown" : "confirmed_failure",
+      });
+    });
+  },
+);
+
 it("rejects fabricated checker outcomes, invalid identities and leases", async () => {
   await db.transaction(async (tx) => {
     for (const mismatch of [

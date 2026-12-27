@@ -7,6 +7,7 @@ import {
   nativeEnabled,
   request,
   response,
+  review,
   signIn,
   tenant,
   workflow,
@@ -158,6 +159,167 @@ async function step(limit?: number) {
 describe.runIf(nativeEnabled)(
   "RAG release evidence on the deployed Node runtime",
   () => {
+    it.each([
+      ["brand_only", false, false],
+      ["rag", false, false],
+      ["rag", true, false],
+      ["rag", false, true],
+    ] as const)(
+      "preserves the preparation decision after erasure (%s, negative %s, legacy %s)",
+      async (mode, negative, legacy) => {
+        await isolated(mode === "rag", async (db, transport) => {
+          const { closeDb, getDb } = await import("@/lib/db");
+          const { serviceCapabilityForCli } = await import(
+            "@/lib/jobs/service"
+          );
+          const { createSocialSettlement } = await import(
+            "@/modules/billing/infrastructure/social-settlement"
+          );
+          const { socialWorkerRuntime } = await import(
+            "@/modules/creative/social-posts/infrastructure/runtime"
+          );
+          const { purgeSocialPartials } = await import(
+            "@/modules/creative/social-posts/infrastructure/social-cleanup"
+          );
+          const { historicalSocialReceipts } = await import(
+            "@/modules/creative/social-posts/infrastructure/social-receipts"
+          );
+          const t = await tenant(db);
+          const { workspaceId, actorId } = t;
+          const ids = mode === "rag" ? (await examples(db, t)).ids : [];
+          const operationId = await queued(t, mode);
+          const id = { workspaceId, actorId, operationId };
+          const service = serviceCapabilityForCli("creative.jobs.run");
+          const runtime = socialWorkerRuntime(service, "x");
+          if (mode === "rag") {
+            transport.mockResolvedValueOnce(response("embed"));
+            expect((await runtime.runner.runStep(id)).phase).toBe("generating");
+          }
+          let prepared = response("prepare", ids);
+          if (negative) {
+            const envelope = await prepared.json();
+            const checked = review(ids);
+            envelope.content[0].text = JSON.stringify({
+              ...checked,
+              relevance: checked.relevance.map((entry) => ({
+                ...entry,
+                topic: "unrelated",
+              })),
+            });
+            prepared = Response.json(envelope);
+          }
+          transport.mockResolvedValueOnce(prepared);
+          expect((await runtime.runner.runStep(id)).phase).toBe("completed");
+          const [receipt] =
+            await db`select * from creative_social_delivery_receipts
+            where workspace_id=${workspaceId} and actor_id=${actorId} and operation_id=${operationId}`;
+          expect(receipt).toMatchObject({
+            outcome: "delivered",
+            billing_outcome: negative ? "unknown" : "delivered",
+            had_result: true,
+            settlement_policy_version: "v1",
+          });
+          const evidenceId = receipt.evidence_id;
+          const reservationId = receipt.reservation_id;
+          const locator = { ...id, evidenceId, reservationId };
+          const ledger = () =>
+            db`select event_kind from billing_ledger where operation_id=${reservationId} order by event_kind`;
+          expect(await ledger()).toEqual([{ event_kind: "reserve" }]);
+          const links = () =>
+            db`select * from creative_social_delivery_attempts where evidence_id=${evidenceId} order by operation_version`;
+          const before = await links();
+          if (legacy) {
+            // Model an already-issued pre-migration receipt with its original
+            // immutable fields and links, and the new projection left absent.
+            await db.begin(async (tx) => {
+              await tx`delete from creative_social_delivery_attempts where evidence_id=${evidenceId}`;
+              await tx`delete from creative_social_delivery_receipts where evidence_id=${evidenceId}`;
+              await tx`insert into creative_social_delivery_receipts(workspace_id,actor_id,operation_id,evidence_id,reservation_id,input_hash,request_hash,purpose,operation_version,settlement_policy_version,outcome,created_at)
+                values(${workspaceId},${actorId},${operationId},${evidenceId},${reservationId},${receipt.input_hash},${receipt.request_hash},${receipt.purpose},${receipt.operation_version},${receipt.settlement_policy_version},${receipt.outcome},${receipt.created_at})`;
+              for (const link of before)
+                await tx`insert into creative_social_delivery_attempts(workspace_id,actor_id,operation_id,evidence_id,attempt_id,operation_version)
+                  values(${workspaceId},${actorId},${operationId},${evidenceId},${link.attempt_id},${link.operation_version})`;
+            });
+          }
+          const [binding] =
+            await db`select context_id from creative_social_operation_bindings
+            where workspace_id=${workspaceId} and actor_id=${actorId} and operation_id=${operationId}`;
+          const resource =
+            mode === "rag" ? "dataset_candidates" : "orphan_context";
+          await db`insert into creative_social_cleanup(workspace_id,resource_type,resource_id,purge_at)
+            values(${workspaceId},${resource},${binding.context_id},now())`;
+          await getDb().transaction((tx) => purgeSocialPartials(tx, service));
+          expect(
+            await db`select result from creative_social_text_operations where operation_id=${operationId}`,
+          ).toEqual([
+            {
+              result: {
+                preparation: {
+                  conflictsCompleted: true,
+                  conflicts: [],
+                  relevanceCompleted: true,
+                  relevance: [],
+                },
+              },
+            },
+          ]);
+          expect(
+            await db`select erased from creative_social_replay_tombstones where operation_id=${operationId}`,
+          ).toEqual([{ erased: true }]);
+          expect(
+            await db`select context_id from creative_social_operation_work where operation_id=${operationId}`,
+          ).toEqual([]);
+          expect(await links()).toEqual(before);
+          expect(await ledger()).toEqual([{ event_kind: "reserve" }]);
+          await closeDb();
+          vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "rotated");
+          vi.stubEnv(
+            "SOCIAL_SETTLEMENT_HISTORY",
+            JSON.stringify([
+              {
+                platform: "x",
+                settlementPolicyVersion: "v1",
+                stagePlanVersion: "social-text-v1",
+                manifest: {
+                  version: "v1",
+                  generationId: "vendor/write",
+                  generationServedId: "write-release",
+                  checkerId: "vendor/check",
+                  checkerServedId: "check-release",
+                  ...(mode === "rag"
+                    ? {
+                        embeddingId: "openai/vector",
+                        embeddingServedId: "vector",
+                      }
+                    : {}),
+                },
+              },
+            ]),
+          );
+          const settlement = createSocialSettlement(
+            historicalSocialReceipts("x", "v1", "social-text-v1", "v1"),
+          );
+          const settled =
+            negative || legacy ? "reconciliation_pending" : "settled";
+          const finish = () =>
+            getDb().transaction((tx) =>
+              settlement.finish(tx, service, locator),
+            );
+          expect(await Promise.all([finish(), finish()])).toEqual([
+            settled,
+            settled,
+          ]);
+          expect(await ledger()).toEqual(
+            negative || legacy
+              ? [{ event_kind: "reserve" }]
+              : [{ event_kind: "captured" }, { event_kind: "reserve" }],
+          );
+          expect(await links()).toEqual(before);
+        });
+      },
+      60000,
+    );
+
     it("scopes GET to current rights, platform, usable model, remaining allowance and workspace rollout", async () => {
       await isolated(true, async (db, transport) => {
         const t = await tenant(db);

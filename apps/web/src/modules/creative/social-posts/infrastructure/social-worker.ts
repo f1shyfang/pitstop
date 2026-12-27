@@ -93,7 +93,8 @@ async function discover(tx: AppTx, limit: number, deploymentId?: string) {
  q.purge_at AS retry
  FROM creative_social_text_operations o
  JOIN creative_social_operation_bindings b USING(workspace_id,actor_id,operation_id,reservation_id)
- LEFT JOIN identity_audit_events e ON e.id=b.quote_id AND e.workspace_id=b.workspace_id AND b.policy_version LIKE 'v2@%'
+ LEFT JOIN identity_audit_events e ON e.id=b.quote_id AND e.workspace_id=b.workspace_id
+   AND e.actor_kind='system' AND e.action='creative.social_settlement_policy.pinned'
  LEFT JOIN creative_social_cleanup q ON q.workspace_id=o.workspace_id AND q.resource_type='worker_job' AND q.resource_id=o.reservation_id
  WHERE o.state->>'phase' IN ('queued','generating','validating')
  AND (o.lease_until IS NULL OR o.lease_until<=extract(epoch from now())*1000)
@@ -256,7 +257,7 @@ async function historicalWatchdog(
       JOIN identity_audit_events e ON e.id=b.quote_id AND e.workspace_id=b.workspace_id
       WHERE o.workspace_id=${workspaceId} AND o.actor_id=${actorId} AND o.operation_id=${operationId}
       AND (o.state->>'version')::integer=${job.version} AND o.state->>'phase' IN ('queued','generating','validating')
-      AND b.policy_version LIKE 'v2@%' AND b.platform=${platform}
+      AND b.platform=${platform}
       AND e.actor_kind='system' AND e.action='creative.social_settlement_policy.pinned'
       AND e.target_type='social_operation' AND e.target_id=b.operation_id
       AND e.metadata=jsonb_build_object('actorId',b.actor_id,'inputHash',b.input_hash,'requestHash',b.request_hash,

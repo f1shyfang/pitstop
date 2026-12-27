@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppTx } from "@/lib/db";
 import type { SocialBillingEvidence } from "@/modules/billing/application/consumer-contracts";
@@ -53,6 +53,7 @@ type Snapshot = SocialOperationId & {
   prepared: boolean | null;
   positive: boolean | null;
   hasResult: boolean;
+  erased: boolean;
   validation: Check | null;
   variants: Check[] | null;
 };
@@ -154,9 +155,10 @@ function scope(
 // positive decision using only the noncontent projection. Two distinct
 // relevant canonicals meet the generation threshold even for one author.
 // Recovery requires every candidate to survive both diversity limits.
-const positivePreparation = sql`NOT EXISTS (
+const erasedOperation = sql`EXISTS (
     SELECT 1 FROM creative_social_replay_tombstones t
-    WHERE (t.workspace_id,t.actor_id,t.operation_id)=(o.workspace_id,o.actor_id,o.operation_id) AND t.erased)
+    WHERE (t.workspace_id,t.actor_id,t.operation_id)=(o.workspace_id,o.actor_id,o.operation_id) AND t.erased)`;
+const positivePreparation = sql`NOT (${erasedOperation})
   AND o.result#>'{preparation,conflicts}'='[]'::jsonb AND CASE WHEN b.mode='rag' THEN (
     WITH candidates AS (
       SELECT c#>>'{ref,id}' AS id,c->>'canonicalId' AS canonical,c->>'authorId' AS author
@@ -193,7 +195,7 @@ async function load(
     SELECT o.workspace_id AS "workspaceId",o.actor_id AS "actorId",o.operation_id AS "operationId",
       o.reservation_id AS "reservationId", b.input_hash AS "inputHash", b.request_hash AS "requestHash",
       b.mode,o.state,o.observations, o.result IS NOT NULL AS "hasResult",
-      (${positivePreparation}) AS positive,
+      (${positivePreparation}) AS positive, (${erasedOperation}) AS erased,
       (o.result->'preparation' @> '{"conflictsCompleted":true,"relevanceCompleted":true}'::jsonb
         AND jsonb_typeof(o.result#>'{preparation,conflicts}')='array'
         AND jsonb_typeof(o.result#>'{preparation,relevance}')='array') AS prepared,
@@ -562,9 +564,23 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
           ),
         ),
     );
+    const {
+      billingOutcome: frozen,
+      hadResult: _hadResult,
+      ...delivery
+    } = receipt;
     return {
-      receipt: { ...receipt, attemptIds: trace.latest.map((a) => a.attemptId) },
-      decision: billingOutcome(job, trace, receipt.outcome),
+      receipt: {
+        ...delivery,
+        attemptIds: trace.latest.map((a) => a.attemptId),
+      },
+      // A legacy run that made a provider attempt can lack its original result
+      // after cleanup. A never-dispatched run still has its complete proof.
+      decision:
+        frozen ??
+        (job.erased || (!job.hasResult && trace.latest.length > 0)
+          ? "unknown"
+          : billingOutcome(job, trace, delivery.outcome)),
     };
   }
 
@@ -601,6 +617,24 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
     };
     const evidenceId = existing?.evidenceId ?? randomUUID();
     if (!existing) {
+      const [prior] = await tx
+        .select({ hadResult: deliveries.hadResult })
+        .from(deliveries)
+        .where(
+          and(scope(deliveries, id), lt(deliveries.operationVersion, version)),
+        )
+        .orderBy(desc(deliveries.operationVersion))
+        .limit(1);
+      // A late verifier advances the receipt version without creating output.
+      // Carry forward the previous observation if cleanup removed the result.
+      const hadResult = job.hasResult
+        ? true
+        : prior
+          ? prior.hadResult
+          : job.erased
+            ? null
+            : false;
+      const delivery = outcome(job, trace);
       await tx.insert(deliveries).values({
         ...scopeId,
         evidenceId,
@@ -610,7 +644,12 @@ export function createSocialReceipts(input: SocialReceiptPolicy) {
         purpose: job.state.purpose,
         operationVersion: version,
         settlementPolicyVersion: policy.settlementPolicyVersion,
-        outcome: outcome(job, trace),
+        outcome: delivery,
+        billingOutcome:
+          hadResult === null
+            ? "unknown"
+            : billingOutcome({ ...job, hasResult: hadResult }, trace, delivery),
+        hadResult,
       });
       if (trace.latest.length)
         await tx.insert(links).values(

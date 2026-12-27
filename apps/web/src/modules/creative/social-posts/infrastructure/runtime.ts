@@ -113,13 +113,26 @@ async function requirePinnedPolicy(
   const [row] = await tx.execute(sql`
     SELECT 1 FROM creative_social_operation_bindings b
     WHERE b.workspace_id=${id.workspaceId} AND b.actor_id=${id.actorId} AND b.operation_id=${id.operationId}
-    AND (b.policy_version NOT LIKE 'v2@%' OR EXISTS (
+    AND (EXISTS (
       SELECT 1 FROM identity_audit_events e WHERE e.id=b.quote_id AND e.workspace_id=b.workspace_id
       AND e.actor_kind='system' AND e.action=${pinAction} AND e.target_type='social_operation' AND e.target_id=b.operation_id
       AND e.metadata=jsonb_build_object('actorId',b.actor_id,'inputHash',b.input_hash,'requestHash',b.request_hash,
         'modelManifestVersion',b.model_manifest_version,'stagePlanVersion',b.stage_plan_version,
         'settlementPolicyVersion',${settlementVersion}::text,'policyVersion',b.policy_version)
-      FOR SHARE OF e))
+      FOR SHARE OF e)
+      OR (
+        b.policy_version NOT LIKE 'v2@%'
+        AND NOT EXISTS (SELECT 1 FROM identity_audit_events e WHERE e.id=b.quote_id)
+        AND EXISTS (
+          SELECT 1 FROM creative_social_delivery_receipts r
+          JOIN creative_social_text_operations o USING(workspace_id,actor_id,operation_id,reservation_id)
+          WHERE (r.workspace_id,r.actor_id,r.operation_id,r.reservation_id)=(b.workspace_id,b.actor_id,b.operation_id,b.reservation_id)
+          AND r.purpose=b.purpose AND r.input_hash=b.input_hash AND r.request_hash=b.request_hash
+          AND r.settlement_policy_version=${settlementVersion}
+          AND r.operation_version<=(o.state->>'version')::integer
+          FOR SHARE OF r
+        )
+      ))
     FOR SHARE OF b`);
   if (!row) throw new SocialPostError("SETTLEMENT_POLICY_UNAVAILABLE", 503);
 }
@@ -581,11 +594,9 @@ export async function quoteSocialWork(
     requestHash: quote.requestHash,
   } as SocialOperationBinding;
   await saveOperationSource(tx, access, binding, work);
-  if (binding.policyVersion.startsWith("v2@")) {
-    await tx.execute(sql`INSERT INTO identity_audit_events(id,workspace_id,actor_kind,action,target_type,target_id,metadata)
-      VALUES (${quote.quoteId},${id.workspaceId},'system',${pinAction},'social_operation',${operationId},
-        ${JSON.stringify(pin(binding, runtime.settlementPolicyVersion))}::jsonb)`);
-  }
+  await tx.execute(sql`INSERT INTO identity_audit_events(id,workspace_id,actor_kind,action,target_type,target_id,metadata)
+    VALUES (${quote.quoteId},${id.workspaceId},'system',${pinAction},'social_operation',${operationId},
+      ${JSON.stringify(pin(binding, runtime.settlementPolicyVersion))}::jsonb)`);
   await runtime.authorize(tx, id);
   return {
     operationId,

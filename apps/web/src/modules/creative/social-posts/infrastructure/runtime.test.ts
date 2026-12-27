@@ -20,6 +20,7 @@ import {
 } from "@/test/social-posts/retrieval-runtime.postgres.test";
 import type { SocialAccess } from "../application/ports";
 import * as retrieval from "../application/rag-preparation";
+import { confirmedContext } from "../domain/context";
 import * as operations from "../domain/operations";
 import * as modelRuntime from "./model-runtime";
 import * as readiness from "./readiness";
@@ -30,6 +31,12 @@ import {
   socialWorkerRuntime,
 } from "./runtime";
 import * as late from "./social-reconciliation";
+import {
+  loadContext,
+  saveConfirmed,
+  savePreparation,
+  savePreview,
+} from "./source-repository";
 
 function configure() {
   vi.stubEnv("SOCIAL_HEALTH_MAX_AGE_SECONDS", "60");
@@ -414,6 +421,107 @@ it.runIf(nativeEnabled)(
           await client`select id from billing_operations where workspace_id=${workspaceId}`,
         ).toHaveLength(3);
         expect(transport).toHaveBeenCalledTimes(7);
+      } finally {
+        health.mockRestore();
+      }
+    });
+  },
+  60000,
+);
+
+it.runIf(nativeEnabled)(
+  "pins new legacy-context quotes and rejects a rotated unpinned hold before first evidence",
+  async () => {
+    await isolated(false, async (client, transport) => {
+      const scope = await tenant(client);
+      const { workspaceId, actorId, command } = scope;
+      const health = vi
+        .spyOn(readiness, "socialModeHealth")
+        .mockResolvedValue(
+          {} as NonNullable<
+            Awaited<ReturnType<typeof readiness.socialModeHealth>>
+          >,
+        );
+      try {
+        const { revisionId } = await workflow(
+          client,
+          scope,
+          transport,
+          "brand_only",
+        );
+        const [original] = await client`
+          select context_id from creative_social_revisions
+          where workspace_id=${workspaceId} and revision_id=${revisionId}`;
+        const legacyId = randomUUID();
+        await db.getDb().transaction(async (tx) => {
+          const saved = await loadContext(tx, workspaceId, original.context_id);
+          if (saved.stage !== "confirmed" || !saved.parentId)
+            throw new Error("Expected a confirmed generation context");
+          const preview = await loadContext(tx, workspaceId, saved.parentId);
+          if (preview.stage !== "preview")
+            throw new Error("Expected a preview");
+          const prepId = randomUUID();
+          const previewId = randomUUID();
+          const { examples: _examples, ...prepInput } = preview.context;
+          const legacyScope = { workspaceId, actorId };
+          await savePreparation(tx, legacyScope, {
+            ...prepInput,
+            id: prepId,
+            policyVersion: "v1",
+            candidates: [],
+          });
+          await savePreview(tx, legacyScope, prepId, {
+            ...preview.context,
+            id: previewId,
+            policyVersion: "v1",
+          });
+          const { signature: _signature, ...input } = saved.context;
+          await saveConfirmed(
+            tx,
+            { workspaceId, actorId },
+            previewId,
+            confirmedContext({ ...input, id: legacyId, policyVersion: "v1" }),
+          );
+        });
+        const operationId = randomUUID();
+        const { quoteId } = await command("generationQuote", legacyId, {
+          operationId,
+        });
+        const submit = { operationId, quoteId, consent: true };
+        await command("run", "", submit);
+        const [audit] =
+          await client`delete from identity_audit_events where id=${quoteId}
+          returning metadata`;
+        // A retained legacy hold has no quote audit and no prior delivery receipt.
+        vi.stubEnv("SOCIAL_SETTLEMENT_POLICY_VERSION", "rotated");
+        const service = serviceCapabilityForCli("creative.jobs.run");
+        const locator = { workspaceId, actorId, operationId };
+        const run = () =>
+          socialWorkerRuntime(service, "x").runner.runStep(locator);
+        await expect(run()).rejects.toThrow("SETTLEMENT_POLICY_UNAVAILABLE");
+        expect(await command("run", "", submit)).toMatchObject({
+          phase: "queued",
+        });
+        await client`update creative_social_text_operations set state=jsonb_set(state,'{deadline}','1')
+          where workspace_id=${workspaceId} and operation_id=${operationId}`;
+        await expect(run()).rejects.toThrow("SETTLEMENT_POLICY_UNAVAILABLE");
+        expect(
+          await client`select state->>'phase' as phase, state->'admitted' as attempts
+          from creative_social_text_operations where operation_id=${operationId}`,
+        ).toEqual([{ phase: "queued", attempts: [] }]);
+        expect(
+          await client`select id from billing_operations where quote_id=${quoteId}
+          and state='reserved'`,
+        ).toHaveLength(1);
+        expect(
+          await client`select evidence_id from creative_social_delivery_receipts
+          where operation_id=${operationId}`,
+        ).toHaveLength(0);
+        expect(transport).toHaveBeenCalledTimes(5);
+        expect(audit?.metadata).toMatchObject({
+          policyVersion: "v1",
+          settlementPolicyVersion: "v1",
+        });
       } finally {
         health.mockRestore();
       }

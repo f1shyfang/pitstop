@@ -20,7 +20,11 @@ import {
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
-import type { SocialMode, SocialModeHealth } from "../application/ports";
+import type {
+  SocialDeliveryReceipt,
+  SocialMode,
+  SocialModeHealth,
+} from "../application/ports";
 import {
   type Context,
   type ContextInput,
@@ -704,8 +708,11 @@ export const socialDeliveryReceipts = pgTable(
     operationVersion: integer("operation_version").notNull(),
     settlementPolicyVersion: text("settlement_policy_version").notNull(),
     outcome: text("outcome")
-      .$type<"delivered" | "confirmed_failure" | "unknown">()
+      .$type<SocialDeliveryReceipt["outcome"]>()
       .notNull(),
+    billingOutcome:
+      text("billing_outcome").$type<SocialDeliveryReceipt["outcome"]>(),
+    hadResult: boolean("had_result"),
     createdAt: created(),
   },
   (t) => [
@@ -739,6 +746,12 @@ export const socialDeliveryReceipts = pgTable(
     check(
       "social_delivery_outcome",
       sql`operation_version > 0 and settlement_policy_version <> '' and outcome in ('delivered','confirmed_failure','unknown')`,
+    ),
+    check(
+      "social_delivery_billing_verdict",
+      sql`(billing_outcome is null and had_result is null) or
+        (billing_outcome is not null and
+          (billing_outcome = 'unknown' or (billing_outcome = outcome and had_result is not null)))`,
     ),
   ],
 );

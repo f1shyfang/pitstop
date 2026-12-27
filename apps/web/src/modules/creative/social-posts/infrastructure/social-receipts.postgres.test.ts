@@ -154,6 +154,13 @@ it.runIf(target && new URL(target).pathname === "/test_social_t")(
           await receipt.resolveEvidence(tx, first.evidenceId),
         ).toMatchObject({ outcome: "confirmed_failure" });
       });
+      // Retain support for a provably never-dispatched pre-migration receipt.
+      // No attempts or result existed, so its original proof survives intact.
+      await client.begin(async (tx) => {
+        await tx`DELETE FROM creative_social_delivery_receipts WHERE evidence_id=${first.evidenceId}`;
+        await tx`INSERT INTO creative_social_delivery_receipts(workspace_id,actor_id,operation_id,evidence_id,reservation_id,purpose,input_hash,request_hash,operation_version,settlement_policy_version,outcome,created_at)
+          VALUES(${workspaceId},${actorId},${operationId},${first.evidenceId},${reservationId},${first.purpose},${first.inputHash},${first.requestHash},${first.operationVersion},${first.settlementPolicyVersion},${first.outcome},${first.createdAt.toISOString()})`;
+      });
       // A restarted worker has no access to live generation settings or
       // initiator privileges. It must match the original platform and pins.
       await client`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${actorId}`;
