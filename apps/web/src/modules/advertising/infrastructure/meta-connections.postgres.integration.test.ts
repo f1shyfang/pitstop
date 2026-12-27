@@ -741,26 +741,12 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
   });
 });
 
-describe("Advertising Meta native acceptance (Root fixture required)", () => {
+// Native lifecycle and deadline coverage lives in meta-connection-lifecycle.postgres.integration.test.ts.
+describe("Advertising Meta remaining acceptance", () => {
   it.todo(
-    "races serialized workspace starts and rejects callback completion after supersession or disconnect",
-  );
-  it.todo(
-    "rechecks owner transfer-away/back, membership removal/rejoin, and different-session fences against native Identity",
+    "bounds the final COMMIT itself, including waits after deferred checks",
   );
   it.todo(
     "uses the Root-approved Meta protocol, app settings, and confidential-flow approval for the provider callback",
-  );
-  it.todo(
-    "stores the exchanged credential with the real keyring and rolls back vault, connection, selector, and audit writes together",
-  );
-  it.todo(
-    "recovers only current session-bound selections with a real usable vault credential and exact replay semantics",
-  );
-  it.todo(
-    "cancels a deliberately blocked database statement within the remaining operation budget and proves transaction rollback",
-  );
-  it.todo(
-    "bounds native COMMIT to the remaining deadline and sanitizes global provider-subject unique races",
   );
 });

@@ -20,8 +20,27 @@ describe("identity tuple cursors and page limits", () => {
     expect(decodeCursor(cursor, "members")).toEqual({ t: timestamp, id });
   });
 
+  it.each(["workspaces", "members", "invitations", "audit"] as const)(
+    "checks the actual calendar date in %s cursors",
+    (kind) => {
+      const valid = "2024-02-29T23:59:59.999999Z";
+      expect(decodeCursor(encodeCursor(kind, valid, id), kind)?.t).toBe(valid);
+      for (const time of [
+        "2026-02-29T00:00:00Z",
+        "2026-04-31T00:00:00.1Z",
+        "0000-01-01T00:00:00.000001Z",
+      ]) {
+        expect(() => decodeCursor(encodeCursor(kind, time, id), kind)).toThrow(
+          "Invalid cursor",
+        );
+      }
+    },
+  );
+
   it("rejects malformed and oversized cursors", () => {
     expect(decodeCursor(undefined, "audit")).toBeNull();
+    const token = encodeCursor("audit", date, id);
+    expect(() => decodeCursor(`${token}!`, "audit")).toThrow("Invalid cursor");
     for (const cursor of ["not-base64-json", "eyJ2IjoyfQ", "x".repeat(257)])
       expect(() => decodeCursor(cursor, "audit")).toThrow();
   });

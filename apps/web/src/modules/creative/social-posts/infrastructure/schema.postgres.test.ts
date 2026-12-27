@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   socialBriefVersions,
   socialContexts,
+  socialHealthScope,
   socialOperationBindings,
 } from "./schema";
 
@@ -131,6 +132,87 @@ describe.runIf(target && new URL(target).pathname === "/test_social_e")(
         expect(
           await client`select hash from drizzle.__drizzle_migrations order by id`,
         ).toEqual(migrations.map(({ hash }) => ({ hash })));
+      });
+    }, 60000);
+
+    it("keeps independent mode proofs on 0061 without granting rollout or rewriting prior rows", async () => {
+      await isolated(async (client) => {
+        const db = drizzle(client);
+        await migrate(db, config);
+        const { workspaceId, actorId } = await seed(client);
+        const base = {
+          deploymentId: "release:1",
+          platform: "x",
+          identity: {
+            version: 2,
+            mode: "brand_only",
+            textHash: "a".repeat(64),
+          },
+        } as const;
+        const rag = {
+          ...base,
+          identity: {
+            ...base.identity,
+            mode: "rag",
+            retrievalHash: "b".repeat(64),
+          },
+        } as const;
+        const textKey = socialHealthScope(base);
+        const ragKey = socialHealthScope(rag);
+        expect(
+          new Set([
+            base.deploymentId,
+            textKey,
+            ragKey,
+            socialHealthScope({ ...base, platform: "linkedin" }),
+            socialHealthScope({ ...base, deploymentId: "release:2" }),
+            socialHealthScope({
+              ...rag,
+              identity: { ...rag.identity, retrievalHash: "c".repeat(64) },
+            }),
+            socialHealthScope({
+              ...base,
+              identity: { ...base.identity, textHash: "d".repeat(64) },
+            }),
+          ]).size,
+        ).toBe(7);
+        expect(() =>
+          socialHealthScope({ ...base, deploymentId: textKey }),
+        ).toThrow();
+        expect(() =>
+          socialHealthScope({
+            ...rag,
+            identity: { ...rag.identity, retrievalHash: "" },
+          }),
+        ).toThrow();
+        const record = (
+          key: string,
+        ) => client`insert into creative_social_health
+          (workspace_id,deployment_id,model_manifest_version,stage_plan_version,settlement_policy_version,
+           worker_checked_at,settlement_checked_at,expires_at)
+          values (${workspaceId},${key},'v1','social-text-v1','policy',now(),now()-interval '1 second',now()+interval '1 minute')`;
+        await record(base.deploymentId);
+        await migrate(db, config);
+        await record(textKey);
+        await record(ragKey);
+        await expect(record(textKey)).rejects.toMatchObject({ code: "23505" });
+        await client`delete from creative_social_health where workspace_id=${workspaceId} and deployment_id=${ragKey}`;
+        const rows =
+          await client`select deployment_id from creative_social_health where workspace_id=${workspaceId}
+          and worker_checked_at > settlement_checked_at`;
+        expect(rows.map((row) => row.deployment_id).sort()).toEqual(
+          [base.deploymentId, textKey].sort(),
+        );
+        expect(
+          await client`select * from creative_social_rollouts`,
+        ).toHaveLength(0);
+        const [flags] = await client`insert into creative_social_rollouts
+          (workspace_id,deployment_id,approved_by,approved_at) values (${workspaceId},${base.deploymentId},${actorId},now())
+          returning brand_only,rag`;
+        expect(flags).toEqual({ brand_only: false, rag: false });
+        expect(
+          await client`select * from creative_social_permissions`,
+        ).toHaveLength(0);
       });
     }, 60000);
 

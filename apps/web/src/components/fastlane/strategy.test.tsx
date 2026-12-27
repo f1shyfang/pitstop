@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Strategy } from "./strategy";
 
@@ -66,13 +67,14 @@ beforeEach(() => {
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, sessionId: "session-a" }),
 }));
+const workspaceSnapshot = () => ({
+  status: "ready",
+  actor: { id: "actor-a" },
+  generation: getGeneration(),
+  selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
+});
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => ({
-    status: "ready",
-    actor: { id: "actor-a" },
-    generation: getGeneration(),
-    selectedWorkspace: { id: getWorkspaceId(), role: researchHarness.role },
-  }),
+  useWorkspace: () => ({ ...workspaceSnapshot(), current: workspaceSnapshot }),
 }));
 
 vi.mock("@/modules/planning/client/api", () => ({
@@ -142,7 +144,28 @@ vi.mock("./ui", () => ({
     </div>
   ),
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
-  Pills: () => null,
+  Pills: ({
+    items,
+    value,
+    onChange,
+  }: {
+    items: string[];
+    value: string;
+    onChange: (next: string) => void;
+  }) => (
+    <div>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item}
+          aria-pressed={value === item}
+          onClick={() => onChange(item)}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  ),
   Tabs: () => null,
   Toggle: () => null,
 }));
@@ -282,6 +305,135 @@ describe("Strategy audience loading and creation", () => {
     setGeneration(1);
     setWorkspaceId("workspace-1");
     resetIdempotencyKey();
+  });
+
+  it.each(["/strategy", "/strategy/new"])(
+    "members can choose audiences without add or archive controls on %s",
+    async (path) => {
+      researchHarness.role = "member";
+      planningFetch.mockImplementation(async (url: string) => {
+        if (url === "/api/planning/objective") return null;
+        return {
+          items:
+            url === "/api/planning/audiences"
+              ? [{ id: "active-id", label: "Active", active: true, version: 1 }]
+              : [],
+        };
+      });
+      render(<Strategy path={path} notify={vi.fn()} />);
+      if (path === "/strategy") {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "1 audiences" }),
+        );
+        expect(
+          screen.getByRole("link", { name: "Start campaign" }),
+        ).toBeTruthy();
+      } else
+        await screen.findByRole("button", { name: "Plan for this audience" });
+      expect(screen.queryByRole("button", { name: "Add audience" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    },
+  );
+
+  it.each(["parallel", "new session"] as const)(
+    "guards overlapping audience archives (%s)",
+    async (scenario) => {
+      const first = deferred<unknown>();
+      const second = deferred<unknown>();
+      planningFetch.mockImplementation(async (path: string) => {
+        if (path === "/api/planning/objective") return null;
+        if (path === "/api/planning/audiences")
+          return {
+            items: [
+              { id: "first", label: "First", active: true, version: 1 },
+              { id: "second", label: "Second", active: true, version: 1 },
+            ],
+          };
+        if (path === "/api/planning/audiences/first/archive")
+          return first.promise;
+        if (path === "/api/planning/audiences/second/archive")
+          return second.promise;
+        return { items: [] };
+      });
+      const notify = vi.fn();
+      const view = render(<Strategy path="/strategy" notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "2 audiences" }),
+      );
+      for (const button of screen.getAllByRole("button", { name: "Archive" }))
+        fireEvent.click(button);
+      if (scenario === "new session") {
+        setGeneration(2);
+        view.rerender(<Strategy path="/strategy" notify={notify} />);
+        await screen.findByRole("button", { name: "2 audiences" });
+        await act(async () => second.reject(new Error("Stale error")));
+      } else {
+        await act(async () => second.resolve({}));
+        expect(
+          screen.getAllByRole("link", { name: "Start campaign" }),
+        ).toHaveLength(1);
+      }
+      await act(async () => first.resolve({}));
+      expect(notify).not.toHaveBeenCalled();
+      expect(
+        screen.queryAllByRole("link", { name: "Start campaign" }),
+      ).toHaveLength(scenario === "parallel" ? 0 : 2);
+    },
+  );
+
+  it("links only active audience cards to their planner without creating a draft", async () => {
+    planningFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/planning/objective") return null;
+      if (path === "/api/planning/audiences")
+        return {
+          items: [
+            { id: "active-id", label: "Active", active: true, version: 1 },
+            { id: "past-id", label: "Past", active: false, version: 2 },
+          ],
+        };
+      return { items: [] };
+    });
+    render(<Strategy path="/strategy" notify={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "2 audiences" }));
+    expect(
+      screen.getByRole("link", { name: "Start campaign" }).getAttribute("href"),
+    ).toBe("/strategy/active-id/plan");
+    expect(
+      planningFetch.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+  });
+
+  it("blocks a second start while a draft is being created and allows retry after failure", async () => {
+    const start = deferred<unknown>();
+    planningFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === "/api/planning/objective") return null;
+        if (path === "/api/planning/campaigns" && init?.method === "POST")
+          return start.promise;
+        return { items: [] };
+      },
+    );
+    const notify = vi.fn();
+    render(<Strategy path="/strategy/active-id/plan" notify={notify} />);
+    const open = screen.getByRole("button", { name: "Open planner" });
+    fireEvent.click(open);
+    expect(open).toHaveProperty("disabled", true);
+    fireEvent.click(open);
+    expect(
+      planningFetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+    await act(async () => {
+      start.reject(new Error("Unavailable"));
+    });
+    expect(open).toHaveProperty("disabled", false);
+    expect(notify).toHaveBeenCalledWith("Unavailable");
+    await act(async () => {
+      fireEvent.click(open);
+    });
+    const keys = planningFetch.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => init.headers["Idempotency-Key"]);
+    expect(keys).toEqual(["intent-1", "intent-1"]);
   });
 
   it("blocks creation during the initial load and retains loaded audiences when adding one", async () => {
@@ -785,6 +937,270 @@ describe("Planner angle pagination", () => {
   function readPath(path: string) {
     return new URL(path, "http://localhost");
   }
+
+  describe("campaign account choices", () => {
+    const organic = {
+      id: "channel-one",
+      label: "Orchard",
+      connected: true,
+      usable: true,
+      version: "v1",
+    };
+    const ref = {
+      id: organic.id,
+      kind: "organic",
+      sourceVersion: organic.version,
+    };
+    const planner = () => (
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />
+    );
+    const click = async (name: string | RegExp) =>
+      fireEvent.click(await screen.findByRole("button", { name }));
+    function setup(
+      initial: Record<string, unknown>,
+      options: (kind: string) => Promise<unknown>,
+    ) {
+      let draft = campaign({ currentStep: 3, channel: "organic", ...initial });
+      const writes: Record<string, unknown>[] = [];
+      planningFetch.mockImplementation(
+        async (path: string, init?: RequestInit) => {
+          if (path === campaignPath) {
+            if (init?.method === "PATCH") {
+              const input = JSON.parse(String(init.body));
+              writes.push(input);
+              draft = { ...draft, ...input, version: draft.version + 1 };
+            }
+            return draft;
+          }
+          if (path === campaignPath + "/research")
+            return {
+              campaignId: draft.id,
+              campaignVersion: draft.version,
+              researchEpoch: 0,
+              use: null,
+            };
+          if (path === "/api/planning/audiences") return { items: [audienceA] };
+          if (path === "/api/planning/objective") return null;
+          if (path.startsWith("/api/planning/accounts?"))
+            return options(readPath(path).searchParams.get("kind") ?? "");
+          return { items: [], nextCursor: null };
+        },
+      );
+      const view = render(planner());
+      return { writes, view };
+    }
+
+    it("keeps organic available for Both when paid is unavailable and ignores the earlier channel response", async () => {
+      const old = deferred<unknown>();
+      let organicReads = 0;
+      const { writes } = setup({ currentStep: 2 }, async (kind) => {
+        if (kind === "paid")
+          throw new Error(
+            "Paid account bindings are not available through Planning.",
+          );
+        return ++organicReads === 1 ? old.promise : { items: [organic] };
+      });
+      await screen.findByRole("button", { name: "both" });
+      await waitFor(() => expect(organicReads).toBe(1));
+      await click("both");
+      await click("Save and continue");
+      const current = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(screen.getByText(/Paid accounts are unavailable/)).toBeTruthy();
+      await act(async () =>
+        old.resolve({
+          items: [{ ...organic, label: "Earlier account", version: "v0" }],
+        }),
+      );
+      expect(screen.queryByText(/Earlier account/)).toBeNull();
+      fireEvent.click(current);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes.at(-1)).toMatchObject({
+        channel: "both",
+        accountRefs: [ref],
+      });
+      await click(/5.*Review/);
+      await screen.findByText("Review your draft");
+      expect(screen.getByText(/Orchard/)).toBeTruthy();
+      expect(screen.getByText(/Paid accounts are unavailable/)).toBeTruthy();
+    });
+
+    it("preserves saved source versions through Back and reload until the changed account is explicitly selected again", async () => {
+      researchHarness.enabled = true;
+      const fresh = { ...organic, version: "v2" };
+      const pending = deferred<unknown>();
+      let reads = 0;
+      const { writes, view } = setup({ accountRefs: [ref] }, async () =>
+        ++reads === 1 ? pending.promise : { items: [fresh] },
+      );
+      await click("Back");
+      await screen.findByText("Where should this campaign run?");
+      expect(writes[0]).toMatchObject({ accountRefs: [ref] });
+      await act(async () => pending.resolve({ items: [fresh] }));
+      await click(/5.*Review/);
+      await screen.findByText("Review your draft");
+      expect(writes[1]).toMatchObject({ accountRefs: [ref] });
+      expect(screen.getByText(/changed since selection/i)).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Submit brief for review" }),
+      ).toHaveProperty("disabled", true);
+      view.unmount();
+      render(planner());
+      await screen.findByText(/changed since selection/i);
+      await click(/3.*Accounts/);
+      const choice = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(choice).toHaveProperty("checked", true);
+      fireEvent.click(choice);
+      fireEvent.click(screen.getByRole("checkbox", { name: /Orchard/ }));
+      await click(/5.*Review/);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Submit brief for review" }),
+        ).toHaveProperty("disabled", false),
+      );
+      expect(writes.at(-1)).toMatchObject({
+        accountRefs: [{ ...ref, sourceVersion: "v2" }],
+      });
+    });
+
+    it("removes account choices outside the new channel and ignores a late paid lookup failure", async () => {
+      const late = deferred<unknown>();
+      const { writes } = setup(
+        { accountRefs: [ref], currentStep: 2 },
+        async (kind) => (kind === "paid" ? late.promise : { items: [organic] }),
+      );
+      await click("paid");
+      await click("Save and continue");
+      await screen.findByText("Choose real connected accounts");
+      expect(writes[0]).toMatchObject({ channel: "paid", accountRefs: [] });
+      expect(screen.queryByRole("checkbox", { name: /Orchard/ })).toBeNull();
+      await click("Back");
+      await click("organic");
+      await click("Save and continue");
+      expect(
+        await screen.findByRole("checkbox", { name: /Orchard/ }),
+      ).toHaveProperty("checked", false);
+      await act(async () => late.reject(new Error("Previous channel error")));
+      expect(
+        screen.queryByText(/Previous channel|Paid accounts are unavailable/),
+      ).toBeNull();
+      expect(writes.at(-1)).toMatchObject({
+        channel: "organic",
+        accountRefs: [],
+      });
+    });
+
+    it("retains legacy paid references on unrelated edits and never posts a changed paid binding", async () => {
+      const paid = { ...ref, kind: "paid", sourceVersion: "prior" };
+      const { writes } = setup(
+        { accountRefs: [ref, paid], channel: "both" },
+        async (kind) => {
+          if (kind === "paid") throw Error("Unavailable");
+          return { items: [organic] };
+        },
+      );
+      const selected = await screen.findByRole("checkbox", { name: /Orchard/ });
+      expect(selected).toHaveProperty("checked", true);
+      expect(
+        await screen.findByRole("checkbox", {
+          name: /Paid account channel-one.*unavailable/,
+        }),
+      ).toHaveProperty("checked", true);
+      await click("Back");
+      await screen.findByRole("button", { name: "paid" });
+      expect(writes[0]).not.toHaveProperty("accountRefs");
+      await click("paid");
+      expect(
+        screen.getByRole("button", { name: "Save and continue" }),
+      ).toHaveProperty("disabled", true);
+      expect(writes).toHaveLength(1);
+      await click("Remove saved paid accounts");
+      await click("Save and continue");
+      await screen.findByText("Choose real connected accounts");
+      expect(writes[1]).toMatchObject({ channel: "paid", accountRefs: [] });
+    });
+
+    it("can deselect a disconnected account but cannot select it again", async () => {
+      const { writes } = setup({ accountRefs: [ref] }, async () => ({
+        items: [{ ...organic, connected: false, usable: false }],
+      }));
+      const choice = await screen.findByRole("checkbox", {
+        name: /Orchard.*unavailable/,
+      });
+      expect(choice).toHaveProperty("checked", true);
+      fireEvent.click(choice);
+      expect(choice).toHaveProperty("disabled", true);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes[0]).toMatchObject({ accountRefs: [] });
+    });
+
+    it("keeps a missing account removable through refresh and rejects a delayed read after a workspace switch", async () => {
+      const late = deferred<unknown>();
+      let reads = 0;
+      const { writes, view } = setup({ accountRefs: [ref] }, async () => {
+        ++reads;
+        if (reads === 1) throw Error("Temporary outage");
+        if (reads === 2) return { items: [] };
+        if (reads === 3) return late.promise;
+        return { items: [{ ...organic, label: "New workspace" }] };
+      });
+      await screen.findByText(/Organic accounts are unavailable/);
+      await click("Refresh account choices");
+      const missing = await screen.findByRole("checkbox", {
+        name: /channel-one.*unavailable/i,
+      });
+      expect(missing).toHaveProperty("checked", true);
+      fireEvent.click(missing);
+      await click("Save and continue");
+      await screen.findByText("Choose format and pace");
+      expect(writes[0]).toMatchObject({ accountRefs: [] });
+      await click("Back");
+      await click("Refresh account choices");
+      await waitFor(() => expect(reads).toBe(3));
+      setGeneration(2);
+      setWorkspaceId("workspace-2");
+      view.rerender(planner());
+      await screen.findByRole("checkbox", { name: /New workspace/ });
+      await act(async () => late.resolve({ items: [organic] }));
+      expect(screen.queryByText(/Orchard/)).toBeNull();
+    });
+  });
+
+  it.each(["aborted", "outdated"])(
+    "ignores an %s initial detail read after reopening a campaign",
+    async (kind) => {
+      const earlier = deferred<ReturnType<typeof campaign>>();
+      let reads = 0;
+      planningFetch.mockImplementation(async (path: string) => {
+        if (path === campaignPath)
+          return ++reads === 1
+            ? earlier.promise
+            : campaign({ version: 2, currentStep: 4 });
+        if (path === "/api/planning/audiences") return { items: [audienceA] };
+        if (path === "/api/planning/objective") return null;
+        return { items: [], nextCursor: null };
+      });
+      render(
+        <StrictMode>
+          <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />
+        </StrictMode>,
+      );
+      await screen.findByRole("heading", { name: "Choose format and pace" });
+      expect(reads).toBe(2);
+      await act(async () => {
+        if (kind === "aborted")
+          earlier.reject(
+            new DOMException("signal is aborted without reason", "AbortError"),
+          );
+        else earlier.resolve(campaign());
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "Choose format and pace" }),
+      ).toBeTruthy();
+    },
+  );
 
   it("mounts verified suggestion acceptance without saving or replacing dirty campaign angle choices", async () => {
     const aid = "10000000-0000-4000-8000-000000000001",
@@ -1410,8 +1826,29 @@ describe("Planner angle pagination", () => {
       }
       if (path === campaignPath) {
         if (init?.method === "PATCH") version += 1;
-        return Promise.resolve(campaign({ version, currentStep: 5 }));
+        return Promise.resolve(
+          campaign({
+            version,
+            currentStep: 5,
+            channel: "organic",
+            accountRefs: [
+              { kind: "organic", id: "ready", sourceVersion: "v1" },
+            ],
+          }),
+        );
       }
+      if (path === "/api/planning/accounts?kind=organic")
+        return Promise.resolve({
+          items: [
+            {
+              id: "ready",
+              label: "Test channel",
+              connected: true,
+              usable: true,
+              version: "v1",
+            },
+          ],
+        });
       if (path === "/api/planning/audiences")
         return Promise.resolve({ items: [audienceA] });
       if (path === "/api/planning/objective")

@@ -11,6 +11,7 @@ import type {
   BrandRule,
   Product,
 } from "../domain/model";
+import { IndustryProfileEditor } from "./industry-profile";
 import type {
   BrandMediaUploadPort,
   BrandUploadProgress,
@@ -25,6 +26,7 @@ import {
   refreshAdmissionFailure,
   remainingRetrySeconds,
 } from "./mutation-request";
+import { PdfReview } from "./pdf-review";
 
 export type BrandRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 export type BrandWorkspace = {
@@ -49,6 +51,8 @@ type MutationResult = {
   replayed: boolean;
 };
 type BrandContextView = {
+  observedAt: string;
+  promotionExpiresAt: string | null;
   revision: number;
   timezone: string;
   timezoneSource: "workspace" | "utc-fallback";
@@ -309,6 +313,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   const [contextRecord, setContextRecord] = useState<{
     key: string;
     context: BrandContextView;
+    receivedAt: number;
   } | null>(null);
   const contextRevisionFloor = useRef({ key: workspaceKey, revision: 0 });
   const readbackLock = useRef(false);
@@ -367,7 +372,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
               context.revision,
             ),
           };
-        setContextRecord({ key, context });
+        setContextRecord({ key, context, receivedAt: performance.now() });
         setContextRead({ key, loading: false, error: "" });
       } catch {
         if (
@@ -445,6 +450,31 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   }, [load, workspace.id, workspace.status, workspaceKey]);
 
   const profile = record?.key === workspaceKey ? record.profile : null;
+  const context =
+    contextRecord?.key === workspaceKey &&
+    contextRead.key === workspaceKey &&
+    !contextRead.loading &&
+    !contextRead.error &&
+    contextRecord.context.revision === profile?.revision
+      ? contextRecord.context
+      : null;
+  useEffect(() => {
+    // Profile and context load in parallel. Start the expiry clock as soon
+    // as context arrives, even if the profile is still awaiting its response.
+    if (contextRecord?.key !== workspaceKey) return;
+    const { context: observed, receivedAt } = contextRecord;
+    if (!observed.promotion || !observed.promotionExpiresAt) return;
+    const lifetime =
+      Date.parse(observed.promotionExpiresAt) - Date.parse(observed.observedAt);
+    if (!Number.isFinite(lifetime) || lifetime <= 0) return;
+    const delay = Math.max(0, lifetime - (performance.now() - receivedAt));
+    // Longer timers overflow the browser's signed 32-bit delay.
+    const timer = window.setTimeout(
+      () => void reloadContext(),
+      Math.min(delay, 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [contextRecord, reloadContext, workspaceKey]);
   const command = async <T,>(
     path: string,
     method: string,
@@ -559,14 +589,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
 
   return {
     profile,
-    context:
-      contextRecord?.key === workspaceKey &&
-      contextRead.key === workspaceKey &&
-      !contextRead.loading &&
-      !contextRead.error &&
-      contextRecord.context.revision === profile?.revision
-        ? contextRecord.context
-        : null,
+    context,
     contextProfileMismatch:
       !loading &&
       contextRecord?.key === workspaceKey &&
@@ -1965,6 +1988,15 @@ export function BrandProfileClient(props: ClientProps) {
         not used as facts.
       </p>
       <BrandContextStatus state={state} />
+      {process.env.NODE_ENV === "development" && (
+        <PdfReview
+          key={workspaceKey}
+          profile={profile}
+          request={props.request}
+          disabled={state.saving || state.loading || state.profileKnownStale}
+          mutate={state.mutate}
+        />
+      )}
       <SocialReview
         key={`${workspaceKey}:${profile.revision}`}
         profile={profile}
@@ -2015,6 +2047,10 @@ export function BrandProfileClient(props: ClientProps) {
           </div>
         </section>
       ))}
+      <IndustryProfileEditor
+        workspaceId={profile.workspaceId}
+        niche={profile.fields.niche?.value ?? ""}
+      />
       <section className="brand-group">
         <h2 className="label">Tone and voice</h2>
         <div className="surface">

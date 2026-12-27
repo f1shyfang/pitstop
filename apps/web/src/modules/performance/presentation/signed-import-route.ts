@@ -294,6 +294,7 @@ export function performanceSignedImportRoute(
             );
           const context: PerformanceActorContext = {
             actorId: actor.initiatorUserId,
+            importPrincipal: actor,
             workspaceId: actor.workspaceId,
             permissions: new Set([
               "performance:read",

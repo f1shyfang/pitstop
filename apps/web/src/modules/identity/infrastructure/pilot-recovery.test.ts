@@ -99,6 +99,67 @@ describe("Identity pilot competitor recovery command", () => {
     });
   });
 
+  it("reauthorizes after a workspace lock timeout and honors lost ownership", async () => {
+    const timeout = Object.assign(new Error("unavailable"), { code: "55P03" });
+    const denied = new IdentityError("FORBIDDEN", "Owner access required.");
+    mocks.requireOwner
+      .mockRejectedValueOnce(new Error("query", { cause: timeout }))
+      .mockRejectedValueOnce(denied);
+    await expect(
+      recoverPilotCompetitorCapacity(actor, workspaceId, operationId),
+    ).rejects.toBe(denied);
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.requireOwner).toHaveBeenCalledTimes(2);
+    expect(mocks.billingRecovery).not.toHaveBeenCalled();
+  });
+
+  it("bounds owner lock retries and distinguishes contention from an existing grant", async () => {
+    mocks.requireOwner.mockRejectedValue(
+      Object.assign(new Error("database details"), { code: "55P03" }),
+    );
+    const response = await recoverPilotCompetitorCapacity(
+      actor,
+      workspaceId,
+      operationId,
+    ).then(() => {
+      throw new Error("expected lock conflict");
+    }, pilotCompetitorRecoveryError);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: "CONFLICT",
+        message: "Workspace is busy. Retry the same recovery request.",
+      },
+    });
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.billingRecovery).not.toHaveBeenCalled();
+  });
+
+  it.each(["authorization", "Billing", "commit"])(
+    "does not replay after an unrelated %s failure",
+    async (stage) => {
+      const error = Object.assign(new Error("unavailable"), {
+        code: stage === "authorization" ? "57014" : "55P03",
+      });
+      if (stage === "authorization")
+        mocks.requireOwner.mockRejectedValueOnce(error);
+      if (stage === "Billing")
+        mocks.billingRecovery.mockRejectedValueOnce(error);
+      if (stage === "commit")
+        mocks.transaction.mockImplementationOnce(async (run) => {
+          await run(tx);
+          throw error;
+        });
+      await expect(
+        recoverPilotCompetitorCapacity(actor, workspaceId, operationId),
+      ).rejects.toBe(error);
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      expect(mocks.billingRecovery).toHaveBeenCalledTimes(
+        stage === "authorization" ? 0 : 1,
+      );
+    },
+  );
+
   it("fences the current owner then invokes one Billing recovery call in that transaction", async () => {
     await expect(
       recoverPilotCompetitorCapacity(actor, workspaceId, operationId),

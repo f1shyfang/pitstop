@@ -1,0 +1,402 @@
+[
+  {
+    "id": "brief-01",
+    "platform": "x",
+    "audience": "Release managers",
+    "topic": "Staged rollout",
+    "takeaway": "Pause the desktop rollout at a chosen percentage.",
+    "objective": "Announce the pause control"
+  },
+  {
+    "id": "brief-02",
+    "platform": "x",
+    "audience": "Support engineers",
+    "topic": "Incident search",
+    "takeaway": "Filter incidents by affected region.",
+    "objective": "Teach a triage shortcut"
+  },
+  {
+    "id": "brief-03",
+    "platform": "x",
+    "audience": "API developers",
+    "topic": "Cursor pagination",
+    "takeaway": "Each response includes a next cursor until the final page.",
+    "objective": "Explain the stopping condition"
+  },
+  {
+    "id": "brief-04",
+    "platform": "x",
+    "audience": "Editors",
+    "topic": "Revision history",
+    "takeaway": "Compare any two saved drafts side by side.",
+    "objective": "Invite a comparison"
+  },
+  {
+    "id": "brief-05",
+    "platform": "x",
+    "audience": "Mobile testers",
+    "topic": "Offline notes",
+    "takeaway": "Unsynced comments carry a dotted marker.",
+    "objective": "Prevent a lost edit"
+  },
+  {
+    "id": "brief-06",
+    "platform": "x",
+    "audience": "Operations leads",
+    "topic": "On-call handoff",
+    "takeaway": "Export open alerts as a plain text list.",
+    "objective": "Suggest a shift ritual"
+  },
+  {
+    "id": "brief-07",
+    "platform": "x",
+    "audience": "Data analysts",
+    "topic": "CSV import",
+    "takeaway": "A preview lists invalid rows before import.",
+    "objective": "Show how to spot bad input"
+  },
+  {
+    "id": "brief-08",
+    "platform": "x",
+    "audience": "Platform engineers",
+    "topic": "Log retention",
+    "takeaway": "Sandbox logs expire after seven days.",
+    "objective": "Explain when to export"
+  },
+  {
+    "id": "brief-09",
+    "platform": "x",
+    "audience": "Product managers",
+    "topic": "Feedback queue",
+    "takeaway": "Group feedback by release label.",
+    "objective": "Invite a theme review"
+  },
+  {
+    "id": "brief-10",
+    "platform": "x",
+    "audience": "Maintainers",
+    "topic": "Dependency reports",
+    "takeaway": "The report lists direct dependencies separately.",
+    "objective": "Clarify scope"
+  },
+  {
+    "id": "brief-11",
+    "platform": "x",
+    "audience": "Teachers",
+    "topic": "Course comments",
+    "takeaway": "Hide feedback until the review window closes.",
+    "objective": "Offer a grading tip"
+  },
+  {
+    "id": "brief-12",
+    "platform": "x",
+    "audience": "Designers",
+    "topic": "Contrast preview",
+    "takeaway": "The picker previews text on three backgrounds.",
+    "objective": "Suggest a design check"
+  },
+  {
+    "id": "brief-13",
+    "platform": "x",
+    "audience": "Finance teams",
+    "topic": "Invoice search",
+    "takeaway": "Search invoices by purchase order number.",
+    "objective": "Share a lookup tip"
+  },
+  {
+    "id": "brief-14",
+    "platform": "x",
+    "audience": "Documentation writers",
+    "topic": "Link checks",
+    "takeaway": "Run a broken-link scan on a draft.",
+    "objective": "Offer a preflight step"
+  },
+  {
+    "id": "brief-15",
+    "platform": "x",
+    "audience": "Build engineers",
+    "topic": "Test retries",
+    "takeaway": "The report keeps the first failure alongside retries.",
+    "objective": "Explain how to investigate flakes"
+  },
+  {
+    "id": "brief-16",
+    "platform": "x",
+    "audience": "Community managers",
+    "topic": "Event reminders",
+    "takeaway": "Attendees can choose their reminder time.",
+    "objective": "Ask for preferences"
+  },
+  {
+    "id": "brief-17",
+    "platform": "x",
+    "audience": "Hardware testers",
+    "topic": "Sensor replay",
+    "takeaway": "Replay recorded measurements at half speed.",
+    "objective": "Demonstrate debugging"
+  },
+  {
+    "id": "brief-18",
+    "platform": "x",
+    "audience": "Site owners",
+    "topic": "Maintenance page",
+    "takeaway": "Schedule a maintenance banner in UTC.",
+    "objective": "Avoid timezone confusion"
+  },
+  {
+    "id": "brief-19",
+    "platform": "x",
+    "audience": "Project leads",
+    "topic": "Task templates",
+    "takeaway": "Templates omit assignees when copied.",
+    "objective": "Explain a deliberate limit"
+  },
+  {
+    "id": "brief-20",
+    "platform": "x",
+    "audience": "Translators",
+    "topic": "Glossary search",
+    "takeaway": "Highlight glossary matches while editing.",
+    "objective": "Suggest a consistency check"
+  },
+  {
+    "id": "brief-21",
+    "platform": "x",
+    "audience": "Researchers",
+    "topic": "Citation cards",
+    "takeaway": "Each card links to a source timestamp.",
+    "objective": "Show how to verify a quote"
+  },
+  {
+    "id": "brief-22",
+    "platform": "x",
+    "audience": "DB admins",
+    "topic": "Read replicas",
+    "takeaway": "Lag charts now show the last observation time.",
+    "objective": "Warn about stale readings"
+  },
+  {
+    "id": "brief-23",
+    "platform": "x",
+    "audience": "Founders",
+    "topic": "Trial onboarding",
+    "takeaway": "Trial users can start with a sample project.",
+    "objective": "Invite a trial"
+  },
+  {
+    "id": "brief-24",
+    "platform": "x",
+    "audience": "Accessibility testers",
+    "topic": "Keyboard shortcuts",
+    "takeaway": "Press Escape to close the command menu.",
+    "objective": "Share a keyboard tip"
+  },
+  {
+    "id": "brief-25",
+    "platform": "x",
+    "audience": "Field technicians",
+    "topic": "Map downloads",
+    "takeaway": "Saved map tiles show the download date.",
+    "objective": "Encourage pre-trip checks"
+  },
+  {
+    "id": "brief-26",
+    "platform": "linkedin",
+    "audience": "Infrastructure directors",
+    "topic": "Capacity planning",
+    "takeaway": "Weekly reports show peak and median queue depth.",
+    "objective": "Explain why to compare both"
+  },
+  {
+    "id": "brief-27",
+    "platform": "linkedin",
+    "audience": "Integration teams",
+    "topic": "Webhook delivery",
+    "takeaway": "Redeliver a failed event using its original identifier.",
+    "objective": "Discuss idempotent processing"
+  },
+  {
+    "id": "brief-28",
+    "platform": "linkedin",
+    "audience": "Security leads",
+    "topic": "Access audit",
+    "takeaway": "The export records the granting team for each role.",
+    "objective": "Propose a quarterly review"
+  },
+  {
+    "id": "brief-29",
+    "platform": "linkedin",
+    "audience": "Enterprise architects",
+    "topic": "Data residency",
+    "takeaway": "New projects can select a storage region at creation.",
+    "objective": "Explain the provisioning decision"
+  },
+  {
+    "id": "brief-30",
+    "platform": "linkedin",
+    "audience": "Support managers",
+    "topic": "Escalation review",
+    "takeaway": "A timeline separates first response and resolution.",
+    "objective": "Explain the two metrics"
+  },
+  {
+    "id": "brief-31",
+    "platform": "linkedin",
+    "audience": "ML engineers",
+    "topic": "Annotation workflow",
+    "takeaway": "Annotators can mark ambiguous labels for adjudication.",
+    "objective": "Discuss disagreement handling"
+  },
+  {
+    "id": "brief-32",
+    "platform": "linkedin",
+    "audience": "Growth leads",
+    "topic": "Experiment design",
+    "takeaway": "The experiment plan records a stopping rule before launch.",
+    "objective": "Advocate precommitment"
+  },
+  {
+    "id": "brief-33",
+    "platform": "linkedin",
+    "audience": "Fleet operators",
+    "topic": "Device diagnostics",
+    "takeaway": "A health report lists devices that missed a heartbeat.",
+    "objective": "Describe a follow-up process"
+  },
+  {
+    "id": "brief-34",
+    "platform": "linkedin",
+    "audience": "Technical buyers",
+    "topic": "Procurement sandbox",
+    "takeaway": "Sample accounts contain synthetic transactions.",
+    "objective": "Scope a safe product evaluation"
+  },
+  {
+    "id": "brief-35",
+    "platform": "linkedin",
+    "audience": "Engineering managers",
+    "topic": "Code reviews",
+    "takeaway": "Reviewers can save private notes before submitting feedback.",
+    "objective": "Recommend a review routine"
+  },
+  {
+    "id": "brief-36",
+    "platform": "linkedin",
+    "audience": "Operations analysts",
+    "topic": "Data freshness",
+    "takeaway": "Dashboard tiles display the last successful refresh.",
+    "objective": "Discuss trust in dashboards"
+  },
+  {
+    "id": "brief-37",
+    "platform": "linkedin",
+    "audience": "Customer success leads",
+    "topic": "Renewal workflow",
+    "takeaway": "Assigned owners receive a reminder thirty days before renewal.",
+    "objective": "Outline a check-in"
+  },
+  {
+    "id": "brief-38",
+    "platform": "linkedin",
+    "audience": "Compliance teams",
+    "topic": "Document approvals",
+    "takeaway": "Approval records store the exact document version.",
+    "objective": "Explain traceability"
+  },
+  {
+    "id": "brief-39",
+    "platform": "linkedin",
+    "audience": "Developer advocates",
+    "topic": "Sample apps",
+    "takeaway": "Each sample pins a compatible SDK version.",
+    "objective": "Explain reproducible demos"
+  },
+  {
+    "id": "brief-40",
+    "platform": "linkedin",
+    "audience": "Technical recruiters",
+    "topic": "Interview loops",
+    "takeaway": "Interviewers submit feedback before seeing peer scores.",
+    "objective": "Discuss independent assessment"
+  },
+  {
+    "id": "brief-41",
+    "platform": "linkedin",
+    "audience": "Quality directors",
+    "topic": "Release signoff",
+    "takeaway": "The signoff screen lists unresolved regression tests.",
+    "objective": "Frame a release decision"
+  },
+  {
+    "id": "brief-42",
+    "platform": "linkedin",
+    "audience": "Analytics engineers",
+    "topic": "Metric definitions",
+    "takeaway": "The catalog records the owner of each metric.",
+    "objective": "Show how to resolve ambiguity"
+  },
+  {
+    "id": "brief-43",
+    "platform": "linkedin",
+    "audience": "Product designers",
+    "topic": "Prototype feedback",
+    "takeaway": "Comments stay attached to a screen revision.",
+    "objective": "Explain feedback context"
+  },
+  {
+    "id": "brief-44",
+    "platform": "linkedin",
+    "audience": "IT administrators",
+    "topic": "Directory sync",
+    "takeaway": "A dry run lists accounts that would be deactivated.",
+    "objective": "Recommend a migration check"
+  },
+  {
+    "id": "brief-45",
+    "platform": "linkedin",
+    "audience": "Service owners",
+    "topic": "Status updates",
+    "takeaway": "Subscribers can choose individual service components.",
+    "objective": "Explain targeted updates"
+  },
+  {
+    "id": "brief-46",
+    "platform": "linkedin",
+    "audience": "Sustainability teams",
+    "topic": "Usage reporting",
+    "takeaway": "Energy readings are tagged as measured or estimated.",
+    "objective": "Discuss disclosure practices"
+  },
+  {
+    "id": "brief-47",
+    "platform": "linkedin",
+    "audience": "Partner managers",
+    "topic": "Shared roadmaps",
+    "takeaway": "Partners only see milestones marked external.",
+    "objective": "Describe a review boundary"
+  },
+  {
+    "id": "brief-48",
+    "platform": "linkedin",
+    "audience": "Warehouse supervisors",
+    "topic": "Inventory counts",
+    "takeaway": "A second count is requested when quantities disagree.",
+    "objective": "Explain a discrepancy workflow"
+  },
+  {
+    "id": "brief-49",
+    "platform": "linkedin",
+    "audience": "Training leads",
+    "topic": "Workshop preparation",
+    "takeaway": "Facilitators can reset a sample workspace between sessions.",
+    "objective": "Offer a session checklist"
+  },
+  {
+    "id": "brief-50",
+    "platform": "linkedin",
+    "audience": "Open source contributors",
+    "topic": "Issue triage",
+    "takeaway": "Maintainers can link duplicate reports to a canonical issue.",
+    "objective": "Invite a triage practice"
+  }
+]

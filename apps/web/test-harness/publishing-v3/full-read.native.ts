@@ -234,7 +234,7 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
     }
   });
   it("produces a real current Instagram review without a post hold and permanently replays its original result", async () => {
-    const owner = await h.ownerFixture();
+    const owner = await h.ownerFixture({ includePlanning: true });
     bound.clerkId = owner.actor.clerkUserId;
     bound.transport = async (input, init) => {
       const response = controlledInstagramGraph(input, init);
@@ -768,6 +768,10 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
     expect(second.status, JSON.stringify(await second.clone().json())).toBe(
       200,
     );
+    expect(creates).toBe(1);
+    expect(publishes).toBe(1);
+    // A subsequent unattended tick must not resubmit the approved Reel.
+    expect((await run()).status).toBe(200);
     expect(creates).toBe(1);
     expect(publishes).toBe(1);
     expect(

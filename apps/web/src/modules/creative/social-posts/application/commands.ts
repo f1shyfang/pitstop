@@ -202,7 +202,8 @@ export async function executeSocialCommand(
           enforcement,
           externalText,
         })),
-        examples: context.examples.map(({ body, platform }) => ({
+        examples: context.examples.map(({ body, platform, ref }) => ({
+          sourceId: ref.id,
           body,
           platform,
         })),

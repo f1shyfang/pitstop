@@ -183,7 +183,11 @@ function configure(url: string, rag: boolean) {
 export const signIn = (id: string | null) => {
   session.userId = id;
 };
-export async function tenant(db: Sql) {
+export async function tenant(
+  db: Sql,
+  platform: "x" | "linkedin" = "x",
+  options: { unconfigured?: boolean } = {},
+) {
   const actorId = randomUUID(),
     clerkId = `user_${randomUUID()}`,
     workspaceId = randomUUID(),
@@ -206,8 +210,10 @@ export async function tenant(db: Sql) {
     await t`insert into billing_workspace_links(account_id,workspace_id,ownership_version,state) values(${account},${workspaceId},${actorId},'active')`;
     await t`insert into billing_subscriptions(account_id,provider,status,catalog_version,paid_period_start,paid_period_end) values(${account},'test','active','approved',now()-interval '1 day',now()+interval '1 day')`;
     await t`insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available) values(${account},'subscription','test','period',100,100)`;
-    await t`insert into creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at) values(${workspaceId},'local',true,true,${actorId},now())`;
-    await t`insert into creative_social_health values(${workspaceId},'local','v1','social-text-v1','v1',now(),now(),now()+interval '2 min')`;
+    if (!options.unconfigured) {
+      await t`insert into creative_social_rollouts(workspace_id,deployment_id,brand_only,rag,approved_by,approved_at) values(${workspaceId},'local',true,true,${actorId},now())`;
+      await t`insert into creative_social_health values(${workspaceId},'local','v1','social-text-v1','v1',now(),now(),now()+interval '2 min')`;
+    }
   });
   const actor = await requireActor();
   const scope = { actor, workspaceId };
@@ -237,7 +243,7 @@ export async function tenant(db: Sql) {
       expectedRevision: 1,
       identity: decision,
       business_summary: decision,
-      platform: "x",
+      platform,
       productId: null,
       speakerId: null,
       modes,
@@ -258,7 +264,16 @@ export async function tenant(db: Sql) {
     expect(res.status, `${action} ${value.error?.code ?? ""}`).toBe(200);
     return value;
   };
-  return { workspaceId, actorId, clerkId, account, dataset, brandId, command };
+  return {
+    workspaceId,
+    actorId,
+    clerkId,
+    account,
+    dataset,
+    brandId,
+    platform,
+    command,
+  };
 }
 
 export async function isolated(
@@ -411,7 +426,7 @@ export async function workflow(
   const brief = await command("create", "", {
     operationId: randomUUID(),
     fields: {
-      platform: "x",
+      platform: t.platform,
       subject: { brandId, productId: null, speakerId: null },
       audience: "makers",
       topic: "work",
