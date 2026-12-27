@@ -25,9 +25,6 @@ export function createCreativeRunnerHandler(dependencies: {
   runner: CreativeJobRunner;
   logError?: (error: unknown) => void;
 }) {
-  // The runtime reuses this handler. Rotate before awaiting either queue,
-  // including when two authorized scheduler requests overlap.
-  let mediaTurn = false;
   return async function post(request: Request) {
     let service: ServiceCapability | undefined;
     try {
@@ -70,15 +67,14 @@ export function createCreativeRunnerHandler(dependencies: {
           "Service access is required.",
           401,
         );
-      if (limit === 1) {
-        const mediaFirst = mediaTurn;
-        mediaTurn = !mediaTurn;
-        if (mediaFirst) {
-          const media = await dependencies.runner.runBatch(1);
-          if (media.claimed) return successResponse(media);
-          return successResponse(await dependencies.runSocialBatch(service, 1));
-        }
-      }
+      // A process-local rotation can reset on every serverless invocation.
+      // The shared endpoint needs at least one slot for each independent queue.
+      if (limit < 2)
+        return errorResponse(
+          "VALIDATION_ERROR",
+          "The shared Creative runner requires at least two slots.",
+          400,
+        );
       // Share one request budget. Empty social queues leave all slots for media.
       // Give media a turn even if social infrastructure is unhealthy.
       let social: { claimed: number; completed: number };
@@ -88,7 +84,7 @@ export function createCreativeRunnerHandler(dependencies: {
           Math.ceil(limit / 2),
         );
       } catch (error) {
-        await dependencies.runner.runBatch(Math.floor(limit / 2) || 1);
+        await dependencies.runner.runBatch(Math.floor(limit / 2));
         throw error;
       }
       const remaining = limit - social.claimed;
