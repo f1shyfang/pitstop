@@ -90,11 +90,30 @@ Run from the repository root with the pinned Node and pnpm versions above, Bash 
 | `./tools/ci/pr.sh --all` | Standard and native checks plus a cache-only Linux amd64 dataset worker build. |
 | `./tools/ci/pr.sh --only research` | Rerun one check with a fresh install. Use `--help` for check names. |
 
-Database checks need OpenSSL and a local Linux Docker engine with host networking and a Unix socket. The runner respects `DOCKER_CONTEXT` before `DOCKER_HOST` and rejects remote endpoints. The web shards use ephemeral loopback ports. Schema parity requires port 55507. Brand uses PostgreSQL 16 and social uses PostgreSQL 18 on Docker-assigned loopback ports. The core media fixture requires FFmpeg and ImageMagick (`ffmpeg`, `ffprobe`, `identify`, `convert`) in `/usr/bin` or `/bin`. The worker build needs Docker Buildx. Allow space for up to three parallel test copies and the Docker build cache.
+Database checks need OpenSSL and a local Linux Docker engine with host networking and a Unix socket. The runner respects `DOCKER_CONTEXT` before `DOCKER_HOST` and rejects remote endpoints. The web shards use random loopback ports from 20000 to 29999. This avoids the default Windows dynamic range, where WSL can assign ports that Windows excludes from forwarding. Schema parity requires port 55507. Brand uses PostgreSQL 16 and social uses PostgreSQL 18 on Docker-assigned loopback ports. The core media fixture requires FFmpeg and ImageMagick (`ffmpeg`, `ffprobe`, `identify`, `convert`) in `/usr/bin` or `/bin`. The worker build needs Docker Buildx. Allow space for up to three parallel test copies and the Docker build cache.
+
+Each web shard claims a distinct port in the run's scratch directory before starting its container. Container TCP readiness and the host connection share a 60-second startup budget. A refused host connection can be transient while Docker Desktop sets up forwarding. If it persists, check that host networking is enabled and that loopback works from the shell running the checks. The host must authenticate and match the container's PostgreSQL start time before any tests run. Authentication and identity errors fail immediately.
 
 The runner copies current tracked and non-ignored untracked files into temporary storage, excludes dotenv files except examples, and passes a limited environment. No development database configuration is needed. It removes disposable containers and scratch files on exit. Jobs in each parallel group print their logs together. A failed or blocked check makes the command exit nonzero.
 
 All GitHub Actions workflows run only on manual `workflow_dispatch`; no pull request or push triggers them. The local runner is the pre-merge check, and a maintainer can dispatch a workflow from the Actions tab or with `gh workflow run` when hosted confirmation is wanted. Actions and the runner share scripts in `tools/ci/` and the existing schema parity script. Local checks test the working tree. GitHub checks the PR head for Brand and the proposed merge for the standard and social workflows. Fetch and reconcile current `origin/main` before relying on results from an older branch. Hosted checks also verify GitHub event metadata. The manual public website acceptance and worker release stay outside the local runner.
+
+#### Reproducing the default check in Codex Cloud
+
+The [Pro VM specification](https://learn.chatgpt.com/docs/environments/cloud-environments#vm-specifications) is 4 vCPUs, 16 GiB memory and 32 GiB disk. Check actual free space and Docker access in the environment. With a 2 GiB installed tree, allow about 8 GiB of scratch space for the snapshot and three concurrent copies, plus space for the checkout, package store, build output and Docker. File sizes can vary with Git LFS hydration.
+
+Use the pinned tools above. Warm the Corepack and pnpm caches and make the PostgreSQL image available during setup if network access will be restricted. Run from the checkout root.
+
+```sh
+node --version && pnpm --version
+df -h . "${TMPDIR:-/tmp}"
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+docker info --format '{{.OSType}}'
+docker image inspect pgvector/pgvector:0.8.7-pg18-bookworm --format '{{.Id}}'
+./tools/ci/pr.sh
+```
+
+Confirm a local Unix socket and Linux host networking. The web preflight checks loopback from the test process. If Docker or host networking is unavailable, record the block and run `./tools/ci/pr.sh --fast` for the Docker-free subset. For `--all`, also prepare `pgvector/pgvector:pg16`, the native tools and Buildx inputs above.
 
 ### Individual checks
 
