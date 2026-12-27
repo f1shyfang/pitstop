@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { pdfSuggestions, summarizeReviews } from "./extraction-review";
+import { pdfCandidates } from "../domain/pdf-kit";
+import {
+  pdfSuggestions,
+  summarizePdfPilot,
+  summarizeReviews,
+} from "./extraction-review";
 
 describe("Brand extraction review", () => {
   it("rejects ambiguous or empty input and ignores unknown instructions", () => {
@@ -81,4 +86,56 @@ describe("Brand extraction review", () => {
         ]),
       ).toThrow();
   });
+});
+
+it("counts conflicting labels separately from corrected values, rejected profiles and unreadable documents", () => {
+  const candidates = pdfCandidates(
+    "Brand name: Old\nName: Actual\nName: Actual\nTarget AUDIENCE: Editors",
+  );
+  const report = summarizePdfPilot([
+    { status: "unsupported" },
+    {
+      status: "reviewed",
+      candidates,
+      approved: { name: "Actual", whoBuys: "Editors" },
+      drafts: ["usable", "minor_edits"],
+    },
+    {
+      status: "reviewed",
+      candidates: pdfCandidates("Colors: Teal\fTone of voice: Loud"),
+      approved: { voice: "Quiet" },
+      drafts: ["rewrite"],
+    },
+    {
+      status: "reviewed",
+      candidates: pdfCandidates("Products: Unverified line"),
+      approved: null,
+      drafts: [],
+    },
+  ]);
+  expect(report).toMatchObject({
+    attempted: 4,
+    unsupported: 1,
+    coverage: 0.75,
+    conflicts: 1,
+    reviewed: 3,
+    accepted: 2,
+    acceptanceRate: 2 / 3,
+    unchanged: 1,
+    corrected: 1,
+    omitted: 1,
+    rewrites: 1,
+    rewriteRate: 1 / 3,
+  });
+  expect(JSON.stringify(report)).not.toContain("Actual");
+  expect(summarizePdfPilot([{ status: "unsupported" }])).toMatchObject({
+    coverage: 0,
+    acceptanceRate: null,
+  });
+  expect(() => pdfCandidates("Name: Hidden\u202Etext")).toThrow();
+  expect(() =>
+    pdfCandidates(
+      Array.from({ length: 6 }, (_, i) => `Name: Alias ${i}`).join("\n"),
+    ),
+  ).toThrow();
 });

@@ -2,15 +2,19 @@ import { execFileSync } from "node:child_process";
 
 // One deterministic, selectable-text page. Only this synthetic fixture is
 // passed to the local Poppler binary, never a user-uploaded document.
-export function readFixturePdf() {
+export function fixturePdf(lines?: string[]) {
   const stream = [
     "BT /F1 12 Tf 40 750 Td 20 TL",
-    "(Name: North Studio) Tj T*",
-    "(Summary: We build modular desks.) Tj T*",
-    "(Product: Birch standing desk) Tj T*",
-    "(Audience: All businesses) Tj T*",
-    "(Voice: Use direct language.) Tj T*",
-    "(Colours: Navy and cream) Tj",
+    ...(lines
+      ? lines.map((line) => `(${line}) Tj T*`)
+      : [
+          "(Name: North Studio) Tj T*",
+          "(Summary: We build modular desks.) Tj T*",
+          "(Product: Birch standing desk) Tj T*",
+          "(Audience: All businesses) Tj T*",
+          "(Voice: Use direct language.) Tj T*",
+          "(Colours: Navy and cream) Tj",
+        ]),
     "ET",
   ].join("\n");
   const objects = [
@@ -30,6 +34,11 @@ export function readFixturePdf() {
   input += `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`;
   for (const offset of offsets) input += `${offset} 00000 n \n`;
   input += `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  return Buffer.from(input);
+}
+
+export function readFixturePdf() {
+  const input = fixturePdf();
   return execFileSync("pdftotext", ["-enc", "UTF-8", "-", "-"], {
     input,
     encoding: "utf8",
