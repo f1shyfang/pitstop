@@ -125,6 +125,7 @@ export function validateParityRoutinePrerequisites(
 }
 export function validateParityExtensionPrerequisite(
   routine: ParityExtensionPrerequisite,
+  serverVersion?: string,
 ) {
   assert.equal(
     routine.namespace,
@@ -137,7 +138,12 @@ export function validateParityExtensionPrerequisite(
     "unhandled extension routine",
   );
   assert.equal(routine.extension, "pgcrypto", "unhandled extension membership");
-  assert.equal(routine.extension_version, "1.3", "extension version changed");
+  assert(
+    routine.extension_version === "1.3" ||
+      (routine.extension_version === "1.4" &&
+        /^18\d{4}$/u.test(serverVersion ?? "")),
+    "extension version changed",
+  );
   assert.equal(
     routine.extension_namespace,
     "public",
@@ -249,12 +255,15 @@ async function selectRoutines(
     (row) => original.has(row.signature) || required.has(row.signature),
   );
 }
-async function readDigest(client: ReturnType<typeof postgres>) {
+async function readDigest(
+  client: ReturnType<typeof postgres>,
+  serverVersion: string,
+) {
   const rows =
     await client`SELECT n.nspname AS namespace,p.proname||'('||oidvectortypes(p.proargtypes)||')' AS signature,pg_get_functiondef(p.oid) AS definition,p.prosrc AS body,p.prosrc AS symbol,p.probin AS library,pg_get_function_result(p.oid) AS result,p.provolatile AS volatility,p.proparallel AS parallel,p.proisstrict AS strict,l.lanname AS language,p.prosecdef AS security_definer,p.proconfig AS configuration,e.extname AS extension,e.extversion AS extension_version,en.nspname AS extension_namespace FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang LEFT JOIN pg_depend d ON d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.refclassid='pg_extension'::regclass AND d.deptype='e' LEFT JOIN pg_extension e ON e.oid=d.refobjid LEFT JOIN pg_namespace en ON en.oid=e.extnamespace WHERE p.oid=to_regprocedure('public.digest(bytea,text)')`;
   assert.equal(rows.length, 1, "missing or ambiguous extension routine");
   const row = rows[0] as unknown as ParityExtensionPrerequisite;
-  validateParityExtensionPrerequisite(row);
+  validateParityExtensionPrerequisite(row, serverVersion);
   return row;
 }
 async function verifyDigest(
@@ -266,13 +275,14 @@ async function verifyDigest(
       await client`SELECT current_setting('server_version_num') AS version,host(inet_server_addr()) AS address,inet_server_port() AS port,extract(epoch FROM pg_postmaster_start_time())::text AS postmaster_started`;
     return row;
   };
+  const server = await identity(source);
   assert.deepEqual(
     await identity(model),
-    await identity(source),
+    server,
     "extension proof requires the same previously allocation-verified PostgreSQL server",
   );
-  const expected = await readDigest(source),
-    actual = await readDigest(model);
+  const expected = await readDigest(source, server.version),
+    actual = await readDigest(model, server.version);
   assert.deepEqual(
     actual,
     expected,

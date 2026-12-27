@@ -54,15 +54,39 @@ with zero failed statements and zero semantic differences. The checked-in
 native baseline is the PostgreSQL 17 receipt. Guarded generation after
 recording it reported no changes.
 
-PostgreSQL 18.7 fresh migration and rerun also passed. **PG18 catalog parity
-remains open.** Its default pgcrypto 1.4 fails the guard's 1.3 prerequisite.
-With 1.3, four comparison differences remain because PostgreSQL assigns the
-two truncated `created_transaction_id` NOT NULL constraint names to
-`advertising_campaign_capacity_receipts` and
-`advertising_campaign_capacity_requests` in different order. This occurs
-from `0035_pilot_advertising_campaign_capacity` onward, unchanged between
-`0061` and `0062`. Keep the native guard intact and resolve
-the environment-specific difference before claiming PG18 parity.
+### PostgreSQL 18 verification
+
+A disposable PostgreSQL 18.7 cluster with vector and public pgcrypto 1.4
+passed the fresh migration, repeat migration, whole schema comparison
+(289 tables), both negative controls and all 49 historical prefixes.
+There were zero failed statements and zero semantic differences. The
+checked-in PostgreSQL 17 baseline and SQL are unchanged.
+
+PostgreSQL 18 assigns names to NOT NULL constraints. At 0035 both capacity
+tables truncate to the same prefix for `created_transaction_id`. The
+diagnostic model now creates requests before receipts, matching 0035. It
+preserves raw generator SQL, compares the actual names and still reports
+missing or extra constraints. The digest prerequisite accepts pgcrypto 1.4
+only on a verified PostgreSQL 18 server. It still compares source and model
+membership, declarations and flags and runs the known-answer test.
+
+To repeat, use a fresh loopback PG18 service, separate allocated canonical
+and model databases and the repository's native allocation manifest. Install
+both extensions in public on each database and migrate the canonical database
+twice. Set `SCHEMA_PARITY_CANONICAL_DATABASE_URL`, `SCHEMA_PARITY_MODEL_DATABASE_URL`,
+`NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST`, `SCHEMA_PARITY_NATIVE_REQUIRED=true`,
+and fresh private `SCHEMA_PARITY_EVIDENCE_DIRECTORY` and
+`SCHEMA_PARITY_HISTORY_EVIDENCE_DIRECTORY` paths under /tmp. From apps/web run
+
+```sh
+pnpm exec vitest run --no-passWithNoTests src/lib/db/schema-parity.postgres.integration.test.ts
+node --import tsx src/lib/db/schema-parity-history-audit.ts
+```
+
+Check every entry in `prefix-summary.json` for `representable-prefix-parity`,
+the expected table counts and zero differences and failures. A completed
+replay alone cannot establish parity. SQL-only behavior still needs its own
+application tests.
 
 ## Operator checklist for a separate live gate
 
