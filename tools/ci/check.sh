@@ -18,6 +18,7 @@ JS
     python3 scripts/verify-github-project-sync.py --script-path scripts/sync-github-project.py
     for script in tools/ci/*.sh; do bash -n "$script"; done
     tools/ci/test-pr.sh
+    tools/ci/test-local-db.sh
     ;;
   lint) pnpm lint ;;
   types) pnpm typecheck ;;

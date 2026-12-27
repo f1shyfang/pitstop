@@ -14,8 +14,25 @@ trap 'exit 143' TERM
 case "$suite" in
   web-[123])
     # Identity compares inet_server_addr() and inet_server_port() to the URL.
-    # Use host networking like schema parity, with an unused loopback port.
-    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+    # Keep a claim in pr.sh's shared scratch directory across the gap between
+    # releasing the socket and Docker binding it. pr.sh removes all claims.
+    port=$(python3 - "$RUNNER_TEMP/.." <<'PY'
+import os, socket, sys
+
+for _ in range(16):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        try:
+            os.mkdir(os.path.join(sys.argv[1], f"web-port-{port}"))
+        except FileExistsError:
+            continue
+        print(port)
+        break
+else:
+    sys.exit("Could not claim a distinct web shard PostgreSQL port")
+PY
+)
     password=$(openssl rand -hex 24)
     user=postgres db=test_fastlane
     container=$(docker run --rm -d --network host -e POSTGRES_PASSWORD="$password" \
@@ -36,9 +53,14 @@ case "$suite" in
   *) exit 2 ;;
 esac
 
-# The temporary server used by initdb only listens on a Unix socket.
-for _ in {1..60}; do
-  if docker exec "$container" pg_isready -q -h 127.0.0.1 -p "$port" -U "$user" -d "$db"; then break; fi
+# The temporary initdb server only listens on a Unix socket. Even after TCP
+# is ready inside Docker, Desktop may still be setting up host forwarding.
+deadline=$((SECONDS + 60))
+until docker exec "$container" pg_isready -q -h 127.0.0.1 -p "$port" -U "$user" -d "$db"; do
+  if (( SECONDS >= deadline )); then
+    echo "PostgreSQL did not become ready inside the $suite container" >&2
+    exit 1
+  fi
   sleep 1
 done
 sql=(docker exec "$container" psql -X -v ON_ERROR_STOP=1 -p "$port" -U "$user" -d "$db")
@@ -49,19 +71,38 @@ if [[ $suite != web-* ]]; then
   port=${BASH_REMATCH[1]}
 fi
 base="postgres://$user:$password@127.0.0.1:$port"
-# Refuse a different local listener, even if it accepts the fixture password.
-(cd apps/web && node --input-type=module - "$base/$db" "$started" <<'JS'
+# Share the startup budget. Only retry a refused connection, never a failed
+# identity check, authentication failure or test.
+host_timeout() {
+  echo "Cannot reach $suite PostgreSQL on 127.0.0.1:$port from the host" >&2
+  if [[ $suite == web-* ]]; then echo 'Check Docker host networking.' >&2; fi
+  exit 1
+}
+remaining=$((deadline - SECONDS))
+if (( remaining <= 0 )); then host_timeout; fi
+(cd apps/web && DATABASE_URL="$base/$db" timeout "$remaining" node --input-type=module - "$started" <<'JS'
 import postgres from "postgres";
 import { strictEqual } from "node:assert";
-const sql = postgres(process.argv[2], { connect_timeout: 5 });
-try {
-  const [row] = await sql`SELECT extract(epoch FROM pg_postmaster_start_time())::text AS started`;
-  strictEqual(row.started, process.argv[3], "Expected the owned PostgreSQL server");
-} finally {
-  await sql.end();
+import { setTimeout as sleep } from "node:timers/promises";
+while (true) {
+  const sql = postgres(process.env.DATABASE_URL, { connect_timeout: 5 });
+  try {
+    const [row] = await sql`SELECT extract(epoch FROM pg_postmaster_start_time())::text AS started`;
+    strictEqual(row.started, process.argv[2], "Expected the owned PostgreSQL server");
+    break;
+  } catch (error) {
+    if (error.code !== "ECONNREFUSED") throw error;
+  } finally {
+    await sql.end();
+  }
+  await sleep(1000);
 }
 JS
-)
+) || {
+  status=$?
+  if (( status == 124 )); then host_timeout; fi
+  exit "$status"
+}
 case "$suite" in
   web-*)
     "${sql[@]}" -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public'
