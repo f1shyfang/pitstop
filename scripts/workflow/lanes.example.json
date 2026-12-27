@@ -1,0 +1,31 @@
+{
+  "container_cap": 9,
+  "lanes": [
+    {
+      "id": "billing-review",
+      "branch": "MichaelF/billing-review",
+      "prompt": "example-review.md",
+      "write_boundary": ["docs/verification/billing-review.md"],
+      "ci": "native",
+      "migration_range": [65, 65],
+      "depends_on": []
+    },
+    {
+      "id": "social-review",
+      "branch": "MichaelF/social-review",
+      "prompt": "example-review.md",
+      "write_boundary": ["docs/verification/social-review.md"],
+      "ci": "all",
+      "migration_range": [66, 66],
+      "depends_on": []
+    },
+    {
+      "id": "coverage-review",
+      "branch": "MichaelF/coverage-review",
+      "prompt": "example-review.md",
+      "write_boundary": ["docs/verification/coverage-review.md"],
+      "ci": "fast",
+      "depends_on": ["billing-review", "social-review"]
+    }
+  ]
+}

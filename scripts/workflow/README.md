@@ -4,6 +4,53 @@
 
 [Checkpoint JSON](checkpoint.json) records branch heads, PRs, file lists, input hashes and verification. **Both generation modes remain off by default.** The [Wave 2 operator checklist](staging.md) requires separate staging evidence and named decisions. Publishing and release remain deferred.
 
+## Launch parallel lanes
+
+Review the prompts and plan before starting workers. The [example](lanes.example.json)
+uses documentation tasks and demonstrates reservations without authorizing SQL edits.
+Planning reads the local origin/main ref and writes nothing. A real run fetches main,
+creates sibling worktrees and starts `codex exec` with the [preamble](lane-preamble.md)
+and each task. Run only trusted plans and code. Workers need a configured Codex CLI,
+access to Git, the local toolchain and permission to push and open PRs. The launcher
+does not override the configured sandbox or grant provider access.
+
+```sh
+python3 scripts/workflow/launch.py scripts/workflow/lanes.example.json --dry-run
+python3 -m unittest discover -s scripts/workflow -p test_launch.py
+# When authorized to start workers, push and open PRs
+python3 scripts/workflow/launch.py path/to/lanes.json
+```
+
+Use a unique `id` and `MichaelF/<name>` branch per lane. Resolve `prompt` relative
+to the JSON file. List prerequisites in `depends_on`. Successful dependencies
+unblock scheduling but do not change the pinned base. Use repository-relative
+`write_boundary` globs. A single `*` matches within a path component and `**`
+matches zero or more components. An optional `migration_range` is an inclusive
+pair of integers within 63–66. Already applied and overlapping numbers are
+unavailable. Main already owns 0063 and 0064. SQL and journal paths also need
+explicit coverage in the write boundary.
+
+At most eight `fast` or `default` workers and three `native` or `all` workers
+run concurrently. The worker's supplied `--check` command records the clean
+head and runs the selected pr.sh level. Docker-backed checks reserve three
+container slots for their largest parallel group. The shared `container_cap`
+defaults to nine and includes running containers at admission. Reservations
+are conservative while other groups are active. If unrelated containers leave
+too few slots, free capacity before resuming. Native and all CI runs share a
+lock because schema parity needs port 55507. External Docker clients and
+commands outside the launcher do not participate in its locks.
+
+Inspect `../pitstop-state/<id>/report.json` for the head, changed files, checks,
+independent policy result and blockers. The same directory holds `worker.log`,
+`ci.log` and `policy.log` when those steps ran. Keep raw logs private. The
+coordinator compares the clean local commit with the pushed branch, checks
+ownership and reruns `./tools/ci/pr.sh --only policy` on that revision.
+Workers can edit files before these checks run.
+
+Run the same command again to resume. It reuses `../pitstop-<id>` without
+resetting changes. Verified results require intact evidence, matching inputs
+and the same clean pushed head. Resolve any branch divergence before retrying.
+
 ## Wave 0
 
 The reviewed PR was already merged. Its edits preserve omitted fields under the version guard. Replay loads current variants in the original context and checks the recorded child. Retirement retains workspace identity and Social write checks after Dataset revocation. Retrieval applies exclusions before ranking. Worker changes rotate queue priority and failed receipts, with historical settlement limited to approved verifier identities. Follow the [runbook](../../docs/social-generation-runbook.md) and record approved prior identities before model rotation.

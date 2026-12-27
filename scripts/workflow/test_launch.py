@@ -1,0 +1,246 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import launch
+from run_pitstop_dag import git, HERE
+
+
+class LauncherTests(unittest.TestCase):
+    def test_expected_checks_track_dispatcher(self):
+        help_text = subprocess.check_output(["./tools/ci/pr.sh", "--help"],
+                                            cwd=launch.ROOT, text=True)
+        self.assertEqual(help_text.split("Checks: ")[1].split(), launch.CHECKS["all"][1:])
+
+    def test_root_anchored_patterns_and_reservations(self):
+        lane = {"write_boundary": ["docs/*.md", "src/**/test?.py", "apps/web/drizzle/**"],
+                "migration_range": [65, 65]}
+        sql = "apps/web/drizzle/0065_feature.sql"
+        launch.check_paths(lane, ["docs/a.md", "src/test1.py", "src/a/b/test2.py", sql])
+        for path in ("other/docs/a.md", "docs/sub/a.md", "src/test11.py", "outside",
+                     sql.replace("0065", "0066"), sql.replace("0065", "65"),
+                     "apps/web/drizzle/meta/0066_snapshot.json"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                launch.check_paths(lane, [path])
+        del lane["migration_range"]
+        for path in (sql, launch.dag.JOURNAL):
+            with self.assertRaises(ValueError):
+                launch.check_paths(lane, [path])
+
+    def test_journal_cannot_smuggle_another_number(self):
+        def journal(tag):
+            return json.dumps({"entries": [{"tag": t} for t in tag]})
+        files = [launch.dag.JOURNAL, launch.MIGRATIONS + "0065_feature.sql"]
+        with patch.object(launch, "git", side_effect=[journal([]), journal(["0066_other"])]):
+            with self.assertRaisesRegex(ValueError, "journal"):
+                launch.check_journal(None, "base", "head", files)
+
+    def test_only_complete_last_summary_is_green(self):
+        summary = "Local CI (42s)\n" + "".join(
+            f"PASS {name} (2s)\n" for name in launch.FAST)
+        rows = launch.parse_table("FAIL noise\n" + summary)
+        self.assertTrue(launch.green(rows, "fast"))
+        self.assertFalse(launch.green(rows, "default"))
+        for tail in ("FAIL install (1s)  ./tools/ci/pr.sh --fast",
+                     "BLOCKED core (Docker unavailable)  ./tools/ci/pr.sh --only core"):
+            rows = launch.parse_table(summary + "Local CI (3s)\n" + tail)
+            self.assertFalse(launch.green(rows, "fast"))
+        for bad in ("PASS install (1s)", summary + "PASS install (2s)", "Local CI (0s)"):
+            with self.assertRaises(ValueError):
+                launch.parse_table(bad)
+
+    def test_lane_limits_across_mixed_levels(self):
+        levels = ["fast", "default"] * 4 + ["native", "all", "native"]
+        lanes = {i: {"ci": level, "depends_on": []}
+                 for i, level in enumerate(levels * 2)}
+        active = {True: 0, False: 0}
+        peak = active.copy()
+        lock = threading.Lock()
+        ready = threading.Barrier(11, timeout=5)
+
+        def run(lane, deps):
+            heavy = lane["ci"] in launch.HEAVY
+            with lock:
+                active[heavy] += 1
+                peak[heavy] = max(peak[heavy], active[heavy])
+            ready.wait()
+            with lock:
+                active[heavy] -= 1
+
+        launch.schedule(lanes, run)
+        self.assertEqual(peak, {True: 3, False: 8})
+
+    def test_container_cap_includes_running_and_reserved_jobs(self):
+        with TemporaryDirectory() as tmp, patch.object(launch, "STATE", Path(tmp)), \
+                patch.object(launch, "running_containers", return_value=1) as count:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            a.mkdir()
+            b.mkdir()
+            (Path(tmp) / ".admission").touch()
+            (Path(tmp) / ".parity").touch()
+            with launch.capacity("fast", 1, a):
+                count.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Docker cap"), launch.capacity("default", 3, a):
+                self.fail("insufficient capacity")
+            with launch.capacity("native", 6, a):
+                with patch.object(launch.time, "sleep", side_effect=TimeoutError):
+                    with self.assertRaises(TimeoutError), launch.capacity("default", 6, b):
+                        self.fail("existing reservation ignored")
+            with launch.capacity("all", 4, b):
+                pass
+
+
+class WorkflowTests(unittest.TestCase):
+    """Real worktrees and a local bare origin. No Codex or hosted services."""
+
+    def setUp(self):
+        temp = TemporaryDirectory(prefix="launch test ")
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.root = self.home / "coordinator"
+        self.root.mkdir()
+        self.state = self.home / "pitstop-state" / "alpha"
+        self.tree = self.home / "pitstop-alpha"
+        self.workflow = self.root / "scripts/workflow"
+        self.workflow.mkdir(parents=True)
+        for name in ("launch.py", "lane-preamble.md", "run_pitstop_dag.py"):
+            shutil.copy(HERE / name, self.workflow)
+        self.config = self.home / "plan.json"
+        (self.home / "task.md").write_text("Document the alpha contract.")
+        self.lane = dict(id="alpha", branch="MichaelF/alpha", ci="fast", depends_on=[],
+                         prompt="task.md", write_boundary=["alpha.md"])
+        self.plan(self.lane)
+        self.env = dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}",
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        git(self.root, "init", "-q", "-b", "MichaelF/base")
+        git(self.root, "config", "user.name", "Fixture")
+        git(self.root, "config", "user.email", "fixture@example.invalid")
+        git(self.root, "config", "core.hooksPath", os.devnull)
+        git(self.root, "init", "-q", "--bare", str(self.home / "origin"))
+        git(self.root, "remote", "add", "origin", str(self.home / "origin"))
+        migration = self.root / launch.MIGRATIONS / "0064_prior.sql"
+        migration.parent.mkdir(parents=True)
+        migration.touch()
+        self.script(self.root / "tools/ci/pr.sh", """
+echo 'Local CI (5s)'
+if [[ -n ${BAD_INSTALL:-} && "$*" == --fast ]]; then
+    echo 'FAIL install (1s)  ./tools/ci/pr.sh --fast'
+    exit 1
+fi
+echo 'PASS install (1s)'
+if [[ "$*" == '--only policy' ]]; then
+    if [[ -n ${BAD_POLICY:-} ]]; then echo 'FAIL policy (1s)'; exit 1; fi
+    echo 'PASS policy (1s)'
+else
+    [[ "$*" == --fast ]]
+    for check in trust policy lint types; do echo "PASS $check (1s)"; done
+fi
+""")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "fixture")
+        git(self.root, "push", "origin", "HEAD:main")
+        self.script(self.home / "codex", """
+[[ $1 == exec ]]
+prompt=$(cat)
+[[ $prompt == *"24.22.1"* && $prompt == *"Document the alpha contract."* ]]
+echo called >> ../calls
+echo change >> "${TARGET:-alpha.md}"
+git add -A
+git commit -qm work
+if [[ -z ${NO_CI:-} ]]; then
+    command=$(sed -n 's/^Final CI command: //p' <<< "$prompt")
+    bash -c "$command"
+fi
+if [[ -n ${STALE:-} ]]; then git commit --allow-empty -qm later; fi
+if [[ -z ${UNPUSHED:-} ]]; then git push origin HEAD; fi
+""")
+
+    def script(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/bash\nset -eu\n" + body)
+        path.chmod(0o755)
+
+    def plan(self, *lanes):
+        self.config.write_text(json.dumps({"lanes": lanes}))
+
+    def invoke(self, *args, success=True, **env):
+        result = subprocess.run([sys.executable, self.workflow / "launch.py", self.config, *args],
+                                cwd=self.root, text=True, capture_output=True, env=self.env | env)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def report(self):
+        return json.loads((self.state / "report.json").read_text())
+
+    def test_dry_run_is_read_only_and_topological(self):
+        self.plan(dict(self.lane, id="beta", branch="MichaelF/beta", depends_on=["alpha"]),
+                  self.lane)
+        before = set(self.home.rglob("*"))
+        plan = self.invoke("--dry-run")
+        self.assertLess(plan.index("alpha"), plan.index("beta"))
+        self.assertEqual(set(self.home.rglob("*")), before)
+        self.assertFalse(git(self.root, "branch", "--list", "MichaelF/alpha"))
+
+    def test_invalid_configs(self):
+        for change in (dict(id="../bad"), dict(branch="main"), dict(ci="policy"),
+                       dict(depends_on=["alpha"]), dict(depends_on=["missing"]),
+                       dict(write_boundary=["../**"]), dict(migration_range=[64, 65]),
+                       dict(migration_range=[66, 67])):
+            with self.subTest(change=change):
+                self.plan(self.lane | change)
+                self.invoke("--dry-run", success=False)
+        self.plan(dict(self.lane, migration_range=[65, 66]),
+                  dict(self.lane, id="beta", branch="MichaelF/beta", migration_range=[66, 66]))
+        self.assertIn("already reserved", self.invoke("--dry-run", success=False))
+
+    def test_verified_resume_and_invalidation(self):
+        self.invoke()
+        report = self.report()
+        self.assertEqual(report["head"], git(self.tree, "rev-parse", "HEAD"))
+        self.assertEqual(report["touched_files"], ["alpha.md"])
+        self.assertEqual(report["policy"]["policy"]["status"], "PASS")
+        self.assertEqual(set(report["checks"]), set(launch.FAST))
+        self.assertIn("cached", self.invoke())
+        (self.state / "ci.log").unlink()
+        self.invoke()
+        git(self.tree, "commit", "--allow-empty", "-qm", "changed head")
+        self.invoke()
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["called"] * 3)
+
+    def test_missing_or_stale_table_and_unpushed_head(self):
+        for mode, message in (("NO_CI", "ci.log"), ("STALE", "another head"),
+                              ("UNPUSHED", "pushed branch")):
+            with self.subTest(mode=mode):
+                self.assertIn(message, self.invoke(success=False, **{mode: "1"}))
+                self.assertEqual(self.report()["status"], "failed")
+
+    def test_failed_install_survives_an_unpushed_worker_failure(self):
+        self.invoke(success=False, BAD_INSTALL="1")
+        report = self.report()
+        self.assertEqual(report["checks"]["install"]["status"], "FAIL")
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("codex exited 1", report["blockers"])
+
+    def test_policy_is_independent_and_blocks_descendants(self):
+        self.plan(self.lane, dict(self.lane, id="beta", branch="MichaelF/beta",
+                                  depends_on=["alpha"]))
+        self.assertIn("independent policy failed", self.invoke(success=False, BAD_POLICY="1"))
+        self.assertEqual(self.report()["checks"]["policy"]["status"], "PASS")
+        self.assertEqual(self.report()["policy"]["policy"]["status"], "FAIL")
+        self.assertFalse((self.home / "pitstop-beta").exists())
+
+    def test_invalid_migration_fails_even_under_broad_glob(self):
+        self.plan(dict(self.lane, write_boundary=["**"], migration_range=[65, 65]))
+        path = launch.MIGRATIONS + "0066_extra.sql"
+        self.assertIn("outside migration range", self.invoke(success=False, TARGET=path))
+
+    def test_out_of_scope_commit_fails(self):
+        self.assertIn("outside write boundary", self.invoke(success=False, TARGET="other.md"))
+        self.assertEqual(self.report()["touched_files"], ["other.md"])
