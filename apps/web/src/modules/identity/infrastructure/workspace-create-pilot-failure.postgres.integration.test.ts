@@ -1,23 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import * as schemaExports from "@/lib/db/schema";
 import { installPilotPolicyInTransaction } from "@/modules/billing/application/pilot-service";
+import { identityNativeTarget } from "./identity-native.test-fixture";
 
 vi.mock("@/lib/auth/actor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth/actor")>();
   return { ...actual, requireActor: vi.fn() };
 });
 
-const connectionString = process.env.PILOT_IDENTITY_WORKSPACE_TEST_DATABASE_URL;
+const canonical = identityNativeTarget();
+const connectionString =
+  canonical?.raw ?? process.env.PILOT_IDENTITY_WORKSPACE_TEST_DATABASE_URL;
 const native = describe.skipIf(!connectionString)(
   "pilot create rollback on policy and late collector persistence failures",
   () => {
     const schema = `pilot_failure_${randomUUID().replaceAll("-", "")}`;
     let admin: ReturnType<typeof postgres>;
+    let schemaCreated = false;
     let db: ReturnType<typeof postgres>;
     let actorModule: typeof import("@/lib/auth/actor");
     let closeDb: typeof import("@/lib/db").closeDb;
@@ -28,6 +33,9 @@ const native = describe.skipIf(!connectionString)(
     let oldAppOrigin: string | undefined;
 
     beforeAll(async () => {
+      oldDatabaseUrl = process.env.DATABASE_URL;
+      oldDatabaseUrlUnpooled = process.env.DATABASE_URL_UNPOOLED;
+      oldAppOrigin = process.env.APP_ORIGIN;
       if (!connectionString)
         throw new Error("Missing explicit test database URL.");
       const url = new URL(connectionString);
@@ -44,32 +52,35 @@ const native = describe.skipIf(!connectionString)(
         prepare: false,
         connect_timeout: 10,
       });
-      const [identity] = await admin<
-        {
-          database: string;
-          role: string;
-          address: string;
-          port: number;
-          oid: string;
-        }[]
-      >`
+      if (canonical) await canonical.attest(admin);
+      else {
+        const [identity] = await admin<
+          {
+            database: string;
+            role: string;
+            address: string;
+            port: number;
+            oid: string;
+          }[]
+        >`
         select current_database() as database, current_user as role,
                host(inet_server_addr()) as address, inet_server_port() as port,
                (select oid from pg_database where datname=current_database())::text as oid
       `;
-      if (
-        identity.database !== database ||
-        identity.role !== decodeURIComponent(url.username) ||
-        !["127.0.0.1", "::1"].includes(identity.address) ||
-        identity.port !== Number(url.port) ||
-        (database === "test_identitycanonical_20261105" &&
-          (identity.role !== "backend_test" ||
-            identity.port !== 55484 ||
-            identity.oid !== "126576"))
-      )
-        throw new Error(
-          `Unexpected canonical test database identity: ${JSON.stringify(identity)}`,
-        );
+        if (
+          identity.database !== database ||
+          identity.role !== decodeURIComponent(url.username) ||
+          !["127.0.0.1", "::1"].includes(identity.address) ||
+          identity.port !== Number(url.port) ||
+          (database === "test_identitycanonical_20261105" &&
+            (identity.role !== "backend_test" ||
+              identity.port !== 55484 ||
+              identity.oid !== "126576"))
+        )
+          throw new Error(
+            `Unexpected canonical test database identity: ${JSON.stringify(identity)}`,
+          );
+      }
       const extensions = await admin<{ extname: string; schema: string }[]>`
         select e.extname,n.nspname as schema from pg_extension e join pg_namespace n on n.oid=e.extnamespace
          where e.extname in ('vector','pgcrypto')
@@ -86,6 +97,7 @@ const native = describe.skipIf(!connectionString)(
         );
 
       await admin.unsafe(`create schema "${schema}"`);
+      schemaCreated = true;
       db = postgres(connectionString, {
         max: 3,
         prepare: false,
@@ -129,9 +141,7 @@ const native = describe.skipIf(!connectionString)(
       }
       const appUrl = new URL(connectionString);
       appUrl.searchParams.set("options", `-c search_path=${schema},public`);
-      oldDatabaseUrl = process.env.DATABASE_URL;
-      oldDatabaseUrlUnpooled = process.env.DATABASE_URL_UNPOOLED;
-      oldAppOrigin = process.env.APP_ORIGIN;
+
       process.env.DATABASE_URL = appUrl.toString();
       delete process.env.DATABASE_URL_UNPOOLED;
       process.env.APP_ORIGIN = "http://localhost:3000";
@@ -146,15 +156,24 @@ const native = describe.skipIf(!connectionString)(
       actorModule = await import("@/lib/auth/actor");
       vi.mocked(actorModule.requireActor).mockResolvedValue(actor);
       ({ POST: post } = await import("@/app/api/identity/workspaces/route"));
-      ({ closeDb } = await import("@/lib/db"));
+      const appDb = await import("@/lib/db");
+      closeDb = appDb.closeDb;
+      const [session] = await appDb
+        .getDb()
+        .execute(sql`select current_schema() as namespace`);
+      expect(session.namespace).toBe(schema);
     }, 60_000);
 
     afterAll(async () => {
       if (closeDb) await closeDb();
       if (db) await db.end({ timeout: 5 });
       if (admin) {
-        await admin.unsafe(`drop schema if exists "${schema}" cascade`);
-        await admin.end({ timeout: 5 });
+        try {
+          if (schemaCreated)
+            await admin.unsafe(`drop schema if exists "${schema}" cascade`);
+        } finally {
+          await admin.end({ timeout: 5 });
+        }
       }
       if (oldDatabaseUrl === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = oldDatabaseUrl;
@@ -180,6 +199,9 @@ const native = describe.skipIf(!connectionString)(
     }
 
     it("fails closed on a missing installed pilot policy and rolls Identity writes back", async () => {
+      expect(
+        await db`select policy_version from billing_pilot_policies`,
+      ).toHaveLength(0);
       const name = `missing policy ${randomUUID()}`;
       const response = await request(name);
       expect(response.status).toBe(503);
@@ -211,8 +233,11 @@ const native = describe.skipIf(!connectionString)(
     it("rolls back the real grant and workspace when the storage collector fails late", async () => {
       const policyDb = drizzle(db, { schema: schemaExports });
       await policyDb.transaction((tx) => installPilotPolicyInTransaction(tx));
+      // Sequence increments survive transaction rollback. Assert that each
+      // failure came from its specific trigger, not an earlier route error.
+      await db.unsafe(`create sequence "${schema}".opening_fault`);
       await db.unsafe(
-        `create function "${schema}".fail_opening_insert() returns trigger language plpgsql as $$ begin raise exception 'injected collector persistence failure'; end $$`,
+        `create function "${schema}".fail_opening_insert() returns trigger language plpgsql as $$ begin perform nextval('opening_fault'); raise exception 'injected collector persistence failure'; end $$`,
       );
       await db.unsafe(
         `create trigger fail_opening_insert before insert on "${schema}".billing_pilot_opening_headers for each row execute function "${schema}".fail_opening_insert()`,
@@ -220,6 +245,9 @@ const native = describe.skipIf(!connectionString)(
       const name = `collector failure ${randomUUID()}`;
       const response = await request(name);
       expect(response.status).toBe(500);
+      expect(await db`select is_called from opening_fault`).toEqual([
+        { is_called: true },
+      ]);
       const facts = await db<
         {
           workspaces: number;
@@ -250,13 +278,20 @@ const native = describe.skipIf(!connectionString)(
 
     it("rolls back defaults and source rows when the real creation audit insert fails", async () => {
       await db.unsafe(
-        `create function "${schema}".fail_identity_creation_audit() returns trigger language plpgsql as $$ begin if NEW.action='identity.workspace.created' then raise exception 'injected identity audit failure'; end if; return NEW; end $$`,
+        `drop trigger if exists fail_opening_insert on "${schema}".billing_pilot_opening_headers`,
+      );
+      await db.unsafe(`create sequence "${schema}".audit_fault`);
+      await db.unsafe(
+        `create function "${schema}".fail_identity_creation_audit() returns trigger language plpgsql as $$ begin if NEW.action='identity.workspace.created' then perform nextval('audit_fault'); raise exception 'injected identity audit failure'; end if; return NEW; end $$`,
       );
       await db.unsafe(
         `create trigger fail_identity_creation_audit before insert on "${schema}".identity_audit_events for each row execute function "${schema}".fail_identity_creation_audit()`,
       );
       const name = `audit failure ${randomUUID()}`;
       const response = await request(name);
+      expect(await db`select is_called from audit_fault`).toEqual([
+        { is_called: true },
+      ]);
       expect(response.status).toBe(500);
       const facts = await db<
         {

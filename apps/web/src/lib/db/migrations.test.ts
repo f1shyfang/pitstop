@@ -32,6 +32,8 @@ async function expectDomains(database: PGlite) {
       "creative_social_text_operations",
       "creative_social_operation_bindings",
       "creative_social_delivery_receipts",
+      "outbound_draft_sets",
+      "outbound_billing_obligations",
       "intelligence_audiences",
       "planning_campaigns",
       "creative_jobs",
@@ -46,6 +48,42 @@ async function expectDomains(database: PGlite) {
     "select extname from pg_extension where extname = 'vector'",
   );
   expect(extensions).toEqual([{ extname: "vector" }]);
+}
+
+// Exercise the SQL-only checks on the migrated workspace. Drizzle snapshots
+// cannot express either trigger.
+async function expectOutboundTriggers(database: PGlite) {
+  await database.exec(`
+    insert into outbound_briefs (workspace_id, actor_id)
+      select id, owner_user_id from identity_workspaces;
+    insert into outbound_brief_revisions (workspace_id, actor_id, brief_id, snapshot)
+      select workspace_id, actor_id, id, '{}' from outbound_briefs;
+    insert into outbound_prospects (workspace_id, actor_id)
+      select id, owner_user_id from identity_workspaces;
+    insert into outbound_prospect_revisions (workspace_id, actor_id, prospect_id, snapshot)
+      select workspace_id, actor_id, id, '{}' from outbound_prospects;
+    insert into outbound_contexts
+      (workspace_id, actor_id, prospect_id, prospect_revision_id, brief_revision_id, snapshot, digest)
+      select p.workspace_id, p.actor_id, p.prospect_id, p.id, b.id, '{}', 'fixture'
+      from outbound_prospect_revisions p join outbound_brief_revisions b using (workspace_id);
+    insert into outbound_draft_sets (workspace_id, actor_id, prospect_id, context_id, mode)
+      select workspace_id, actor_id, prospect_id, id, 'connection_request' from outbound_contexts;
+    insert into outbound_candidates (workspace_id, actor_id, draft_id, slot)
+      select workspace_id, actor_id, id, 'note' from outbound_draft_sets;
+  `);
+  await expect(
+    database.query("update outbound_candidates set slot = 'initial'"),
+  ).rejects.toThrow("outbound slot does not match mode");
+  await expect(
+    database.query(
+      "update outbound_draft_sets set mode = 'existing_connection'",
+    ),
+  ).rejects.toThrow("outbound draft identity is immutable");
+  await expect(
+    database.query(
+      "update outbound_draft_sets set context_id = gen_random_uuid()",
+    ),
+  ).rejects.toThrow("outbound context adoption must advance epoch");
 }
 
 async function applyMainMigrations(database: PGlite, count = 7) {
@@ -84,9 +122,10 @@ describe("reconciled migration history", () => {
     expect(
       journal.entries.slice(0, originalTags.length).map((entry) => entry.tag),
     ).toEqual(originalTags);
-    expect(journal.entries.slice(46, 48).map((entry) => entry.tag)).toEqual([
+    expect(journal.entries.slice(46, 49).map((entry) => entry.tag)).toEqual([
       "0060_creative_social_text_operations",
       "0061_social_generation_foundations",
+      "0062_linkedin_outbound",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });
@@ -137,6 +176,8 @@ describe("reconciled migration history", () => {
           "billing_pilot_generated_output_allocations",
           "creative_generation_receipts",
           "publishing_review_retentions",
+          "creative_social_delivery_receipts",
+          "outbound_draft_sets",
         ]),
       );
       expect(
@@ -199,6 +240,7 @@ describe("reconciled migration history", () => {
         "select title from chat_conversations",
       );
       expect(rows).toEqual([{ title: "Keep this conversation" }]);
+      await expectOutboundTriggers(database);
       const { rows: jobs } = await database.query<{
         id: string;
         status: string;

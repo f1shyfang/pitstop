@@ -55,10 +55,10 @@ export async function openRegisteredInstagramFixture(url: string) {
     typeof journal !== "object" ||
     !("entries" in journal) ||
     !Array.isArray(journal.entries) ||
-    journal.entries.length !== 26 ||
+    journal.entries.length < 26 ||
     journal.entries[25]?.tag !== "0033_instagram_publication_v3"
   )
-    throw new Error("actual_registered_twenty_six_entry_chain_required");
+    throw new Error("registered_instagram_migration_prefix_required");
   const sql = await readFile(
     join(webRoot, "drizzle/0033_instagram_publication_v3.sql"),
   );
@@ -69,5 +69,5 @@ export async function openRegisteredInstagramFixture(url: string) {
     throw new Error("reviewed_canonical_instagram_body_changed");
   // Allocation/role/OID/server/directory guards and fresh owned namespace remain
   // inside the actual shared fixture. No candidate DDL or prefix replay here.
-  return openResearchFixture(url, 26);
+  return openResearchFixture(url);
 }

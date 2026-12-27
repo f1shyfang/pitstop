@@ -65,9 +65,17 @@ export function editDistance(gold: string, prediction: string) {
 export function evaluate(
   goldInput: AnnotatedPost[],
   predictionInput: AnnotatedPost[],
+  onReadableBody?: (
+    goldId: string,
+    score: ReturnType<typeof editDistance>,
+  ) => void,
 ) {
-  const gold = [...goldInput].sort((a, b) => a.id.localeCompare(b.id)),
-    pred = [...predictionInput].sort((a, b) => a.id.localeCompare(b.id));
+  // Use exact code units. Locale collation can tie distinct IDs and make
+  // equal-overlap matches (and transcription scores) depend on input order.
+  const byId = (a: AnnotatedPost, b: AnnotatedPost) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const gold = [...goldInput].sort(byId),
+    pred = [...predictionInput].sort(byId);
   const n = Math.max(gold.length, pred.length);
   if (n > 500)
     throw new Error("Evaluate at most 500 occurrences per recording");
@@ -141,6 +149,7 @@ export function evaluate(
       );
       errors += score.errors;
       characters += score.characters;
+      onReadableBody?.(gold[i].id, score);
     }
   return {
     truePositives: matches.size,

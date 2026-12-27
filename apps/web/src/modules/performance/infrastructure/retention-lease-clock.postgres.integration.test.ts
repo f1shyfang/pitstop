@@ -17,6 +17,8 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { creativeDeletionNativeTarget } from "@/test/creative-deletion-native-target";
+import { registeredMigrations } from "@/test/registered-native-migrations";
 import { runRetentionSweep } from "./repository";
 
 const retentionClockDbRef = vi.hoisted(() => ({ current: null as unknown }));
@@ -30,6 +32,7 @@ vi.mock("@/lib/db", async (importOriginal) => {
   };
 });
 
+const canonicalUrl = process.env.PERFORMANCE_RETENTION_CANONICAL_URL;
 const nativeUrl = process.env.SLOWLANE_PERFORMANCE_RETENTION_CLOCK_DATABASE_URL;
 const targetDatabase = "slowlane_test_performance_retention_clock_20261026";
 const migrationHashes: Record<string, string> = {
@@ -113,10 +116,26 @@ function guardedTargetUrl(value: string | undefined) {
   return url;
 }
 
-function isAllowedPostgresSocketConnect(args: readonly unknown[]) {
+function canonicalTarget(
+  raw: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  if (
+    env.SLOWLANE_PERFORMANCE_RETENTION_CLOCK_DATABASE_URL !== undefined ||
+    env.TEST_DATABASE_URL !== undefined ||
+    env.TEST_DATABASE_URL_UNPOOLED !== undefined
+  )
+    throw new Error("Retention requires a single dedicated test target");
+  return creativeDeletionNativeTarget(raw, env);
+}
+
+function isAllowedPostgresSocketConnect(
+  args: readonly unknown[],
+  port = 55432,
+) {
   const first = args[0];
   if (typeof first === "number")
-    return first === 55432 && args[1] === "127.0.0.1";
+    return first === port && args[1] === "127.0.0.1";
   if (typeof first !== "object" || first === null) return false;
   const options = first as {
     host?: unknown;
@@ -128,7 +147,7 @@ function isAllowedPostgresSocketConnect(args: readonly unknown[]) {
   };
   return (
     options.host === "127.0.0.1" &&
-    Number(options.port) === 55432 &&
+    Number(options.port) === port &&
     options.path === undefined &&
     options.socketPath === undefined &&
     options.servername === undefined &&
@@ -136,7 +155,7 @@ function isAllowedPostgresSocketConnect(args: readonly unknown[]) {
   );
 }
 
-function installSocketConnectGuard(onBlocked: () => void) {
+function installSocketConnectGuard(onBlocked: () => void, port = 55432) {
   const previous = Object.getOwnPropertyDescriptor(
     net.Socket.prototype,
     "connect",
@@ -152,7 +171,7 @@ function installSocketConnectGuard(onBlocked: () => void) {
   ) {
     if (
       this instanceof tls.TLSSocket ||
-      !isAllowedPostgresSocketConnect(args)
+      !isAllowedPostgresSocketConnect(args, port)
     ) {
       onBlocked();
       throw new Error("Retention fixture blocked a non-target network socket");
@@ -293,6 +312,31 @@ describe("Performance retention native guard controls", () => {
     expect(() => guardedTargetUrl(`${valid}?sslmode=require`)).toThrow(
       "identity is invalid",
     );
+  });
+
+  it("requires an exclusive attested target for the registered chain", () => {
+    const url = "postgres://user@127.0.0.1:55433/test_retention";
+    for (const key of [
+      "SLOWLANE_PERFORMANCE_RETENTION_CLOCK_DATABASE_URL",
+      "TEST_DATABASE_URL",
+      "TEST_DATABASE_URL_UNPOOLED",
+    ])
+      expect(() => canonicalTarget(url, { [key]: url })).toThrow(
+        "single dedicated test target",
+      );
+    expect(() => canonicalTarget(url, {})).toThrow("allocation manifest");
+    expect(() =>
+      canonicalTarget(url, {
+        DATABASE_URL: url.replace("127.0.0.1", "localhost"),
+      }),
+    ).toThrow("application databases");
+    expect(isAllowedPostgresSocketConnect([55433, "127.0.0.1"], 55433)).toBe(
+      true,
+    );
+    expect(isAllowedPostgresSocketConnect([55432, "127.0.0.1"], 55433)).toBe(
+      false,
+    );
+    expect(isAllowedPostgresSocketConnect([55433, "127.0.0.1"])).toBe(false);
   });
 
   it("allows only the literal PostgreSQL TCP target and rejects HTTP, TLS, and socket alternatives", () => {
@@ -566,9 +610,10 @@ describe("Performance retention native guard controls", () => {
   });
 });
 
-describe.skipIf(!nativeUrl)(
+describe.skipIf(!nativeUrl && !canonicalUrl)(
   "Performance retention lease clocks on guarded native PostgreSQL",
   () => {
+    let observedRole = "slowlane_test";
     let admin: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let fixture: ReturnType<typeof postgres> | undefined;
@@ -1023,28 +1068,31 @@ describe.skipIf(!nativeUrl)(
       }
     }
 
-    function installSocketGuard() {
+    function installSocketGuard(port = 55432) {
       previousSocketConnectDescriptor = installSocketConnectGuard(
         () => blockedSocketAttempts++,
+        port,
       );
     }
 
-    beforeAll(async () => {
-      workDeadline = Date.now() + 240_000;
-      cleanupDeadline = 0;
-      previousDb = retentionClockDbRef.current;
-      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        "fetch",
+    function connectAdmin(url: URL) {
+      admin = guardedPostgresClient(
+        postgres(url.toString(), {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: {
+            application_name: adminApplication,
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+          },
+        }),
+        true,
       );
-      previousScopes = process.env.INTERNAL_JOB_SCOPES;
-      previousToken = process.env.INTERNAL_JOB_TOKEN;
-      globalThis.fetch = (async () => {
-        outboundFetchAttempts += 1;
-        throw new Error(
-          "Unexpected outbound request in Performance retention clock test",
-        );
-      }) as typeof fetch;
+      return admin;
+    }
+
+    async function prepareLegacy() {
       installSocketGuard();
       await verifyReviewedInputsBeforeDdl();
       const url = guardedUrl();
@@ -1073,19 +1121,7 @@ describe.skipIf(!nativeUrl)(
           "Performance retention target attestation is incomplete",
         );
 
-      admin = guardedPostgresClient(
-        postgres(url.toString(), {
-          max: 1,
-          prepare: false,
-          connect_timeout: 10,
-          connection: {
-            application_name: adminApplication,
-            statement_timeout: 10_000,
-            lock_timeout: 5_000,
-          },
-        }),
-        true,
-      );
+      const admin = connectAdmin(url);
       const [identity] = await admin`
         select current_database() as database_name,
                session_user as session_role,
@@ -1108,6 +1144,72 @@ describe.skipIf(!nativeUrl)(
       )
         throw new Error("Performance retention target identity is invalid");
 
+      return url;
+    }
+
+    // Use the same attested disposable PostgreSQL service as Creative deletion
+    // or a separately allocated loopback database. Never repurpose the pinned
+    // historical rehearsal or relax any of its source and tool checks.
+    async function prepareCanonical(raw: string) {
+      const target = canonicalTarget(raw);
+      const url = new URL(raw);
+      installSocketGuard(Number(url.port));
+      const start = process.env.PERFORMANCE_RETENTION_POSTMASTER_START;
+      if (!isValidPostmasterStart(start))
+        throw new Error("Retention server start attestation required");
+      const admin = connectAdmin(url);
+      const [identity] = await admin`
+        SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,
+          current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,
+          inet_server_port() AS port,d.oid::text AS oid,pg_postmaster_start_time()::text AS started,
+          session_user AS session_role,pg_get_userbyid(d.datdba) AS owner
+        FROM pg_database d WHERE d.datname=current_database()`;
+      observedRole = decodeURIComponent(url.username);
+      if (
+        !identity ||
+        identity.started !== start ||
+        identity.session_role !== observedRole ||
+        identity.owner !== observedRole
+      )
+        throw new Error("Retention session or postmaster identity changed");
+      target.assertIdentity({
+        directory: identity.directory,
+        version: identity.version,
+        database: identity.database,
+        role: identity.role,
+        address: identity.address,
+        port: identity.port,
+        oid: identity.oid,
+      });
+      target.assertExtensions(
+        await admin<{ extname: string; extversion: string; nspname: string }[]>`
+        SELECT e.extname,e.extversion,n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+        WHERE e.extname IN ('vector','pgcrypto')`,
+      );
+      canonicalMigrations = await registeredMigrations();
+      return url;
+    }
+
+    beforeAll(async () => {
+      workDeadline = Date.now() + 240_000;
+      cleanupDeadline = 0;
+      previousDb = retentionClockDbRef.current;
+      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "fetch",
+      );
+      previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      previousToken = process.env.INTERNAL_JOB_TOKEN;
+      globalThis.fetch = (async () => {
+        outboundFetchAttempts += 1;
+        throw new Error(
+          "Unexpected outbound request in Performance retention clock test",
+        );
+      }) as typeof fetch;
+      const url = canonicalUrl
+        ? await prepareCanonical(canonicalUrl)
+        : await prepareLegacy();
+      if (!admin) throw new Error("Retention admin unavailable");
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
       fixture = guardedPostgresClient(
@@ -1136,22 +1238,26 @@ describe.skipIf(!nativeUrl)(
           },
         }),
       );
-      const migrationNames = Object.keys(canonicalMigrations);
-      for (const name of migrationNames) {
-        const canonical = canonicalMigrations[name];
-        if (canonical === undefined)
-          throw new Error(
-            `Canonical migration was not pinned before DDL: ${name}`,
-          );
-        const adapted = canonical
-          .replaceAll('"public".', `"${schema}".`)
-          .replaceAll(/\bpublic\./g, `"${schema}".`);
-        for (const statement of adapted
-          .split(/-->\s*statement-breakpoint/g)
-          .map((part) => part.trim())
-          .filter(Boolean))
-          await fixture.unsafe(statement);
-      }
+      // The registered chain includes LOCK TABLE statements that require the
+      // surrounding transaction used by the production migrator.
+      await fixture.begin(async (tx) => {
+        const migrationNames = Object.keys(canonicalMigrations);
+        for (const name of migrationNames) {
+          const canonical = canonicalMigrations[name];
+          if (canonical === undefined)
+            throw new Error(
+              `Canonical migration was not pinned before DDL: ${name}`,
+            );
+          const adapted = canonical
+            .replaceAll('"public".', `"${schema}".`)
+            .replaceAll(/\bpublic\./g, `"${schema}".`);
+          for (const statement of adapted
+            .split(/-->\s*statement-breakpoint/g)
+            .map((part) => part.trim())
+            .filter(Boolean))
+            await tx.unsafe(statement);
+        }
+      });
       serviceClient = postgres(url.toString(), {
         max: 8,
         prepare: false,
@@ -1511,7 +1617,7 @@ describe.skipIf(!nativeUrl)(
                  coalesce(array_agg(b.application_name) filter (where b.application_name is not null), '{}') as blocking_apps
           from pg_stat_activity a
           left join pg_stat_activity b on b.pid=any(pg_blocking_pids(a.pid))
-          where a.datname=current_database() and a.usename='slowlane_test'
+          where a.datname=current_database() and a.usename=${observedRole}
             and a.application_name=${serviceApplication}
             and a.wait_event_type='Lock' and a.query ilike ${`%${queryFragment}%`}
           group by a.pid,a.backend_start,a.query
@@ -1579,7 +1685,7 @@ describe.skipIf(!nativeUrl)(
         where a.pid=${pid}
           and a.backend_start::text=${observed.backendStart}
           and a.datname=current_database()
-          and a.usename='slowlane_test'
+          and a.usename=${observedRole}
           and a.application_name=${serviceApplication}
           and a.query=${observed.query}
           and a.wait_event_type='Lock'
@@ -1588,13 +1694,14 @@ describe.skipIf(!nativeUrl)(
             select 1 from pg_stat_activity b
             where b.pid=any(pg_blocking_pids(a.pid))
               and b.pid=any(${connection.array(observed.blockingPids)}::int[])
-              and b.datname=current_database() and b.usename='slowlane_test'
+              and b.datname=current_database() and b.usename=${observedRole}
               and b.application_name=${fixtureApplication}
           )`;
       return row?.cancelled === true;
     }
 
     async function cancelOwnedServiceBackends() {
+      if (ownedServicePids.size === 0) return;
       return cleanupSqlAuthority.run(cleanupAuthorityToken, async () => {
         const connection = requiredAdmin();
         for (const [pid, backendStart] of ownedServicePids) {
@@ -1609,7 +1716,7 @@ describe.skipIf(!nativeUrl)(
           from pg_stat_activity a
           left join pg_stat_activity b on b.pid=any(pg_blocking_pids(a.pid))
           where a.pid=${pid} and a.backend_start::text=${backendStart}
-            and a.datname=current_database() and a.usename='slowlane_test'
+            and a.datname=current_database() and a.usename=${observedRole}
             and a.application_name=${serviceApplication} and a.state='active'
           group by a.pid,a.backend_start,a.query,a.wait_event_type
             limit 1`;
@@ -1636,13 +1743,13 @@ describe.skipIf(!nativeUrl)(
           select pg_cancel_backend(a.pid) as cancelled
           from pg_stat_activity a
           where a.pid=${pid} and a.backend_start::text=${observed.backendStart}
-            and a.datname=current_database() and a.usename='slowlane_test'
+            and a.datname=current_database() and a.usename=${observedRole}
             and a.application_name=${serviceApplication} and a.state='active'
             and a.query=${observed.query}
             and (a.wait_event_type is distinct from 'Lock' or exists (
               select 1 from pg_stat_activity b
               where b.pid=any(pg_blocking_pids(a.pid))
-                and b.datname=current_database() and b.usename='slowlane_test'
+                and b.datname=current_database() and b.usename=${observedRole}
                 and b.application_name=${fixtureApplication}
               ))`;
           if (cancelled?.cancelled !== true)

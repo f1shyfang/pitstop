@@ -1,5 +1,6 @@
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type {
   PlanningRecommendationAcknowledgment,
   PlanningRecommendationCommand,
@@ -39,6 +40,7 @@ export type PerformanceActorContext = {
   transaction?: AppTx;
   /** Genuine Identity context from the same guarded AppTx. */
   workspaceContext?: WorkspaceContext;
+  importPrincipal?: ServiceWorkspaceContext;
 };
 
 /** Verified server-source grant propagated only inside the import handler scope. */
@@ -102,9 +104,10 @@ export interface PerformanceImportAuthorityPort {
 }
 
 export interface PerformancePlacementPort {
-  assertPlacement(
+  assertPlacements(
     context: PerformanceActorContext,
-    placementId: string,
+    sourceId: string,
+    clicks: readonly { placementId: string; clickedAt: Date }[],
   ): Promise<void>;
 }
 

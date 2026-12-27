@@ -53,8 +53,12 @@ type Scope = {
 };
 const BASE = "/api/advertising/:workspaceId/connections/meta";
 const LIMIT = 25;
+const unknownOutcome =
+  "The Meta connection outcome is unknown. Check the saved state before trying again.";
 const safeMessage = (error: unknown, fallback: string) => {
   if (!(error instanceof ApiError)) return fallback;
+  if (error.code === "INTERNAL_ERROR" && error.fields?.outcome === "unknown")
+    return unknownOutcome;
   switch (error.code) {
     case "PROVIDER_UNAVAILABLE":
       return "Meta connection is not configured on the server. Offline drafts remain available.";
@@ -442,7 +446,9 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     const hint =
       statuses.length === 1 &&
       statusHint &&
-      ["connected", "denied", "restart_required"].includes(statusHint)
+      ["connected", "denied", "restart_required", "unknown"].includes(
+        statusHint,
+      )
         ? statusHint
         : "restart_required";
     const hintedWorkspace = workspaceIds.length === 1 ? workspaceIds[0] : null;
@@ -452,6 +458,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       setNotice(
         "Meta returned to a different workspace. Choose that workspace with the existing workspace picker to view its connection state.",
       );
+    else if (hint === "unknown") setNotice(unknownOutcome);
     else if (hint === "denied")
       setNotice(
         "Meta did not complete the connection. You can start a new connection when ready.",

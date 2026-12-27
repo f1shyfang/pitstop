@@ -3,18 +3,28 @@ import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import {
+  captureAllocation,
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/test/capture-native.test-fixture";
+
+const canonical = captureAllocation();
 const TEST_DATABASE = "slowlane_test_capture_20261026";
-const connectionString = process.env.BILLING_CAPTURE_TEST_DATABASE_URL;
+const connectionString =
+  canonical ?? process.env.BILLING_CAPTURE_TEST_DATABASE_URL;
 const appOrigin = "https://billing-capture.test";
 
 describe.skipIf(!connectionString)(
   "Billing purchase capture using default factories on isolated PostgreSQL",
   () => {
+    let schemaCreated = false;
     let admin: ReturnType<typeof postgres>;
     let db: ReturnType<typeof postgres>;
     let observer: ReturnType<typeof postgres>;
     let holder: ReturnType<typeof postgres>;
-    const schema = `billing_capture_${randomUUID().replaceAll("-", "")}`;
+    let fixture: ResearchFixture | undefined;
+    let schema = `billing_capture_${randomUUID().replaceAll("-", "")}`;
     const appName = `billing-capture-${schema.slice(-16)}`;
     const appUrl = () => {
       if (!connectionString)
@@ -30,27 +40,33 @@ describe.skipIf(!connectionString)(
         throw new Error(
           "Native capture tests require TEST_DATABASE_URL_UNPOOLED.",
         );
-      const url = new URL(connectionString);
-      if (url.protocol !== "postgres:" && url.protocol !== "postgresql:")
-        throw new Error("Capture tests require a PostgreSQL URL.");
-      if (
-        !["127.0.0.1", "localhost"].includes(url.hostname) ||
-        url.port !== "55432" ||
-        url.pathname !== `/${TEST_DATABASE}` ||
-        /neon\.tech$/i.test(url.hostname) ||
-        /production|prod/i.test(url.pathname)
-      )
-        throw new Error(
-          `Capture tests require loopback port 55432 and database ${TEST_DATABASE}.`,
-        );
-      admin = postgres(connectionString, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: { application_name: appName },
-        onnotice: () => {},
-      });
-      await admin.unsafe(`create schema "${schema}"`);
+      if (canonical) {
+        fixture = await openResearchFixture(canonical);
+        schema = fixture.namespace;
+      } else {
+        const url = new URL(connectionString);
+        if (url.protocol !== "postgres:" && url.protocol !== "postgresql:")
+          throw new Error("Capture tests require a PostgreSQL URL.");
+        if (
+          !["127.0.0.1", "localhost"].includes(url.hostname) ||
+          url.port !== "55432" ||
+          url.pathname !== `/${TEST_DATABASE}` ||
+          /neon\.tech$/i.test(url.hostname) ||
+          /production|prod/i.test(url.pathname)
+        )
+          throw new Error(
+            `Capture tests require loopback port 55432 and database ${TEST_DATABASE}.`,
+          );
+        admin = postgres(connectionString, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: { application_name: appName },
+          onnotice: () => {},
+        });
+        await admin.unsafe(`create schema "${schema}"`);
+        schemaCreated = true;
+      }
       const testOptions = {
         max: 8,
         prepare: false,
@@ -80,6 +96,10 @@ describe.skipIf(!connectionString)(
           application_name: `${appName}-holder`,
         },
       });
+      const [session] =
+        await db`SELECT current_schema() AS namespace,current_setting('application_name') AS app`;
+      expect(session).toEqual({ namespace: schema, app: appName });
+      if (fixture) return;
       for (let version = 0; version <= 12; version++) {
         const name =
           version === 0
@@ -113,7 +133,7 @@ describe.skipIf(!connectionString)(
           .filter(Boolean))
           await db.unsafe(statement);
       }
-    }, 60_000);
+    }, 120_000);
 
     async function closeDbModule() {
       try {
@@ -136,8 +156,10 @@ describe.skipIf(!connectionString)(
           if (client) await client.end({ timeout: 5 });
         }),
       );
+      await fixture?.close();
       if (admin) {
-        await admin.unsafe(`drop schema if exists "${schema}" cascade`);
+        if (schemaCreated)
+          await admin.unsafe(`drop schema if exists "${schema}" cascade`);
         await admin.end({ timeout: 5 });
       }
     }, 30_000);
@@ -331,8 +353,8 @@ describe.skipIf(!connectionString)(
 
       Object.assign(process.env, {
         DATABASE_URL: appUrl(),
-        DATABASE_URL_UNPOOLED: activeConnection,
-        TEST_DATABASE_URL_UNPOOLED: activeConnection,
+        DATABASE_URL_UNPOOLED: appUrl(),
+        TEST_DATABASE_URL_UNPOOLED: appUrl(),
         APP_ORIGIN: appOrigin,
         STRIPE_SECRET_KEY: "sk_test_captureintegration123456789",
         STRIPE_WEBHOOK_SECRET: "whsec_captureintegration123456789",
@@ -435,7 +457,7 @@ describe.skipIf(!connectionString)(
             {
               workspaceId,
               orderId,
-              kind: "handoff",
+              kind: "checkout",
               operationId,
               providerNamespace: "purchase-payment",
               requestHash: `billing-${orderId}`,
@@ -609,6 +631,7 @@ describe.skipIf(!connectionString)(
           [expires.toISOString(), operationId],
         );
 
+        await expect(verify()).resolves.toMatchObject({ verified: true });
         let signalProofLock!: () => void;
         let releaseProofLock!: () => void;
         const proofLockReady = new Promise<void>((resolve) => {
@@ -618,6 +641,13 @@ describe.skipIf(!connectionString)(
           releaseProofLock = resolve;
         });
         const barrier = holder.begin(async (transaction) => {
+          // Supplier event writers lock their order first (lockJob). The
+          // verifier deliberately reads the event under that same fence.
+          const [locked] = await transaction.unsafe(
+            "select id from provisioning_orders where id=$1 for update",
+            [orderId],
+          );
+          expect(locked?.id).toBe(orderId);
           await transaction.unsafe(
             "select id from provisioning_events where id=$1 for update",
             [evidenceId],
@@ -650,8 +680,8 @@ describe.skipIf(!connectionString)(
         const deadline = Date.now() + 3_000;
         while (Date.now() < deadline) {
           const activity = await observer.unsafe(
-            "select count(*)::int as count from pg_stat_activity where application_name=$1 and wait_event_type='Lock'",
-            [appName],
+            "select count(*)::int as count from pg_stat_activity where application_name=$1 and wait_event_type='Lock' and query ilike '%provisioning_orders%' and exists (select 1 from pg_stat_activity blocker where blocker.pid=any(pg_blocking_pids(pg_stat_activity.pid)) and blocker.application_name=$2)",
+            [appName, `${appName}-holder`],
           );
           if (activity[0]?.count > 0) {
             waitingOnProofLock = true;
@@ -953,7 +983,7 @@ describe.skipIf(!connectionString)(
             {
               workspaceId,
               orderId: recoveryOrderId,
-              kind: "handoff",
+              kind: "checkout",
               operationId: recoveryOperationId,
               providerNamespace: "purchase-payment",
               requestHash: `billing-${recoveryOrderId}`,
@@ -1278,7 +1308,7 @@ describe.skipIf(!connectionString)(
             {
               workspaceId,
               orderId: paidUnknownOrderId,
-              kind: "handoff",
+              kind: "checkout",
               operationId: paidUnknownOperationId,
               providerNamespace: "purchase-payment",
               requestHash: `billing-${paidUnknownOrderId}`,

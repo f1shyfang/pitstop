@@ -235,7 +235,7 @@ describe("actual V3 review from genuine generated parent, explicit copy approval
     }
   });
   it("settles one genuine original public proof and releases retention after current authority and provider configuration loss without network", async () => {
-    const owner = await h.ownerFixture();
+    const owner = await h.ownerFixture({ includePlanning: true });
     bound.clerkId = owner.actor.clerkUserId;
     bound.transport = async (input, init) => {
       const response = controlledInstagramGraph(input, init);

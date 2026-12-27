@@ -1,14 +1,17 @@
 import { z } from "zod";
-import type {
-  CreativePrincipal,
-  CreativeTransaction,
+import {
+  type CreativePrincipal,
+  type CreativeTransaction,
+  languageChoice,
 } from "../domain/contracts";
+import type { WritingLanguage } from "../domain/writing-language";
+import { resolveWritingLanguage } from "./writing-language";
 
 export const createScriptSchema = z
   .object({
     expectedCreativeVersion: z.number().int().positive(),
     body: z.string().trim().min(1).max(10_000),
-    language: z.enum(["en", "es", "fr", "de"]),
+    language: languageChoice.default("workspace"),
   })
   .strict();
 
@@ -18,6 +21,7 @@ export type ScriptRevision = {
   revision: number;
   creativeId: string;
   language: string;
+  writingLanguage?: WritingLanguage;
   body: string;
   createdAt: string;
 };
@@ -28,7 +32,9 @@ export interface ScriptRepository {
     input: {
       principal: CreativePrincipal;
       creativeId: string;
-      value: ScriptInput;
+      value: Omit<ScriptInput, "language"> & {
+        writingLanguage: WritingLanguage;
+      };
     },
   ): Promise<ScriptRevision>;
   getExact(
@@ -48,13 +54,23 @@ export class ScriptConflictError extends Error {
 
 export function createScriptService(repository: ScriptRepository) {
   return {
-    append(
+    async append(
       tx: CreativeTransaction,
       principal: CreativePrincipal,
       creativeId: string,
       value: ScriptInput,
     ) {
-      return repository.append(tx, { principal, creativeId, value });
+      const { language, ...draft } = value;
+      const writingLanguage = await resolveWritingLanguage(
+        tx,
+        principal,
+        language,
+      );
+      return repository.append(tx, {
+        principal,
+        creativeId,
+        value: { ...draft, writingLanguage },
+      });
     },
     getExact(
       tx: CreativeTransaction,

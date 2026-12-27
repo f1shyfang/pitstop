@@ -26,6 +26,28 @@ const env = {
   AI_GATEWAY_API_KEY: "private-key",
 };
 describe("server social model policy", () => {
+  it.each([{ NODE_ENV: "production" }, { VERCEL_ENV: "production" }])(
+    "requires explicit production enablement with %j",
+    (deployment) => {
+      for (const value of [undefined, "false", "TRUE", "yes"]) {
+        expect(
+          socialGenerationConfiguration({
+            ...env,
+            ...deployment,
+            SOCIAL_GENERATION_PRODUCTION_ENABLED: value,
+          }),
+        ).toBeNull();
+      }
+      expect(
+        socialGenerationConfiguration({
+          ...env,
+          ...deployment,
+          SOCIAL_GENERATION_PRODUCTION_ENABLED: "true",
+        })?.text,
+      ).toEqual(text);
+    },
+  );
+
   it("defaults off without a reviewed manifest and Gateway credential", () => {
     expect(socialGenerationConfiguration({})).toBeNull();
     for (const value of [
@@ -103,4 +125,15 @@ describe("server social model policy", () => {
       expect(read(patch)).toMatchObject({ text, embedding: null });
     }
   });
+});
+
+it("honors an explicit platform allowlist and rejects ambiguous scope", () => {
+  const read = (platforms: unknown) =>
+    socialGenerationConfiguration({
+      ...env,
+      SOCIAL_GENERATION_MODEL_MANIFEST: JSON.stringify({ ...text, platforms }),
+    });
+  expect(read(["x"])?.text.platforms).toEqual(["x"]);
+  for (const platforms of [[], ["x", "x"], ["other"], "linkedin"])
+    expect(read(platforms)).toBeNull();
 });

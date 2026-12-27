@@ -243,7 +243,16 @@ export async function openResearchFixture(
     );
     vi.stubEnv("INTERNAL_JOB_SCOPES", "intelligence.jobs.run");
     await db.transaction((tx: AppTx) => installPilotPolicyInTransaction(tx));
-    async function ownerFixture(options: { includePlanning?: boolean } = {}) {
+    async function ownerFixture(
+      options: { includePlanning?: boolean; includeAdvertising?: boolean } = {},
+    ) {
+      const advertising = options.includeAdvertising
+        ? (
+            await import(
+              "@/modules/advertising/infrastructure/pilot-capacity-composition"
+            )
+          ).getAdvertisingPilotCapacityBinding()
+        : undefined;
       if (options.includePlanning)
         assert.equal(
           createHash("sha256")
@@ -294,6 +303,9 @@ export async function openResearchFixture(
           enrollment,
           {
             "storage.bytes": createCreativePilotStorageOpeningCollector(),
+            ...(advertising
+              ? { "advertising.campaigns": advertising.collector }
+              : {}),
             ...(options.includePlanning
               ? {
                   "planning.campaigns":

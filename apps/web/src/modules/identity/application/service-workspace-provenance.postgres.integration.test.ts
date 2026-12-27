@@ -11,11 +11,14 @@ import {
   requireServiceCapability,
   type ServiceCapability,
 } from "@/lib/jobs/service";
+import { identityNativeTarget } from "@/modules/identity/infrastructure/identity-native.test-fixture";
 import { userId } from "../domain/ids";
 import { requireServiceOwnerProvenanceInTransaction } from "./service-workspace-provenance";
 import { removeMemberWithDb, transferOwnershipWithDb } from "./workspaces";
 
+const canonicalTarget = identityNativeTarget();
 const databaseUrl =
+  canonicalTarget?.raw ??
   process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_DATABASE_URL_UNPOOLED;
 type Settled<T> = Promise<
   { status: "fulfilled"; value: T } | { status: "rejected"; reason: unknown }
@@ -37,6 +40,7 @@ const native = describe.skipIf(!databaseUrl)(
     let outboundCalls = 0;
 
     function guardedUrl(): URL {
+      if (canonicalTarget) return canonicalTarget.url;
       if (!databaseUrl) throw new Error("Native target URL is not configured");
       const url = new URL(databaseUrl);
       const allocatedCurrentTarget =
@@ -212,6 +216,7 @@ const native = describe.skipIf(!databaseUrl)(
         process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_POSTMASTER_START;
       const currentTarget = url.pathname === "/test_identitycanonical_20261105";
       if (
+        !canonicalTarget &&
         !currentTarget &&
         (!expectedOid ||
           !expectedAddress ||
@@ -228,7 +233,9 @@ const native = describe.skipIf(!databaseUrl)(
         onnotice: () => {},
       } as const;
       admin = postgres(url.toString(), { ...connectOptions, max: 1 });
-      const [identity] = await admin`
+      if (canonicalTarget) await canonicalTarget.attest(admin);
+      else {
+        const [identity] = await admin`
         select current_database() as database_name,
                session_user as session_user,
                current_user as current_user,
@@ -240,27 +247,27 @@ const native = describe.skipIf(!databaseUrl)(
                pg_postmaster_start_time()::text as postmaster_start
         from pg_database d where d.datname=current_database()
       `;
-      if (
-        identity?.database_name !== url.pathname.slice(1) ||
-        identity.session_user !== decodeURIComponent(url.username) ||
-        identity.current_user !== decodeURIComponent(url.username) ||
-        identity.database_owner !== decodeURIComponent(url.username) ||
-        (currentTarget &&
-          (identity.database_oid !== "126576" ||
-            identity.version_num !== 170011 ||
-            identity.server_address?.split("/")[0] !== "127.0.0.1" ||
-            identity.server_port !== 55484)) ||
-        (!currentTarget &&
-          (identity.database_oid !== expectedOid ||
-            identity.version_num !== 180006 ||
-            identity.server_address !== expectedAddress ||
-            identity.server_port !== expectedPort ||
-            identity.postmaster_start !== expectedPostmasterStart))
-      )
-        throw new Error(
-          `Identity provenance target identity changed: ${JSON.stringify(identity)}`,
-        );
-
+        if (
+          identity?.database_name !== url.pathname.slice(1) ||
+          identity.session_user !== decodeURIComponent(url.username) ||
+          identity.current_user !== decodeURIComponent(url.username) ||
+          identity.database_owner !== decodeURIComponent(url.username) ||
+          (currentTarget &&
+            (identity.database_oid !== "126576" ||
+              identity.version_num !== 170011 ||
+              identity.server_address?.split("/")[0] !== "127.0.0.1" ||
+              identity.server_port !== 55484)) ||
+          (!currentTarget &&
+            (identity.database_oid !== expectedOid ||
+              identity.version_num !== 180006 ||
+              identity.server_address !== expectedAddress ||
+              identity.server_port !== expectedPort ||
+              identity.postmaster_start !== expectedPostmasterStart))
+        )
+          throw new Error(
+            `Identity provenance target identity changed: ${JSON.stringify(identity)}`,
+          );
+      }
       await admin.unsafe(`create schema "${schemaName}"`);
       schemaCreated = true;
       const connection = (applicationName: string) =>

@@ -116,6 +116,9 @@ const ruleSchema = z
 
 export type IdempotentCommand = CommandContext & { expectedRevision: number };
 
+// Keep diagnostics out of JSON responses and stored receipts.
+export const brandMutationDetails = Symbol("brand.mutationDetails");
+
 export class BrandService {
   constructor(
     private readonly repository: BrandRepository,
@@ -156,18 +159,26 @@ export class BrandService {
       }
     }
     const provenance: Provenance = { source: "user", actorId: command.actorId };
-    return this.repository.mutate({
+    let corrections = 0;
+    const receipt = await this.repository.mutate({
       ...command,
       operation: "profile.patch",
       payload: patch,
       execute: (profile) => {
         const currentName = profile.fields.name?.value ?? null;
         const fields = { ...profile.fields };
+        corrections = 0;
         for (const field of brandFieldKeys)
           if (field in patch) {
             const value = patch[field];
             if (typeof value !== "string" || value === "") delete fields[field];
             else fields[field] = { value: value.trim(), provenance };
+            const previous = profile.fields[field];
+            if (
+              previous?.provenance.source === "extraction" &&
+              previous.value !== fields[field]?.value
+            )
+              corrections++;
           }
         const next: BrandProfile = { ...profile, fields };
         if ("website" in patch)
@@ -189,6 +200,10 @@ export class BrandService {
         return { profile: next, result: null };
       },
     });
+    return {
+      ...receipt,
+      [brandMutationDetails]: { correctionCount: corrections },
+    };
   }
 
   addRule(command: IdempotentCommand & { rule: unknown }) {
@@ -437,6 +452,9 @@ export class BrandService {
       result: committed.result,
       committedRevision: committed.revision,
       replayed: committed.replayed,
+      [brandMutationDetails]: {
+        associated: Boolean(product.photos?.length || product.demo),
+      },
     };
   }
 
