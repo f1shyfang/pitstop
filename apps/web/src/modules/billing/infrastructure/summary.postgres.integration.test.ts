@@ -31,6 +31,13 @@ if (canonicalUrl !== undefined) {
 }
 const connectionString =
   canonicalUrl ?? process.env.BILLING_SUMMARY_TEST_DATABASE_URL;
+
+if (process.env.BILLING_SUMMARY_NATIVE_REQUIRED === "1" && !connectionString) {
+  throw new Error(
+    "BLOCKED: Set BILLING_SUMMARY_TEST_DATABASE_URL or BILLING_SUMMARY_CANONICAL_URL to run the native Billing summary tests.",
+  );
+}
+
 const TEST_DATABASE = "slowlane_test_summary_20261026";
 type NativeSummaryData = {
   availability?: { state: string; reason?: string };

@@ -320,7 +320,7 @@ const pinnedInputHashes: Record<string, string> = {
   "package.json":
     "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
-    "875c410373fe5bf7529c8a33c27fb6c5a0feb3afedaf144c7deaccca28b10d43",
+    "9001f4b7851f865b012f46a80737c5f4bbfb50934e9ebb5684a2b071473e5ba5",
   "apps/web/src/modules/identity/application/preferences.ts":
     "70772f83c1fb1d9c926a0d53b3a2da24a8d2414b7f51c202e560ba8972aaa719",
   "apps/web/src/modules/identity/application/core.ts":
