@@ -98,6 +98,23 @@ The runner copies current tracked and non-ignored untracked files into temporary
 
 All GitHub Actions workflows run only on manual `workflow_dispatch`; no pull request or push triggers them. The local runner is the pre-merge check, and a maintainer can dispatch a workflow from the Actions tab or with `gh workflow run` when hosted confirmation is wanted. Actions and the runner share scripts in `tools/ci/` and the existing schema parity script. Local checks test the working tree. GitHub checks the PR head for Brand and the proposed merge for the standard and social workflows. Fetch and reconcile current `origin/main` before relying on results from an older branch. Hosted checks also verify GitHub event metadata. The manual public website acceptance and worker release stay outside the local runner.
 
+#### Reproducing the default check in Codex Cloud
+
+The [Pro VM specification](https://learn.chatgpt.com/docs/environments/cloud-environments#vm-specifications) is 4 vCPUs, 16 GiB memory and 32 GiB disk. Check actual free space and Docker access in the environment. With a 2 GiB installed tree, allow about 8 GiB of scratch space for the snapshot and three concurrent copies, plus space for the checkout, package store, build output and Docker. File sizes can vary with Git LFS hydration.
+
+Use the pinned tools above. Warm the Corepack and pnpm caches and make the PostgreSQL image available during setup if network access will be restricted. Run from the checkout root.
+
+```sh
+node --version && pnpm --version
+df -h . "${TMPDIR:-/tmp}"
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+docker info --format '{{.OSType}}'
+docker image inspect pgvector/pgvector:0.8.7-pg18-bookworm --format '{{.Id}}'
+./tools/ci/pr.sh
+```
+
+Confirm a local Unix socket and Linux host networking. The web preflight checks loopback from the test process. If Docker or host networking is unavailable, record the block and run `./tools/ci/pr.sh --fast` for the Docker-free subset. For `--all`, also prepare `pgvector/pgvector:pg16`, the native tools and Buildx inputs above.
+
 ### Individual checks
 
 ```sh

@@ -763,6 +763,60 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     }
   });
 
+  it("checks Corepack's native pnpm against the package, path, version and byte pins", async () => {
+    const root = mkdtempSync(join(tmpdir(), "identity-corepack-"));
+    try {
+      const version = "12.14.0";
+      const directory = join(root, "v1", "pnpm", version);
+      mkdirSync(directory, { recursive: true });
+      const binary =
+        process.platform === "win32" ? "pnpm-native.exe" : "pnpm-native";
+      const path = join(directory, binary);
+      const manifest = {
+        name: "pnpm",
+        version,
+        bin: { pnpm: "pnpm" },
+        optionalDependencies: {
+          [`@pnpm/exe.${process.platform}-${process.arch}`]: version,
+        },
+      };
+      writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
+      writeFileSync(path, "pinned bytes");
+      const tool = {
+        path,
+        realPath: realpathSync(path),
+        version,
+        sha256: fixtureSha256(readFileSync(path)),
+      };
+      await verifyPnpmTool(tool);
+      expect(matchesPnpmPackageLayout(join(root, binary), manifest)).toBe(
+        false,
+      );
+      expect(
+        matchesPnpmPackageLayout(path, { ...manifest, name: "other" }),
+      ).toBe(false);
+      expect(
+        matchesPnpmPackageLayout(path, { ...manifest, version: "0.0.0" }),
+      ).toBe(false);
+      expect(
+        matchesPnpmPackageLayout(path, {
+          ...manifest,
+          optionalDependencies: {},
+        }),
+      ).toBe(false);
+      await expect(
+        verifyPnpmTool({ ...tool, version: "0.0.0" }),
+      ).rejects.toThrow(/root tool authority/);
+      await expect(verifyPnpmTool({ ...tool, realPath: root })).rejects.toThrow(
+        /root tool authority/,
+      );
+      writeFileSync(path, "replacement bytes");
+      await expect(verifyPnpmTool(tool)).rejects.toThrow(/root tool authority/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("pins the actual bytes of every canonical identity migration", async () => {
     for (const migration of MIGRATIONS) {
       const bytes = await readFile(
@@ -1069,6 +1123,8 @@ function assertServerIdentity(
 type PnpmPackageManifest = {
   name?: string;
   version?: string;
+  bin?: { pnpm?: string };
+  optionalDependencies?: Record<string, string>;
   os?: string[];
   cpu?: string[];
   libc?: string[];
@@ -1080,12 +1136,26 @@ function matchesPnpmPackageLayout(
   manifest: PnpmPackageManifest,
 ): boolean {
   const normalized = executablePath.replaceAll("\\", "/");
-  if (manifest.name === "pnpm")
+  if (manifest.name === "pnpm") {
+    // Corepack runs bin/pnpm.mjs, which places the native executable next
+    // to the wrapper manifest in the versioned cache. Pin that executable.
+    const binary =
+      process.platform === "win32" ? "pnpm-native.exe" : "pnpm-native";
+    const target = `@pnpm/exe.${process.platform}-${process.arch}`;
+    const version = manifest.version;
+    if (version && normalized.endsWith(`/v1/pnpm/${version}/${binary}`))
+      return (
+        manifest.bin?.pnpm === "pnpm" &&
+        (manifest.optionalDependencies?.[target] === version ||
+          (process.platform === "linux" &&
+            manifest.optionalDependencies?.[`${target}-musl`] === version))
+      );
     return (
       normalized.endsWith("/pnpm/bin/pnpm.cjs") ||
       normalized.endsWith("/pnpm/pnpm") ||
       normalized.endsWith("/pnpm/pnpm.exe")
     );
+  }
   if (
     process.platform === "linux" &&
     (manifest.libc?.length !== 1 ||
@@ -1440,7 +1510,14 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
     fixtureSha256(await readFile(actualNodePath)) !== nodeTool.sha256
   )
     throw new Error("Node executable does not match root tool authority.");
-  const pnpmTool = authority.pins.tools.pnpm;
+  await verifyPnpmTool(authority.pins.tools.pnpm);
+  profileStage("tools", toolsStarted);
+  return repositoryRoot;
+}
+
+async function verifyPnpmTool(
+  pnpmTool: NativeAuthority["pins"]["tools"]["pnpm"],
+): Promise<void> {
   const actualPnpmPath = await realpath(pnpmTool.path);
   const pnpmPackage = JSON.parse(
     await readFile(pnpmPackageManifestPath(actualPnpmPath), "utf8"),
@@ -1452,8 +1529,6 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
     fixtureSha256(await readFile(actualPnpmPath)) !== pnpmTool.sha256
   )
     throw new Error("pnpm executable does not match root tool authority.");
-  profileStage("tools", toolsStarted);
-  return repositoryRoot;
 }
 
 const native = describe.skipIf(envAuthority.kind === "absent")(
