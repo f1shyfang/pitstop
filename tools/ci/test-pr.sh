@@ -31,10 +31,11 @@ cat > "$fixture/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 case "$1" in
   context)
-    case ${DOCKER_CONTEXT:-} in
+    case ${!#} in
       selected) echo unix:///tmp/selected.sock ;;
       remote) echo tcp://example.invalid:2376 ;;
-      *) echo unix:///tmp/test.sock ;;
+      default|--) echo "${DOCKER_HOST:-unix:///tmp/test.sock}" ;;
+      *) exit 1 ;;
     esac ;;
   info) [[ ! -f no-docker ]] ;;
   inspect) exit 17 ;;
@@ -79,6 +80,10 @@ check_jobs 'install web-2' --only web-2
 if tools/ci/pr.sh --only unknown >/dev/null 2>&1; then exit 1; else test "$?" = 2; fi
 touch check-context
 DOCKER_CONTEXT=selected DOCKER_HOST=unix:///tmp/other.sock check_jobs 'install web-2' --only web-2
+DOCKER_CONTEXT=default DOCKER_HOST=unix:///tmp/selected.sock check_jobs 'install web-2' --only web-2
+DOCKER_HOST=unix:///tmp/selected.sock check_jobs 'install web-2' --only web-2
+if DOCKER_CONTEXT=default DOCKER_HOST=tcp://example.invalid:2376 tools/ci/pr.sh --only web-2 > "$fixture/out" 2>&1; then exit 1; fi
+grep -q '^BLOCKED web-2 ' "$fixture/out"
 if DOCKER_CONTEXT=remote tools/ci/pr.sh --only web-2 > "$fixture/out" 2>&1; then exit 1; fi
 grep -q '^BLOCKED web-2 ' "$fixture/out"
 rm check-context

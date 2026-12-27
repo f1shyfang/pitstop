@@ -76,13 +76,12 @@ require_docker() {
   if [[ $docker_status == unknown ]]; then
     docker_status=unavailable
     local endpoint
-    # A named Docker context takes precedence over DOCKER_HOST. Resolve it
-    # once, then pass only the validated socket to the jobs.
-    if [[ -n ${DOCKER_CONTEXT:-} || -z ${DOCKER_HOST:-} ]]; then
-      endpoint=$("${clean[@]}" "DOCKER_CONTEXT=${DOCKER_CONTEXT:-}" docker context inspect --format '{{.Endpoints.docker.Host}}') || return 1
-    else
-      endpoint=$DOCKER_HOST
-    fi
+    # Name the selected context explicitly. Docker derives the default
+    # context from DOCKER_HOST, while other contexts store their own endpoint.
+    local -a context=()
+    if [[ -n ${DOCKER_CONTEXT:-} ]]; then context+=("$DOCKER_CONTEXT"); fi
+    endpoint=$("${clean[@]}" "DOCKER_HOST=${DOCKER_HOST:-}" docker context inspect \
+      --format '{{.Endpoints.docker.Host}}' -- "${context[@]}") || return 1
     if [[ $endpoint != unix://* ]]; then
       echo 'Local Docker socket required for disposable services' >&2
       return 1
