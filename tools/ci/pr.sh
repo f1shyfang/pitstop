@@ -29,6 +29,11 @@ case ${1:-} in
 esac
 if (( $# > 1 )); then usage >&2; exit 2; fi
 
+# Buildx opens the CA from the worker snapshot, which has a different parent.
+if [[ -n ${CODEX_PROXY_CERT:-} && $CODEX_PROXY_CERT != /* ]]; then
+  CODEX_PROXY_CERT="$PWD/$CODEX_PROXY_CERT"
+fi
+
 # Include uncommitted work but keep dotenv files, generated output and local
 # dependencies out of the test tree. The clone supplies Git metadata for tests.
 scratch=$(mktemp -d)

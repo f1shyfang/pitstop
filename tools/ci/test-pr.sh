@@ -41,7 +41,8 @@ case "$1" in
   buildx)
     [[ $2 == build && ${!#} == . ]] || exit 1
     if [[ -f check-proxy ]]; then
-      [[ ${@: -3:1} == --secret && ${@: -2:1} == "id=proxy_ca,src=/fixture/cloud CA.crt" ]] || exit 1
+      [[ ${@: -3:1} == --secret && ${@: -2:1} == "id=proxy_ca,src=$CODEX_PROXY_CERT" ]] || exit 1
+      [[ $CODEX_PROXY_CERT == /* && $CODEX_PROXY_CERT -ef "$(dirname "$0")/../cloud CA.crt" ]] || exit 1
     else
       [[ " $* " != *" --secret "* ]] || exit 1
     fi
@@ -85,7 +86,9 @@ check_jobs "$standard"
 check_jobs "install $native" --native
 check_jobs "$standard $native worker" --all
 touch check-proxy
-CODEX_PROXY_CERT='/fixture/cloud CA.crt' check_jobs 'install worker' --only worker
+touch "$fixture/cloud CA.crt"
+CODEX_PROXY_CERT="$fixture/cloud CA.crt" check_jobs 'install worker' --only worker
+CODEX_PROXY_CERT='../cloud CA.crt' check_jobs 'install worker' --only worker
 check_jobs 'install web-2' --only web-2
 if tools/ci/pr.sh --only unknown >/dev/null 2>&1; then exit 1; else test "$?" = 2; fi
 touch check-context
