@@ -11,7 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { inspectMediaBytes } from "../../application/media-service";
+import {
+  inspectMediaBytes,
+  type MediaInspection,
+} from "../../application/media-service";
 import {
   type RenderCapability,
   RenderContractError,
@@ -25,25 +28,73 @@ import {
   renderLimits,
   renderSourceRoles,
 } from "../../domain/render-contract";
-import {
-  inspectDecodedMediaPolicy,
-  MAX_MEDIA_BYTES,
-  MAX_OUTPUT,
-  PROCESS_TIMEOUT_MS,
-} from "../media/decoded-media-policy";
+
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
+const MAX_OUTPUT = 64 * 1024;
+const PROCESS_TIMEOUT_MS = 15_000;
 
 export type LocalRenderSource = RenderResolvedSource & {
   readonly bytes: Uint8Array;
 };
 
-const formats: Record<RenderSourceMime, string> = {
-  "image/png": "png_pipe",
-  "image/jpeg": "jpeg_pipe",
-  "image/webp": "webp_pipe",
-  "video/mp4": "mov",
-  "audio/mpeg": "mp3",
-  "audio/wav": "wav",
+const formats: Record<RenderSourceMime, [demuxer: string, codecs: string]> = {
+  "image/png": ["png_pipe", "png"],
+  "image/jpeg": ["jpeg_pipe", "mjpeg"],
+  "image/webp": ["webp_pipe", "webp"],
+  "video/mp4": [
+    "mov",
+    "h264,hevc,mpeg4,mjpeg,aac,mp3,mp3float,alac,ac3,opus,vorbis",
+  ],
+  "audio/mpeg": ["mp3", "mp3,mp3float"],
+  "audio/wav": ["wav", "pcm_s16le,pcm_s24le,pcm_f32le"],
 };
+
+// Force the same local demuxer and decoder limits for inspection and composition.
+function inputOptions(mime: RenderSourceMime) {
+  const [format, codecs] = formats[mime];
+  return [
+    "-threads",
+    "1",
+    "-max_pixels",
+    "40000000",
+    "-protocol_whitelist",
+    "file",
+    "-codec_whitelist",
+    codecs,
+    "-f",
+    format,
+  ];
+}
+
+function inspectStreams(
+  stdout: string,
+  mime: RenderSourceMime,
+): MediaInspection {
+  const { streams, format } = JSON.parse(stdout) as {
+    streams: { codec_type: string; width?: number; height?: number }[];
+    format: { duration?: string };
+  };
+  const durationMs = Math.round(Number(format.duration) * 1000);
+  if (mime.startsWith("audio/")) {
+    if (streams.length !== 1 || streams[0].codec_type !== "audio")
+      invalidSource();
+    return { kind: "audio", mime, durationMs };
+  }
+  const visuals = streams.filter((stream) => stream.codec_type === "video");
+  if (
+    visuals.length !== 1 ||
+    streams.some(
+      (stream) =>
+        stream.codec_type !== "video" && stream.codec_type !== "audio",
+    )
+  )
+    invalidSource();
+  const { width, height } = visuals[0];
+  if (mime === "video/mp4")
+    return { kind: "video", mime, width, height, durationMs };
+  return { kind: "image", mime, width, height };
+}
+
 const maxAudioTracks = 2;
 const fps = 30;
 const runFile = promisify(execFile);
@@ -231,14 +282,7 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     "-filter_complex_threads",
     "1",
     ...inputs.flatMap(({ mime }, index) => [
-      "-threads",
-      "1",
-      "-max_pixels",
-      "40000000",
-      "-protocol_whitelist",
-      "file",
-      "-f",
-      formats[mime],
+      ...inputOptions(mime),
       "-i",
       `/input/s${index}`,
     ]),
@@ -360,7 +404,7 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
     await mkdir(inputDir);
     await mkdir(outputDir);
     const options = { mode: 0o600, flag: "wx" };
-    for (const [index, { bytes, byteLength, mime }] of job.inputs.entries()) {
+    for (const [index, { bytes, mime }] of job.inputs.entries()) {
       const path = join(inputDir, `s${index}`);
       await writeFile(path, bytes, options);
       // Reuse the upload signature and dimension checks. Only audio uses
@@ -371,40 +415,49 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
       await inspectMediaBytes(bytes, context, {
         async inspect(_, detected) {
           if (detected !== mime) invalidSource();
-          if (mime.startsWith("image/")) {
-            // Probe dimensions before scaling. The encoder performs the full
-            // image decode with the same forced demuxer and fatal errors.
-            const { stdout } = await run(
-              "ffprobe",
-              [
-                "-v",
-                "error",
-                "-protocol_whitelist",
-                "file",
-                "-f",
-                formats[mime],
-                "-show_entries",
-                "stream=width,height",
-                "-of",
-                "csv=p=0",
-                "/input/media",
-              ],
-              path,
-            );
-            const [width, height] = stdout.trim().split(",").map(Number);
-            return { kind: "image", mime, width, height };
-          }
-          return inspectDecodedMediaPolicy(
-            byteLength,
-            mime,
-            (program, args) => {
-              if (program !== "ffprobe" && program !== "ffmpeg")
-                invalidSource();
-              return run(program, args, path);
-            },
+          const { stdout } = await run(
+            "ffprobe",
+            [
+              "-v",
+              "error",
+              ...inputOptions(mime),
+              "-show_entries",
+              "stream=codec_type,width,height:format=duration",
+              "-of",
+              "json",
+              "/input/media",
+            ],
+            path,
           );
+          return inspectStreams(stdout, mime);
         },
       });
+      // Reject truncated or empty streams even if the damaged portion is
+      // outside the visible span or the layer would be covered by another.
+      await run(
+        "ffmpeg",
+        [
+          "-nostdin",
+          "-v",
+          "error",
+          "-xerror",
+          "-abort_on",
+          "empty_output_stream",
+          ...inputOptions(mime),
+          "-i",
+          "/input/media",
+          "-map",
+          mime.startsWith("audio/") ? "0:a:0" : "0:v:0",
+          "-threads",
+          "1",
+          "-filter_threads",
+          "1",
+          "-f",
+          "null",
+          "-",
+        ],
+        path,
+      );
     }
     for (const [index, text] of job.captions.entries()) {
       await writeFile(join(inputDir, `c${index}`), text, options);
