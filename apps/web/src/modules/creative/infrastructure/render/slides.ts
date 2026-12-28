@@ -213,12 +213,22 @@ function slidesOf(
  * it pins. That has to happen on the request as sent: the rebuild below indexes
  * one entry per asset, so a second pin of the same asset would vanish and a
  * conflicting revision selection would silently become the one kept here.
+ *
+ * Validate entries before indexing the originals by their lowercase IDs.
  */
 function assertUniqueSources(sources: readonly RenderSourceInput[]): void {
-  if (!Array.isArray(sources)) return; // The rebuild rejects a foreign shape.
+  if (!Array.isArray(sources)) {
+    fail("INVALID_SOURCE", "Render sources must be a list.");
+  }
   const seen = new Set<string>();
   for (const source of sources) {
-    if (!source || typeof source.assetId !== "string") continue;
+    if (
+      !source ||
+      typeof source !== "object" ||
+      typeof source.assetId !== "string"
+    ) {
+      fail("INVALID_SOURCE", "Every render source requires an asset ID.");
+    }
     const assetId = source.assetId.toLowerCase();
     if (seen.has(assetId)) {
       fail("DUPLICATE_SOURCE", "Duplicate render sources are not allowed.");
@@ -234,17 +244,12 @@ function assertUniqueSources(sources: readonly RenderSourceInput[]): void {
  */
 function orderedSources(input: RenderInput, slides: readonly SlideshowSlide[]) {
   const sources = input.sources;
-  if (!Array.isArray(sources)) {
-    fail("INVALID_SOURCE", "Render sources must be a list.");
-  }
-  if (!sources.some((source) => source?.role === slideRole)) {
+  if (!sources.some((source) => source.role === slideRole)) {
     fail("MISSING_LAYER", "The slideshow set is missing its scene layer.");
   }
   const byAsset = new Map<string, RenderSourceInput>();
   for (const source of sources) {
-    if (source && typeof source.assetId === "string") {
-      byAsset.set(source.assetId.toLowerCase(), source);
-    }
+    byAsset.set(source.assetId.toLowerCase(), source);
   }
   const ordered: RenderSourceInput[] = [];
   for (const slide of slides) {
@@ -552,10 +557,10 @@ export async function renderFormat(
   }
   assertCatalogEntry();
   assertUniqueSources(input.sources);
-  const capability = capabilityOf(port);
   const slides = slidesOf(selection, input.durationMs);
   const boundaries = slideTimings(slides);
   const selected = orderedSources(input, slides);
+  const capability = capabilityOf(port);
   const captions = alignedCaptions(input.captions, boundaries);
   const plan: SlideshowPlan = {
     capability,
