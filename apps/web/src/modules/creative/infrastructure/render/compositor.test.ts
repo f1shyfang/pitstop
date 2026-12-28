@@ -11,7 +11,11 @@ import {
   type RenderSourceRole,
   render,
 } from "../../domain/render-contract";
-import { createLocalRenderPort, type LocalRenderSource } from "./compositor";
+import {
+  createLocalRenderPort,
+  type LocalRenderSource,
+  type LocalScene,
+} from "./compositor";
 
 const capabilities: RenderCapability[] = [
   { formatKey: "still", compositionKey: "single", mime: "image/png" },
@@ -121,6 +125,133 @@ describe("bounded local render port", () => {
     const remaining = await readdir(scratch);
     await rm(scratch, { recursive: true, force: true });
     expect(remaining).toEqual([]);
+  });
+
+  it("renders a literal text card without turning it into a movie", async () => {
+    const sources = [image(1, "black")];
+    const card = {
+      formatKey: "wall-of-text",
+      compositionKey: "wall-of-text:text-raster",
+      mime: "image/png",
+    } as const;
+    const port = createLocalRenderPort({ capabilities: [card], sources });
+    const draw = async (prompt: string) => {
+      const out = await render(
+        { ...input(sources, 0), formatKey: card.formatKey, prompt },
+        port,
+      );
+      expect(out.mime).toBe("image/png");
+      return ffmpeg(
+        ["-i", "pipe:0", "-pix_fmt", "gray", "-f", "rawvideo"],
+        out.bytes,
+      );
+    };
+    const pixels = await draw("%{bogus}':;[v0],\\$\nSecond line");
+    expect(pixels.length).toBe(720 * 1280);
+    expect(pixels.some((value) => value > 200)).toBe(true);
+    expect(pixels.equals(await draw("Changed prompt"))).toBe(false);
+    await expect(draw("unsafe\0text")).rejects.toMatchObject({
+      code: "INVALID_PROMPT",
+    });
+  });
+
+  async function composite(
+    settings: Partial<
+      Pick<LocalScene, "placement" | "visibleSpans" | "fadeOutMs">
+    >[],
+  ) {
+    const sources = [image(1, "red"), image(2, "blue")].slice(
+      0,
+      settings.length,
+    );
+    const port = createLocalRenderPort({ capabilities, sources });
+    const layers: LocalScene[] = sources.map(
+      ({ bytes: _, ...source }, layer) => ({
+        kind: "scene",
+        layer,
+        source,
+        timing: { startMs: 0, endMs: 1000 },
+        ...settings[layer],
+      }),
+    );
+    const out = await port.compose({
+      formatKey: "clip",
+      compositionKey: "timed",
+      mime: "video/mp4",
+      durationMs: 1000,
+      prompt: "layout",
+      layers,
+      audio: [],
+    });
+    return frames(out.bytes);
+  }
+
+  it("keeps both opaque speakers visible and the corner inset off the demo center", async () => {
+    const split = await composite([
+      { placement: "left" },
+      { placement: "right" },
+    ]);
+    const at = (rgb: Buffer, x: number, y: number) => {
+      const off = (y * 8 + x) * 3;
+      return [rgb[off], rgb[off + 2]];
+    };
+    const [left, right] = [at(split, 1, 4), at(split, 6, 4)];
+    expect(left[0]).toBeGreaterThan(210);
+    expect(right[1]).toBeGreaterThan(210);
+    const corner = await composite([{}, { placement: "bottom-right" }]);
+    expect(at(corner, 3, 5)[0]).toBeGreaterThan(210);
+    expect(at(corner, 6, 5)[1]).toBeGreaterThan(180);
+  });
+
+  it("switches back to each speaker across four timed turns", async () => {
+    const rgb = await composite([
+      {
+        visibleSpans: [
+          { startMs: 0, endMs: 250 },
+          { startMs: 500, endMs: 750 },
+        ],
+      },
+      {
+        visibleSpans: [
+          { startMs: 250, endMs: 500 },
+          { startMs: 750, endMs: 1000 },
+        ],
+      },
+    ]);
+    expect([7, 8, 14, 15, 22, 23].map((frame) => pixel(rgb, frame))).toEqual([
+      red,
+      blue,
+      blue,
+      red,
+      red,
+      blue,
+    ]);
+  });
+
+  it("fades a held frame over its outgoing transition", async () => {
+    const rgb = await composite([{ fadeOutMs: 400 }]);
+    const channel = (n: number) => rgb[(n * 64 + 36) * 3];
+    expect(channel(17)).toBeGreaterThan(220);
+    expect(channel(24)).toBeLessThan(170);
+    expect(channel(24)).toBeGreaterThan(80);
+    expect(channel(29)).toBeLessThan(45);
+  });
+
+  it("rejects unsupported layout instructions before starting the encoder", async () => {
+    for (const invalid of [
+      { placement: "other" as "left" },
+      { fadeOutMs: 1001 },
+      {
+        visibleSpans: [
+          { startMs: 50, endMs: 90 },
+          { startMs: 60, endMs: 100 },
+        ],
+      },
+    ]) {
+      await expect(composite([invalid])).rejects.toMatchObject({
+        name: "RenderContractError",
+      });
+    }
   });
 
   it("owns the pinned bytes and outputs a single decoded PNG", async () => {
