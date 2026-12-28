@@ -1918,6 +1918,18 @@ describe("local render generation runner", () => {
       resolve,
       compose,
     };
+    const bind = vi.fn(
+      (_budget: {
+        timeoutMs: number;
+        deadlineAt: number;
+        signal: AbortSignal;
+      }) => ({
+        port,
+        plan: options.plan ?? [
+          { beat: "card", assetId: sceneAsset.first, version: 2 },
+        ],
+      }),
+    );
     const prepare = vi.fn(
       async (_input: {
         job: GenerationJob;
@@ -1928,11 +1940,8 @@ describe("local render generation runner", () => {
         return {
           model: "local-render",
           modelVersion: "render-v1",
-          port,
           input: renderInput,
-          plan: options.plan ?? [
-            { beat: "card", assetId: sceneAsset.first, version: 2 },
-          ],
+          bind,
         };
       },
     );
@@ -2010,7 +2019,14 @@ describe("local render generation runner", () => {
     });
     const verifyAndStore = vi.spyOn(materializer, "verifyAndStore");
     const rescheduleWork = vi.fn(async () => {});
+    const findEvidence = vi.fn(async () => {
+      const receipt = recordEvidence.mock.calls.find(
+        ([item]) => item.receiptType === "output_put_confirmed",
+      )?.[0];
+      return receipt ?? null;
+    });
     const repository = {
+      findEvidence,
       getDueWork: vi.fn(
         async () =>
           options.work ?? [
@@ -2033,6 +2049,7 @@ describe("local render generation runner", () => {
       }),
       recordMaterializationIntent: vi.fn(
         async ({ intent }: { intent: Record<string, unknown> }) => {
+          job.executionState = "materializing";
           job.materializationIntents = { "0": intent };
           events.push("intent");
         },
@@ -2087,6 +2104,8 @@ describe("local render generation runner", () => {
     });
     return {
       runner,
+      bind,
+      findEvidence,
       job,
       bytes,
       events,
@@ -2212,6 +2231,100 @@ describe("local render generation runner", () => {
     );
     expect(f.resolve).not.toHaveBeenCalled();
     expect(f.providerFor).not.toHaveBeenCalled();
+  });
+
+  it("recovers a confirmed receipt when the lease is lost before the stored version reaches the job", async () => {
+    const f = fixture();
+    vi.mocked(f.repository.recordMaterializedOutput).mockRejectedValueOnce(
+      new GenerationLeaseLostError(),
+    );
+    await expect(f.runner.runBatch()).rejects.toBeInstanceOf(
+      GenerationLeaseLostError,
+    );
+    const intent = f.job.materializationIntents?.["0"];
+    expect(intent?.objectVersion).toBeUndefined();
+    f.job.claimFence++;
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+    expect(f.findEvidence).toHaveBeenCalledWith({
+      workspaceId,
+      jobId,
+      leaseToken: "lease-2",
+      claimFence: 4,
+      receiptType: "output_put_confirmed",
+      attemptKey: intent?.writeAttemptKey,
+    });
+    expect(f.job.resultManifest).toMatchObject({
+      objects: [{ objectVersion: "storage-v1" }],
+    });
+    expect(f.compose).toHaveBeenCalledOnce();
+    expect(f.put).toHaveBeenCalledOnce();
+    expect(f.recordEvidence).toHaveBeenCalledTimes(4);
+  });
+
+  it("refuses a confirmed receipt for different bytes", async () => {
+    const f = fixture();
+    vi.mocked(f.repository.recordMaterializedOutput).mockRejectedValueOnce(
+      new GenerationLeaseLostError(),
+    );
+    await expect(f.runner.runBatch()).rejects.toBeInstanceOf(
+      GenerationLeaseLostError,
+    );
+    const intent = f.job.materializationIntents?.["0"];
+    if (!intent) throw new Error("Expected stored intent");
+    intent.checksumSha256 = "a".repeat(64);
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    expect(f.markVerifiedAndQueueCapture).not.toHaveBeenCalled();
+    expect(f.put).toHaveBeenCalledOnce();
+    expect(f.compose).toHaveBeenCalledOnce();
+  });
+
+  it("defers a late batch item before dispatch and runs it on the next claim", async () => {
+    const work: GenerationWorkItem[] = [
+      { id: "first", workspaceId, jobId: variantId, kind: "capture" },
+      { id: "render", workspaceId, jobId, kind: "dispatch" },
+    ];
+    const f = fixture({ work });
+    const clock = vi.spyOn(Date, "now");
+    const start = Date.now();
+    try {
+      if (!f.repository.getClaimedJob) throw new Error("Expected claim lookup");
+      vi.mocked(f.repository.getClaimedJob).mockResolvedValueOnce({
+        ...f.job,
+        id: variantId,
+        executionState: "output_verified",
+      });
+      f.capture.mockImplementationOnce(async () => {
+        clock.mockReturnValue(start + 24_000);
+      });
+      await expect(f.runner.runBatch()).resolves.toEqual({
+        claimed: 2,
+        completed: 1,
+      });
+      expect(f.job.executionState).toBe("queued");
+      expect(f.recordEvidence).not.toHaveBeenCalled();
+      expect(f.bind).not.toHaveBeenCalled();
+      expect(f.rescheduleWork).toHaveBeenCalledOnce();
+      work.shift();
+      await expect(f.runner.runBatch()).resolves.toEqual({
+        claimed: 1,
+        completed: 1,
+      });
+      expect(f.bind).toHaveBeenCalledExactlyOnceWith({
+        timeoutMs: 15_000,
+        deadlineAt: start + 39_000,
+        signal: expect.any(AbortSignal),
+      });
+      expect(f.compose).toHaveBeenCalledOnce();
+      expect(f.put).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("recovers a confirmed put after losing the lease before capture was queued", async () => {

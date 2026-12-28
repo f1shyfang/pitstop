@@ -215,9 +215,14 @@ export interface GenerationCapabilityPort {
 export type GenerationRenderTarget = Readonly<{
   model: string;
   modelVersion: string;
-  port: RenderPort;
   input: RenderInput;
-  plan?: unknown;
+  /** Bind every resolver, effect and encoder to this deadline. An adapter
+   * that cannot honor cancellation must remain disabled. */
+  bind(budget: {
+    timeoutMs: number;
+    deadlineAt: number;
+    signal: AbortSignal;
+  }): { port: RenderPort; plan?: unknown };
 }>;
 
 export interface GenerationRenderPort {
@@ -352,7 +357,10 @@ export interface GenerationRepository {
     jobId: string;
     leaseToken: string;
     claimFence: number;
-    receiptType: "output_delete_intent" | "output_delete_confirmed";
+    receiptType:
+      | "output_delete_intent"
+      | "output_delete_confirmed"
+      | "output_put_confirmed";
     attemptKey: string;
   }): Promise<{
     id: string;
@@ -1702,7 +1710,18 @@ function renderPins(snapshot: GenerationJob["inputSnapshot"]) {
     versions.get(pin.assetId.toLowerCase()) === pin.version;
 }
 
+// Reserve a full encoder window plus time for probing, storage and receipts.
+// remainingProviderBudget already subtracts the last two seconds of the lease.
+const renderWindowMs = 15_000;
+const persistWindowMs = 6_000;
 const localRenderId = "local-render";
+function requireRenderWindow(remaining: () => number) {
+  if (remaining() < renderWindowMs + persistWindowMs)
+    throw new GenerationUnavailableError(
+      "Defer local composition to a fresh batch.",
+    );
+}
+
 const localHandle = (jobId: string) => `https://local-render.invalid/${jobId}`;
 
 /** A single-use, in-process artifact provider. The opaque URL is only a
@@ -1722,20 +1741,6 @@ function localRenderProvider(
   const handle = localHandle(responseId);
   let artifact: RenderOutput | undefined;
   let submitted = false;
-  const port: RenderPort = {
-    capabilities: () => target.port.capabilities(),
-    effects: target.port.effects,
-    resolve(source) {
-      // Also cover auxiliary pins supplied by the authorized plan.
-      if (!authorized(source))
-        throw new RenderContractError(
-          "INVALID_SOURCE",
-          "Source was not pinned in the approved request.",
-        );
-      return target.port.resolve(source);
-    },
-    compose: (timeline) => target.port.compose(timeline),
-  };
   const unavailable = async (): Promise<never> => {
     throw new GenerationUnavailableError(
       "A local render cannot be resubmitted.",
@@ -1745,12 +1750,46 @@ function localRenderProvider(
     id: localRenderId,
     capabilities: () => [],
     preflight: () => ({ ok: true, modelVersion: target.modelVersion }),
-    async submit() {
+    async submit({ timeoutMs = 0 }) {
       if (submitted) return unavailable();
       submitted = true;
       let errorCode: string | undefined;
       try {
-        artifact = await entry.render(target.input, port, target.plan);
+        const budget = Math.min(
+          renderWindowMs,
+          timeoutMs - (persistWindowMs - 2000),
+        );
+        if (budget < 1000)
+          throw new RenderContractError(
+            "MISSING_CAPABILITY",
+            "Render deadline expired before execution.",
+          );
+        const signal = AbortSignal.timeout(budget);
+        const bound = target.bind({
+          timeoutMs: budget,
+          deadlineAt: Date.now() + budget,
+          signal,
+        });
+        const port: RenderPort = {
+          capabilities: () => bound.port.capabilities(),
+          effects: bound.port.effects,
+          resolve(source) {
+            signal.throwIfAborted();
+            // Also cover auxiliary pins supplied by the authorized plan.
+            if (!authorized(source))
+              throw new RenderContractError(
+                "INVALID_SOURCE",
+                "Source was not pinned in the approved request.",
+              );
+            return bound.port.resolve(source);
+          },
+          compose(timeline) {
+            signal.throwIfAborted();
+            return bound.port.compose(timeline);
+          },
+        };
+
+        artifact = await entry.render(target.input, port, bound.plan);
       } catch (error) {
         if (!(error instanceof RenderContractError)) throw error;
         errorCode = error.code;
@@ -2276,6 +2315,64 @@ export function createGenerationRunner(dependencies: {
           dependencies.terminalSettlement &&
           job.providerKey === localRenderId &&
           job.providerExternalId === job.id &&
+          job.executionState === "materializing" &&
+          typeof prior?.writeAttemptKey === "string" &&
+          !prior.objectVersion &&
+          !prior.cleanupState
+        ) {
+          // A confirmed receipt commits before recordStored updates the job.
+          // Recover only this exact attempt, under the reclaiming lease.
+          const receipt = await dependencies.repository.findEvidence?.({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            leaseToken: token,
+            claimFence: job.claimFence,
+            receiptType: "output_put_confirmed",
+            attemptKey: prior.writeAttemptKey,
+          });
+          if (receipt) {
+            const proof = receipt.payload;
+            if (
+              !receipt.objectKey ||
+              !receipt.objectVersion ||
+              receipt.objectKey !== prior.objectKey ||
+              receipt.objectVersion !== proof.objectVersion ||
+              proof.jobId !== job.id ||
+              proof.workspaceId !== job.workspaceId ||
+              proof.actorId !== job.actorId ||
+              proof.inputHash !== job.inputHash ||
+              proof.operation !== job.operation ||
+              !prior.putIntentReceiptId ||
+              proof.intentReceiptId !== prior.putIntentReceiptId ||
+              ![
+                "writeAttemptKey",
+                "objectKey",
+                "assetId",
+                "checksumSha256",
+                "byteSize",
+                "mime",
+                "width",
+                "height",
+                "durationMs",
+              ].every((key) => proof[key] === prior[key])
+            )
+              throw new GenerationUnavailableError(
+                "Stored render evidence does not match its intent.",
+              );
+            await dependencies.repository.recordMaterializedOutput({
+              jobId: job.id,
+              leaseToken: token,
+              index: 0,
+              objectKey: receipt.objectKey,
+              objectVersion: receipt.objectVersion,
+            });
+            prior.objectVersion = receipt.objectVersion;
+          }
+        }
+        if (
+          dependencies.terminalSettlement &&
+          job.providerKey === localRenderId &&
+          job.providerExternalId === job.id &&
           job.outputQuotaReservationId &&
           job.outputQuotaKey &&
           typeof prior?.writeAttemptKey === "string" &&
@@ -2341,6 +2438,7 @@ export function createGenerationRunner(dependencies: {
         await failBeforeDispatch("RENDER_UNAVAILABLE");
         return;
       }
+      if (local) requireRenderWindow(remaining);
       const hasBrandMedia = snapshotHasBrandMedia(job.inputSnapshot);
       let referenceImageJob = false;
       if (firstSubmission && job.runnerAuthority === "reconciliation") {
@@ -2502,6 +2600,9 @@ export function createGenerationRunner(dependencies: {
           return;
         }
       }
+      // Preparation and authorization may have consumed the batch budget.
+      // Rescheduling here keeps the job queued, with no dispatch receipt.
+      if (local) requireRenderWindow(remaining);
       if (firstSubmission && dependencies.terminalSettlement) {
         await appendEvidence({
           receiptType: "dispatch_intent",
