@@ -304,6 +304,22 @@ function assertCueTakes(
   }
 }
 
+/**
+ * The domain contract reads cue timing and text when it builds the timeline,
+ * which happens after every pin has been resolved. The render therefore gives
+ * it its own copy of each cue, so a caller that still holds the array cannot
+ * edit a validated cue between validation and composition.
+ */
+function snapshotCaptions(
+  captions: readonly RenderCaptionInput[],
+): readonly RenderCaptionInput[] {
+  return captions.map((caption) =>
+    caption && typeof caption === "object"
+      ? { startMs: caption.startMs, endMs: caption.endMs, text: caption.text }
+      : caption,
+  );
+}
+
 type PlacedSource = Readonly<{ slot: Slot; pin: RenderSourceInput }>;
 
 type PlannedRequest = Readonly<{
@@ -558,7 +574,10 @@ export async function renderFormat(
 ): Promise<RenderOutput> {
   const plan = planFor(input.formatKey);
   assertCatalogPlan(plan);
-  const captions = input.captions;
+  const requested = input.captions;
+  const captions = Array.isArray(requested)
+    ? snapshotCaptions(requested)
+    : requested;
   const captionCount = Array.isArray(captions) ? captions.length : 0;
   assertCapability(plan, port, captionCount);
   assertDuration(plan, input.durationMs);

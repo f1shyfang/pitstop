@@ -77,13 +77,15 @@ function without(key: ProductFormatKey, role: RenderSourceRole) {
   return pins(key).filter((source) => source.role !== role);
 }
 
+const script = "Talking about the first messy launch.";
+
 function request(
   key: ProductFormatKey,
   overrides: Partial<RenderInput> = {},
 ): RenderInput {
   return {
     formatKey: key,
-    prompt: "Talking about the first messy launch.",
+    prompt: script,
     durationMs: 6_000,
     sources: pins(key),
     captions: [],
@@ -213,9 +215,13 @@ describe("product format composition", () => {
     expect(recording.resolved.map(({ assetId }) => assetId)).toEqual(
       fixtures[key].map(({ assetId }) => assetId),
     );
+    expect(recording.resolved.map(({ version }) => version)).toEqual(
+      fixtures[key].map(({ version }) => version),
+    );
     expect(recording.composed).toHaveLength(1);
     const [timeline] = recording.composed;
     expect(timeline.formatKey).toBe(key);
+    expect(timeline.prompt).toBe(script);
     expect(timeline.compositionKey).toBe(plan.compositionKey);
     expect(timeline.mime).toBe("video/mp4");
     expect(
@@ -271,6 +277,49 @@ describe("product format composition", () => {
       { startMs: 2_400, endMs: 5_000 },
     ]);
     expect(recording.applied).toEqual(["caption-overlay", "scene-transition"]);
+  });
+
+  it("composes the request it validated, not later edits", async () => {
+    const captions = [{ startMs: 0, endMs: 1_000, text: "Hook." }];
+    const sources = pins("talking-head-ugc");
+    const recording = recordingPort({
+      key: "talking-head-ugc",
+      resolve: (source) => {
+        // A caller still holding the request edits it while pins resolve.
+        captions[0].text = "x".repeat(900);
+        captions[0].endMs = 5_000;
+        sources[0].version = 9;
+        return {
+          ...source,
+          mime: source.role === "voiceover" ? "audio/wav" : "video/mp4",
+          byteLength: 4096,
+        };
+      },
+    });
+
+    await renderFormat(
+      request("talking-head-ugc", { captions, sources }),
+      recording.port,
+    );
+
+    expect(recording.resolved.map(({ version }) => version)).toEqual(
+      fixtures["talking-head-ugc"].map(({ version }) => version),
+    );
+    const [timeline] = recording.composed;
+    expect(
+      timeline.layers.map((layer) =>
+        layer.kind === "caption"
+          ? { kind: layer.kind, timing: layer.timing, text: layer.text }
+          : { kind: layer.kind, timing: layer.timing },
+      ),
+    ).toEqual([
+      { kind: "scene", timing: { startMs: 0, endMs: 6_000 } },
+      {
+        kind: "caption",
+        timing: { startMs: 0, endMs: 1_000 },
+        text: "Hook.",
+      },
+    ]);
   });
 });
 
