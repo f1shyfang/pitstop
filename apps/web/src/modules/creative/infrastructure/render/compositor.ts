@@ -351,6 +351,20 @@ function wrapCard(text: string, font: string) {
   );
 }
 
+// Fit the presenter's wrapped lines in the middle 320px of a 720×1280
+// canvas. Reserve extra height for descenders, spacing and the outline.
+function noteFontSize(text: string) {
+  const lines = text.split(/\r\n?|[\n\v\f]/).length;
+  const size = Math.min(36, Math.floor((316 / lines - 1) / 1.3));
+  if (size < 9) {
+    throw new RenderContractError(
+      "INVALID_CAPTION",
+      "Too many lines on the notes card.",
+    );
+  }
+  return size;
+}
+
 function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
   const { layers, audio, durationMs, mime } = timeline;
   const still = mime === "image/png";
@@ -391,6 +405,16 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     return inputs.push(source) - 1;
   }
 
+  // `notes-green-screen` reveals its single notes card between the lead and
+  // the tail. The card is the timeline's overlay scene, so a cue wholly inside
+  // that window is prewrapped script notes.
+  const notesWindow =
+    timeline.formatKey === "notes-green-screen"
+      ? layers.find(
+          (entry) => entry.kind === "scene" && entry.source.role === "overlay",
+        )?.timing
+      : undefined;
+
   for (const [index, layer] of layers.entries()) {
     const { timing } = layer;
     if (layer.layer !== index) invalidSource();
@@ -411,10 +435,16 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
         );
       }
       // The caption is never parsed as filter syntax or a drawtext expression.
+      const notes =
+        notesWindow !== undefined &&
+        timing.startMs >= notesWindow.startMs &&
+        timing.endMs <= notesWindow.endMs;
+      const size = notes ? noteFontSize(text) : 36;
+      const y = notes ? "(h-th)/2" : "h-th-80";
       filters.push(
         `[v${index}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:` +
-          `textfile=/input/c${captions.length}:expansion=none:fontsize=36:fontcolor=white:` +
-          `borderw=2:x=(w-tw)/2:y=h-th-80:enable='${frameRange(timing)}'[v${index + 1}]`,
+          `textfile=/input/c${captions.length}:expansion=none:fontsize=${size}:fontcolor=white:` +
+          `borderw=2:x=(w-tw)/2:y=${y}:enable='${frameRange(timing)}'[v${index + 1}]`,
       );
       captions.push(text);
     } else {
