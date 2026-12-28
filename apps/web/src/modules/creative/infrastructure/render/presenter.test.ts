@@ -188,17 +188,21 @@ const examples: readonly Example[] = [
       ref(2, "scene", 7),
       ref(3, "overlay"),
       ref(4, "voiceover"),
+      ref(5, "brand"),
     ],
     captions: [
       { startMs: 0, endMs: 1_000, text: "Hook" },
       { startMs: 1_500, endMs: 3_900, text: "Demo" },
     ],
-    roles: ["scene", "scene", "overlay", "caption", "caption"],
+    roles: ["scene", "scene", "overlay", "brand", "caption", "caption"],
+    // The demo scenes play only after the hook, so the frame the viewer sees
+    // when the speaker steps aside is the demo's own first frame.
     scenes: [
-      [0, 2_000],
-      [2_000, 4_000],
+      [1_500, 2_750],
+      [2_750, 4_000],
     ],
     person: { startMs: 0, endMs: 1_500 },
+    brand: { startMs: 0, endMs: 4_000 },
     audio: [["voiceover", 0, 0, 1_500]],
     effects: ["caption-overlay", "scene-transition"],
   },
@@ -302,6 +306,65 @@ describe("presenter formats", () => {
       expect(visualLayer(timeline, "brand")?.timing).toEqual(example.brand);
     });
   }
+});
+
+describe("speaking hook demo window", () => {
+  const speaker = [
+    ref(1, "scene"),
+    ref(2, "scene", 7),
+    ref(3, "overlay"),
+    ref(4, "voiceover"),
+    ref(5, "brand"),
+  ];
+
+  it("tiles the demo scenes after the hook and keeps the rest", async () => {
+    const { port, composed } = recording();
+    await renderFormat(
+      request("speaking-hook", speaker, {
+        durationMs: 5_000,
+        captions: [{ startMs: 1_500, endMs: 4_500, text: "Demo" }],
+      }),
+      port,
+      { formatKey: "speaking-hook", hookMs: 1_500 },
+    );
+
+    const [timeline] = composed;
+    // Nothing of the demo plays behind the hook, and the demo pins tile the
+    // remaining window in order without a gap, so playback starts at the cut.
+    expect(sceneWindows(timeline)).toEqual([
+      [1_500, 3_250],
+      [3_250, 5_000],
+    ]);
+    // The speaker, the brand mark, the narration and the cues are untouched.
+    expect(visualLayer(timeline, "overlay")?.timing).toEqual({
+      startMs: 0,
+      endMs: 1_500,
+    });
+    expect(visualLayer(timeline, "brand")?.timing).toEqual({
+      startMs: 0,
+      endMs: 5_000,
+    });
+    expect(audioTracks(timeline)).toEqual([["voiceover", 0, 0, 1_500]]);
+    expect(captionCues(timeline)).toEqual([
+      { startMs: 1_500, endMs: 4_500, text: "Demo" },
+    ]);
+  });
+
+  it("starts a single demo pin at the hook cut", async () => {
+    const { port, composed } = recording();
+    const sources = [ref(1, "scene"), ref(3, "overlay"), ref(4, "voiceover")];
+    await renderFormat(
+      request("speaking-hook", sources, { durationMs: 4_000 }),
+      port,
+      { formatKey: "speaking-hook", hookMs: 1_000 },
+    );
+    expect(sceneWindows(composed[0])).toEqual([[1_000, 4_000]]);
+    expect(visualLayer(composed[0], "overlay")?.timing).toEqual({
+      startMs: 0,
+      endMs: 1_000,
+    });
+    expect(audioTracks(composed[0])).toEqual([["voiceover", 0, 0, 1_000]]);
+  });
 });
 
 describe("presenter policy rejections", () => {
@@ -873,6 +936,108 @@ describe("notes green screen script", () => {
     );
   });
 
+  it("wraps a long script note to the caption line width", async () => {
+    const note =
+      "Ship on Friday and drop the price for every new customer before the launch";
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      port,
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 1_000 },
+    );
+
+    const [cue] = captionCues(composed[0]);
+    expect(cueWindow(cue)).toEqual([1_000, 5_000]);
+    const lines = cue.text.split("\n");
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.length).toBeLessThanOrEqual(4);
+    // A caption line fits 17 wide glyphs, and these are all narrow ones.
+    for (const line of lines) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(34);
+    }
+    // Wrapping only moves the line breaks: every word still reaches the card.
+    expect(cue.text.replace(/\s+/g, " ")).toBe(note);
+  });
+
+  it("breaks a token that is wider than one caption line", async () => {
+    const note = "https://example.com/pricing/enterprise?plan=annual&ref=notes";
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      port,
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 1_000 },
+    );
+
+    const lines = captionCues(composed[0])[0].text.split("\n");
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.length).toBeLessThanOrEqual(4);
+    // The token is broken at the line width: nothing is dropped or padded.
+    expect(lines.join("")).toBe(note);
+    for (const line of lines) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(34);
+    }
+  });
+
+  it("accepts an authored cue that repeats the note", async () => {
+    const note =
+      "Ship on Friday and drop the price for every new customer before the launch";
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, {
+        durationMs: 6_000,
+        captions: [{ startMs: 1_000, endMs: 5_000, text: note }],
+      }),
+      port,
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 1_000 },
+    );
+
+    // One beat, one cue: the authored copy is the same note, wrapped or not.
+    const cues = captionCues(composed[0]);
+    expect(cues).toHaveLength(1);
+    expect(cueWindow(cues[0])).toEqual([1_000, 5_000]);
+    expect(cues[0].text.split("\n").length).toBeGreaterThan(1);
+  });
+
+  it("keeps a maximum-length token once even with an authored duplicate", async () => {
+    const note = "W".repeat(200);
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, {
+        durationMs: 6_000,
+        captions: [{ startMs: 1_000, endMs: 5_000, text: note }],
+      }),
+      port,
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 1_000 },
+    );
+    const cues = captionCues(composed[0]);
+    expect(cues).toHaveLength(1);
+    expect(cues[0].text.split("\n").join("")).toBe(note);
+    expect(cues[0].text.split("\n").every((line) => line.length <= 17)).toBe(
+      true,
+    );
+  });
+
+  it("rejects an effect that swaps the script after wrapping", async () => {
+    const { port, composed } = recording({
+      transform: (timeline) => ({
+        ...timeline,
+        layers: timeline.layers.map((layer) =>
+          layer.kind === "caption"
+            ? { ...layer, text: "Different note" }
+            : layer,
+        ),
+      }),
+    });
+    await expect(
+      renderFormat(
+        request("notes-green-screen", presenter, { durationMs: 6_000 }),
+        port,
+        direction,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(composed).toEqual([]);
+  });
+
   it("keeps authored lead and tail cues and repeats no note twice", async () => {
     const { port, composed } = recording();
     await renderFormat(
@@ -961,6 +1126,7 @@ describe("presenter catalogue contract", () => {
 const fps = 30;
 const red = [255, 0, 0];
 const blue = [0, 0, 255];
+const lime = [0, 255, 0];
 
 function ffmpeg(args: string[], input?: Uint8Array) {
   return execFileSync(
@@ -1002,12 +1168,13 @@ function still(
   index: number,
   role: RenderSourceRole,
   color: string,
+  size = "72x128",
 ): LocalRenderSource {
   const bytes = ffmpeg([
     "-f",
     "lavfi",
     "-i",
-    `color=${color}:s=72x128`,
+    `color=${color}:s=${size}`,
     "-frames:v",
     "1",
     "-c:v",
@@ -1028,6 +1195,31 @@ function clip(
     "lavfi",
     "-i",
     `color=${color}:s=72x128:r=30:d=0.2`,
+    "-c:v",
+    "libx264",
+    "-pix_fmt",
+    "yuv420p",
+    "-movflags",
+    "frag_keyframe+empty_moov",
+    "-f",
+    "mp4",
+  ]);
+  return localSource(index, role, "video/mp4", bytes);
+}
+
+/** A demo whose frames change over time: red until 600 ms, then lime. */
+function movingClip(index: number, role: RenderSourceRole): LocalRenderSource {
+  const bytes = ffmpeg([
+    "-f",
+    "lavfi",
+    "-i",
+    "color=0xff0000:s=72x128:r=30:d=0.6",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=0x00ff00:s=72x128:r=30:d=0.6",
+    "-filter_complex",
+    "[0:v][1:v]concat=n=2:v=1:a=0",
     "-c:v",
     "libx264",
     "-pix_fmt",
@@ -1090,34 +1282,63 @@ function pixel(rgb: Buffer, frame: number, x = 4, y = 4) {
   );
 }
 
+/** Lit bounding box of one decoded frame, in canvas pixels. */
+type InkBox = { left: number; right: number; top: number; bottom: number };
+
 /**
- * Lit pixels in the caption band of each decoded frame. The local compositor
- * draws caption text in the bottom 140 rows, so ink there is text on screen.
+ * One grayscale plane of the composed output. Caption checks read the picture
+ * itself, so the decoded buffer has to hold whole frames.
  */
-function captionInk(bytes: Uint8Array) {
-  const band = ffmpeg(
+function gray(filter: string, bytes: Uint8Array) {
+  return execFileSync(
+    "/usr/bin/ffmpeg",
     [
+      "-nostdin",
+      "-v",
+      "error",
+      "-filter_threads",
+      "1",
+      "-threads",
+      "1",
       "-i",
       "pipe:0",
       "-vf",
-      "crop=720:140:0:1140,scale=720:70",
+      filter,
       "-pix_fmt",
       "gray",
       "-f",
       "rawvideo",
+      "pipe:1",
     ],
-    bytes,
+    { input: bytes, timeout: 5000, maxBuffer: 32 * 1024 * 1024 },
   );
-  const size = 720 * 70;
-  const ink: number[] = [];
+}
+
+/** White ink over the centered landscape card, relative to its video band. */
+function captionBox(bytes: Uint8Array) {
+  const width = 720;
+  const height = 404;
+  const band = gray(`crop=${width}:${height}:0:438`, bytes);
+  const size = width * height;
+  const boxes: InkBox[] = [];
   for (let offset = 0; offset + size <= band.length; offset += size) {
-    let lit = 0;
-    for (let index = offset; index < offset + size; index += 1) {
-      if (band[index] > 180) lit += 1;
+    let left = width;
+    let right = -1;
+    let top = height;
+    let bottom = -1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (band[offset + y * width + x] > 180) {
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+      }
     }
-    ink.push(lit);
+    boxes.push({ left, right, top, bottom });
   }
-  return ink;
+  return boxes;
 }
 
 /** Amplitude of one tone over a 50 ms window, away from AAC frame boundaries. */
@@ -1199,7 +1420,7 @@ describe("presenter formats compose locally", () => {
   it("draws the script note over the card only while its beat runs", async () => {
     const sources = [
       still(1, "scene", "red"),
-      still(2, "overlay", "blue"),
+      still(2, "overlay", "blue", "128x72"),
       tone(3, "voiceover", 500),
     ];
     const output = await renderFormat(
@@ -1215,14 +1436,16 @@ describe("presenter formats compose locally", () => {
         leadMs: 500,
       },
     );
-    const ink = captionInk(output.bytes);
-    expect(ink).toHaveLength(2 * fps);
-    // The reveal runs from 500 ms to 1,500 ms in two 500 ms beats.
-    expect([4, 50].map((frame) => ink[frame])).toEqual([0, 0]);
-    expect(ink[20]).toBeGreaterThan(0);
-    expect(ink[35]).toBeGreaterThan(0);
-    // Each beat shows its own note: the long one inks more than the short one.
-    expect(ink[20]).toBeGreaterThan(ink[35]);
+    const boxes = captionBox(output.bytes);
+    expect(boxes).toHaveLength(2 * fps);
+    expect([4, 50].map((frame) => boxes[frame].right)).toEqual([-1, -1]);
+    const height = (frame: number) => boxes[frame].bottom - boxes[frame].top;
+    expect(height(35)).toBeGreaterThan(0);
+    expect(height(20)).toBeGreaterThan(height(35));
+    for (const frame of [20, 35]) {
+      const { top, bottom } = boxes[frame];
+      expect(Math.abs((top + bottom) / 2 - 202)).toBeLessThan(20);
+    }
   });
 
   it("stops narration at the hook cut and keeps the demo running", async () => {
@@ -1292,5 +1515,60 @@ describe("presenter formats compose locally", () => {
       blue,
       blue,
     ]);
+  });
+
+  it("starts the demo playback clock after the speaking hook", async () => {
+    const sources = [
+      movingClip(1, "scene"),
+      still(2, "overlay", "blue"),
+      tone(3, "voiceover", 500),
+    ];
+    const output = await renderFormat(
+      request("speaking-hook", pins(sources), { durationMs: 2_000 }),
+      createLocalRenderPort({ capabilities: formatCapabilities, sources }),
+      { formatKey: "speaking-hook", hookMs: 1_000 },
+    );
+    const rgb = frames(output.bytes);
+    expect(rgb.length).toBe(2 * fps * 64 * 3);
+    // The speaker covers the hook, and the first demo frame after the cut is
+    // the demo's own opening frame rather than its middle: the demo clock
+    // starts at the cut instead of running on behind the speaker.
+    expect([10, 34, 56].map((frame) => pixel(rgb, frame))).toEqual([
+      blue,
+      red,
+      lime,
+    ]);
+  });
+
+  it("keeps a wrapped script note inside the frame edges", async () => {
+    const note =
+      "Ship on Friday and drop the price for every new customer before the launch";
+    const sources = [
+      still(1, "scene", "red"),
+      still(2, "overlay", "blue", "128x72"),
+      tone(3, "voiceover", 500),
+    ];
+    const output = await renderFormat(
+      request("notes-green-screen", pins(sources), { durationMs: 2_000 }),
+      createLocalRenderPort({
+        capabilities: formatCapabilities,
+        sources,
+        effects: captionOverlay,
+      }),
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 500 },
+    );
+    const boxes = captionBox(output.bytes);
+    expect(boxes).toHaveLength(2 * fps);
+    // Nothing shows a note in the presenter lead or the tail.
+    expect([4, 50].map((frame) => boxes[frame].right)).toEqual([-1, -1]);
+    const beat = boxes[20];
+    // The note is on screen, wrapped onto more than one line, and every line
+    // stays clear of both edges: no word is cut off by the canvas.
+    expect(beat.right).toBeGreaterThanOrEqual(beat.left);
+    expect(beat.left).toBeGreaterThanOrEqual(8);
+    expect(beat.right).toBeLessThanOrEqual(711);
+    expect(beat.bottom - beat.top).toBeGreaterThanOrEqual(70);
+    expect(beat.top).toBeGreaterThan(0);
+    expect(beat.bottom).toBeLessThan(403);
   });
 });

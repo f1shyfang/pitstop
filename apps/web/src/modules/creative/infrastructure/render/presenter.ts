@@ -5,6 +5,7 @@ import {
   type RenderContractErrorCode,
   type RenderEffectId,
   type RenderInput,
+  type RenderLayer,
   type RenderOutput,
   type RenderPort,
   type RenderResolvedSource,
@@ -31,13 +32,15 @@ import {
  * - `notes-green-screen` reveals the notes card only after a presenter-only
  *   lead, and its script notes divide the reveal into one beat each. The card
  *   is an image, so the note text reaches the picture as one caption cue per
- *   beat; nothing shows a note in the lead or the tail.
- * - `speaking-hook` stops narration at the hook cut so the demo runs silent.
+ *   beat, wrapped to the caption line width; nothing shows a note in the lead
+ *   or the tail.
+ * - `speaking-hook` stops narration at the hook cut so the demo runs silent,
+ *   and starts the demo at that cut so its opening steps play on screen.
  * - `talking-head-green-screen` keeps the demo as the background and insets the
  *   avatar for the closing span.
  *
- * Scene tiling stays with the contract. Only the person overlay, the narration
- * window and the cue list are placed here. `renderFormat` validates the policy,
+ * The contract orders pins. The format places the presenter, demo scenes,
+ * narration and script cues. `renderFormat` validates the policy,
  * then calls the domain `render` with a port that re-times the composed
  * timeline to that policy. Nothing here resolves storage, opens a socket or
  * encodes media, and no effect is applied that the contract did not approve.
@@ -71,7 +74,10 @@ export type PresenterDirection =
     }>
   | Readonly<{
       formatKey: "speaking-hook";
-      /** Half-open span where the speaker says the hook and narration plays. */
+      /**
+       * Half-open span where the speaker says the hook and narration plays.
+       * The demo scenes tile the rest, so their playback starts at its end.
+       */
       hookMs: number;
     }>
   | Readonly<{
@@ -129,7 +135,6 @@ const minBeatMs = 1_000;
 const minNoteBeatMs = 100;
 const maxNotes = 20;
 const maxNoteChars = 200;
-
 const requiredRoles: Record<PresenterFormatKey, string> = {
   "street-interview":
     "A street interview needs one interviewer overlay, a respondent scene and one voiceover.",
@@ -149,6 +154,8 @@ type PresenterPolicy = Readonly<{
   cuts: readonly number[];
   /** Cue text the format shows itself, in reading order; usually empty. */
   cues: readonly PresenterCue[];
+  /** Scene pins tile this window instead of the whole output; unset elsewhere. */
+  demoFromMs?: number;
 }>;
 
 /** One caption cue a presenter format supplies, pinned to one beat. */
@@ -257,6 +264,31 @@ function assertScriptNotes(notes: readonly string[]): void {
   }
 }
 
+// Allow 17 em at 36px on the 720px canvas. Use conservative widths for
+// ordinary prose and leave room for wider symbols. Prefer word boundaries,
+// falling back to a code point boundary for an unbroken token.
+function wrapNote(text: string): string {
+  const chars = Array.from(noteWords(text));
+  const lines: string[] = [];
+  let start = 0;
+  while (start < chars.length) {
+    let end = start;
+    let space = -1;
+    let width = 0;
+    while (end < chars.length) {
+      const char = chars[end];
+      if (char === " ") space = end;
+      width += char === " " ? 0.35 : /[a-ln-vx-z0-9]/.test(char) ? 0.67 : 1;
+      if (width > 17) break;
+      end++;
+    }
+    if (end < chars.length && space > start) end = space;
+    lines.push(chars.slice(start, end).join(""));
+    start = end + Number(chars[end] === " ");
+  }
+  return lines.join("\n");
+}
+
 function policyFor(
   direction: PresenterDirection,
   durationMs: number,
@@ -339,6 +371,7 @@ function policyFor(
         narration: { startMs: 0, endMs: hookMs },
         cuts: [hookMs],
         cues: [],
+        demoFromMs: hookMs,
       };
     }
     case "talking-head-green-screen": {
@@ -396,17 +429,22 @@ function assertCuts(
   }
 }
 
+/** Compares note text by its words, so the line breaks a wrap adds are equal. */
+function noteWords(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** Whether an authored cue already shows the note its beat carries. */
 function matchesPresentedCue(
   cues: readonly PresenterCue[],
   caption: RenderCaptionInput,
 ): boolean {
-  const text = typeof caption.text === "string" ? caption.text.trim() : "";
+  const text = typeof caption.text === "string" ? noteWords(caption.text) : "";
   return cues.some(
     (cue) =>
       cue.timing.startMs === caption.startMs &&
       cue.timing.endMs === caption.endMs &&
-      cue.text === text,
+      noteWords(cue.text) === text,
   );
 }
 
@@ -414,9 +452,9 @@ function matchesPresentedCue(
  * A script note can only reach the picture as cue text over the notes card, so
  * the format places one cue per note across the reveal and hands the contract a
  * cue list that already holds them. Authored cues keep their place in the lead
- * and tail, an authored cue that repeats a note is not shown twice, and an
- * authored cue that would compete with a note over the card is rejected rather
- * than guessed at.
+ * and tail, an authored cue that repeats a note is not shown twice however the
+ * note wraps, and an authored cue that would compete with a note over the card
+ * is rejected rather than guessed at.
  */
 function withPresentedCues(
   captions: readonly RenderCaptionInput[],
@@ -428,7 +466,7 @@ function withPresentedCues(
   const supplied: RenderCaptionInput[] = cues.map(({ timing, text }) => ({
     startMs: timing.startMs,
     endMs: timing.endMs,
-    text,
+    text: wrapNote(text),
   }));
   const merged: RenderCaptionInput[] = [];
   let placed = false;
@@ -478,7 +516,7 @@ function sameSource(a: RenderResolvedSource, b: RenderResolvedSource) {
 
 /**
  * The contract validated the timeline it built; this re-checks the re-timed one
- * so a policy can only move the person and the narration, and so no cue that
+ * so a policy preserves the selected pins and no cue that
  * reaches composition can cross a cut the request was checked against.
  */
 function assertPresentTiming(
@@ -547,11 +585,42 @@ function assertPresentTiming(
   }
 }
 
+/**
+ * The contract tiles scene pins evenly across the whole output, so a demo
+ * behind a speaking hook would spend its opening steps hidden and could be
+ * frozen on its last frame before anyone sees it. The demo slides to the cut:
+ * the same pins keep their order, tile the remaining window without a gap, and
+ * start their own playback clock the moment they first appear. Overlay, brand
+ * and audio layers keep the windows the format gave them.
+ */
+function tileDemo(
+  layers: readonly RenderLayer[],
+  fromMs: number,
+  durationMs: number,
+): readonly RenderLayer[] {
+  const count = layers.filter(
+    (layer) => layer.kind === "scene" && layer.source.role === "scene",
+  ).length;
+  if (count === 0) return layers;
+  const span = durationMs - fromMs;
+  if (span < count) {
+    fail("INVALID_DURATION", "The demo needs room after the hook.");
+  }
+  let index = 0;
+  return layers.map((layer) => {
+    if (layer.kind !== "scene" || layer.source.role !== "scene") return layer;
+    const startMs = fromMs + Math.floor((index * span) / count);
+    const endMs = fromMs + Math.floor(((index + 1) * span) / count);
+    index += 1;
+    return { ...layer, timing: { startMs, endMs } };
+  });
+}
+
 function retime(
   timeline: RenderTimeline,
   policy: PresenterPolicy,
 ): RenderTimeline {
-  const layers = timeline.layers.map((layer) =>
+  const placed = timeline.layers.map((layer) =>
     layer.kind === "scene" && layer.source.role === "overlay"
       ? {
           ...layer,
@@ -562,6 +631,10 @@ function retime(
         }
       : layer,
   );
+  const layers =
+    policy.demoFromMs === undefined
+      ? placed
+      : tileDemo(placed, policy.demoFromMs, timeline.durationMs);
   const audio = timeline.audio.map((track) =>
     track.source.role === "voiceover"
       ? { ...track, timing: policy.narration }
@@ -569,6 +642,30 @@ function retime(
   );
   const retimed: RenderTimeline = { ...timeline, layers, audio };
   assertPresentTiming(timeline, retimed, policy.cuts);
+  // Check the actual post-effect note cues, including order and timing.
+  // A valid user caption can occur before or after the reveal only.
+  if (policy.cues.length) {
+    let index = 0;
+    for (const layer of layers) {
+      if (
+        layer.kind !== "caption" ||
+        layer.timing.endMs <= policy.person.startMs ||
+        layer.timing.startMs >= policy.person.endMs
+      )
+        continue;
+      const expected = policy.cues[index++];
+      if (
+        !expected ||
+        layer.timing.startMs !== expected.timing.startMs ||
+        layer.timing.endMs !== expected.timing.endMs ||
+        layer.text !== wrapNote(expected.text)
+      ) {
+        fail("INVALID_CAPTION", "The notes reveal must preserve the script.");
+      }
+    }
+    if (index !== policy.cues.length)
+      fail("INVALID_CAPTION", "The notes reveal lost a script cue.");
+  }
   return retimed;
 }
 
