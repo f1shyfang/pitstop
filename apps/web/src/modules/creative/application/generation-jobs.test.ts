@@ -1,10 +1,26 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
+import { formats as studioFormats } from "@/components/fastlane/data";
 import type { CreativeTransaction } from "../domain/contracts";
+import type {
+  RenderCapability,
+  RenderInput,
+  RenderOutput,
+  RenderPort,
+  RenderResolvedSource,
+  RenderSource,
+  RenderTimeline,
+} from "../domain/render-contract";
 import { createPostgresGenerationAccess } from "../infrastructure/generation-access";
+import { createPrivateOutputMaterializer } from "../infrastructure/output-materializer";
 import type { CreativeSql } from "../infrastructure/postgres-creative-repository";
 import { createPostgresGenerationRepository } from "../infrastructure/postgres-generation-repository";
+import {
+  renderRegistry,
+  resolveRenderEntry,
+  resolveRenderEntryForMode,
+} from "../infrastructure/render/registry";
 import {
   createGenerationRunner,
   createGenerationService,
@@ -12,9 +28,12 @@ import {
   GenerationConflictError,
   type GenerationJob,
   GenerationLeaseLostError,
+  type GenerationRenderPort,
   type GenerationRepository,
+  type GenerationTerminalSettlementPort,
   GenerationUnavailableError,
   GenerationValidationError,
+  type GenerationWorkItem,
   generationRequestSchema,
 } from "./generation-jobs";
 
@@ -1782,5 +1801,697 @@ describe("captured cleanup runner", () => {
     expect(f.repository.finishWork).not.toHaveBeenCalled();
     expect(f.repository.rescheduleWork).toHaveBeenCalledOnce();
     expect(f.billing.release).not.toHaveBeenCalled();
+  });
+});
+
+describe("local render generation runner", () => {
+  const jobId = "40000000-0000-4000-8000-000000000001";
+  type EvidenceInput = Parameters<
+    NonNullable<GenerationRepository["recordEvidence"]>
+  >[0];
+
+  const sceneAsset = {
+    first: "30000000-0000-4000-8000-000000000011",
+    second: "30000000-0000-4000-8000-000000000012",
+    music: "30000000-0000-4000-8000-000000000013",
+  };
+
+  function fixture(
+    options: {
+      formatKey?: string;
+      modeKey?: string;
+      operation?: "image" | "video";
+      prompt?: string;
+      durationMs?: number;
+      sources?: RenderInput["sources"];
+      plan?: unknown;
+      capabilities?: readonly RenderCapability[];
+      executionState?: string;
+      work?: GenerationWorkItem[];
+      store?: "stored" | "unknown";
+      revalidate?: boolean;
+
+      configured?: boolean;
+    } = {},
+  ) {
+    const events: string[] = [];
+    const bytes = new TextEncoder().encode("rendered-output");
+    const formatKey = options.formatKey ?? "wall-of-text";
+    const entry = resolveRenderEntry(formatKey);
+    if (!entry) throw new Error(`No render entry serves ${formatKey}.`);
+
+    const job: GenerationJob = {
+      id: jobId,
+      workspaceId,
+      actorId,
+      quoteId: "render-quote",
+      billingQuoteId: "render-billing-quote",
+      operation: options.operation ?? "image",
+      inputSnapshot: {
+        formatKey,
+        modeKey: options.modeKey ?? entry.modeKey,
+        model: "local-render",
+        prompt: options.prompt ?? "Bold card",
+        options: {},
+        references: {
+          media: [{ id: sceneAsset.first, version: 2 }],
+          sets: [
+            {
+              members: [
+                { id: sceneAsset.second, version: 3 },
+                { id: sceneAsset.music, version: 4 },
+              ],
+            },
+          ],
+        },
+      },
+      inputHash: "c".repeat(64),
+      capabilityVersion: "render-v1",
+      providerKey: null,
+      providerClientRef: "render-client",
+      providerExternalId: null,
+      reservationId: "reservation-1",
+      executionState: options.executionState ?? "queued",
+      settlementState: "reserved",
+      resultManifest: null,
+      outputQuotaReservationId: "output-reservation",
+      outputQuotaKey: `creative:output:${jobId}`,
+      outputQuotaBytes: 10_485_760,
+      outputQuotaState: "reserved",
+      claimFence: 3,
+    };
+    const renderInput: RenderInput = {
+      formatKey,
+      prompt: options.prompt ?? "Bold card",
+      durationMs: options.durationMs ?? 0,
+      sources: options.sources ?? [
+        { assetId: sceneAsset.first, version: 2, role: "scene" },
+      ],
+      captions: [],
+    };
+    const capabilities: readonly RenderCapability[] = options.capabilities ?? [
+      { formatKey, compositionKey: `${formatKey}:card`, mime: entry.mime },
+    ];
+    const resolve = vi.fn(
+      async (source: RenderSource): Promise<RenderResolvedSource> => {
+        events.push(`resolve:${source.role}`);
+        return {
+          assetId: source.assetId,
+          version: source.version,
+          role: source.role,
+          mime:
+            source.role === "music" || source.role === "voiceover"
+              ? "audio/mpeg"
+              : "image/png",
+          byteLength: 256,
+        };
+      },
+    );
+    const compose = vi.fn(
+      async (_timeline: RenderTimeline): Promise<RenderOutput> => {
+        events.push("compose");
+        return { bytes, mime: entry.mime };
+      },
+    );
+    const port: RenderPort = {
+      capabilities: () => capabilities,
+      resolve,
+      compose,
+    };
+    const prepare = vi.fn(
+      async (_input: {
+        job: GenerationJob;
+        leaseToken: string;
+        claimFence: number;
+      }) => {
+        events.push("prepare");
+        return {
+          model: "local-render",
+          modelVersion: "render-v1",
+          port,
+          input: renderInput,
+          plan: options.plan ?? [
+            { beat: "card", assetId: sceneAsset.first, version: 2 },
+          ],
+        };
+      },
+    );
+    const renders: GenerationRenderPort = {
+      prepare,
+    };
+    const revalidateBeforeDispatch = vi.fn(async () => {
+      events.push("revalidate");
+      return options.revalidate ?? true;
+    });
+    const recordEvidence = vi.fn(async (evidence: EvidenceInput) => {
+      events.push(`evidence:${evidence.receiptType}`);
+      // Dispatch intent also persists the job as submitting, exactly as the
+      // repository does for a provider submit.
+      if (evidence.receiptType === "dispatch_intent") {
+        job.providerKey = evidence.providerKey ?? null;
+        job.executionState = "submitting";
+      }
+      return {
+        id: `receipt:${evidence.receiptType}`,
+        receiptHash: "d".repeat(64),
+      };
+    });
+    const recordTerminalFailure = vi.fn(
+      async (input: { errorCode: string }) => {
+        events.push(`failure:${input.errorCode}`);
+        return {
+          id: `receipt:${input.errorCode}`,
+          receiptHash: "e".repeat(64),
+        };
+      },
+    );
+    const markProvider = vi.fn(
+      async (update: { state: string; externalId?: string }) => {
+        if (update.externalId) job.providerExternalId = update.externalId;
+        events.push(`mark:${update.state}`);
+        job.executionState = update.state;
+      },
+    );
+    const markVerifiedAndQueueCapture = vi.fn(
+      async (input: { manifest: Record<string, unknown> }) => {
+        events.push("verified");
+        job.executionState = "output_verified";
+        job.resultManifest = input.manifest;
+      },
+    );
+    const put = vi.fn(
+      async (input: { checksumSha256: string; bytes: Uint8Array }) => {
+        events.push("store");
+        if (options.store === "unknown")
+          throw new Error("OUTPUT_PUT_OUTCOME_UNKNOWN");
+        return {
+          objectKey: "generated/render/0",
+          objectVersion: "storage-v1",
+          checksumSha256: input.checksumSha256,
+          byteSize: input.bytes.byteLength,
+        };
+      },
+    );
+    const materializer = createPrivateOutputMaterializer({
+      storage: {} as never,
+      probe: {
+        inspect: vi.fn(async () => ({
+          mime: entry.mime,
+          kind: job.operation,
+          width: 640,
+          height: 640,
+          durationMs: renderInput.durationMs,
+        })),
+      } as never,
+      generatedOutputStorage: {
+        keyForAttempt: () => "generated/render/0",
+        put,
+      } as never,
+    });
+    const verifyAndStore = vi.spyOn(materializer, "verifyAndStore");
+    const rescheduleWork = vi.fn(async () => {});
+    const repository = {
+      getDueWork: vi.fn(
+        async () =>
+          options.work ?? [
+            {
+              id: "render-dispatch",
+              workspaceId,
+              jobId: job.id,
+              kind: "dispatch" as const,
+            },
+          ],
+      ),
+      claimWork: vi.fn(async () => true),
+      getClaimedJob: vi.fn(async () => job),
+      finishWork: vi.fn(async () => {}),
+      rescheduleWork,
+      markProvider,
+      markVerifiedAndQueueCapture,
+      markCaptured: vi.fn(async () => {
+        events.push("captured");
+      }),
+      recordMaterializationIntent: vi.fn(
+        async ({ intent }: { intent: Record<string, unknown> }) => {
+          job.materializationIntents = { "0": intent };
+          events.push("intent");
+        },
+      ),
+      recordMaterializedOutput: vi.fn(
+        async ({ objectVersion }: { objectVersion: string }) => {
+          if (job.materializationIntents)
+            job.materializationIntents["0"].objectVersion = objectVersion;
+          events.push("stored");
+        },
+      ),
+      setOutputQuotaState: vi.fn(async (input: { state: string }) => {
+        events.push(`quota:${input.state}`);
+      }),
+      recordEvidence,
+      recordTerminalFailure,
+    } as unknown as GenerationRepository;
+    const assertHeld = vi.fn(async () => {
+      events.push("assertHeld");
+    });
+    const capture = vi.fn(async () => {
+      events.push("capture");
+    });
+    const release = vi.fn(async () => {
+      events.push("release");
+    });
+    const billing = {
+      quote: vi.fn(),
+      reserve: vi.fn(),
+      capture: vi.fn(async () => "captured" as const),
+      release: vi.fn(async () => "released" as const),
+      lookup: vi.fn(),
+    };
+    const providerFor = vi.fn(() => null);
+    let tokens = 0;
+    const runner = createGenerationRunner({
+      repository,
+      billing,
+      terminalSettlement: {
+        assertHeld,
+        capture,
+        release,
+      } as unknown as GenerationTerminalSettlementPort,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateBeforeDispatch,
+      } as never,
+      renders: options.configured === false ? undefined : renders,
+      providerFor,
+      materializer,
+      createLeaseToken: () => `lease-${++tokens}`,
+    });
+    return {
+      runner,
+      job,
+      bytes,
+      events,
+      repository,
+      prepare,
+      resolve,
+      compose,
+      verifyAndStore,
+      put,
+      markProvider,
+      markVerifiedAndQueueCapture,
+      rescheduleWork,
+      recordEvidence,
+      recordTerminalFailure,
+      revalidateBeforeDispatch,
+      assertHeld,
+      capture,
+      release,
+      providerFor,
+    };
+  }
+
+  it("composes once under the original lease and settles the stored bytes once", async () => {
+    const f = fixture({
+      work: [
+        {
+          id: "render-dispatch",
+          workspaceId,
+          jobId,
+          kind: "dispatch",
+        },
+        {
+          id: "render-capture",
+          workspaceId,
+          jobId,
+          kind: "capture",
+        },
+      ],
+    });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 2,
+      completed: 2,
+    });
+
+    expect(f.events).toEqual([
+      "revalidate",
+      "assertHeld",
+      "prepare",
+      "evidence:dispatch_intent",
+      "resolve:scene",
+      "compose",
+      "evidence:provider_observation",
+      "mark:running",
+      "evidence:output_put_intent",
+      "intent",
+      "store",
+      "evidence:output_put_confirmed",
+      "stored",
+      "verified",
+      "capture",
+    ]);
+    expect(f.verifyAndStore).toHaveBeenCalledOnce();
+    expect(f.verifyAndStore.mock.calls[0][0]).toMatchObject({
+      workspaceId,
+      actorId,
+      jobId,
+      operation: "image",
+      outputQuotaReservationId: "output-reservation",
+      outputQuotaKey: `creative:output:${jobId}`,
+    });
+    expect(f.put).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ bytes: f.bytes, mime: "image/png", jobId }),
+    );
+    expect(f.compose).toHaveBeenCalledOnce();
+    for (const [receipt] of f.recordEvidence.mock.calls)
+      expect(receipt).toMatchObject({
+        jobId,
+        providerKey: "local-render",
+        leaseToken: "lease-1",
+        claimFence: 3,
+      });
+    expect(f.markVerifiedAndQueueCapture).toHaveBeenCalledExactlyOnceWith({
+      jobId,
+      leaseToken: "lease-1",
+      manifest: expect.objectContaining({
+        objects: [
+          expect.objectContaining({
+            objectKey: "generated/render/0",
+            objectVersion: "storage-v1",
+          }),
+        ],
+      }),
+    });
+    expect(f.capture).toHaveBeenCalledExactlyOnceWith({
+      job: f.job,
+      leaseToken: "lease-2",
+      claimFence: 3,
+    });
+    expect(f.release).not.toHaveBeenCalled();
+    expect(f.providerFor).not.toHaveBeenCalled();
+  });
+
+  it("rejects a plan for a different source revision before resolution", async () => {
+    const f = fixture({
+      sources: [{ assetId: sceneAsset.first, version: 3, role: "scene" }],
+    });
+    await f.runner.runBatch();
+    expect(f.recordTerminalFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "RENDER_INPUT_MISMATCH" }),
+    );
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+    expect(f.put).not.toHaveBeenCalled();
+  });
+
+  it("will not substitute a different model revision", async () => {
+    const f = fixture();
+    f.job.capabilityVersion = "old-version";
+    await f.runner.runBatch();
+    expect(f.recordTerminalFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "RENDER_INPUT_MISMATCH" }),
+    );
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.providerFor).not.toHaveBeenCalled();
+  });
+
+  it("recovers a confirmed put after losing the lease before capture was queued", async () => {
+    const f = fixture();
+    f.markVerifiedAndQueueCapture.mockRejectedValueOnce(
+      new GenerationLeaseLostError(),
+    );
+    await expect(f.runner.runBatch()).rejects.toBeInstanceOf(
+      GenerationLeaseLostError,
+    );
+    expect(f.job.resultManifest).toBeNull();
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+    expect(f.job.resultManifest).toMatchObject({
+      objects: [{ objectVersion: "storage-v1" }],
+    });
+    expect(f.compose).toHaveBeenCalledOnce();
+    expect(f.put).toHaveBeenCalledOnce();
+    expect(f.recordEvidence).toHaveBeenCalledTimes(4);
+    expect(f.markVerifiedAndQueueCapture).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leaseToken: "lease-2" }),
+    );
+  });
+
+  it("does not compose a second time after an unknown write", async () => {
+    const f = fixture({ store: "unknown" });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    expect(f.compose).toHaveBeenCalledOnce();
+    expect(f.verifyAndStore).toHaveBeenCalledOnce();
+    expect(f.rescheduleWork).toHaveBeenCalledOnce();
+    expect(f.markVerifiedAndQueueCapture).not.toHaveBeenCalled();
+    expect(f.recordEvidence).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        receiptType: "output_put_unknown",
+        leaseToken: "lease-1",
+      }),
+    );
+
+    // A restart reclaims the same job under a fresh lease. The composition is
+    // the billable effect, so it reconciles instead of running again.
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 0,
+    });
+    expect(f.compose).toHaveBeenCalledOnce();
+    expect(f.verifyAndStore).toHaveBeenCalledOnce();
+    expect(f.prepare).toHaveBeenCalledOnce();
+    expect(f.put).toHaveBeenCalledOnce();
+    expect(f.rescheduleWork).toHaveBeenCalledTimes(2);
+    expect(f.markProvider).toHaveBeenLastCalledWith({
+      jobId,
+      leaseToken: "lease-2",
+      state: "reconciling",
+    });
+    expect(f.markVerifiedAndQueueCapture).not.toHaveBeenCalled();
+    expect(f.capture).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
+  });
+
+  it("releases a cancelled job without composing anything", async () => {
+    const f = fixture({ executionState: "cancelled_confirmed" });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+
+    expect(f.events).toEqual(["release"]);
+    expect(f.release).toHaveBeenCalledExactlyOnceWith({
+      job: f.job,
+      leaseToken: "lease-1",
+      claimFence: 3,
+    });
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+    expect(f.verifyAndStore).not.toHaveBeenCalled();
+  });
+
+  it("captures a restarted job that already composed instead of composing again", async () => {
+    const f = fixture({ executionState: "output_verified" });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+
+    expect(f.events).toEqual(["capture"]);
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+    expect(f.verifyAndStore).not.toHaveBeenCalled();
+  });
+
+  it("reauthorizes the pinned sources before the renderer resolves one", async () => {
+    const f = fixture({ revalidate: false });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+
+    expect(f.events).toEqual([
+      "revalidate",
+      "failure:ACCESS_REVOKED_BEFORE_DISPATCH",
+    ]);
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+    expect(f.verifyAndStore).not.toHaveBeenCalled();
+    expect(f.recordTerminalFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ errorCode: "ACCESS_REVOKED_BEFORE_DISPATCH" }),
+    );
+  });
+
+  it("keeps an unapproved effect from reaching a pinned source", async () => {
+    const f = fixture({
+      formatKey: "cutting-fruit",
+      modeKey: "video",
+      operation: "video",
+      prompt: "Fruit first",
+      durationMs: 15_000,
+      sources: [
+        { assetId: sceneAsset.first, version: 2, role: "scene" },
+        { assetId: sceneAsset.second, version: 3, role: "scene" },
+        { assetId: sceneAsset.music, version: 4, role: "music" },
+      ],
+      plan: [
+        { beat: "hook", assetId: sceneAsset.first, version: 2 },
+        { beat: "reveal", assetId: sceneAsset.second, version: 3 },
+      ],
+      capabilities: [
+        {
+          formatKey: "cutting-fruit",
+          compositionKey: "cutting-fruit:card",
+          mime: "video/mp4",
+        },
+      ],
+    });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+    expect(f.verifyAndStore).not.toHaveBeenCalled();
+    expect(f.recordTerminalFailure).toHaveBeenCalledOnce();
+    expect(f.recordTerminalFailure.mock.calls[0][0]).toMatchObject({
+      errorCode: "MISSING_CAPABILITY",
+    });
+  });
+
+  it("keeps local rendering closed when no renderer is configured", async () => {
+    const f = fixture({ configured: false });
+
+    await expect(f.runner.runBatch()).resolves.toEqual({
+      claimed: 1,
+      completed: 1,
+    });
+
+    expect(f.events).toEqual(["failure:RENDER_UNAVAILABLE"]);
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.compose).not.toHaveBeenCalled();
+  });
+
+  it("accepts wall-of-text image mode and keeps it unavailable without a validated renderer", async () => {
+    const parsed = generationRequestSchema.parse({
+      ...request,
+      formatKey: "wall-of-text",
+      modeKey: "image",
+      operation: "image",
+    });
+    expect(parsed.formatKey).toBe("wall-of-text");
+    expect(parsed.modeKey).toBe("image");
+
+    expect(
+      resolveRenderEntryForMode({
+        formatKey: "wall-of-text",
+        modeKey: "image",
+      }),
+    ).toMatchObject({
+      formatKey: "wall-of-text",
+      moduleKey: "words",
+      mime: "image/png",
+      modeKey: "image",
+      plan: "required",
+    });
+    expect(
+      resolveRenderEntryForMode({
+        formatKey: "wall-of-text",
+        modeKey: "video",
+      }),
+    ).toBeUndefined();
+
+    const resolveAndAuthorize = vi.fn();
+    const quote = vi.fn();
+    const useCase = createGenerationService({
+      repository: {} as GenerationRepository,
+      access: {
+        resolveAndAuthorize,
+        revalidateBeforeDispatch: vi.fn(),
+      } as never,
+      capabilities: {
+        resolve: vi.fn(async () => ({ enabled: true, version: "render-v1" })),
+      },
+      billing: {
+        quote,
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+
+    await expect(
+      useCase.prepareQuote({
+        tx: {} as CreativeTransaction,
+        workspaceId,
+        actorId,
+        request: parsed,
+      }),
+    ).rejects.toBeInstanceOf(GenerationUnavailableError);
+    expect(resolveAndAuthorize).not.toHaveBeenCalled();
+    expect(quote).not.toHaveBeenCalled();
+  });
+
+  it("pins every render entry to one exact catalog format key and container", () => {
+    const catalog = new Set(
+      studioFormats.map((format) => format.slug.split("?")[0]),
+    );
+    const formatKeys = renderRegistry.map((entry) => entry.formatKey);
+    expect(new Set(formatKeys).size).toBe(formatKeys.length);
+    expect(formatKeys).toContain("wall-of-text");
+    for (const entry of renderRegistry) {
+      expect(catalog.has(entry.formatKey)).toBe(true);
+      expect(entry.modeKey).toBe(
+        entry.mime === "image/png"
+          ? "image"
+          : entry.formatKey === "slideshow"
+            ? "slideshow"
+            : "video",
+      );
+      expect(resolveRenderEntry(entry.formatKey)).toBe(entry);
+    }
+    expect(
+      renderRegistry
+        .filter((entry) => entry.mime === "image/png")
+        .map((entry) => entry.formatKey),
+    ).toEqual(["wall-of-text"]);
+  });
+
+  it("refuses a composition without its authorized plan before resolving a pin", async () => {
+    const entry = resolveRenderEntry("wall-of-text");
+    if (!entry) throw new Error("wall-of-text has no render entry.");
+    const resolve = vi.fn();
+    const compose = vi.fn();
+    const port = { capabilities: () => [], resolve, compose } as never;
+
+    await expect(
+      entry.render(
+        {
+          formatKey: "wall-of-text",
+          prompt: "Bold card",
+          durationMs: 0,
+          sources: [{ assetId: sceneAsset.first, version: 2, role: "scene" }],
+          captions: [],
+        },
+        port,
+      ),
+    ).rejects.toThrow("authorized render plan");
+    expect(resolve).not.toHaveBeenCalled();
+    expect(compose).not.toHaveBeenCalled();
   });
 });
