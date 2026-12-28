@@ -1,0 +1,473 @@
+import "server-only";
+import { execFile } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { inspectMediaBytes } from "../../application/media-service";
+import {
+  type RenderCapability,
+  RenderContractError,
+  type RenderEffectAdapter,
+  type RenderPort,
+  type RenderResolvedSource,
+  type RenderSource,
+  type RenderSourceMime,
+  type RenderTimeline,
+  type RenderTiming,
+  renderLimits,
+  renderSourceRoles,
+} from "../../domain/render-contract";
+import {
+  inspectDecodedMediaPolicy,
+  MAX_MEDIA_BYTES,
+  MAX_OUTPUT,
+  PROCESS_TIMEOUT_MS,
+} from "../media/decoded-media-policy";
+
+export type LocalRenderSource = RenderResolvedSource & {
+  readonly bytes: Uint8Array;
+};
+
+const formats: Record<RenderSourceMime, string> = {
+  "image/png": "png_pipe",
+  "image/jpeg": "jpeg_pipe",
+  "image/webp": "webp_pipe",
+  "video/mp4": "mov",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+};
+const maxAudioTracks = 2;
+const fps = 30;
+const runFile = promisify(execFile);
+
+function invalidSource(): never {
+  throw new RenderContractError(
+    "UNRESOLVED_SOURCE",
+    "Invalid local render source.",
+  );
+}
+
+// Own a bounded snapshot. Neither the timeline nor the effect adapter sees bytes.
+function snapshot(sources: readonly LocalRenderSource[]) {
+  const pins = new Map<string, LocalRenderSource>();
+  let total = 0;
+  if (sources.length > renderLimits.maxVisualSources + maxAudioTracks)
+    invalidSource();
+  for (const { assetId, version, role, mime, byteLength, bytes } of sources) {
+    if (
+      typeof assetId !== "string" ||
+      pins.has(assetId) ||
+      !Number.isSafeInteger(version) ||
+      version < 1 ||
+      typeof role !== "string" ||
+      typeof mime !== "string" ||
+      !Object.hasOwn(renderSourceRoles, role) ||
+      !Object.hasOwn(formats, mime) ||
+      (renderSourceRoles[role] === "audio") !== mime.startsWith("audio/") ||
+      !(bytes instanceof Uint8Array) ||
+      byteLength !== bytes.byteLength ||
+      byteLength < 1 ||
+      total + byteLength > MAX_MEDIA_BYTES
+    )
+      invalidSource();
+    total += byteLength;
+    pins.set(assetId, {
+      assetId,
+      version,
+      role,
+      mime,
+      byteLength,
+      bytes: Uint8Array.from(bytes),
+    });
+  }
+  return (pin: RenderSource) => {
+    const source = pins.get(pin.assetId);
+    if (!source || source.version !== pin.version || source.role !== pin.role)
+      invalidSource();
+    return source;
+  };
+}
+
+function validateTiming({ startMs, endMs }: RenderTiming, duration: number) {
+  if (
+    !Number.isSafeInteger(startMs) ||
+    !Number.isSafeInteger(endMs) ||
+    startMs < 0 ||
+    endMs > duration ||
+    startMs > endMs ||
+    (duration > 0 && startMs === endMs)
+  ) {
+    throw new RenderContractError(
+      "INVALID_TIMING",
+      "Invalid local layer timing.",
+    );
+  }
+}
+
+function enabled({ startMs, endMs }: RenderTiming) {
+  return `enable='gte(t,${startMs / 1000})*lt(t,${endMs / 1000})'`;
+}
+
+function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
+  const { layers, audio, durationMs, mime } = timeline;
+  const still = mime === "image/png";
+  if (
+    !Number.isSafeInteger(durationMs) ||
+    (still
+      ? durationMs !== 0 || audio.length > 0
+      : durationMs < renderLimits.minVideoDurationMs ||
+        durationMs > renderLimits.maxVideoDurationMs)
+  ) {
+    throw new RenderContractError(
+      "INVALID_DURATION",
+      "Invalid local render duration.",
+    );
+  }
+  if (
+    layers.length > renderLimits.maxVisualSources + renderLimits.maxCaptions ||
+    audio.length > maxAudioTracks
+  )
+    invalidSource();
+
+  const inputs: LocalRenderSource[] = [];
+  const captions: string[] = [];
+  const filters = [
+    `color=black:s=720x1280:r=${fps}:d=${still ? 1 : durationMs / 1000}[v0]`,
+  ];
+  const used = new Set<string>();
+  function addInput(pin: RenderResolvedSource, kind: "visual" | "audio") {
+    const source = lookup(pin);
+    if (
+      pin.mime !== source.mime ||
+      pin.byteLength !== source.byteLength ||
+      renderSourceRoles[source.role] !== kind ||
+      used.has(source.assetId)
+    )
+      invalidSource();
+    used.add(source.assetId);
+    return inputs.push(source) - 1;
+  }
+
+  for (const [index, layer] of layers.entries()) {
+    const { timing } = layer;
+    if (layer.layer !== index) invalidSource();
+    validateTiming(timing, durationMs);
+    if (layer.kind === "caption") {
+      const { text } = layer;
+      if (
+        still ||
+        captions.length >= renderLimits.maxCaptions ||
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > renderLimits.maxCaptionChars ||
+        text.includes("\0")
+      ) {
+        throw new RenderContractError(
+          "INVALID_CAPTION",
+          "Invalid local caption.",
+        );
+      }
+      // The caption is never parsed as filter syntax or a drawtext expression.
+      filters.push(
+        `[v${index}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:` +
+          `textfile=/input/c${captions.length}:expansion=none:fontsize=36:fontcolor=white:` +
+          `borderw=2:x=(w-tw)/2:y=h-th-80:${enabled(timing)}[v${index + 1}]`,
+      );
+      captions.push(text);
+    } else {
+      if (captions.length || inputs.length >= renderLimits.maxVisualSources)
+        invalidSource();
+      const i = addInput(layer.source, "visual");
+      // Align clip time zero to its first visible frame. Framesync holds a
+      // still (or the last frame of a short clip) until the half-open end.
+      const start = Math.ceil((timing.startMs * fps) / 1000);
+      const clock =
+        layer.source.mime === "video/mp4" && !still
+          ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
+          : "";
+      filters.push(
+        `[${i}:v:0]${clock}scale=720:1280:force_original_aspect_ratio=decrease,setsar=1[p${i}]`,
+        `[v${index}][p${i}]overlay=x=(W-w)/2:y=(H-h)/2:repeatlast=1` +
+          `${still ? "" : `:${enabled(timing)}`}[v${index + 1}]`,
+      );
+    }
+  }
+  if (!inputs.length) invalidSource();
+  const tracks = audio.map(({ source, gainDb, timing, track }, index) => {
+    validateTiming(timing, durationMs);
+    if (
+      track !== index ||
+      !Number.isFinite(gainDb) ||
+      gainDb < -96 ||
+      gainDb > 12
+    )
+      invalidSource();
+    const i = addInput(source, "audio");
+    const length = (timing.endMs - timing.startMs) / 1000;
+    filters.push(
+      `[${i}:a:0]aresample=48000,asetpts=N/SR/TB,atrim=duration=${length},` +
+        `volume=${gainDb}dB,adelay=${timing.startMs}:all=1[a${index}]`,
+    );
+    return `[a${index}]`;
+  });
+  if (tracks.length)
+    filters.push(
+      `${tracks.join("")}amix=inputs=${tracks.length}:normalize=0,apad,atrim=duration=${durationMs / 1000}[mix]`,
+    );
+
+  const args = [
+    "-nostdin",
+    "-v",
+    "error",
+    "-xerror",
+    "-filter_complex_threads",
+    "1",
+    ...inputs.flatMap(({ mime }, index) => [
+      "-threads",
+      "1",
+      "-max_pixels",
+      "40000000",
+      "-protocol_whitelist",
+      "file",
+      "-f",
+      formats[mime],
+      "-i",
+      `/input/s${index}`,
+    ]),
+    "-filter_complex",
+    filters.join(";"),
+    "-map",
+    `[v${layers.length}]`,
+    ...(tracks.length
+      ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
+      : ["-an"]),
+    "-map_metadata",
+    "-1",
+    "-map_chapters",
+    "-1",
+    "-threads",
+    "1",
+    ...(still
+      ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
+      : [
+          "-t",
+          String(durationMs / 1000),
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-pix_fmt",
+          "yuv420p",
+          "-maxrate",
+          "8M",
+          "-bufsize",
+          "16M",
+          "-movflags",
+          "+faststart",
+          "-f",
+          "mp4",
+        ]),
+    "/output/render",
+  ];
+  return { inputs, captions, args };
+}
+
+async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
+  const dir = await mkdtemp(join(tmpdir(), "creative-render-"));
+  const inputDir = join(dir, "input");
+  const outputDir = join(dir, "output");
+  const deadline = performance.now() + 2 * PROCESS_TIMEOUT_MS;
+  async function run(
+    program: "ffmpeg" | "ffprobe",
+    args: string[],
+    file?: string,
+  ) {
+    const timeout = Math.min(
+      file ? PROCESS_TIMEOUT_MS : timeoutMs,
+      Math.floor(deadline - performance.now()),
+    );
+    if (timeout < 1) throw new Error("Local render timed out.");
+    try {
+      return await runFile(
+        "/usr/bin/prlimit",
+        [
+          "--cpu=15",
+          "--as=1073741824",
+          "--nofile=64",
+          `--fsize=${MAX_MEDIA_BYTES}`,
+          "--",
+          "/usr/bin/bwrap",
+          "--unshare-net",
+          "--unshare-pid",
+          "--new-session",
+          "--die-with-parent",
+          "--clearenv",
+          "--setenv",
+          "LANG",
+          "C",
+          ...[
+            "/usr",
+            "/lib",
+            "/lib64",
+            "/etc/ld.so.cache",
+            "/etc/alternatives",
+          ].flatMap((path) => ["--ro-bind", path, path]),
+          "--dev",
+          "/dev",
+          "--proc",
+          "/proc",
+          "--tmpfs",
+          "/tmp",
+          ...(file
+            ? ["--ro-bind", file, "/input/media"]
+            : [
+                "--ro-bind",
+                inputDir,
+                "/input",
+                "--bind",
+                outputDir,
+                "/output",
+              ]),
+          "--",
+          `/usr/bin/${program}`,
+          ...args,
+        ],
+        {
+          timeout,
+          killSignal: "SIGKILL",
+          maxBuffer: MAX_OUTPUT,
+          env: { LANG: "C", NODE_ENV: "production" },
+        },
+      );
+    } catch (error) {
+      if ((error as { killed?: boolean }).killed)
+        throw new Error("Local render timed out.");
+      throw new RenderContractError(
+        "INVALID_OUTPUT",
+        "Local media processing failed.",
+      );
+    }
+  }
+  try {
+    await mkdir(inputDir);
+    await mkdir(outputDir);
+    const options = { mode: 0o600, flag: "wx" };
+    for (const [index, { bytes, byteLength, mime }] of job.inputs.entries()) {
+      const path = join(inputDir, `s${index}`);
+      await writeFile(path, bytes, options);
+      // Reuse the upload signature and dimension checks. Only audio uses
+      // the audio-specific inspection policy. No upload or storage is involved.
+      const context = mime.startsWith("audio/")
+        ? "pronunciation_audio"
+        : "composer";
+      await inspectMediaBytes(bytes, context, {
+        async inspect(_, detected) {
+          if (detected !== mime) invalidSource();
+          if (mime.startsWith("image/")) {
+            // Probe dimensions before scaling. The encoder performs the full
+            // image decode with the same forced demuxer and fatal errors.
+            const { stdout } = await run(
+              "ffprobe",
+              [
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-f",
+                formats[mime],
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "csv=p=0",
+                "/input/media",
+              ],
+              path,
+            );
+            const [width, height] = stdout.trim().split(",").map(Number);
+            return { kind: "image", mime, width, height };
+          }
+          return inspectDecodedMediaPolicy(
+            byteLength,
+            mime,
+            (program, args) => {
+              if (program !== "ffprobe" && program !== "ffmpeg")
+                invalidSource();
+              return run(program, args, path);
+            },
+          );
+        },
+      });
+    }
+    for (const [index, text] of job.captions.entries()) {
+      await writeFile(join(inputDir, `c${index}`), text, options);
+    }
+    await run("ffmpeg", job.args);
+    const output = join(outputDir, "render");
+    const { size } = await stat(output);
+    if (!size || size > MAX_MEDIA_BYTES)
+      throw new RenderContractError(
+        "INVALID_OUTPUT",
+        "Invalid local output size.",
+      );
+    return await readFile(output);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Bind already-resolved bytes for one render. The caller supplies approved effects. */
+export function createLocalRenderPort({
+  capabilities,
+  sources,
+  effects,
+  timeoutMs = PROCESS_TIMEOUT_MS,
+}: {
+  capabilities: readonly RenderCapability[];
+  sources: readonly LocalRenderSource[];
+  effects?: RenderEffectAdapter;
+  /** May only shorten the encoder timeout. */
+  timeoutMs?: number;
+}): RenderPort {
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > PROCESS_TIMEOUT_MS
+  ) {
+    throw new RangeError("Invalid encoder timeout.");
+  }
+  const lookup = snapshot(sources);
+  return {
+    capabilities: () => capabilities,
+    effects,
+    async resolve(pin) {
+      const { assetId, version, role, mime, byteLength } = lookup(pin);
+      return { assetId, version, role, mime, byteLength };
+    },
+    async compose(timeline) {
+      if (
+        (timeline.mime !== "image/png" && timeline.mime !== "video/mp4") ||
+        !capabilities.some(
+          (c) =>
+            c.formatKey === timeline.formatKey &&
+            c.compositionKey.trim() === timeline.compositionKey &&
+            c.mime === timeline.mime,
+        )
+      ) {
+        throw new RenderContractError(
+          "INVALID_CAPABILITY",
+          "Unknown local composition.",
+        );
+      }
+      const job = plan(timeline, lookup);
+      return { mime: timeline.mime, bytes: await encode(job, timeoutMs) };
+    },
+  };
+}
