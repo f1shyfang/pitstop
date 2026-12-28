@@ -266,9 +266,13 @@ function assertScriptNotes(notes: readonly string[]): void {
 
 // Allow 17 em at 36px on the 720px canvas. Use conservative widths for
 // ordinary prose and leave room for wider symbols. Prefer word boundaries,
-// falling back to a code point boundary for an unbroken token.
+// falling back to a grapheme boundary for an unbroken token.
 function wrapNote(text: string): string {
-  const chars = Array.from(noteWords(text));
+  const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const chars = Array.from(
+    segments.segment(noteWords(text)),
+    (part) => part.segment,
+  );
   const lines: string[] = [];
   let start = 0;
   while (start < chars.length) {
@@ -278,10 +282,15 @@ function wrapNote(text: string): string {
     while (end < chars.length) {
       const char = chars[end];
       if (char === " ") space = end;
-      width += char === " " ? 0.35 : /[a-ln-vx-z0-9]/.test(char) ? 0.67 : 1;
+      for (const point of char) {
+        if (/\p{Mark}/u.test(point)) continue;
+        width += point === " " ? 0.35 : /[a-ln-vx-z0-9]/.test(point) ? 0.67 : 1;
+      }
       if (width > 17) break;
       end++;
     }
+    if (end === start)
+      fail("INVALID_PROMPT", "A script character exceeds the note width.");
     if (end < chars.length && space > start) end = space;
     lines.push(chars.slice(start, end).join(""));
     start = end + Number(chars[end] === " ");

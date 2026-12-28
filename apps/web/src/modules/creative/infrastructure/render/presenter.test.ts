@@ -998,6 +998,20 @@ describe("notes green screen script", () => {
     expect(cues[0].text.split("\n").length).toBeGreaterThan(1);
   });
 
+  it("keeps a combining accent attached when wrapping a long token", async () => {
+    const note = `${"W".repeat(16)}e\u0301clair`;
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      port,
+      { formatKey: "notes-green-screen", notes: [note], leadMs: 1_000 },
+    );
+    const [cue] = captionCues(composed[0]);
+    expect(cue.text).toContain("\n");
+    expect(cue.text).toContain("e\u0301");
+    expect(cue.text.replaceAll("\n", "")).toBe(note);
+  });
+
   it("keeps a maximum-length token once even with an authored duplicate", async () => {
     const note = "W".repeat(200);
     const { port, composed } = recording();
