@@ -425,6 +425,12 @@ function assertMotionTimeline(plan: MotionPlan, timeline: RenderTimeline) {
   if (timeline.durationMs !== plan.durationMs) {
     fail("INVALID_DURATION", `${plan.label} left its duration.`);
   }
+  // The contract only checks the timeline against whatever the port advertises,
+  // so a port that names this slug but pins another composition would otherwise
+  // compose this plan into the wrong format implementation.
+  if (timeline.compositionKey !== plan.compositionKey) {
+    fail("INVALID_CAPABILITY", `${plan.label} composed another composition.`);
+  }
   if (timeline.prompt !== plan.prompt) {
     fail("INVALID_PROMPT", `${plan.label} left its prompt.`);
   }

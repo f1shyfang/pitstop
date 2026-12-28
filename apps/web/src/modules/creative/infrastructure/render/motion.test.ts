@@ -682,6 +682,38 @@ describe("motion format rejections", () => {
     expect(calls.resolved).toEqual([]);
   });
 
+  it("rejects a port bound to another composition key", async () => {
+    const { port, calls } = createPort({
+      input: pixarInput,
+      capabilities: [
+        { ...motionCapability("pixar"), compositionKey: "wrong-composition" },
+      ],
+    });
+
+    await expect(renderFormat(pixarInput, port)).rejects.toMatchObject({
+      code: "INVALID_CAPABILITY",
+    });
+    expect(calls.capabilities).toBe(1);
+    expect(calls.composed).toEqual([]);
+  });
+
+  it("rejects a capability pinned to another format's composition", async () => {
+    const { port, calls } = createPort({
+      input: greenScreenInput,
+      capabilities: [
+        {
+          ...motionCapability("pixar-green-screen"),
+          compositionKey: "pixar:scene-motion",
+        },
+      ],
+    });
+
+    await expect(renderFormat(greenScreenInput, port)).rejects.toMatchObject({
+      code: "INVALID_CAPABILITY",
+    });
+    expect(calls.composed).toEqual([]);
+  });
+
   it("rejects a port with no approved adapter bound", async () => {
     const { port, calls } = createPort({
       input: chalkboardInput,
