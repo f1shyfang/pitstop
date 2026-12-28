@@ -26,6 +26,7 @@ import {
 const firstSlide = "10000000-0000-4000-8000-000000000001";
 const secondSlide = "20000000-0000-4000-8000-000000000002";
 const thirdSlide = "30000000-0000-4000-8000-000000000003";
+const caseFoldedSlide = "abcdef00-0000-4000-8000-00000000000a";
 const overlayAsset = "40000000-0000-4000-8000-000000000004";
 const voiceoverAsset = "50000000-0000-4000-8000-000000000005";
 const musicAsset = "60000000-0000-4000-8000-000000000006";
@@ -150,6 +151,40 @@ describe("slideshow renderer", () => {
           `${track.source.role}:${track.gainDb}:${track.timing.startMs}-${track.timing.endMs}`,
       ),
     ).toEqual(["music:-12:0-3000", "voiceover:0:0-3000"]);
+  });
+
+  it("rejects a duplicate pin before the capability is read, the order rebuilt or a source resolved", async () => {
+    const recording = recordingPort();
+    const consulted: RenderCapability[][] = [];
+    const port: RenderPort = {
+      ...recording.port,
+      capabilities: () => {
+        consulted.push([slideshowCapability]);
+        return [slideshowCapability];
+      },
+    };
+    const slides: readonly SlideshowSlide[] = [
+      { assetId: firstSlide, version: 1, durationMs: 2000 },
+      { assetId: secondSlide, version: 1, durationMs: 1000 },
+    ];
+
+    await expect(
+      renderFormat(
+        request({
+          sources: [
+            { assetId: firstSlide, version: 99, role: "scene" },
+            { assetId: firstSlide, version: 1, role: "scene" },
+            { assetId: secondSlide, version: 1, role: "scene" },
+          ],
+        }),
+        port,
+        { slides },
+      ),
+    ).rejects.toMatchObject({ code: "DUPLICATE_SOURCE" });
+
+    expect(consulted).toEqual([]);
+    expect(recording.resolved).toEqual([]);
+    expect(recording.composed).toEqual([]);
   });
 
   it("rejects a port that resolves a stale version or a moving slide", async () => {
@@ -289,6 +324,51 @@ const selectionRejections: readonly {
       sources: [
         { assetId: firstSlide, version: 3, role: "scene" },
         { assetId: secondSlide, version: 1, role: "scene" },
+      ],
+    }),
+    slides: savedSlides,
+  },
+  {
+    name: "a duplicate scene pin at another version of the saved slide",
+    code: "DUPLICATE_SOURCE",
+    // The last pin of `firstSlide` matches the selection, so the old rebuild
+    // accepted this request and dropped the version 99 selection instead.
+    request: request({
+      sources: [
+        { assetId: firstSlide, version: 99, role: "scene" },
+        { assetId: secondSlide, version: 1, role: "scene" },
+        { assetId: firstSlide, version: 1, role: "scene" },
+        { assetId: musicAsset, version: 3, role: "music" },
+      ],
+    }),
+    slides: [
+      { assetId: firstSlide, version: 1, durationMs: 2000 },
+      { assetId: secondSlide, version: 1, durationMs: 1000 },
+    ],
+  },
+  {
+    name: "a case-folded duplicate scene pin",
+    code: "DUPLICATE_SOURCE",
+    request: request({
+      sources: [
+        { assetId: caseFoldedSlide.toUpperCase(), version: 2, role: "scene" },
+        { assetId: firstSlide, version: 2, role: "scene" },
+        { assetId: caseFoldedSlide, version: 2, role: "scene" },
+      ],
+    }),
+    slides: [
+      { assetId: caseFoldedSlide, version: 2, durationMs: 2000 },
+      { assetId: firstSlide, version: 2, durationMs: 1000 },
+    ],
+  },
+  {
+    name: "one asset pinned as both a slide and an overlay",
+    code: "DUPLICATE_SOURCE",
+    request: request({
+      sources: [
+        { assetId: firstSlide, version: 2, role: "scene" },
+        { assetId: secondSlide, version: 1, role: "scene" },
+        { assetId: firstSlide, version: 2, role: "overlay" },
       ],
     }),
     slides: savedSlides,

@@ -209,6 +209,25 @@ function slidesOf(
 }
 
 /**
+ * The contract rejects a repeated asset ID outright, whatever role or version
+ * it pins. That has to happen on the request as sent: the rebuild below indexes
+ * one entry per asset, so a second pin of the same asset would vanish and a
+ * conflicting revision selection would silently become the one kept here.
+ */
+function assertUniqueSources(sources: readonly RenderSourceInput[]): void {
+  if (!Array.isArray(sources)) return; // The rebuild rejects a foreign shape.
+  const seen = new Set<string>();
+  for (const source of sources) {
+    if (!source || typeof source.assetId !== "string") continue;
+    const assetId = source.assetId.toLowerCase();
+    if (seen.has(assetId)) {
+      fail("DUPLICATE_SOURCE", "Duplicate render sources are not allowed.");
+    }
+    seen.add(assetId);
+  }
+}
+
+/**
  * Rebuilds the request source order from the saved set and checks that the
  * request selects exactly those scene pins. Stacked layers and audio keep their
  * request order; unvalidated roles pass through for the contract to reject.
@@ -532,6 +551,7 @@ export async function renderFormat(
     );
   }
   assertCatalogEntry();
+  assertUniqueSources(input.sources);
   const capability = capabilityOf(port);
   const slides = slidesOf(selection, input.durationMs);
   const boundaries = slideTimings(slides);
