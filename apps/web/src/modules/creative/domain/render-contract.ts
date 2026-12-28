@@ -253,10 +253,11 @@ function assertRenderDuration(durationMs: number, mime: RenderMime): void {
   }
 }
 
-function assertRenderSources(
+function canonicalSources(
   sources: readonly RenderSourceInput[],
   mime: RenderMime,
-): void {
+): RenderSource[] {
+  const pins: RenderSource[] = [];
   if (!Array.isArray(sources)) {
     fail("INVALID_SOURCE", "Render sources must be a list.");
   }
@@ -295,10 +296,12 @@ function assertRenderSources(
       }
       singleRoles.add(role);
     }
-    if (assetIds.has(source.assetId)) {
+    const assetId = source.assetId.toLowerCase();
+    if (assetIds.has(assetId)) {
       fail("DUPLICATE_SOURCE", "Duplicate render sources are not allowed.");
     }
-    assetIds.add(source.assetId);
+    assetIds.add(assetId);
+    pins.push({ assetId, version: source.version, role });
     if (renderSourceRoles[role] === "visual") visualCount += 1;
   }
   if (visualCount === 0) {
@@ -310,6 +313,7 @@ function assertRenderSources(
       `At most ${renderLimits.maxVisualSources} visual sources are allowed.`,
     );
   }
+  return pins;
 }
 
 function assertRenderCaptions(
@@ -367,8 +371,9 @@ function assertRenderInput(input: RenderInput, capability: RenderCapability) {
     );
   }
   assertRenderDuration(input.durationMs, capability.mime);
-  assertRenderSources(input.sources, capability.mime);
+  const pins = canonicalSources(input.sources, capability.mime);
   assertRenderCaptions(input.captions, capability.mime, input.durationMs);
+  return pins;
 }
 
 /** Effects the request needs before any pin is resolved or byte composed. */
@@ -457,36 +462,53 @@ function assertTimingInside(timing: RenderTiming, durationMs: number): void {
  * this runs again after every approved effect.
  */
 function assertRenderTimeline(timeline: RenderTimeline): void {
-  const layerIndexes = new Set<number>();
-  for (const layer of timeline.layers) {
-    if (layerIndexes.has(layer.layer)) {
-      fail("INVALID_TIMING", "Every layer needs its own index.");
+  const scenes: RenderScene[] = [];
+  const order = { scene: 0, overlay: 1, brand: 2, caption: 3 };
+  let previous = 0;
+  for (const [index, layer] of timeline.layers.entries()) {
+    const role = layer.kind === "caption" ? "caption" : layer.source.role;
+    if (
+      layer.layer !== index ||
+      role === "music" ||
+      role === "voiceover" ||
+      order[role] < previous
+    ) {
+      fail(
+        "INVALID_TIMING",
+        "Layers must be indexed in bottom-to-top composition order.",
+      );
     }
-    layerIndexes.add(layer.layer);
+    previous = order[role];
+    if (layer.kind === "scene") scenes.push(layer);
     assertTimingInside(layer.timing, timeline.durationMs);
   }
-  const trackIndexes = new Set<number>();
-  for (const track of timeline.audio) {
-    if (trackIndexes.has(track.track)) {
-      fail("INVALID_TIMING", "Every audio track needs its own index.");
+  for (const [index, track] of timeline.audio.entries()) {
+    if (track.track !== index) {
+      fail("INVALID_TIMING", "Audio tracks must be indexed in order.");
     }
-    trackIndexes.add(track.track);
     assertTimingInside(track.timing, timeline.durationMs);
-  }
-  const scenes: RenderScene[] = [];
-  for (const layer of timeline.layers) {
-    if (layer.kind === "scene") scenes.push(layer);
   }
   const sequential = scenes.filter((scene) => scene.source.role === "scene");
   if (sequential.length === 0) {
     if (scenes.length === 0) {
       fail("INVALID_TIMING", "A render needs at least one visual layer.");
     }
-    const covered = scenes.some(
-      (scene) => scene.timing.endMs === timeline.durationMs,
-    );
-    if (!covered) {
-      fail("INVALID_TIMING", "A visual layer must cover the duration.");
+    // Overlays may overlap or start out of stacking order. Only sort the
+    // visual subset so the compositor still receives bottom-to-top layers.
+    let coveredUntil = 0;
+    for (const { timing } of scenes.sort(
+      (a, b) => a.timing.startMs - b.timing.startMs,
+    )) {
+      if (timing.startMs > coveredUntil) {
+        fail(
+          "INVALID_TIMING",
+          "Visual layers must cover the duration without gaps.",
+        );
+      }
+      coveredUntil = Math.max(coveredUntil, timing.endMs);
+    }
+    if (coveredUntil !== timeline.durationMs) {
+      fail("INVALID_TIMING", "Visual layers must cover the duration.");
     }
     return;
   }
@@ -549,7 +571,9 @@ async function applyApprovedEffects(
         (source, index) =>
           source.assetId !== after[index].assetId ||
           source.version !== after[index].version ||
-          source.role !== after[index].role,
+          source.role !== after[index].role ||
+          source.mime !== after[index].mime ||
+          source.byteLength !== after[index].byteLength,
       )
     ) {
       fail("UNRESOLVED_SOURCE", "An effect cannot substitute pinned sources.");
@@ -557,18 +581,6 @@ async function applyApprovedEffects(
     assertRenderTimeline(applied);
   }
   return applied;
-}
-
-function canonicalSources(
-  sources: readonly RenderSourceInput[],
-): readonly RenderSource[] {
-  return sources.map((source) => {
-    const role = renderRoleOf(source.role);
-    if (!role) {
-      fail("INVALID_ROLE", "Source roles must be validated before resolution.");
-    }
-    return { assetId: source.assetId, version: source.version, role };
-  });
 }
 
 function verifyResolution(
@@ -684,11 +696,11 @@ export async function render(
   port: RenderPort,
 ): Promise<RenderOutput> {
   const capability = resolveRenderCapability(port, input.formatKey);
-  assertRenderInput(input, capability);
+  const pins = assertRenderInput(input, capability);
   const effects = requiredRenderEffects(input);
   assertEffectCapability(capability, effects, port.effects);
   const resolved: RenderResolvedSource[] = [];
-  for (const source of canonicalSources(input.sources)) {
+  for (const source of pins) {
     const pinned = await port.resolve(source);
     resolved.push(verifyResolution(source, pinned));
   }

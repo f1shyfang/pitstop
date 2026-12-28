@@ -117,6 +117,23 @@ function caught(run: Promise<RenderOutput>) {
 }
 
 describe("creative render contract", () => {
+  it("resolves a mixed-case UUID using its canonical spelling", async () => {
+    const { port, resolvedCalls } = createRenderPort({
+      capabilities: [wallOfTextCapability],
+    });
+    const assetId = "abcdefab-0000-4000-8000-000000000001";
+    await render(
+      {
+        ...stillInput,
+        sources: [
+          { assetId: assetId.toUpperCase(), version: 1, role: "scene" },
+        ],
+      },
+      port,
+    );
+    expect(resolvedCalls).toEqual([{ assetId, version: 1, role: "scene" }]);
+  });
+
   it("composes ordered scenes, captions and an audio bed", async () => {
     const effects = createEffectAdapter();
     const { port, resolvedCalls, composedCalls } = createRenderPort({
@@ -404,6 +421,26 @@ const rejections: readonly RejectionCase[] = [
     code: "DUPLICATE_SOURCE",
   },
   {
+    name: "duplicate source UUID in a different case",
+    capability: slideshowCapability,
+    input: {
+      ...slideshowInput,
+      sources: [
+        {
+          assetId: "abcdefab-0000-4000-8000-000000000001",
+          version: 1,
+          role: "scene",
+        },
+        {
+          assetId: "ABCDEFAB-0000-4000-8000-000000000001",
+          version: 2,
+          role: "overlay",
+        },
+      ],
+    },
+    code: "DUPLICATE_SOURCE",
+  },
+  {
     name: "audio without a visual layer",
     capability: slideshowCapability,
     input: {
@@ -685,6 +722,98 @@ describe("creative render contract port checks", () => {
     await expect(render(slideshowInput, port)).rejects.toMatchObject({ code });
     expect(composedCalls).toEqual([]);
   });
+
+  const stacked: RenderInput = {
+    ...slideshowInput,
+    sources: [
+      { assetId: sceneAsset, version: 1, role: "overlay" },
+      { assetId: brandAsset, version: 1, role: "brand" },
+    ],
+  };
+
+  it.each([
+    { name: "a delayed start", start: 100, end: 8000, next: 8000 },
+    { name: "an internal gap", start: 0, end: 7999, next: 8000 },
+  ])(
+    "rejects $name in visual coverage even with captions",
+    async ({ start, end, next }) => {
+      const effects = createEffectAdapter(
+        approvedRenderEffects,
+        (timeline) => ({
+          ...timeline,
+          layers: timeline.layers.map((layer, i) =>
+            layer.kind === "caption"
+              ? layer
+              : {
+                  ...layer,
+                  timing:
+                    i === 0
+                      ? { startMs: start, endMs: end }
+                      : { startMs: next, endMs: timeline.durationMs },
+                },
+          ),
+        }),
+      );
+      const { port, composedCalls } = createRenderPort({
+        capabilities: [slideshowCapability],
+        effects: effects.adapter,
+      });
+      await expect(render(stacked, port)).rejects.toMatchObject({
+        code: "INVALID_TIMING",
+      });
+      expect(composedCalls).toEqual([]);
+    },
+  );
+
+  it("measures continuous visual coverage independently of stacking order", async () => {
+    const effects = createEffectAdapter(approvedRenderEffects, (timeline) => ({
+      ...timeline,
+      layers: timeline.layers.map((layer, i) =>
+        layer.kind === "caption"
+          ? layer
+          : {
+              ...layer,
+              timing:
+                i === 0
+                  ? { startMs: 7000, endMs: 15000 }
+                  : { startMs: 0, endMs: 8000 },
+            },
+      ),
+    }));
+    const { port, composedCalls } = createRenderPort({
+      capabilities: [slideshowCapability],
+      effects: effects.adapter,
+    });
+    await render(stacked, port);
+    expect(
+      composedCalls[0].layers.map((layer) => layer.timing.startMs),
+    ).toEqual([7000, 0, 0, 4000]);
+  });
+
+  it.each(["indexes", "stack"])(
+    "rejects an adapter that swaps caption and visual %s",
+    async (change) => {
+      const effects = createEffectAdapter(approvedRenderEffects, (timeline) => {
+        const [first, second, caption, last] = timeline.layers;
+        const layers =
+          change === "indexes"
+            ? [{ ...first, layer: 2 }, second, { ...caption, layer: 0 }, last]
+            : [{ ...caption, layer: 0 }, first, second, last].map(
+                (item, layer) => ({ ...item, layer }),
+              );
+        return { ...timeline, layers };
+      });
+      const { port, composedCalls } = createRenderPort({
+        capabilities: [slideshowCapability],
+        effects: effects.adapter,
+      });
+      await expect(render(slideshowInput, port)).rejects.toMatchObject({
+        code: "INVALID_TIMING",
+      });
+      expect(effects.calls).toHaveLength(1);
+      expect(composedCalls).toEqual([]);
+    },
+  );
 
   it("rejects an adapter that breaks layer bounds", async () => {
     const effects = createEffectAdapter(approvedRenderEffects, (timeline) => {
