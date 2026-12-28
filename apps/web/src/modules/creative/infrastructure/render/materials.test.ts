@@ -21,6 +21,7 @@ import { createLocalRenderPort, type LocalRenderSource } from "./compositor";
 import {
   formatKeys,
   type MaterialFormatKey,
+  type MaterialSceneLayer,
   materialCapability,
   materialShotPlan,
   materialTreatments,
@@ -161,6 +162,11 @@ function endsOf(timings: readonly RenderTiming[]) {
   return timings.map((timing) => timing.endMs);
 }
 
+/** The compositor rounds a boundary up to the next whole 30 fps frame index. */
+function frameAtOrAfter(ms: number) {
+  return Math.ceil((ms * 30) / 1000);
+}
+
 describe("stop-motion material formats", () => {
   for (const formatKey of formatKeys) {
     it(`composes ${formatKey} shots, cues and audio`, async () => {
@@ -266,6 +272,35 @@ describe("stop-motion material formats", () => {
       expect(endsOf(cues)).toEqual(ends(bounds).map((ms) => ms - transitionMs));
       expect(plan[0].timing.startMs).toBe(0);
       expect(plan[plan.length - 1].timing.endMs).toBe(4000);
+    });
+
+    it(`forwards each ${formatKey} shot transition as fade metadata`, async () => {
+      const recorder = createRecordingPort();
+      const request = materialInput(formatKey, 4000, { brand: true });
+      const plan = materialShotPlan(formatKey, 4000);
+
+      await renderFormat(request, recorder.port);
+
+      const [timeline] = recorder.timelines;
+      const visual = timeline.layers.flatMap((layer) =>
+        layer.kind === "scene" ? [layer as MaterialSceneLayer] : [],
+      );
+      const shots = visual.filter((layer) => layer.source.role === "scene");
+      expect(shots.map((layer) => layer.fadeOutMs)).toEqual(
+        plan.map((shot) => shot.transition.endMs - shot.transition.startMs),
+      );
+      // The brand layer holds the same transition the shots end on, and no fade
+      // is longer than the layer that carries it.
+      const brand = visual.filter((layer) => layer.source.role === "brand");
+      expect(brand).toHaveLength(1);
+      expect(brand[0].fadeOutMs).toBe(rhythm[formatKey].transitionMs);
+      for (const layer of visual) {
+        expect(Number.isSafeInteger(layer.fadeOutMs)).toBe(true);
+        expect(layer.fadeOutMs).toBe(rhythm[formatKey].transitionMs);
+        expect(layer.fadeOutMs).toBeLessThanOrEqual(
+          layer.timing.endMs - layer.timing.startMs,
+        );
+      }
     });
   }
 
@@ -460,6 +495,94 @@ describe("stop-motion material formats", () => {
       });
       expect(recorder.resolved, name).toEqual([]);
       expect(recorder.timelines, name).toEqual([]);
+    }
+  });
+
+  it("rejects a cue window that holds no 30 fps frame", async () => {
+    // A cue whose rounded start and end land on the same frame never draws:
+    // felt at 1,100 ms insets the first cue to [50, 57) and both round to frame
+    // two, so that duration is refused instead of losing its caption.
+    const empty = [
+      { formatKey: "felt", durationMs: 1100, cue: [50, 57] },
+      { formatKey: "claymation", durationMs: 1450, cue: [60, 61] },
+      { formatKey: "barbie", durationMs: 1610, cue: [945, 947] },
+    ] as const;
+
+    for (const { formatKey, durationMs, cue } of empty) {
+      expect(frameAtOrAfter(cue[0]), String(durationMs)).toBe(
+        frameAtOrAfter(cue[1]),
+      );
+      let planned: unknown;
+      try {
+        planned = materialShotPlan(formatKey, durationMs);
+      } catch (error) {
+        planned = error;
+      }
+      expect(planned, String(durationMs)).toMatchObject({
+        code: "INVALID_DURATION",
+        name: "RenderContractError",
+      });
+
+      const recorder = createRecordingPort();
+      const error = await caught(
+        renderFormat(materialInput(formatKey, durationMs), recorder.port),
+      );
+      expect(error, String(durationMs)).toMatchObject({
+        code: "INVALID_DURATION",
+        name: "RenderContractError",
+      });
+      expect(recorder.resolved, String(durationMs)).toEqual([]);
+      expect(recorder.timelines, String(durationMs)).toEqual([]);
+    }
+
+    // The same rhythm one frame better keeps a frame in every cue.
+    for (const shot of materialShotPlan("felt", 1200)) {
+      expect(frameAtOrAfter(shot.cue.startMs)).toBeLessThan(
+        frameAtOrAfter(shot.cue.endMs),
+      );
+    }
+  });
+
+  it("reapplies cue windows after a delegated scene transition", async () => {
+    const seen: RenderEffectId[] = [];
+    const effects: RenderEffectAdapter = {
+      effectIds: ["caption-overlay", "scene-transition"],
+      async apply({ effectId, timeline }) {
+        seen.push(effectId);
+        // The reviewed reproduction: every cue stretched over the whole video.
+        return {
+          ...timeline,
+          layers: timeline.layers.map((layer) =>
+            layer.kind === "caption"
+              ? { ...layer, timing: { startMs: 0, endMs: timeline.durationMs } }
+              : layer,
+          ),
+        };
+      },
+    };
+    const recorder = createRecordingPort({ effects });
+    const input = materialInput("lego", 4000);
+
+    const output = await renderFormat(input, recorder.port);
+
+    expect(output.bytes.byteLength).toBeGreaterThan(0);
+    expect(seen).toEqual(["caption-overlay", "scene-transition"]);
+    const [timeline] = recorder.timelines;
+    const plan = materialShotPlan("lego", 4000);
+    const cues = timeline.layers.flatMap((layer) =>
+      layer.kind === "caption"
+        ? [{ timing: layer.timing, text: layer.text }]
+        : [],
+    );
+    expect(cues.map((cue) => cue.timing)).toEqual(plan.map((shot) => shot.cue));
+    expect(cues.map((cue) => cue.text)).toEqual(
+      input.captions.map((caption) => caption.text.trim()),
+    );
+    for (const [index, cue] of cues.entries()) {
+      expect(cue.timing.startMs).toBeGreaterThanOrEqual(
+        plan[index].timing.startMs,
+      );
+      expect(cue.timing.endMs).toBeLessThanOrEqual(plan[index].timing.endMs);
     }
   });
 
@@ -876,6 +999,11 @@ describe("stop-motion local sample", () => {
 
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(54 * 64 * 3);
+    // First shot ends at 360 ms. Its red channel fades before the next shot.
+    const redAt = (frame: number) => rgb[(frame * 64 + 36) * 3];
+    expect(redAt(7)).toBeGreaterThan(200);
+    expect(redAt(10)).toBeLessThan(175);
+    expect(redAt(10)).toBeGreaterThan(30);
     expect(
       legoSample.shots.map(({ span }) => {
         const midMs = (span[0] + span[1]) / 2;

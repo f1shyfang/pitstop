@@ -6,9 +6,11 @@ import {
   type RenderEffectAdapter,
   type RenderEffectId,
   type RenderInput,
+  type RenderLayer,
   type RenderMime,
   type RenderOutput,
   type RenderPort,
+  type RenderScene,
   type RenderSourceRole,
   type RenderTimeline,
   type RenderTiming,
@@ -24,13 +26,14 @@ import {
  * same bounded render contract. Each one owns a shot rhythm (weighted shot
  * lengths that tile the requested duration), a timed outgoing transition per
  * shot, a caption window inset per shot, and a music bed that enters with the
- * second shot so the cold open carries narration only. `renderFormat` validates
- * the format's requirements, pins the port capability to the material
- * composition, then hands the request to `render` with a port that applies the
- * treatment through the two approved effects (`caption-overlay`,
- * `scene-transition`). The port still resolves every pinned input and owns
- * composition, storage and bytes; nothing here reads a file, opens a socket or
- * calls a provider.
+ * second shot so the cold open carries narration only. Each shot's transition is
+ * forwarded to `compose` as `fadeOutMs` on its scene layer, so a compositor can
+ * hold the transition instead of cutting. `renderFormat` validates the format's
+ * requirements, pins the port capability to the material composition, then hands
+ * the request to `render` with a port that applies the treatment through the two
+ * approved effects (`caption-overlay`, `scene-transition`). The port still
+ * resolves every pinned input and owns composition, storage and bytes; nothing
+ * here reads a file, opens a socket or calls a provider.
  *
  * The surface name is metadata for the port that composes the material look.
  * A port that cannot compose the declared `compositionKey` must not declare the
@@ -168,6 +171,27 @@ export type MaterialShot = Readonly<{
   cue: RenderTiming;
 }>;
 
+/**
+ * A visual layer as this treatment hands it to `compose`. `fadeOutMs` is the
+ * shot's validated outgoing transition, carried as extra metadata on the
+ * contract's scene layer so a compositor can hold the transition instead of
+ * cutting; the compositor still owns how it renders that fade.
+ */
+export type MaterialSceneLayer = RenderScene & Readonly<{ fadeOutMs: number }>;
+
+/** The frame rate a material port composites at. */
+const materialFps = 30;
+
+/** First 30 fps frame index at or after `ms`, as the compositor rounds. */
+function frameAtOrAfter(ms: number): number {
+  return Math.ceil((ms * materialFps) / 1000);
+}
+
+/** The transition a shot holds, as the fade a compositor applies to it. */
+function fadeOutOf(shot: MaterialShot): number {
+  return shot.transition.endMs - shot.transition.startMs;
+}
+
 function shotPlan(
   treatment: MaterialTreatment,
   durationMs: number,
@@ -182,6 +206,13 @@ function shotPlan(
       `${treatment.formatKey} renders ${renderLimits.minVideoDurationMs} to ${renderLimits.maxVideoDurationMs} milliseconds.`,
     );
   }
+  const { transitionMs } = treatment;
+  if (!Number.isSafeInteger(transitionMs) || transitionMs < 1) {
+    fail(
+      "INVALID_TIMING",
+      `${treatment.formatKey} needs a whole transition duration.`,
+    );
+  }
   const total = treatment.shotWeights.reduce((sum, weight) => sum + weight, 0);
   const shots: MaterialShot[] = [];
   let cumulative = 0;
@@ -192,12 +223,20 @@ function shotPlan(
       index === treatment.shotWeights.length - 1
         ? durationMs
         : Math.floor((durationMs * cumulative) / total);
-    const transitionStart = endMs - treatment.transitionMs;
+    const transitionStart = endMs - transitionMs;
     const cueStart = startMs + treatment.cueInsetMs;
     if (cueStart >= transitionStart) {
       fail(
         "INVALID_DURATION",
         `${treatment.formatKey} needs longer shots than ${durationMs} milliseconds allows.`,
+      );
+    }
+    // A cue whose frame window is empty never reaches the screen: the 30 fps
+    // compositor rounds both ends up and treats the end as exclusive.
+    if (frameAtOrAfter(cueStart) >= frameAtOrAfter(transitionStart)) {
+      fail(
+        "INVALID_DURATION",
+        `${treatment.formatKey} needs a cue that holds a 30 fps frame within ${durationMs} milliseconds.`,
       );
     }
     shots.push({
@@ -215,7 +254,9 @@ function shotPlan(
 
 /**
  * The shot rhythm, timed transitions and cue windows one material format applies
- * to a duration. Shots tile `[0, durationMs)` in the material's weights.
+ * to a duration. Shots tile `[0, durationMs)` in the material's weights. A
+ * duration whose inset cue holds no whole 30 fps frame is rejected, because that
+ * caption could never be drawn.
  */
 export function materialShotPlan(
   formatKey: string,
@@ -363,13 +404,17 @@ function assertPinnedCapability(
   }
 }
 
-/** Cues keep their text and order; each one moves onto its own shot. */
-function alignMaterialCues(
-  timeline: RenderTimeline,
+/**
+ * Cues keep their text and order; each one moves onto its own shot's window.
+ * This runs after every delegated effect, so a caption whose timing an adapter
+ * moved is put back on the shot it belongs to.
+ */
+function alignCaptionCues(
+  layers: readonly RenderLayer[],
+  plan: readonly MaterialShot[],
   treatment: MaterialTreatment,
-): RenderTimeline {
-  const plan = shotPlan(treatment, timeline.durationMs);
-  const cues = timeline.layers.filter((layer) => layer.kind === "caption");
+): RenderLayer[] {
+  const cues = layers.filter((layer) => layer.kind === "caption");
   if (cues.length === 0) {
     fail(
       "MISSING_LAYER",
@@ -383,18 +428,32 @@ function alignMaterialCues(
     );
   }
   let shot = 0;
-  const layers = timeline.layers.map((layer) => {
+  return layers.map((layer) => {
     if (layer.kind !== "caption") return layer;
     const timing = plan[shot].cue;
     shot += 1;
     return { ...layer, timing };
   });
-  return { ...timeline, layers };
+}
+
+/** Cues keep their text and order; each one moves onto its own shot. */
+function alignMaterialCues(
+  timeline: RenderTimeline,
+  treatment: MaterialTreatment,
+): RenderTimeline {
+  const plan = shotPlan(treatment, timeline.durationMs);
+  return {
+    ...timeline,
+    layers: alignCaptionCues(timeline.layers, plan, treatment),
+  };
 }
 
 /**
- * Scenes take the material's shot rhythm, overlays and brand stay for the whole
- * duration, narration covers everything and the music bed enters on shot two.
+ * Scenes take the material's shot rhythm and the outgoing transition each shot
+ * holds, overlays and brand stay for the whole duration, narration covers
+ * everything and the music bed enters on shot two. Cue windows are re-applied
+ * here as well: this effect runs last, so a delegated edit cannot leave a cue
+ * off its shot. Every window is planned from the validated request duration.
  */
 function scheduleMaterialShots(
   timeline: RenderTimeline,
@@ -410,16 +469,29 @@ function scheduleMaterialShots(
       `${treatment.formatKey} composes ${plan.length} shots; ${scenes.length} scene sources supplied.`,
     );
   }
+  const transitionMs = fadeOutOf(plan[0]);
   let shot = 0;
-  const layers = timeline.layers.map((layer) => {
-    if (layer.kind === "caption") return layer;
-    if (layer.source.role !== "scene") {
-      return { ...layer, timing: { startMs: 0, endMs: timeline.durationMs } };
-    }
-    const timing = plan[shot].timing;
-    shot += 1;
-    return { ...layer, timing };
-  });
+  const layers = alignCaptionCues(timeline.layers, plan, treatment).map(
+    (layer) => {
+      if (layer.kind !== "scene") return layer;
+      if (layer.source.role !== "scene") {
+        const stacked: MaterialSceneLayer = {
+          ...layer,
+          timing: { startMs: 0, endMs: timeline.durationMs },
+          fadeOutMs: transitionMs,
+        };
+        return stacked;
+      }
+      const planned = plan[shot];
+      shot += 1;
+      const scheduled: MaterialSceneLayer = {
+        ...layer,
+        timing: planned.timing,
+        fadeOutMs: fadeOutOf(planned),
+      };
+      return scheduled;
+    },
+  );
   const audio = timeline.audio.map((track) => {
     if (track.source.role !== "music") {
       return { ...track, timing: { startMs: 0, endMs: timeline.durationMs } };
