@@ -428,6 +428,26 @@ describe("bounded local render port", () => {
     expect(amplitude(900, 1200)).toBeLessThan(0.002);
   });
 
+  it("resolves uppercase source UUIDs through the render contract", async () => {
+    const sources = [
+      { ...image(1, "red"), assetId: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE" },
+    ];
+    const port = createLocalRenderPort({ capabilities, sources });
+    const output = await render(input(sources, 0), port);
+    expect(pixel(frames(output.bytes), 0)).toEqual(red);
+  });
+
+  it("rejects source UUIDs that differ only by case", () => {
+    const upper = {
+      ...image(1, "red"),
+      assetId: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+    };
+    const lower = { ...upper, assetId: upper.assetId.toLowerCase() };
+    expect(() =>
+      createLocalRenderPort({ capabilities, sources: [upper, lower] }),
+    ).toThrow(/source/);
+  });
+
   it("rejects missing, stale, re-roled or incorrectly measured pins", async () => {
     const pin = image(1, "red");
     const request = input([pin]);
