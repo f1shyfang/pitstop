@@ -289,12 +289,11 @@ describe("stop-motion material formats", () => {
       expect(shots.map((layer) => layer.fadeOutMs)).toEqual(
         plan.map((shot) => shot.transition.endMs - shot.transition.startMs),
       );
-      // The brand layer holds the same transition the shots end on, and no fade
-      // is longer than the layer that carries it.
+      // Persistent brand layers must remain visible across every cut.
       const brand = visual.filter((layer) => layer.source.role === "brand");
       expect(brand).toHaveLength(1);
-      expect(brand[0].fadeOutMs).toBe(rhythm[formatKey].transitionMs);
-      for (const layer of visual) {
+      expect(brand[0].fadeOutMs).toBeUndefined();
+      for (const layer of shots) {
         expect(Number.isSafeInteger(layer.fadeOutMs)).toBe(true);
         expect(layer.fadeOutMs).toBe(rhythm[formatKey].transitionMs);
         expect(layer.fadeOutMs).toBeLessThanOrEqual(

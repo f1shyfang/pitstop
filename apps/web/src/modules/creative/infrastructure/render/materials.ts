@@ -177,7 +177,7 @@ export type MaterialShot = Readonly<{
  * contract's scene layer so a compositor can hold the transition instead of
  * cutting; the compositor still owns how it renders that fade.
  */
-export type MaterialSceneLayer = RenderScene & Readonly<{ fadeOutMs: number }>;
+export type MaterialSceneLayer = RenderScene & Readonly<{ fadeOutMs?: number }>;
 
 /** The frame rate a material port composites at. */
 const materialFps = 30;
@@ -469,16 +469,17 @@ function scheduleMaterialShots(
       `${treatment.formatKey} composes ${plan.length} shots; ${scenes.length} scene sources supplied.`,
     );
   }
-  const transitionMs = fadeOutOf(plan[0]);
   let shot = 0;
   const layers = alignCaptionCues(timeline.layers, plan, treatment).map(
     (layer) => {
       if (layer.kind !== "scene") return layer;
       if (layer.source.role !== "scene") {
-        const stacked: MaterialSceneLayer = {
-          ...layer,
+        // Stack persistent assets without the scene-only outgoing fade.
+        const stacked: RenderScene = {
+          kind: "scene",
+          source: layer.source,
+          layer: layer.layer,
           timing: { startMs: 0, endMs: timeline.durationMs },
-          fadeOutMs: transitionMs,
         };
         return stacked;
       }
