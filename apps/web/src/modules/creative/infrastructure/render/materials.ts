@@ -344,7 +344,15 @@ function assertPinnedCapability(
       `${treatment.formatKey} composes ${treatment.mime} only.`,
     );
   }
-  if (capability.compositionKey.trim() !== treatment.compositionKey) {
+  // The port is a boundary, so the composition it declares may be absent.
+  const compositionKey =
+    typeof capability.compositionKey === "string"
+      ? capability.compositionKey.trim()
+      : "";
+  if (compositionKey.length === 0) {
+    fail("INVALID_CAPABILITY", "A render capability needs a composition.");
+  }
+  if (compositionKey !== treatment.compositionKey) {
     fail(
       "MISSING_CAPABILITY",
       `${treatment.formatKey} is pinned to the ${treatment.surface} composition.`,
@@ -430,11 +438,14 @@ function scheduleMaterialShots(
 /**
  * The approved treatment adapter. A port adapter that already declares an
  * effect keeps its own edit; the material timing is applied last so the pinned
- * composition always wins. The contract re-validates the result either way.
+ * composition always wins. Every shot, cue and audio window is derived from the
+ * validated request duration rather than from whatever an effect returned. The
+ * contract re-validates the result either way.
  */
 function createTreatmentPort(
   port: RenderPort,
   treatment: MaterialTreatment,
+  durationMs: number,
 ): RenderPort {
   const treatmentEffects: RenderEffectAdapter = {
     effectIds: treatment.effectIds,
@@ -446,6 +457,11 @@ function createTreatmentPort(
             timeline: structuredClone(timeline),
           })
         : timeline;
+      // Every window below is planned from the validated request duration, so a
+      // delegated edit that moved it is rejected instead of being re-planned.
+      if (delegated.durationMs !== durationMs) {
+        fail("INVALID_TIMING", "An effect cannot change the output duration.");
+      }
       return effectId === "caption-overlay"
         ? alignMaterialCues(delegated, treatment)
         : scheduleMaterialShots(delegated, treatment);
@@ -472,5 +488,5 @@ export async function renderFormat(
   const treatment = readMaterialTreatment(input.formatKey);
   assertMaterialRequest(input, treatment);
   assertPinnedCapability(port, treatment);
-  return render(input, createTreatmentPort(port, treatment));
+  return render(input, createTreatmentPort(port, treatment, input.durationMs));
 }

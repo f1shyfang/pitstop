@@ -115,6 +115,19 @@ function caught(run: Promise<RenderOutput>) {
   );
 }
 
+/** A request frozen at every level, so any in-place edit throws. */
+function frozenRequest(input: RenderInput): RenderInput {
+  return Object.freeze({
+    ...input,
+    sources: Object.freeze(
+      input.sources.map((source) => Object.freeze({ ...source })),
+    ),
+    captions: Object.freeze(
+      input.captions.map((caption) => Object.freeze({ ...caption })),
+    ),
+  });
+}
+
 /** Independent shot boundaries for a 4,000 ms render, one row per slug. */
 const boundaries: Record<MaterialFormatKey, readonly number[]> = {
   claymation: [0, 500, 1500, 3000, 4000],
@@ -458,6 +471,18 @@ describe("stop-motion material formats", () => {
         capabilities: [{ ...capability, compositionKey: "lego:borrowed" }],
       },
       {
+        name: "a composition that is not text",
+        code: "INVALID_CAPABILITY",
+        capabilities: [
+          { ...capability, compositionKey: undefined as unknown as string },
+        ],
+      },
+      {
+        name: "a blank composition",
+        code: "INVALID_CAPABILITY",
+        capabilities: [{ ...capability, compositionKey: "  " }],
+      },
+      {
         name: "unapproved effects",
         code: "MISSING_CAPABILITY",
         capabilities: [
@@ -585,23 +610,38 @@ describe("stop-motion material formats", () => {
     );
   });
 
-  it("rejects a port edit that changes the duration", async () => {
-    const effects: RenderEffectAdapter = {
-      effectIds: ["caption-overlay"],
-      async apply({ timeline }) {
-        return { ...timeline, durationMs: timeline.durationMs + 1000 };
-      },
-    };
-    const recorder = createRecordingPort({ effects });
-    const request = materialInput("felt", 4000);
+  it("rejects an approved edit that changes the requested duration", async () => {
+    // Out-of-budget and fractional lengths must not be planned as if they were
+    // the request: the violation is the changed duration, not the slug's timing.
+    for (const durationMs of [5000, 250, 4_000_000, 4000.5]) {
+      const effects: RenderEffectAdapter = {
+        effectIds: ["caption-overlay", "scene-transition"],
+        async apply({ timeline }) {
+          return { ...timeline, durationMs };
+        },
+      };
+      const recorder = createRecordingPort({ effects });
+      const request = materialInput("felt", 4000);
 
-    const error = await caught(renderFormat(request, recorder.port));
+      const error = await caught(renderFormat(request, recorder.port));
 
-    expect(error).toMatchObject({
-      name: "RenderContractError",
-      code: "INVALID_TIMING",
-    });
-    expect(recorder.timelines).toEqual([]);
+      expect(error, String(durationMs)).toMatchObject({
+        name: "RenderContractError",
+        code: "INVALID_TIMING",
+      });
+      expect(recorder.timelines, String(durationMs)).toEqual([]);
+    }
+  });
+
+  it("leaves the caller's request exactly as it was supplied", async () => {
+    const supplied = materialInput("felt", 4000);
+    const request = frozenRequest(supplied);
+    const recorder = createRecordingPort();
+
+    await renderFormat(request, recorder.port);
+
+    expect(request).toEqual(supplied);
+    expect(recorder.timelines).toHaveLength(1);
   });
 
   it("lays the brand over the shot rhythm and under the cues", async () => {
