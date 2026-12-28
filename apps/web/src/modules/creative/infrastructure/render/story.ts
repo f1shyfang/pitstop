@@ -159,7 +159,12 @@ function assertCapability(port: RenderPort, metadata: StoryFormatMetadata) {
       `${metadata.formatKey} renders ${metadata.mime} only.`,
     );
   }
-  if (capability.compositionKey.trim() !== metadata.compositionKey) {
+  // A capability can arrive from configuration, so it is checked, not trusted.
+  const compositionKey =
+    typeof capability.compositionKey === "string"
+      ? capability.compositionKey.trim()
+      : "";
+  if (compositionKey !== metadata.compositionKey) {
     reject(
       "INVALID_CAPABILITY",
       `This port is pinned to another ${metadata.formatKey} composition.`,
@@ -273,13 +278,22 @@ function weightsFor(
   }
 }
 
-function weightedCuts(weights: readonly number[], durationMs: number): Cut[] {
+function weightedCuts(
+  weights: readonly number[],
+  durationMs: number,
+  minCutMs: number,
+): Cut[] {
   const total = weights.reduce((sum, weight) => sum + weight, 0);
-  let before = 0;
-  return weights.map((weight) => {
-    const startMs = Math.floor((before * durationMs) / total);
-    before += weight;
-    return { startMs, endMs: Math.floor((before * durationMs) / total) };
+  let cumulative = 0;
+  let endMs = 0;
+  return weights.map((weight, index) => {
+    const startMs = endMs;
+    cumulative += weight;
+    // Preserve the weighted boundary whenever it leaves room for each cut.
+    const preferred = Math.floor((cumulative * durationMs) / total);
+    const latest = durationMs - (weights.length - index - 1) * minCutMs;
+    endMs = Math.min(latest, Math.max(startMs + minCutMs, preferred));
+    return { startMs, endMs };
   });
 }
 
@@ -308,7 +322,11 @@ function cutsFor(
   if (metadata.formatKey === "paper-cutout") {
     return steppedCuts(durationMs, count, metadata.minCutMs);
   }
-  return weightedCuts(weightsFor(metadata.formatKey, count), durationMs);
+  return weightedCuts(
+    weightsFor(metadata.formatKey, count),
+    durationMs,
+    metadata.minCutMs,
+  );
 }
 
 function cutAt(cuts: readonly Cut[], ms: number): Cut {

@@ -320,9 +320,30 @@ describe("specialized story formats", () => {
       formatMetadata.comic.compositionKey,
     );
   });
+
+  it("retimes a copy instead of the request it was given", async () => {
+    const recorder = recordingPort("zack-d");
+    const input = storyInput("zack-d");
+    const requested = structuredClone(input);
+
+    await renderFormat(input, recorder.port);
+
+    expect(input).toEqual(requested);
+    expect(captionsOf(recorder.composed[0])[1].timing).toEqual({
+      startMs: 2000,
+      endMs: 2400,
+    });
+  });
 });
 
 const comicCapability = capabilityFor("comic");
+
+/** A capability read back from configuration can arrive without its pin. */
+const unpinnedCapability = {
+  formatKey: "comic",
+  mime: "video/mp4",
+  effectIds: ["caption-overlay", "scene-transition"],
+} as unknown as RenderCapability;
 
 const oneScene = [{ assetId: assetId(1), version: 1, role: "scene" }];
 const secondScene = [{ assetId: assetId(2), version: 1, role: "scene" }];
@@ -378,6 +399,12 @@ const rejections: readonly Rejection[] = [
       recordingPort("comic", {
         capability: { ...comicCapability, mime: "image/png" },
       }),
+  },
+  {
+    name: "a capability pinned to no composition",
+    input: storyInput("comic"),
+    code: "INVALID_CAPABILITY",
+    port: () => recordingPort("comic", { capability: unpinnedCapability }),
   },
   {
     name: "a capability that omits an approved effect",
@@ -634,20 +661,21 @@ describe("specialized story format local sample", () => {
 
     expect(output.mime).toBe("video/mp4");
     expect(composed).toHaveLength(1);
+    // Leave the final shot its minimum 320 ms even on a one-second render.
     expect(scenesOf(composed[0]).map((entry) => entry.timing)).toEqual([
-      { startMs: 0, endMs: 750 },
-      { startMs: 750, endMs: 1000 },
+      { startMs: 0, endMs: 680 },
+      { startMs: 680, endMs: 1000 },
     ]);
     expect(captionsOf(composed[0]).map((entry) => entry.timing)).toEqual([
-      { startMs: 0, endMs: 750 },
+      { startMs: 0, endMs: 680 },
     ]);
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(30 * 64 * 3);
-    expect([5, 22].map((frame) => pixel(rgb, frame))).toEqual([
+    expect([5, 20].map((frame) => pixel(rgb, frame))).toEqual([
       [255, 0, 0],
       [255, 0, 0],
     ]);
-    expect([23, 29].map((frame) => pixel(rgb, frame))).toEqual([
+    expect([21, 29].map((frame) => pixel(rgb, frame))).toEqual([
       [0, 0, 255],
       [0, 0, 255],
     ]);
@@ -656,6 +684,6 @@ describe("specialized story format local sample", () => {
       band
         .subarray(frame * 720 * 120, (frame + 1) * 720 * 120)
         .some((value) => value > 180);
-    expect([2, 22, 23, 29].map(lit)).toEqual([true, true, false, false]);
+    expect([2, 20, 21, 29].map(lit)).toEqual([true, true, false, false]);
   });
 });
