@@ -11,6 +11,7 @@ import {
   type RenderPort,
   type RenderResolvedSource,
   type RenderSource,
+  type RenderSourceInput,
   type RenderSourceMime,
   type RenderTimeline,
   renderSourceRoles,
@@ -185,6 +186,40 @@ describe("slideshow renderer", () => {
     expect(consulted).toEqual([]);
     expect(recording.resolved).toEqual([]);
     expect(recording.composed).toEqual([]);
+  });
+
+  it("rejects a malformed source entry before the capability is read or a source is resolved", async () => {
+    const malformed: readonly (readonly RenderSourceInput[])[] = [
+      [...request().sources, null as unknown as RenderSourceInput],
+      [
+        ...request().sources,
+        {
+          assetId: 42,
+          version: 1,
+          role: "scene",
+        } as unknown as RenderSourceInput,
+      ],
+    ];
+    for (const sources of malformed) {
+      const recording = recordingPort();
+      const consulted: RenderCapability[][] = [];
+      const port: RenderPort = {
+        ...recording.port,
+        capabilities: () => {
+          consulted.push([slideshowCapability]);
+          return [slideshowCapability];
+        },
+      };
+      await expect(
+        renderFormat(request({ sources }), port, { slides: savedSlides }),
+      ).rejects.toMatchObject({
+        name: "RenderContractError",
+        code: "INVALID_SOURCE",
+      });
+      expect(consulted).toEqual([]);
+      expect(recording.resolved).toEqual([]);
+      expect(recording.composed).toEqual([]);
+    }
   });
 
   it("rejects a port that resolves a stale version or a moving slide", async () => {
