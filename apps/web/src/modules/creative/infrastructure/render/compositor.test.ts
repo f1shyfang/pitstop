@@ -134,6 +134,63 @@ describe("bounded local render port", () => {
     expect(pixel(rgb, 0)).toEqual(red);
   });
 
+  it("fits anamorphic clips by display aspect ratio in both containers", async () => {
+    const clip = source(
+      1,
+      "scene",
+      "video/mp4",
+      ffmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        "color=red:s=72x128:r=30:d=0.2,setsar=2/1",
+        "-c:v",
+        "libx264",
+        "-movflags",
+        "frag_keyframe+empty_moov",
+        "-f",
+        "mp4",
+      ]),
+    );
+    for (const duration of [0, 1000]) {
+      const port = createLocalRenderPort({ capabilities, sources: [clip] });
+      const out = await render(input([clip], duration), port);
+      const rgb = frames(out.bytes);
+      // 72x128 at SAR 2:1 fills the middle 640 rows of a 720x1280 canvas.
+      const redAt = (row: number) => rgb[(row * 8 + 4) * 3];
+      expect(redAt(0)).toBeLessThan(30);
+      expect(redAt(3)).toBeGreaterThan(210);
+      expect(redAt(7)).toBeLessThan(30);
+    }
+  });
+
+  it("keeps a partial final frame and cuts exactly at frame 111", async () => {
+    const sources = [image(1, "red"), image(2, "blue")];
+    const effects: RenderEffectAdapter = {
+      effectIds: ["scene-transition"],
+      async apply({ timeline }) {
+        return {
+          ...timeline,
+          layers: timeline.layers.map((layer, index) => ({
+            ...layer,
+            timing:
+              index === 0
+                ? { startMs: 0, endMs: 3700 }
+                : { startMs: 3700, endMs: 3710 },
+          })),
+        };
+      },
+    };
+    const out = await render(
+      input(sources, 3710),
+      createLocalRenderPort({ capabilities, sources, effects }),
+    );
+    const rgb = frames(out.bytes);
+    expect(rgb.length).toBe(112 * 64 * 3);
+    expect(pixel(rgb, 110)).toEqual(red);
+    expect(pixel(rgb, 111)).toEqual(blue);
+  });
+
   it("preserves transparency when stacking WebP over JPEG", async () => {
     const jpeg = ffmpeg([
       "-f",

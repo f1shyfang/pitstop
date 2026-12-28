@@ -163,8 +163,14 @@ function validateTiming({ startMs, endMs }: RenderTiming, duration: number) {
   }
 }
 
+// Integer indices keep exact millisecond boundaries independent of FFmpeg's
+// floating-point timestamp calculations. The first frame is numbered zero.
+function frameAtOrAfter(ms: number) {
+  return Math.ceil((ms * fps) / 1000);
+}
+
 function enabled({ startMs, endMs }: RenderTiming) {
-  return `enable='gte(t,${startMs / 1000})*lt(t,${endMs / 1000})'`;
+  return `enable='gte(round(t*${fps}),${frameAtOrAfter(startMs)})*lt(round(t*${fps}),${frameAtOrAfter(endMs)})'`;
 }
 
 function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
@@ -239,13 +245,13 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
       const i = addInput(layer.source, "visual");
       // Align clip time zero to its first visible frame. Framesync holds a
       // still (or the last frame of a short clip) until the half-open end.
-      const start = Math.ceil((timing.startMs * fps) / 1000);
+      const start = frameAtOrAfter(timing.startMs);
       const clock =
         layer.source.mime === "video/mp4" && !still
           ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
           : "";
       filters.push(
-        `[${i}:v:0]${clock}scale=720:1280:force_original_aspect_ratio=decrease,setsar=1[p${i}]`,
+        `[${i}:v:0]${clock}scale=w='max(2,2*round(min(720,1280*dar)/2))':h='max(2,2*round(min(1280,720/dar)/2))',setsar=1[p${i}]`,
         `[v${index}][p${i}]overlay=x=(W-w)/2:y=(H-h)/2:repeatlast=1` +
           `${still ? "" : `:${enabled(timing)}`}[v${index + 1}]`,
       );
@@ -302,8 +308,8 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     ...(still
       ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
       : [
-          "-t",
-          String(durationMs / 1000),
+          // The finite canvas and trimmed mix bound output separately.
+          // An output -t would round the final partial frame away.
           "-c:v",
           "libx264",
           "-preset",
