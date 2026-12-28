@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { formats } from "@/components/fastlane/data";
 import {
   type RenderCapability,
   RenderContractError,
@@ -14,6 +15,7 @@ import {
   type RenderSourceMime,
   type RenderSourceRole,
   type RenderTimeline,
+  renderLimits,
   renderSourceRoles,
 } from "../../domain/render-contract";
 import { createLocalRenderPort, type LocalRenderSource } from "./compositor";
@@ -378,6 +380,13 @@ describe("dialogue render formats", () => {
       (key) => dialoguePresets[key].compositionKey,
     );
     expect(new Set(compositions).size).toBe(formatKeys.length);
+    // Each slug is a real catalog format that renders from pinned sources, so
+    // none of them may demand an upload of its own.
+    const catalog = new Map(formats.map((format) => [format.slug, format]));
+    for (const key of formatKeys) {
+      expect(catalog.get(key), `catalog entry for ${key}`).toBeDefined();
+      expect(catalog.get(key)?.needs, `${key} uploads`).toBeUndefined();
+    }
   });
 
   for (const key of formatKeys) {
@@ -547,6 +556,12 @@ describe("dialogue render formats", () => {
         code: "INVALID_ROLE",
       },
       {
+        label: "a callout on a held shot",
+        input: withRole(objects.input, callout),
+        direction: objects.direction,
+        code: "INVALID_ROLE",
+      },
+      {
         label: "no subject scene",
         input: withoutRole(objects.input, "scene"),
         direction: objects.direction,
@@ -585,6 +600,12 @@ describe("dialogue render formats", () => {
       {
         label: "duration above the style window",
         input: withDuration(objects.input, 20_001),
+        direction: objects.direction,
+        code: "INVALID_DURATION",
+      },
+      {
+        label: "a fractional duration",
+        input: withDuration(objects.input, 4_000.5),
         direction: objects.direction,
         code: "INVALID_DURATION",
       },
@@ -820,6 +841,111 @@ describe("dialogue render formats", () => {
       await rejection(label, output, code);
       expectNoWork(recorded, label);
     }
+  });
+
+  it("carries a cue at the caption bound and stops one character past it", async () => {
+    const plan = fixture("talking-objects");
+    const longest = "x".repeat(renderLimits.maxCaptionChars);
+    const lines = (text: string): DialogueLine[] => [
+      cue("subject", 0, 1_333, "One"),
+      cue("narrator", 1_333, 2_666, text),
+      cue("subject", 2_666, 4_000, "Three"),
+    ];
+
+    const accepted = attempt(
+      plan.input,
+      withDirection(plan.direction, { lines: lines(longest) }),
+    );
+    await accepted.output;
+    const [timeline] = accepted.recorded.composed;
+    expect(
+      timeline.layers.flatMap((layer) =>
+        layer.kind === "caption" ? [layer.text] : [],
+      ),
+    ).toEqual(["One", longest, "Three"]);
+
+    const overlong = attempt(
+      plan.input,
+      withDirection(plan.direction, { lines: lines(`${longest}x`) }),
+    );
+    await rejection("overlong cue", overlong.output, "INVALID_CAPTION");
+    expectNoWork(overlong.recorded, "overlong cue");
+  });
+
+  it("composes a monologue without its optional music bed", async () => {
+    const plan = fixture("talking-objects");
+    const { output, recorded } = attempt(
+      withoutRole(plan.input, "music"),
+      plan.direction,
+    );
+    await output;
+
+    const [timeline] = recorded.composed;
+    expect(
+      timeline.layers.map((layer) =>
+        layer.kind === "caption" ? layer.kind : layer.source.role,
+      ),
+    ).toEqual(["scene", "caption", "caption", "caption"]);
+    expect(timeline.audio).toHaveLength(1);
+    expect(timeline.audio[0].source.role).toBe("voiceover");
+    expect(timeline.audio[0].gainDb).toBe(0);
+  });
+
+  it("rejects a stale subject pin after resolving the tracks ahead of it", async () => {
+    const plan = fixture("talking-animals");
+    const { port, recorded } = recordingPort({
+      capabilities: [dialogueCapability("talking-animals")],
+      resolve: (source) =>
+        source.role === "scene"
+          ? {
+              ...source,
+              version: source.version + 1,
+              mime: "video/mp4",
+              byteLength: 4096,
+            }
+          : {
+              ...source,
+              mime:
+                renderSourceRoles[source.role] === "audio"
+                  ? "audio/mpeg"
+                  : "video/mp4",
+              byteLength: 4096,
+            },
+    });
+
+    const output = renderFormat(plan.input, port, plan.direction);
+    await rejection("stale subject", output, "INVALID_VERSION");
+
+    expect(recorded.resolved.map(({ role }) => role)).toEqual([
+      "music",
+      "voiceover",
+      "scene",
+    ]);
+    expect(recorded.effects).toEqual([]);
+    expect(recorded.composed).toEqual([]);
+  });
+
+  it("keeps the cues and pins it validated when the caller mutates its request", async () => {
+    const plan = fixture("talking-puppet");
+    const lines = plan.direction.lines.map((line) => ({ ...line }));
+    const sources = [...plan.input.sources];
+    const { output, recorded } = attempt(
+      { ...plan.input, sources },
+      withDirection(plan.direction, { lines }),
+    );
+
+    lines.splice(0, lines.length, cue("bystander", 0, 1, "Replaced"));
+    sources.splice(0, sources.length);
+
+    await output;
+    const [timeline] = recorded.composed;
+    expect(timeline.durationMs).toBe(plan.durationMs);
+    expect(
+      timeline.layers.flatMap((layer) =>
+        layer.kind === "caption" ? [layer.text] : [],
+      ),
+    ).toEqual(plan.lines.map(({ text }) => text));
+    expect(recorded.resolved).toHaveLength(plan.input.sources.length);
   });
 
   it("rejects a pin whose version, role or container drifted", async () => {
