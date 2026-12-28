@@ -21,6 +21,7 @@ import {
   type RenderEffectAdapter,
   type RenderPort,
   type RenderResolvedSource,
+  type RenderScene,
   type RenderSource,
   type RenderSourceMime,
   type RenderTimeline,
@@ -169,8 +170,119 @@ function frameAtOrAfter(ms: number) {
   return Math.ceil((ms * fps) / 1000);
 }
 
-function enabled({ startMs, endMs }: RenderTiming) {
-  return `enable='gte(round(t*${fps}),${frameAtOrAfter(startMs)})*lt(round(t*${fps}),${frameAtOrAfter(endMs)})'`;
+function frameRange({ startMs, endMs }: RenderTiming) {
+  return `gte(round(t*${fps}),${frameAtOrAfter(startMs)})*lt(round(t*${fps}),${frameAtOrAfter(endMs)})`;
+}
+
+// Layout instructions are carried on a visual layer so asset pins stay intact.
+// Never splice caller-supplied filter expressions into the graph.
+export type LocalScene = RenderScene & {
+  readonly placement?: "left" | "right" | "bottom-right";
+  readonly visibleSpans?: readonly RenderTiming[];
+  readonly fadeOutMs?: number;
+};
+
+function boxFor(placement: LocalScene["placement"]) {
+  switch (placement) {
+    case undefined:
+      return { width: 720, height: 1280, x: "(W-w)/2", y: "(H-h)/2" };
+    case "left":
+    case "right":
+      return {
+        width: 360,
+        height: 1280,
+        x: placement === "left" ? "(360-w)/2" : "360+(360-w)/2",
+        y: "(H-h)/2",
+      };
+    case "bottom-right":
+      return { width: 240, height: 420, x: "W-w-24", y: "H-h-152" };
+    default:
+      return invalidSource();
+  }
+}
+
+function visualFilters(layer: LocalScene, input: number, durationMs: number) {
+  const { width, height, x, y } = boxFor(layer.placement);
+  const { timing, visibleSpans, fadeOutMs, layer: index } = layer;
+  const still = durationMs === 0;
+  const spans = visibleSpans === undefined ? [timing] : visibleSpans;
+  if (
+    !Array.isArray(spans) ||
+    spans.length === 0 ||
+    spans.length > renderLimits.maxCaptions ||
+    (still && visibleSpans !== undefined)
+  )
+    invalidSource();
+  let previous = 0;
+  const ranges: string[] = [];
+  for (const span of spans) {
+    if (!span || span.startMs < previous) invalidSource();
+    validateTiming(span, durationMs);
+    previous = span.endMs;
+    ranges.push(frameRange(span));
+  }
+  // A returning speaker uses one continuous clip clock, including hidden turns.
+  const start = frameAtOrAfter(spans[0].startMs);
+  const clock =
+    layer.source.mime === "video/mp4" && !still
+      ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
+      : "";
+  const scale = `scale=w='max(2,2*round(min(${width},${height}*dar)/2))':h='max(2,2*round(min(${height},${width}/dar)/2))',setsar=1`;
+  const gate = still ? "" : `:enable='${ranges.join("+")}'`;
+  let fade = "";
+  if (fadeOutMs !== undefined) {
+    if (
+      visibleSpans !== undefined ||
+      !Number.isSafeInteger(fadeOutMs) ||
+      fadeOutMs <= 0 ||
+      fadeOutMs > timing.endMs - timing.startMs ||
+      layer.source.role !== "scene"
+    )
+      invalidSource();
+    const from = frameAtOrAfter(timing.endMs - fadeOutMs);
+    const until = frameAtOrAfter(timing.endMs);
+    if (from >= until) invalidSource();
+    // Apply on the canvas clock, including held stills, before titles and captions.
+    fade = `,fade=t=out:s=${from}:n=${until - from}:enable='lt(n,${until})'`;
+  }
+  return [
+    `[${input}:v:0]${clock}${scale}[p${input}]`,
+    `[v${index}][p${input}]overlay=x=${x}:y=${y}:repeatlast=1${gate}${fade}[v${index + 1}]`,
+  ];
+}
+
+function cardText(prompt: string) {
+  if (
+    typeof prompt !== "string" ||
+    !prompt.trim() ||
+    prompt.includes("\0") ||
+    prompt.length > renderLimits.maxPromptChars
+  )
+    throw new RenderContractError("INVALID_PROMPT", "Invalid still text.");
+  // Bound the rendered block, preserving explicit breaks and Unicode code points.
+  for (const size of [44, 36, 28, 22, 18]) {
+    const columns = Math.floor(640 / (size * 0.62));
+    const lines: string[] = [];
+    for (const paragraph of prompt
+      .replace(/\r\n?/g, "\n")
+      .replaceAll("\t", "    ")
+      .split("\n")) {
+      const chars = Array.from(paragraph);
+      while (chars.length > columns) {
+        const space = chars.lastIndexOf(" ", columns);
+        const end = space > 0 ? space : columns;
+        lines.push(chars.splice(0, end).join(""));
+        if (space > 0) chars.shift();
+      }
+      lines.push(chars.join(""));
+    }
+    if (lines.length * (size * 1.3 + 6) <= 1160)
+      return { size, text: lines.join("\n") };
+  }
+  throw new RenderContractError(
+    "INVALID_PROMPT",
+    "The text cannot fit a portrait card.",
+  );
 }
 
 function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
@@ -236,25 +348,14 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
       filters.push(
         `[v${index}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:` +
           `textfile=/input/c${captions.length}:expansion=none:fontsize=36:fontcolor=white:` +
-          `borderw=2:x=(w-tw)/2:y=h-th-80:${enabled(timing)}[v${index + 1}]`,
+          `borderw=2:x=(w-tw)/2:y=h-th-80:enable='${frameRange(timing)}'[v${index + 1}]`,
       );
       captions.push(text);
     } else {
       if (captions.length || inputs.length >= renderLimits.maxVisualSources)
         invalidSource();
       const i = addInput(layer.source, "visual");
-      // Align clip time zero to its first visible frame. Framesync holds a
-      // still (or the last frame of a short clip) until the half-open end.
-      const start = frameAtOrAfter(timing.startMs);
-      const clock =
-        layer.source.mime === "video/mp4" && !still
-          ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
-          : "";
-      filters.push(
-        `[${i}:v:0]${clock}scale=w='max(2,2*round(min(720,1280*dar)/2))':h='max(2,2*round(min(1280,720/dar)/2))',setsar=1[p${i}]`,
-        `[v${index}][p${i}]overlay=x=(W-w)/2:y=(H-h)/2:repeatlast=1` +
-          `${still ? "" : `:${enabled(timing)}`}[v${index + 1}]`,
-      );
+      filters.push(...visualFilters(layer, i, durationMs));
     }
   }
   if (!inputs.length) invalidSource();
@@ -282,7 +383,15 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
 
   // A longer secondary input can keep overlay running beyond the canvas.
   // Trim by frame index so a partial last frame survives and audio has its own end.
-  const visual = `[v${layers.length}]`;
+  let visual = `[v${layers.length}]`;
+  if (still && timeline.formatKey === "wall-of-text") {
+    const card = cardText(timeline.prompt);
+    filters.push(
+      `${visual}drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
+    );
+    captions.push(card.text);
+    visual = "[card]";
+  }
   if (!still)
     filters.push(`${visual}trim=end_frame=${frameAtOrAfter(durationMs)}[out]`);
 
