@@ -203,6 +203,33 @@ describe("slideshow renderer", () => {
     ).rejects.toMatchObject({ code: "INVALID_CAPABILITY" });
     expect(recording.composed).toEqual([]);
   });
+
+  it("composes the checked cues when the caller mutates them in flight", async () => {
+    const captions = [
+      { startMs: 0, endMs: 2000, text: "  First slide  " },
+      { startMs: 2000, endMs: 3000, text: "Second slide" },
+    ];
+    const recording = recordingPort();
+    const port: RenderPort = {
+      ...recording.port,
+      async resolve(pin) {
+        captions[0] = { ...captions[0], text: "Tampered" };
+        return recording.port.resolve(pin);
+      },
+    };
+
+    const output = await renderFormat(request({ captions }), port, {
+      slides: savedSlides,
+    });
+
+    expect(Array.from(output.bytes)).toEqual([1, 2, 3]);
+    expect(captions[0].text).toBe("Tampered");
+    const composed: string[] = [];
+    for (const layer of recording.composed[0].layers) {
+      if (layer.kind === "caption") composed.push(layer.text);
+    }
+    expect(composed).toEqual(["First slide", "Second slide"]);
+  });
 });
 
 const selectionRejections: readonly {
@@ -362,6 +389,17 @@ const capabilityRejections: readonly {
     code: "MISSING_CAPABILITY",
     capabilities: [{ ...slideshowCapability, effectIds: ["scene-transition"] }],
   },
+  {
+    // A misconfigured port may hand the renderer values outside its union.
+    name: "a capability without a composition key",
+    code: "INVALID_CAPABILITY",
+    capabilities: [
+      {
+        ...slideshowCapability,
+        compositionKey: undefined as unknown as string,
+      },
+    ],
+  },
 ];
 
 describe("slideshow capability rejections", () => {
@@ -494,11 +532,13 @@ describe("slideshow local composition", () => {
     const output = await renderFormat(
       request({
         durationMs: 3000,
-        sources: sources.map(({ assetId, version, role }) => ({
-          assetId,
-          version,
-          role,
-        })),
+        // Listed out of saved order: the decoded spans must follow the set.
+        sources: [
+          { assetId: thirdSlide, version: 1, role: "scene" },
+          { assetId: musicAsset, version: 1, role: "music" },
+          { assetId: firstSlide, version: 1, role: "scene" },
+          { assetId: secondSlide, version: 1, role: "scene" },
+        ],
         captions: [{ startMs: 200, endMs: 900, text: "Slide one" }],
       }),
       port,

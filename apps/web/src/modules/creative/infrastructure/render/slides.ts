@@ -121,9 +121,15 @@ function capabilityOf(port: RenderPort): RenderCapability {
   if (!capability) {
     fail("UNSUPPORTED_FORMAT", "This render port cannot compose a slideshow.");
   }
+  // A port may hand back a value outside its declared type. Reject it here with
+  // the contract's own code so this check never turns it into a crash.
+  const compositionKey =
+    typeof capability.compositionKey === "string"
+      ? capability.compositionKey.trim()
+      : "";
   if (
     capability.mime !== slideshowMime ||
-    capability.compositionKey.trim() !== slideshowCompositionKey
+    compositionKey !== slideshowCompositionKey
   ) {
     fail(
       "INVALID_CAPABILITY",
@@ -133,7 +139,7 @@ function capabilityOf(port: RenderPort): RenderCapability {
   return {
     ...capability,
     formatKey,
-    compositionKey: capability.compositionKey.trim(),
+    compositionKey,
   };
 }
 
@@ -279,26 +285,43 @@ function slideTimings(
   return boundaries;
 }
 
-/** A cue belongs to one slide; a cue across a cut would be split by a cut. */
-function assertCaptionAlignment(
+/**
+ * Snapshots the cues this composition validated, so the timeline is built from
+ * the checked cues rather than from a caller array that may change in flight.
+ * A cue belongs to one slide; a cue across a cut would be split by a cut.
+ */
+function alignedCaptions(
   captions: readonly RenderCaptionInput[],
   boundaries: readonly RenderTiming[],
-): void {
+): readonly RenderCaptionInput[] {
   if (!Array.isArray(captions)) {
     fail("INVALID_CAPTION", "Slideshow captions must be a list.");
   }
+  const aligned: RenderCaptionInput[] = [];
   for (const caption of captions) {
-    const aligned = boundaries.some(
+    if (!caption || typeof caption !== "object") {
+      fail(
+        "INVALID_CAPTION",
+        "Every slideshow caption cue requires a span and text.",
+      );
+    }
+    const onSlide = boundaries.some(
       ({ startMs, endMs }) =>
         caption.startMs >= startMs && caption.endMs <= endMs,
     );
-    if (!aligned) {
+    if (!onSlide) {
       fail(
         "INVALID_TIMING",
         "Every slideshow caption cue stays inside one slide.",
       );
     }
+    aligned.push({
+      startMs: caption.startMs,
+      endMs: caption.endMs,
+      text: caption.text,
+    });
   }
+  return aligned;
 }
 
 function samePins(
@@ -513,18 +536,18 @@ export async function renderFormat(
   const slides = slidesOf(selection, input.durationMs);
   const boundaries = slideTimings(slides);
   const selected = orderedSources(input, slides);
-  assertCaptionAlignment(input.captions, boundaries);
+  const captions = alignedCaptions(input.captions, boundaries);
   const plan: SlideshowPlan = {
     capability,
     slides,
     boundaries,
-    captions: input.captions,
+    captions,
     stacked: selected.stacked,
     audio: selected.audio,
     durationMs: input.durationMs,
   };
   return render(
-    { ...input, formatKey: requested, sources: selected.order },
+    { ...input, formatKey: requested, captions, sources: selected.order },
     bindPort(port, plan),
   );
 }
