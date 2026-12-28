@@ -199,7 +199,19 @@ function discoveryPort(job: {
         aborted: input.signal.aborted,
       });
       return {
-        results: [{ result: providerResult(job.type) }],
+        results: [
+          {
+            result: providerResult(job.type),
+            ...(job.type === "competitor_ads"
+              ? {
+                  target: {
+                    id: input.competitors[0].id,
+                    version: input.competitors[0].version,
+                  },
+                }
+              : {}),
+          },
+        ],
         providerUsage: { kind: "reported", references: [providerUsage] },
       };
     },
@@ -233,11 +245,14 @@ function workerFor(
   });
 }
 
-function discoveryInput(type: ResearchType) {
+function discoveryInput(type: ResearchType, competitor = "competitor-1") {
   return {
     type,
     query: commands[type].query,
-    competitors: [{ id: "competitor-1", version: 3, meta_page_id: "12345" }],
+    competitors:
+      type === "competitor_ads"
+        ? [{ id: competitor, version: 1, meta_page_id: "12345" }]
+        : [],
     signal: new AbortController().signal,
   };
 }
@@ -612,32 +627,41 @@ describe("research completion and polling", () => {
     });
   });
 
-  it("persists an empty provider batch once for a current claim and refuses replay", async () => {
-    const { execution } = await seed("customer_sources");
-    const audit = vi.fn();
-    const complete = () =>
-      db.transaction((transaction) =>
-        commitResearchTerminal({
-          capability: serviceCapabilityForCli("intelligence.jobs.run"),
-          tx: transaction as unknown as AppTxExecutor,
-          repository,
-          execution,
-          currentConfigRevision: () => "original",
-          results: [
-            { result: { ...providerResult(execution.type), observations: [] } },
-          ],
-          digestSecret: "test-digest",
-          audit,
-        }),
+  it.each(["competitor_ads", "customer_sources", "trend_sources"] as const)(
+    "persists %s observations once for a current claim and refuses replay",
+    async (type) => {
+      const { execution, competitor } = await seed(type);
+      const { results } = await discoveryPort(execution).port.discover(
+        discoveryInput(type, competitor),
       );
-    expect(await complete()).toEqual({ committed: true, outcome: "succeeded" });
-    expect(await complete()).toEqual({ committed: false });
-    expect(audit).toHaveBeenCalledTimes(1);
-    const batches = await db.execute(
-      sql`SELECT outcome,returned_count FROM intelligence_research_batches WHERE workspace_id=${execution.workspaceId} AND job_id=${execution.jobId}`,
-    );
-    expect(batches.rows).toEqual([{ outcome: "succeeded", returned_count: 0 }]);
-  });
+      const audit = vi.fn();
+      const complete = () =>
+        db.transaction((transaction) =>
+          commitResearchTerminal({
+            capability: serviceCapabilityForCli("intelligence.jobs.run"),
+            tx: transaction as unknown as AppTxExecutor,
+            repository,
+            execution,
+            currentConfigRevision: () => "original",
+            results,
+            digestSecret: "test-digest",
+            audit,
+          }),
+        );
+      expect(await complete()).toEqual({
+        committed: true,
+        outcome: "succeeded",
+      });
+      expect(await complete()).toEqual({ committed: false });
+      expect(audit).toHaveBeenCalledTimes(1);
+      const batches = await db.execute(
+        sql`SELECT outcome,returned_count,inserted_count FROM intelligence_research_batches WHERE workspace_id=${execution.workspaceId} AND job_id=${execution.jobId}`,
+      );
+      expect(batches.rows).toEqual([
+        { outcome: "succeeded", returned_count: 1, inserted_count: 1 },
+      ]);
+    },
+  );
 
   describe.each(researchTypes)("%s completion", (type) => {
     it.each([
@@ -686,7 +710,7 @@ describe("research completion and polling", () => {
           });
         }),
       );
-      const output = await worker.discover(discoveryInput(type));
+      const output = await worker.discover(discoveryInput(type, competitor));
       if (change === "configuration") config = "new";
       else if (change === "cancel")
         await db.transaction((transaction) => {
