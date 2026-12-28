@@ -124,8 +124,12 @@ for group in install "${checks[@]}"; do
   for job in "${jobs[@]}"; do
     mkdir "$scratch/$job"
     job_env=()
-    if [[ $job == worker && -n ${CODEX_PROXY_CERT:-} ]]; then
-      job_env+=("CODEX_PROXY_CERT=$CODEX_PROXY_CERT")
+    if [[ $job == worker ]]; then
+      # Buildx needs the configured proxy to resolve the base image before any RUN step.
+      for proxy_var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+        if [[ -v $proxy_var ]]; then job_env+=("$proxy_var=${!proxy_var}"); fi
+      done
+      if [[ -n ${CODEX_PROXY_CERT:-} ]]; then job_env+=("CODEX_PROXY_CERT=$CODEX_PROXY_CERT"); fi
     fi
     "${clean[@]}" "${job_env[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
       > "$scratch/$job/log" 2>&1 &
