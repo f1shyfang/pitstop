@@ -498,6 +498,15 @@ describe("words format request rejections", () => {
     },
   );
 
+  it("rejects a still prompt carrying a NUL before the port composes", async () => {
+    const still = sampleOf("wall-of-text");
+    // The card rasterizes the prompt from a text file, so a NUL byte would
+    // truncate the type. It is refused before any pin resolves or byte composes.
+    await rejected(still, "INVALID_PROMPT", {
+      request: { ...requestOf(still), prompt: "Take a seat.\0then silence" },
+    });
+  });
+
   const durationCases: readonly {
     formatKey: WordsFormatKey;
     durationMs: number;
@@ -736,6 +745,49 @@ function toneAmplitude(pcm: Buffer, fromSample: number, hz: number) {
 const red = [255, 0, 0];
 const blue = [0, 0, 255];
 
+const canvas = { width: 720, height: 1280, channels: 3 };
+
+function fullPixels(bytes: Uint8Array) {
+  const rgb = ffmpeg(
+    ["-i", "pipe:0", "-pix_fmt", "rgb24", "-f", "rawvideo"],
+    bytes,
+  );
+  // One still frame at the full canvas resolution, not a scaled preview.
+  expect(rgb.length).toBe(canvas.width * canvas.height * canvas.channels);
+  return rgb;
+}
+
+/**
+ * The plate is solid red and the mark solid blue, so every other pixel on the
+ * card is rasterized type. Counting and bounding them shows the type is there,
+ * centered and unclipped, whatever colour the lettering is drawn in.
+ */
+function typeInk(rgb: Buffer) {
+  const background = (offset: number) =>
+    (Math.abs(rgb[offset] - red[0]) <= 24 &&
+      Math.abs(rgb[offset + 1] - red[1]) <= 24 &&
+      Math.abs(rgb[offset + 2] - red[2]) <= 24) ||
+    (Math.abs(rgb[offset] - blue[0]) <= 24 &&
+      Math.abs(rgb[offset + 1] - blue[1]) <= 24 &&
+      Math.abs(rgb[offset + 2] - blue[2]) <= 24);
+  let count = 0;
+  let minX = canvas.width;
+  let maxX = -1;
+  let minY = canvas.height;
+  let maxY = -1;
+  for (let y = 0; y < canvas.height; y += 1) {
+    for (let x = 0; x < canvas.width; x += 1) {
+      if (background((y * canvas.width + x) * canvas.channels)) continue;
+      count += 1;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { count, minX, maxX, minY, maxY };
+}
+
 describe("words formats over the bounded local compositor", () => {
   const effects: RenderEffectAdapter = {
     effectIds: approvedRenderEffects,
@@ -756,7 +808,7 @@ describe("words formats over the bounded local compositor", () => {
     expect(remaining).toEqual([]);
   });
 
-  it("decodes the wall-of-text card as one still PNG over its pinned plate", async () => {
+  it("rasterizes the wall-of-text prompt as one still PNG over its pinned plate", async () => {
     const plate = image(1, "red", "scene");
     const mark = image(2, "blue", "brand", "72x72");
     const port = createLocalRenderPort({
@@ -769,27 +821,50 @@ describe("words formats over the bounded local compositor", () => {
       ],
       sources: [plate, mark],
     });
+    const card = (prompt: string) =>
+      renderFormat(
+        {
+          formatKey: "wall-of-text",
+          prompt,
+          durationMs: 0,
+          sources: [pinOf(plate), pinOf(mark)],
+          captions: [],
+        },
+        port,
+        [{ beat: "card", assetId: plate.assetId, version: plate.version }],
+      );
 
-    const output = await renderFormat(
-      {
-        formatKey: "wall-of-text",
-        prompt: "Take a seat.",
-        durationMs: 0,
-        sources: [pinOf(plate), pinOf(mark)],
-        captions: [],
-      },
-      port,
-      [{ beat: "card", assetId: plate.assetId, version: plate.version }],
-    );
-
+    const output = await card("Take a seat.");
     expect(output.mime).toBe("image/png");
-    const rgb = decodeFrames(output.bytes);
-    expect(rgb.length).toBe(64 * 3);
-    expect([0, 3, 7].map((row) => pixel(rgb, 0, row, 4))).toEqual([
-      red,
-      blue,
-      red,
-    ]);
+    // The plate and the mark stay where the timeline placed them. Sample the
+    // upper half, away from the centered type band.
+    const scaled = decodeFrames(output.bytes);
+    expect(scaled.length).toBe(64 * 3);
+    expect(pixel(scaled, 0, 0, 4)).toEqual(red);
+    expect(pixel(scaled, 0, 2, 1)).toEqual(blue);
+
+    const typed = fullPixels(output.bytes);
+    const ink = typeInk(typed);
+    // Enough ink to read as the requested lettering rather than noise.
+    expect(ink.count).toBeGreaterThan(400);
+    // Centered and fully inside the card, so no glyph is clipped away.
+    expect(ink.minX).toBeGreaterThan(8);
+    expect(ink.maxX).toBeLessThan(canvas.width - 8);
+    expect(ink.minY).toBeGreaterThan(8);
+    expect(ink.maxY).toBeLessThan(canvas.height - 8);
+    expect(
+      Math.abs((ink.minX + ink.maxX) / 2 - canvas.width / 2),
+    ).toBeLessThanOrEqual(140);
+
+    // A changed prompt changes the lettering over the same plate and mark.
+    const changed = await card("Numbers do not lie.");
+    const reTyped = fullPixels(changed.bytes);
+    expect(typeInk(reTyped).count).toBeGreaterThan(400);
+    let differing = 0;
+    for (let index = 0; index < typed.length; index += 1) {
+      if (typed[index] !== reTyped[index]) differing += 1;
+    }
+    expect(differing).toBeGreaterThan(400);
   }, 60_000);
 
   it("decodes the cutting-fruit clip in footage order with its punchline", async () => {

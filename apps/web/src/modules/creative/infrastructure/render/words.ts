@@ -224,6 +224,26 @@ function checkCaptions(
   }
 }
 
+/**
+ * The still card rasterizes the prompt verbatim from a text file, so a NUL byte
+ * would cut the type short there. Refuse it before a pin resolves or the port
+ * composes, exactly as the contract refuses a prompt that is not text.
+ */
+function checkLiteralPrompt(
+  formatKey: WordsFormatKey,
+  spec: WordsFormatRequirements,
+  prompt: unknown,
+): void {
+  if (spec.cues.kind !== "none") return;
+  const text = typeof prompt === "string" ? prompt : "";
+  if (text.includes("\0")) {
+    fail(
+      "INVALID_PROMPT",
+      `${formatKey} rasterizes its prompt literally; it carries no NUL bytes.`,
+    );
+  }
+}
+
 function checkRoles(
   formatKey: WordsFormatKey,
   spec: WordsFormatRequirements,
@@ -429,6 +449,7 @@ export async function renderFormat(
   checkCapability(port.capabilities(), formatKey, spec);
   checkDuration(formatKey, spec, input.durationMs);
   checkCaptions(formatKey, input.captions);
+  checkLiteralPrompt(formatKey, spec, input.prompt);
   checkRoles(formatKey, spec, input.sources);
   checkFootage(formatKey, spec, input.sources, footage);
   const captions = formatCues(formatKey, spec, input);
