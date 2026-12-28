@@ -657,6 +657,35 @@ describe("creative render contract port checks", () => {
     expect(composedCalls).toEqual([]);
   });
 
+  it.each([
+    ["duration", "INVALID_TIMING"],
+    ["composition", "INVALID_CAPABILITY"],
+    ["revision", "UNRESOLVED_SOURCE"],
+  ])("rejects an effect that changes the pinned %s", async (field, code) => {
+    const effects = createEffectAdapter(approvedRenderEffects, (timeline) => {
+      if (field === "duration") return { ...timeline, durationMs: 99000 };
+      if (field === "composition")
+        return { ...timeline, compositionKey: "other" };
+      return {
+        ...timeline,
+        layers: timeline.layers.map((layer) =>
+          layer.kind === "scene"
+            ? {
+                ...layer,
+                source: { ...layer.source, version: layer.source.version + 1 },
+              }
+            : layer,
+        ),
+      };
+    });
+    const { port, composedCalls } = createRenderPort({
+      capabilities: [slideshowCapability],
+      effects: effects.adapter,
+    });
+    await expect(render(slideshowInput, port)).rejects.toMatchObject({ code });
+    expect(composedCalls).toEqual([]);
+  });
+
   it("rejects an adapter that breaks layer bounds", async () => {
     const effects = createEffectAdapter(approvedRenderEffects, (timeline) => {
       const layers = timeline.layers.map((layer) => ({

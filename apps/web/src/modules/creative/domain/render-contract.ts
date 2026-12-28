@@ -505,6 +505,15 @@ function assertRenderTimeline(timeline: RenderTimeline): void {
   }
 }
 
+function timelineSources(timeline: RenderTimeline) {
+  return [
+    ...timeline.layers.flatMap((layer) =>
+      layer.kind === "scene" ? [layer.source] : [],
+    ),
+    ...timeline.audio.map((track) => track.source),
+  ];
+}
+
 async function applyApprovedEffects(
   timeline: RenderTimeline,
   capability: RenderCapability,
@@ -518,7 +527,33 @@ async function applyApprovedEffects(
   }
   let applied = timeline;
   for (const effectId of effects) {
-    applied = await adapter.apply({ effectId, timeline: applied });
+    applied = await adapter.apply({
+      effectId,
+      timeline: structuredClone(applied),
+    });
+    if (applied.durationMs !== timeline.durationMs) {
+      fail("INVALID_TIMING", "An effect cannot change the output duration.");
+    }
+    if (
+      applied.formatKey !== timeline.formatKey ||
+      applied.mime !== timeline.mime ||
+      applied.compositionKey !== timeline.compositionKey
+    ) {
+      fail("INVALID_CAPABILITY", "An effect cannot switch compositions.");
+    }
+    const before = timelineSources(timeline);
+    const after = timelineSources(applied);
+    if (
+      before.length !== after.length ||
+      before.some(
+        (source, index) =>
+          source.assetId !== after[index].assetId ||
+          source.version !== after[index].version ||
+          source.role !== after[index].role,
+      )
+    ) {
+      fail("UNRESOLVED_SOURCE", "An effect cannot substitute pinned sources.");
+    }
     assertRenderTimeline(applied);
   }
   return applied;
