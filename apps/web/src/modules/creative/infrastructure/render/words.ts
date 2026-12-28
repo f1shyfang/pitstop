@@ -376,7 +376,11 @@ function formatCues(
 ): RenderCaptionInput[] {
   const rule = spec.cues;
   if (rule.kind === "none") return [];
-  const words = splitWords(input.prompt);
+  // The prompt is an untrusted request field. A value that is not text carries
+  // no type, so it derives no cue and the contract rejects it as INVALID_PROMPT
+  // exactly as it does for an empty prompt.
+  const prompt = typeof input.prompt === "string" ? input.prompt : "";
+  const words = splitWords(prompt);
   if (words.length === 0) return [];
   if (rule.kind === "punchline") {
     const startMs = Math.floor(

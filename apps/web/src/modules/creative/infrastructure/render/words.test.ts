@@ -482,6 +482,22 @@ describe("words format request rejections", () => {
     });
   });
 
+  const untrustedPromptCases: readonly WordsFormatKey[] = [...formatKeys];
+  it.each(untrustedPromptCases)(
+    "%s rejects a prompt that is not text through the contract",
+    async (formatKey) => {
+      const sample = sampleOf(formatKey);
+      // Untrusted request field: a missing prompt is not a type, so the
+      // contract must reject it, not the cue derivation crash on it.
+      await rejected(sample, "INVALID_PROMPT", {
+        request: {
+          ...requestOf(sample),
+          prompt: undefined as unknown as string,
+        },
+      });
+    },
+  );
+
   const durationCases: readonly {
     formatKey: WordsFormatKey;
     durationMs: number;
