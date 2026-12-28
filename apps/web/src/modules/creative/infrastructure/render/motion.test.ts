@@ -325,6 +325,26 @@ describe("motion format plan", () => {
       "scene-transition",
     ]);
   });
+
+  it("keeps one role and effect policy across requests", async () => {
+    const spec = motionSpec("chalkboard");
+    (spec.allowedRoles as RenderSourceRole[]).push("overlay");
+    (spec.effectIds as RenderEffectId[]).pop();
+    const input: RenderInput = {
+      ...chalkboardInput,
+      sources: [...chalkboardInput.sources, extraOverlay],
+    };
+    const { port, calls } = createPort({ input, effects: null });
+
+    await expect(renderFormat(input, port)).rejects.toMatchObject({
+      code: "INVALID_ROLE",
+    });
+    expect(calls.capabilities).toBe(0);
+    expect(motionCapability("chalkboard").effectIds).toEqual([
+      "caption-overlay",
+      "scene-transition",
+    ]);
+  });
 });
 
 describe("motion format composition", () => {
@@ -719,6 +739,77 @@ describe("motion format rejections", () => {
 
     await expect(renderFormat(chalkboardInput, port)).rejects.toMatchObject({
       code: "INVALID_TIMING",
+    });
+    expect(calls.composed).toEqual([]);
+  });
+
+  it("stages only the timeline it planned", async () => {
+    const adapter = motionEffects(chalkboardInput);
+    const storyPin = resolvePin({
+      assetId: storyOne,
+      version: 1,
+      role: "scene",
+    });
+    const story: RenderTimeline = {
+      formatKey: "pixar",
+      compositionKey: "pixar:scene-motion",
+      mime: "video/mp4",
+      prompt: pixarInput.prompt,
+      durationMs: pixarInput.durationMs,
+      layers: [
+        {
+          kind: "scene",
+          layer: 0,
+          timing: { startMs: 0, endMs: 1_500 },
+          source: storyPin,
+        },
+      ],
+      audio: [],
+    };
+
+    await expect(
+      adapter.apply({ effectId: "caption-overlay", timeline: story }),
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" });
+    await expect(
+      adapter.apply({
+        effectId: "caption-overlay",
+        timeline: { ...story, formatKey: "chalkboard", durationMs: 5_000 },
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_DURATION" });
+  });
+
+  it("rejects a staged timeline that rewrites the request", async () => {
+    const honest = motionEffects(pixarInput);
+    const { port, calls } = createPort({
+      input: pixarInput,
+      effects: {
+        effectIds: honest.effectIds,
+        async apply({ effectId, timeline }) {
+          const staged = await honest.apply({ effectId, timeline });
+          return { ...staged, prompt: "A different film" };
+        },
+      },
+    });
+
+    await expect(renderFormat(pixarInput, port)).rejects.toMatchObject({
+      code: "INVALID_PROMPT",
+    });
+    expect(calls.composed).toEqual([]);
+  });
+
+  it("fails closed when the request changes mid-render", async () => {
+    const cues = chalkboardInput.captions.map((cue) => ({ ...cue }));
+    const input: RenderInput = { ...chalkboardInput, captions: cues };
+    const { port, calls } = createPort({
+      input,
+      resolve: (source) => {
+        cues[0].text = "Rewritten while resolving";
+        return resolvePin(source);
+      },
+    });
+
+    await expect(renderFormat(input, port)).rejects.toMatchObject({
+      code: "INVALID_CAPTION",
     });
     expect(calls.composed).toEqual([]);
   });

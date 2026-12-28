@@ -125,7 +125,19 @@ export function motionSpec(formatKey: string): MotionFormat {
     );
   }
   const known = key as MotionFormatKey;
-  return { ...specs[known], formatKey: known, label: entry.name };
+  const spec = specs[known];
+  // Hand out copies. This table is the module's role and effect policy, so a
+  // caller that rewrote a returned spec would otherwise rewrite every later
+  // request in this process.
+  return {
+    ...spec,
+    formatKey: known,
+    label: entry.name,
+    requiredRoles: [...spec.requiredRoles],
+    allowedRoles: [...spec.allowedRoles],
+    effectIds: [...spec.effectIds],
+    scenes: { ...spec.scenes },
+  };
 }
 
 /** The capability a port must bind to render one motion format. */
@@ -352,6 +364,14 @@ function stageTimeline(
   plan: MotionPlan,
   timeline: RenderTimeline,
 ): RenderTimeline {
+  // The adapter is bound to one request. It must not restage the layers of
+  // another format or another duration.
+  if (timeline.formatKey !== plan.formatKey) {
+    fail("UNSUPPORTED_FORMAT", `${plan.label} does not stage another format.`);
+  }
+  if (timeline.durationMs !== plan.durationMs) {
+    fail("INVALID_DURATION", `${plan.label} does not stage another duration.`);
+  }
   const spans = new Map<string, RenderTiming>();
   for (const stage of plan.stages) spans.set(keyOf(stage), stage.timing);
   return {
