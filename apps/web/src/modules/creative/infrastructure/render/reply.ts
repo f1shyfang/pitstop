@@ -6,14 +6,16 @@
  * slug, the mode's role inventory and the speaker-attributed cue track, then
  * delegates to `render()` in the render contract, which validates the request,
  * resolves the exact pinned versions it is handed and composes only ordered
- * layers. Format timing (the host cut, the reply card, the question sticker and
- * the call connect beat) travels through the approved `scene-transition` and
- * `caption-overlay` effects, chained ahead of any adapter the caller bound.
- * Nothing here reads storage, opens a socket or calls a provider.
+ * layers. Format timing (the host cut, the reply card, the question sticker, the
+ * call connect beat and the dialogue start) travels through the approved
+ * `scene-transition` and `caption-overlay` effects, chained ahead of any adapter
+ * the caller bound. Nothing here reads storage, opens a socket or calls a
+ * provider.
  */
 
 import {
   approvedRenderEffects,
+  type RenderAudioTrack,
   type RenderCaptionInput,
   RenderContractError,
   type RenderContractErrorCode,
@@ -384,6 +386,7 @@ function assertReplyCard(
   }
   assertTurns(cues, 0, durationMs, "The comment reply");
   assertStickerCue(cues);
+  assertTurnLength(cues.slice(1), "Reply");
 }
 
 /** One question, then one to three answer segments from the creator. */
@@ -406,6 +409,7 @@ function assertQuestion(
   }
   assertTurns(cues, 0, durationMs, "The question answer");
   assertStickerCue(cues);
+  assertTurnLength(cues.slice(1), "Answer");
 }
 
 /** Two drivers on one call: their lines ping-pong once it connects. */
@@ -525,6 +529,8 @@ type FormatTiming = Readonly<{
   stickerEndMs: number | undefined;
   /** Output time where the brand enters after the call connects. */
   brandStartMs: number | undefined;
+  /** Output time where the first on-camera speaker starts talking. */
+  dialogueStartMs: number;
 }>;
 
 const formatEffects: readonly RenderEffectId[] = [
@@ -541,24 +547,30 @@ function timingOf(
     cutAtMs: undefined,
     stickerEndMs: undefined,
     brandStartMs: undefined,
+    dialogueStartMs: cues[0].startMs,
   };
   switch (format.layout) {
     case "two-host-cut":
       return { ...still, cutAtMs: cues[1].startMs };
+    case "pinned-reply-card":
+      return { ...still, dialogueStartMs: cues[1].startMs };
     case "dismissed-question-sticker":
-      return { ...still, stickerEndMs: cues[0].endMs };
+      return {
+        ...still,
+        stickerEndMs: cues[0].endMs,
+        dialogueStartMs: cues[1].startMs,
+      };
     case "dual-driver-call":
       return { ...still, brandStartMs: connectBeatMs };
-    case "pinned-reply-card":
-      return still;
   }
 }
 
 /**
- * Retimes only the visual layers the format owns: the host cut, the dismissed
- * sticker and the brand after the connect beat. Captions, audio and pinned
- * sources are left exactly as the contract built them, so re-applying the
- * effect is idempotent and the contract still re-validates the result.
+ * Retimes only the layers the format owns: the host cut, the dismissed sticker,
+ * the brand after the connect beat and the dialogue track that starts with the
+ * first on-camera speaker. Captions, a music bed and pinned sources are left
+ * exactly as the contract built them, so re-applying the effect is idempotent
+ * and the contract still re-validates the result.
  */
 function dialogueTiming(timing: FormatTiming): RenderEffectAdapter {
   return {
@@ -573,9 +585,34 @@ function dialogueTiming(timing: FormatTiming): RenderEffectAdapter {
         }
         return retimeLayer(layer, index, timing, timeline.durationMs);
       });
-      return { ...timeline, layers };
+      return {
+        ...timeline,
+        layers,
+        audio: retimeAudio(timeline.audio, timing, timeline.durationMs),
+      };
     },
   };
+}
+
+/**
+ * The pinned dialogue starts where the first on-camera speaker starts talking,
+ * so a connect beat or a quoted sticker stays silent instead of playing speech
+ * its cue track has not reached. A music bed still covers the whole render.
+ */
+function retimeAudio(
+  audio: readonly RenderAudioTrack[],
+  timing: FormatTiming,
+  durationMs: number,
+): readonly RenderAudioTrack[] {
+  if (timing.dialogueStartMs === 0) return audio;
+  return audio.map((track) =>
+    track.source.role === "voiceover"
+      ? {
+          ...track,
+          timing: { startMs: timing.dialogueStartMs, endMs: durationMs },
+        }
+      : track,
+  );
 }
 
 function retimeLayer(

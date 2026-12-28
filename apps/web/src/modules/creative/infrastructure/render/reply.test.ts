@@ -195,6 +195,12 @@ const unpunctuatedCaptions: Line[] = [
   { startMs: 1_200, endMs: 3_000, text: "About four minutes." },
 ];
 
+const clippedAnswerCaptions: Line[] = [
+  { startMs: 0, endMs: 1_200, text: questionText },
+  { startMs: 1_200, endMs: 1_300, text: "Yes." },
+  { startMs: 1_300, endMs: 2_500, text: "Then it is live." },
+];
+
 const carCaptions: Line[] = [
   { startMs: 400, endMs: 1_000, text: "Can you hear me?" },
   { startMs: 1_000, endMs: 1_600, text: "Loud and clear." },
@@ -253,7 +259,12 @@ describe("reply format renders", () => {
   it("keeps the reply card up for the creator take", async () => {
     const recording = recordingPort();
     await renderFormat(
-      request("comment-reply", 3_000, cardPins, commentCaptions),
+      request(
+        "comment-reply",
+        3_000,
+        extraPin(cardPins, { id: 4, role: "music" }),
+        commentCaptions,
+      ),
       recording.port,
       commentDirection,
     );
@@ -264,6 +275,12 @@ describe("reply format renders", () => {
       ["overlay", 0, 3_000],
       ["caption:Tell me this is not another AI wrapper.", 0, 1_200],
       ["caption:It is not. Here is the funnel.", 1_200, 3_000],
+    ]);
+    // The quoted comment is never spoken, so the take starts with the answer
+    // while the music bed still covers the sticker.
+    expect(tracks(timeline)).toEqual([
+      ["voiceover", 0, 1_200, 3_000],
+      ["music", -12, 0, 3_000],
     ]);
   });
 
@@ -285,6 +302,8 @@ describe("reply format renders", () => {
       ["caption:About four minutes.", 1_200, 2_000],
       ["caption:Then it is live.", 2_000, 3_000],
     ]);
+    // The answer is the only spoken part of a follower question.
+    expect(tracks(timeline)).toEqual([["voiceover", 0, 1_200, 3_000]]);
   });
 
   it("holds both drivers behind the connect beat", async () => {
@@ -305,6 +324,8 @@ describe("reply format renders", () => {
       ["caption:I fixed the funnel.", 1_600, 2_100],
       ["caption:On a drive?", 2_100, 2_600],
     ]);
+    // Neither driver speaks before the call connects.
+    expect(tracks(timeline)).toEqual([["voiceover", 0, 400, 2_600]]);
   });
 
   it("runs a bound adapter after the format timing", async () => {
@@ -447,6 +468,12 @@ describe("reply format renders", () => {
       request("ask-me-a-question", 3_000, cardPins, questionCaptions),
       { speakers: ["audience", 0, "audience"], sticker: questionText },
       "INVALID_CAPTION",
+    );
+    await rejects(
+      "a question answered in a flash",
+      request("ask-me-a-question", 2_500, cardPins, clippedAnswerCaptions),
+      { speakers: ["audience", 0, 0], sticker: questionText },
+      "INVALID_TIMING",
     );
     await rejects(
       "a car ride that opens mid-sentence",
@@ -637,6 +664,19 @@ function pixel(rgb: Buffer, frame: number) {
   );
 }
 
+/** Amplitude of one 50 ms window, away from AAC frame boundaries. */
+function amplitude(pcm: Buffer, ms: number, hz: number) {
+  let sin = 0;
+  let cos = 0;
+  for (let i = 0; i < 2_400; i += 1) {
+    const sample = pcm.readFloatLE(4 * (ms * 48 + i));
+    const angle = (2 * Math.PI * hz * i) / 48_000;
+    sin += sample * Math.sin(angle);
+    cos += sample * Math.cos(angle);
+  }
+  return Math.hypot(sin, cos) / 1_200;
+}
+
 const red = [255, 0, 0];
 const blue = [0, 0, 255];
 const lime = [0, 255, 0];
@@ -708,7 +748,7 @@ describe("reply format local samples", () => {
     ]);
   });
 
-  it("starts the call brand when the call connects", async () => {
+  it("starts the call brand and holds the connect beat silent", async () => {
     const sources = [
       still(1, "red"),
       still(2, "blue", "overlay"),
@@ -729,6 +769,26 @@ describe("reply format local samples", () => {
       lime,
       lime,
     ]);
+    const pcm = ffmpeg(
+      [
+        "-i",
+        "pipe:0",
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-ar",
+        "48000",
+        "-f",
+        "f32le",
+      ],
+      output.bytes,
+    );
+    expect(pcm.length / 4).toBeGreaterThanOrEqual(124_800);
+    expect(pcm.length / 4).toBeLessThan(124_800 + 1_024);
+    // Neither driver speaks until the call connects at 400 ms.
+    expect(amplitude(pcm, 150, 520)).toBeLessThan(0.002);
+    expect(amplitude(pcm, 500, 520)).toBeGreaterThan(0.09);
   });
 
   it("rejects a local port without the sticker", async () => {
