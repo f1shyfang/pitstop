@@ -280,6 +280,12 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
       `${tracks.join("")}amix=inputs=${tracks.length}:normalize=0,apad,atrim=duration=${durationMs / 1000}[mix]`,
     );
 
+  // A longer secondary input can keep overlay running beyond the canvas.
+  // Trim by frame index so a partial last frame survives and audio has its own end.
+  const visual = `[v${layers.length}]`;
+  if (!still)
+    filters.push(`${visual}trim=end_frame=${frameAtOrAfter(durationMs)}[out]`);
+
   const args = [
     "-nostdin",
     "-v",
@@ -295,7 +301,7 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     "-filter_complex",
     filters.join(";"),
     "-map",
-    `[v${layers.length}]`,
+    still ? visual : "[out]",
     ...(tracks.length
       ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
       : ["-an"]),
@@ -308,8 +314,6 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     ...(still
       ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
       : [
-          // The finite canvas and trimmed mix bound output separately.
-          // An output -t would round the final partial frame away.
           "-c:v",
           "libx264",
           "-preset",
