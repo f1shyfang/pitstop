@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
 import { formats as studioFormats } from "@/components/fastlane/data";
+import { IdentityError } from "@/lib/api/errors";
 import type { CreativeTransaction } from "../domain/contracts";
 import type {
   RenderCapability,
@@ -2294,6 +2295,66 @@ describe("local render generation runner", () => {
       timeout.mockRestore();
     }
   });
+
+  it.each([
+    ["output_put_confirmed", "provider_result"],
+    ["output_delete_intent", "output_cleanup"],
+    ["output_delete_confirmed", "output_cleanup"],
+  ] as const)(
+    "uses existing-effect authority for %s after membership loss",
+    async (receiptType, effect) => {
+      const unsafe = vi
+        .fn()
+        .mockResolvedValueOnce([{ claim_fence: "4" }])
+        .mockResolvedValueOnce([
+          {
+            id: "proof",
+            receipt_hash: "receipt",
+            object_key: "object",
+            object_version: "v1",
+            payload: {},
+          },
+        ]);
+      const withExistingEffect = vi.fn(
+        async (
+          _id: string,
+          _token: string,
+          _effect: string,
+          run: (tx: { unsafe: typeof unsafe }) => Promise<unknown>,
+        ) => run({ unsafe }),
+      );
+      const repository = createPostgresGenerationRepository({
+        unsafe: vi.fn(async () => [
+          { workspace_id: workspaceId, actor_id: actorId },
+        ]),
+        withServiceWorkspace: vi.fn(async () => {
+          throw new IdentityError("FORBIDDEN", "Workspace access revoked");
+        }),
+        withExistingEffect,
+      } as unknown as CreativeSql);
+      if (!repository.findEvidence)
+        throw new Error("Receipt lookup is required");
+      const receipt = await repository.findEvidence({
+        workspaceId,
+        jobId,
+        leaseToken: "lease-2",
+        claimFence: 4,
+        receiptType,
+        attemptKey: "attempt",
+      });
+      expect(withExistingEffect).toHaveBeenCalledExactlyOnceWith(
+        jobId,
+        "lease-2",
+        effect,
+        expect.any(Function),
+      );
+      expect(unsafe).toHaveBeenLastCalledWith(
+        expect.stringContaining("creative_generation_receipts"),
+        [workspaceId, jobId, receiptType, "attempt"],
+      );
+      expect(receipt).toMatchObject({ id: "proof", objectVersion: "v1" });
+    },
+  );
 
   it("recovers a confirmed receipt when the lease is lost before the stored version reaches the job", async () => {
     const f = fixture();
