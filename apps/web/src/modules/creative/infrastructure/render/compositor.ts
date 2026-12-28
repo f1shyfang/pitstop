@@ -21,6 +21,7 @@ import {
   type RenderEffectAdapter,
   type RenderPort,
   type RenderResolvedSource,
+  type RenderScene,
   type RenderSource,
   type RenderSourceMime,
   type RenderTimeline,
@@ -169,8 +170,185 @@ function frameAtOrAfter(ms: number) {
   return Math.ceil((ms * fps) / 1000);
 }
 
-function enabled({ startMs, endMs }: RenderTiming) {
-  return `enable='gte(round(t*${fps}),${frameAtOrAfter(startMs)})*lt(round(t*${fps}),${frameAtOrAfter(endMs)})'`;
+function frameRange({ startMs, endMs }: RenderTiming) {
+  return `gte(round(t*${fps}),${frameAtOrAfter(startMs)})*lt(round(t*${fps}),${frameAtOrAfter(endMs)})`;
+}
+
+// Layout instructions are carried on a visual layer so asset pins stay intact.
+// Never splice caller-supplied filter expressions into the graph.
+export type LocalScene = RenderScene & {
+  readonly placement?: "left" | "right" | "bottom-right";
+  readonly visibleSpans?: readonly RenderTiming[];
+  readonly fadeOutMs?: number;
+};
+
+function boxFor(placement: LocalScene["placement"]) {
+  switch (placement) {
+    case undefined:
+      return { width: 720, height: 1280, x: "(W-w)/2", y: "(H-h)/2" };
+    case "left":
+    case "right":
+      return {
+        width: 360,
+        height: 1280,
+        x: placement === "left" ? "(360-w)/2" : "360+(360-w)/2",
+        y: "(H-h)/2",
+      };
+    case "bottom-right":
+      return { width: 240, height: 420, x: "W-w-24", y: "H-h-152" };
+    default:
+      return invalidSource();
+  }
+}
+
+function visualFilters(layer: LocalScene, input: number, durationMs: number) {
+  const { width, height, x, y } = boxFor(layer.placement);
+  const { timing, visibleSpans, fadeOutMs, layer: index } = layer;
+  const still = durationMs === 0;
+  const spans = visibleSpans === undefined ? [timing] : visibleSpans;
+  if (
+    !Array.isArray(spans) ||
+    spans.length === 0 ||
+    spans.length > renderLimits.maxCaptions ||
+    (still && visibleSpans !== undefined)
+  )
+    invalidSource();
+  let previous = 0;
+  const ranges: string[] = [];
+  for (const span of spans) {
+    if (!span || span.startMs < previous) invalidSource();
+    validateTiming(span, durationMs);
+    previous = span.endMs;
+    ranges.push(frameRange(span));
+  }
+  // A returning speaker uses one continuous clip clock, including hidden turns.
+  const start = frameAtOrAfter(spans[0].startMs);
+  const clock =
+    layer.source.mime === "video/mp4" && !still
+      ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
+      : "";
+  const scale = `scale=w='max(2,2*round(min(${width},${height}*dar)/2))':h='max(2,2*round(min(${height},${width}/dar)/2))',setsar=1`;
+  const gate = still ? "" : `:enable='${ranges.join("+")}'`;
+  let visual = clock + scale;
+  if (fadeOutMs !== undefined) {
+    if (
+      visibleSpans !== undefined ||
+      !Number.isSafeInteger(fadeOutMs) ||
+      fadeOutMs <= 0 ||
+      fadeOutMs > timing.endMs - timing.startMs ||
+      layer.source.role !== "scene"
+    )
+      invalidSource();
+    const from = frameAtOrAfter(timing.endMs - fadeOutMs);
+    const until = frameAtOrAfter(timing.endMs);
+    if (from >= until) invalidSource();
+    // Hold the local source through its last tick and fade before overlay.
+    // Shifting the source afterwards keeps the fade relative to its own start.
+    const count = until - start;
+    visual = [
+      "setpts=PTS-STARTPTS",
+      `fps=${fps}:round=up`,
+      scale,
+      `tpad=stop_mode=clone:stop=${count}`,
+      `trim=end_frame=${count}`,
+      `fade=t=out:s=${from - start}:n=${until - from}`,
+      `setpts=PTS+${start}`,
+    ].join(",");
+  }
+  return [
+    `[${input}:v:0]${visual}[p${input}]`,
+    `[v${index}][p${input}]overlay=x=${x}:y=${y}:repeatlast=1${gate}[v${index + 1}]`,
+  ];
+}
+
+const latinFont = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+const unicodeFont = "/usr/share/fonts/opentype/unifont/unifont.otf";
+
+// Query only the worker's fixed font files. No prompt text is passed to
+// fontconfig. A font must cover the entire card, including mixed scripts.
+async function cardText(
+  prompt: string,
+  query: (font: string) => Promise<string>,
+) {
+  if (
+    typeof prompt !== "string" ||
+    !prompt.trim() ||
+    prompt.includes("\0") ||
+    prompt.length > renderLimits.maxPromptChars
+  )
+    throw new RenderContractError("INVALID_PROMPT", "Invalid still text.");
+  const text = prompt
+    .replace(/\r\n?|[\v\f\u2028\u2029]/g, "\n")
+    .replaceAll("\t", "    ");
+  const points = new Set(
+    Array.from(text.replaceAll("\n", ""), (c) => c.codePointAt(0) ?? -1),
+  );
+  for (const font of [latinFont, unicodeFont]) {
+    const available = await stat(font).catch(() => null);
+    if (!available?.isFile()) continue;
+    if (
+      font === latinFont &&
+      [...points].every((point) => point >= 32 && point <= 126)
+    )
+      return wrapCard(text, font);
+    const missing = new Set(points);
+    const charset = await query(font);
+    for (const range of charset.trim().split(/\s+/)) {
+      const [first, last = first] = range
+        .split("-")
+        .map((value) => Number.parseInt(value, 16));
+      for (const point of missing) {
+        if (point >= first && point <= last) missing.delete(point);
+      }
+      if (!missing.size) break;
+    }
+    if (!missing.size) return wrapCard(text, font);
+  }
+  throw new RenderContractError(
+    "INVALID_PROMPT",
+    "No installed card font covers this text.",
+  );
+}
+
+function wrapCard(text: string, font: string) {
+  // DejaVu Sans Mono advances about 0.60 em. GNU Unifont uses half
+  // width for Latin and full width for CJK. Reserve a full cell if unsure.
+  const advance = (char: string) =>
+    font === latinFont
+      ? 0.62
+      : /[\p{ASCII}\p{Script=Latin}]/u.test(char)
+        ? 0.5
+        : 1;
+  const paragraphs = text.split("\n").map((line) => Array.from(line));
+  for (const size of [44, 36, 28, 22, 18]) {
+    const limit = 640 / size;
+    const lines: string[] = [];
+    for (const chars of paragraphs) {
+      let start = 0;
+      while (start < chars.length) {
+        let end = start;
+        let width = 0;
+        let space = -1;
+        while (end < chars.length) {
+          if (chars[end] === " ") space = end;
+          width += advance(chars[end]);
+          if (width > limit) break;
+          end++;
+        }
+        if (end === chars.length) break;
+        if (space > start) end = space;
+        lines.push(chars.slice(start, end).join(""));
+        start = end + Number(chars[end] === " ");
+      }
+      lines.push(chars.slice(start).join(""));
+    }
+    if (lines.length * (size * 1.3 + 6) <= 1160)
+      return { font, size, text: lines.join("\n") };
+  }
+  throw new RenderContractError(
+    "INVALID_PROMPT",
+    "The text cannot fit a portrait card.",
+  );
 }
 
 function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
@@ -236,25 +414,14 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
       filters.push(
         `[v${index}]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:` +
           `textfile=/input/c${captions.length}:expansion=none:fontsize=36:fontcolor=white:` +
-          `borderw=2:x=(w-tw)/2:y=h-th-80:${enabled(timing)}[v${index + 1}]`,
+          `borderw=2:x=(w-tw)/2:y=h-th-80:enable='${frameRange(timing)}'[v${index + 1}]`,
       );
       captions.push(text);
     } else {
       if (captions.length || inputs.length >= renderLimits.maxVisualSources)
         invalidSource();
       const i = addInput(layer.source, "visual");
-      // Align clip time zero to its first visible frame. Framesync holds a
-      // still (or the last frame of a short clip) until the half-open end.
-      const start = frameAtOrAfter(timing.startMs);
-      const clock =
-        layer.source.mime === "video/mp4" && !still
-          ? `setpts=PTS-STARTPTS,fps=${fps}:round=up,setpts=PTS+${start},`
-          : "";
-      filters.push(
-        `[${i}:v:0]${clock}scale=w='max(2,2*round(min(720,1280*dar)/2))':h='max(2,2*round(min(1280,720/dar)/2))',setsar=1[p${i}]`,
-        `[v${index}][p${i}]overlay=x=(W-w)/2:y=(H-h)/2:repeatlast=1` +
-          `${still ? "" : `:${enabled(timing)}`}[v${index + 1}]`,
-      );
+      filters.push(...visualFilters(layer, i, durationMs));
     }
   }
   if (!inputs.length) invalidSource();
@@ -283,55 +450,67 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
   // A longer secondary input can keep overlay running beyond the canvas.
   // Trim by frame index so a partial last frame survives and audio has its own end.
   const visual = `[v${layers.length}]`;
+  const isCard = still && timeline.formatKey === "wall-of-text";
+  const prompt = timeline.prompt;
   if (!still)
     filters.push(`${visual}trim=end_frame=${frameAtOrAfter(durationMs)}[out]`);
 
-  const args = [
-    "-nostdin",
-    "-v",
-    "error",
-    "-xerror",
-    "-filter_complex_threads",
-    "1",
-    ...inputs.flatMap(({ mime }, index) => [
-      ...inputOptions(mime),
-      "-i",
-      `/input/s${index}`,
-    ]),
-    "-filter_complex",
-    filters.join(";"),
-    "-map",
-    still ? visual : "[out]",
-    ...(tracks.length
-      ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
-      : ["-an"]),
-    "-map_metadata",
-    "-1",
-    "-map_chapters",
-    "-1",
-    "-threads",
-    "1",
-    ...(still
-      ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
-      : [
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-pix_fmt",
-          "yuv420p",
-          "-maxrate",
-          "8M",
-          "-bufsize",
-          "16M",
-          "-movflags",
-          "+faststart",
-          "-f",
-          "mp4",
-        ]),
-    "/output/render",
-  ];
-  return { inputs, captions, args };
+  async function prepare(query: (font: string) => Promise<string>) {
+    if (isCard) {
+      const card = await cardText(prompt, query);
+      filters.push(
+        `${visual}drawtext=fontfile=${card.font}:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
+      );
+      captions.push(card.text);
+    }
+    const args = [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-filter_complex_threads",
+      "1",
+      ...inputs.flatMap(({ mime }, index) => [
+        ...inputOptions(mime),
+        "-i",
+        `/input/s${index}`,
+      ]),
+      "-filter_complex",
+      filters.join(";"),
+      "-map",
+      isCard ? "[card]" : still ? visual : "[out]",
+      ...(tracks.length
+        ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
+        : ["-an"]),
+      "-map_metadata",
+      "-1",
+      "-map_chapters",
+      "-1",
+      "-threads",
+      "1",
+      ...(still
+        ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
+        : [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-pix_fmt",
+            "yuv420p",
+            "-maxrate",
+            "8M",
+            "-bufsize",
+            "16M",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+          ]),
+      "/output/render",
+    ];
+    return { captions, args };
+  }
+  return { inputs, prepare };
 }
 
 async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
@@ -340,7 +519,7 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
   const outputDir = join(dir, "output");
   const deadline = performance.now() + 2 * PROCESS_TIMEOUT_MS;
   async function run(
-    program: "ffmpeg" | "ffprobe",
+    program: "ffmpeg" | "ffprobe" | "fc-query",
     args: string[],
     file?: string,
   ) {
@@ -413,6 +592,10 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
   try {
     await mkdir(inputDir);
     await mkdir(outputDir);
+    const { captions, args } = await job.prepare(async (font) => {
+      const { stdout } = await run("fc-query", ["--format=%{charset}", font]);
+      return stdout;
+    });
     const options = { mode: 0o600, flag: "wx" };
     for (const [index, { bytes, mime }] of job.inputs.entries()) {
       const path = join(inputDir, `s${index}`);
@@ -469,10 +652,10 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
         path,
       );
     }
-    for (const [index, text] of job.captions.entries()) {
+    for (const [index, text] of captions.entries()) {
       await writeFile(join(inputDir, `c${index}`), text, options);
     }
-    await run("ffmpeg", job.args);
+    await run("ffmpeg", args);
     const output = join(outputDir, "render");
     const { size } = await stat(output);
     if (!size || size > MAX_MEDIA_BYTES)
