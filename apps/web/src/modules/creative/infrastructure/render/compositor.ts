@@ -264,35 +264,81 @@ function visualFilters(layer: LocalScene, input: number, durationMs: number) {
 const latinFont = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
 const unicodeFont = "/usr/share/fonts/opentype/unifont/unifont.otf";
 
-function cardText(prompt: string) {
+// Query only the worker's fixed font files. No prompt text is passed to
+// fontconfig. A font must cover the entire card, including mixed scripts.
+async function cardText(
+  prompt: string,
+  query: (font: string) => Promise<string>,
+) {
   if (
     typeof prompt !== "string" ||
     !prompt.trim() ||
-    // GNU Unifont covers the BMP except surrogates and private-use glyphs.
-    /[\p{Cs}\p{Co}\p{Cn}\u{10000}-\u{10ffff}]/u.test(prompt) ||
     prompt.includes("\0") ||
     prompt.length > renderLimits.maxPromptChars
   )
     throw new RenderContractError("INVALID_PROMPT", "Invalid still text.");
-  const font = /[^\p{ASCII}]/u.test(prompt) ? unicodeFont : latinFont;
-  // Bound the rendered block, preserving explicit breaks and Unicode code points.
-  for (const size of [44, 36, 28, 22, 18]) {
-    const columns = Math.floor(
-      640 / (size * (font === unicodeFont ? 1 : 0.62)),
-    );
-    const lines: string[] = [];
-    for (const paragraph of prompt
-      .replace(/\r\n?/g, "\n")
-      .replaceAll("\t", "    ")
-      .split("\n")) {
-      const chars = Array.from(paragraph);
-      while (chars.length > columns) {
-        const space = chars.lastIndexOf(" ", columns);
-        const end = space > 0 ? space : columns;
-        lines.push(chars.splice(0, end).join(""));
-        if (space > 0) chars.shift();
+  const text = prompt.replace(/\r\n?/g, "\n").replaceAll("\t", "    ");
+  const points = new Set(
+    Array.from(text.replaceAll("\n", ""), (c) => c.codePointAt(0) ?? -1),
+  );
+  for (const font of [latinFont, unicodeFont]) {
+    const available = await stat(font).catch(() => null);
+    if (!available?.isFile()) continue;
+    if (
+      font === latinFont &&
+      [...points].every((point) => point >= 32 && point <= 126)
+    )
+      return wrapCard(text, font);
+    const missing = new Set(points);
+    const charset = await query(font);
+    for (const range of charset.trim().split(/\s+/)) {
+      const [first, last = first] = range
+        .split("-")
+        .map((value) => Number.parseInt(value, 16));
+      for (const point of missing) {
+        if (point >= first && point <= last) missing.delete(point);
       }
-      lines.push(chars.join(""));
+      if (!missing.size) break;
+    }
+    if (!missing.size) return wrapCard(text, font);
+  }
+  throw new RenderContractError(
+    "INVALID_PROMPT",
+    "No installed card font covers this text.",
+  );
+}
+
+function wrapCard(text: string, font: string) {
+  // DejaVu Sans Mono advances about 0.60 em. GNU Unifont uses half
+  // width for Latin and full width for CJK. Reserve a full cell if unsure.
+  const advance = (char: string) =>
+    font === latinFont
+      ? 0.62
+      : /[\p{ASCII}\p{Script=Latin}]/u.test(char)
+        ? 0.5
+        : 1;
+  const paragraphs = text.split("\n").map((line) => Array.from(line));
+  for (const size of [44, 36, 28, 22, 18]) {
+    const limit = 640 / size;
+    const lines: string[] = [];
+    for (const chars of paragraphs) {
+      let start = 0;
+      while (start < chars.length) {
+        let end = start;
+        let width = 0;
+        let space = -1;
+        while (end < chars.length) {
+          if (chars[end] === " ") space = end;
+          width += advance(chars[end]);
+          if (width > limit) break;
+          end++;
+        }
+        if (end === chars.length) break;
+        if (space > start) end = space;
+        lines.push(chars.slice(start, end).join(""));
+        start = end + Number(chars[end] === " ");
+      }
+      lines.push(chars.slice(start).join(""));
     }
     if (lines.length * (size * 1.3 + 6) <= 1160)
       return { font, size, text: lines.join("\n") };
@@ -401,66 +447,68 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
 
   // A longer secondary input can keep overlay running beyond the canvas.
   // Trim by frame index so a partial last frame survives and audio has its own end.
-  let cardFont: string | undefined;
-  let visual = `[v${layers.length}]`;
-  if (still && timeline.formatKey === "wall-of-text") {
-    const card = cardText(timeline.prompt);
-    cardFont = card.font;
-    filters.push(
-      `${visual}drawtext=fontfile=${card.font}:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
-    );
-    captions.push(card.text);
-    visual = "[card]";
-  }
+  const visual = `[v${layers.length}]`;
+  const isCard = still && timeline.formatKey === "wall-of-text";
+  const prompt = timeline.prompt;
   if (!still)
     filters.push(`${visual}trim=end_frame=${frameAtOrAfter(durationMs)}[out]`);
 
-  const args = [
-    "-nostdin",
-    "-v",
-    "error",
-    "-xerror",
-    "-filter_complex_threads",
-    "1",
-    ...inputs.flatMap(({ mime }, index) => [
-      ...inputOptions(mime),
-      "-i",
-      `/input/s${index}`,
-    ]),
-    "-filter_complex",
-    filters.join(";"),
-    "-map",
-    still ? visual : "[out]",
-    ...(tracks.length
-      ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
-      : ["-an"]),
-    "-map_metadata",
-    "-1",
-    "-map_chapters",
-    "-1",
-    "-threads",
-    "1",
-    ...(still
-      ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
-      : [
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-pix_fmt",
-          "yuv420p",
-          "-maxrate",
-          "8M",
-          "-bufsize",
-          "16M",
-          "-movflags",
-          "+faststart",
-          "-f",
-          "mp4",
-        ]),
-    "/output/render",
-  ];
-  return { inputs, captions, args, cardFont };
+  async function prepare(query: (font: string) => Promise<string>) {
+    if (isCard) {
+      const card = await cardText(prompt, query);
+      filters.push(
+        `${visual}drawtext=fontfile=${card.font}:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
+      );
+      captions.push(card.text);
+    }
+    const args = [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-filter_complex_threads",
+      "1",
+      ...inputs.flatMap(({ mime }, index) => [
+        ...inputOptions(mime),
+        "-i",
+        `/input/s${index}`,
+      ]),
+      "-filter_complex",
+      filters.join(";"),
+      "-map",
+      isCard ? "[card]" : still ? visual : "[out]",
+      ...(tracks.length
+        ? ["-map", "[mix]", "-c:a", "aac", "-b:a", "128k"]
+        : ["-an"]),
+      "-map_metadata",
+      "-1",
+      "-map_chapters",
+      "-1",
+      "-threads",
+      "1",
+      ...(still
+        ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1"]
+        : [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-pix_fmt",
+            "yuv420p",
+            "-maxrate",
+            "8M",
+            "-bufsize",
+            "16M",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+          ]),
+      "/output/render",
+    ];
+    return { captions, args };
+  }
+  return { inputs, prepare };
 }
 
 async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
@@ -469,7 +517,7 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
   const outputDir = join(dir, "output");
   const deadline = performance.now() + 2 * PROCESS_TIMEOUT_MS;
   async function run(
-    program: "ffmpeg" | "ffprobe",
+    program: "ffmpeg" | "ffprobe" | "fc-query",
     args: string[],
     file?: string,
   ) {
@@ -540,11 +588,12 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
     }
   }
   try {
-    // Do not let drawtext silently substitute a fallback with missing glyphs.
-    if (job.cardFont && !(await stat(job.cardFont).catch(() => null))?.isFile())
-      throw new RenderContractError("INVALID_OUTPUT", "Card font unavailable.");
     await mkdir(inputDir);
     await mkdir(outputDir);
+    const { captions, args } = await job.prepare(async (font) => {
+      const { stdout } = await run("fc-query", ["--format=%{charset}", font]);
+      return stdout;
+    });
     const options = { mode: 0o600, flag: "wx" };
     for (const [index, { bytes, mime }] of job.inputs.entries()) {
       const path = join(inputDir, `s${index}`);
@@ -601,10 +650,10 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
         path,
       );
     }
-    for (const [index, text] of job.captions.entries()) {
+    for (const [index, text] of captions.entries()) {
       await writeFile(join(inputDir, `c${index}`), text, options);
     }
-    await run("ffmpeg", job.args);
+    await run("ffmpeg", args);
     const output = join(outputDir, "render");
     const { size } = await stat(output);
     if (!size || size > MAX_MEDIA_BYTES)

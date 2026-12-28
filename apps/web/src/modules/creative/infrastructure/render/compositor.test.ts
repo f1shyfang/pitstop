@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -127,7 +128,7 @@ describe("bounded local render port", () => {
     expect(remaining).toEqual([]);
   });
 
-  it("renders a literal text card without turning it into a movie", async () => {
+  function cardRenderer() {
     const sources = [image(1, "black")];
     const card = {
       formatKey: "wall-of-text",
@@ -146,18 +147,44 @@ describe("bounded local render port", () => {
         out.bytes,
       );
     };
+    return draw;
+  }
+
+  it("renders a literal text card without turning it into a movie", async () => {
+    const draw = cardRenderer();
     const pixels = await draw("%{bogus}':;[v0],\\$\nSecond line");
     expect(pixels.length).toBe(720 * 1280);
     expect(pixels.some((value) => value > 200)).toBe(true);
     expect(pixels.equals(await draw("Changed prompt"))).toBe(false);
-    expect((await draw("日本語")).equals(await draw("你好嗎"))).toBe(false);
-    expect((await draw("한글")).equals(await draw("서울"))).toBe(false);
-    await expect(draw("missing \u{20000}")).rejects.toMatchObject({
-      code: "INVALID_PROMPT",
-    });
     await expect(draw("unsafe\0text")).rejects.toMatchObject({
       code: "INVALID_PROMPT",
     });
+  });
+
+  it("uses covered accents and supplementary letters and rejects missing glyphs", async () => {
+    const draw = cardRenderer();
+    expect((await draw("𝚂𝙰𝙻𝙴")).equals(await draw("𝚆𝙴𝙴𝙺"))).toBe(false);
+    expect((await draw("Café ".repeat(326))).some((value) => value > 200)).toBe(
+      true,
+    );
+    await expect(draw("missing \u{20000}")).rejects.toMatchObject({
+      code: "INVALID_PROMPT",
+    });
+  });
+
+  it("distinguishes Han and Hangul glyphs or refuses to draw missing characters", async () => {
+    const draw = cardRenderer();
+    if (!existsSync("/usr/share/fonts/opentype/unifont/unifont.otf")) {
+      await expect(draw("日本語")).rejects.toMatchObject({
+        code: "INVALID_PROMPT",
+      });
+      return;
+    }
+    expect(
+      (await draw(`朝 ${"word ".repeat(326)}`)).some((value) => value > 200),
+    ).toBe(true);
+    expect((await draw("日本語")).equals(await draw("你好嗎"))).toBe(false);
+    expect((await draw("한글")).equals(await draw("서울"))).toBe(false);
   });
 
   async function composite(
