@@ -143,7 +143,7 @@ describe("bounded local render port", () => {
         "-f",
         "lavfi",
         "-i",
-        "color=red:s=72x128:r=30:d=0.2,setsar=2/1",
+        "color=red:s=72x128:r=30:d=2,setsar=2/1",
         "-c:v",
         "libx264",
         "-movflags",
@@ -156,6 +156,7 @@ describe("bounded local render port", () => {
       const port = createLocalRenderPort({ capabilities, sources: [clip] });
       const out = await render(input([clip], duration), port);
       const rgb = frames(out.bytes);
+      expect(rgb.length).toBe((duration ? 30 : 1) * 64 * 3);
       // 72x128 at SAR 2:1 fills the middle 640 rows of a 720x1280 canvas.
       const redAt = (row: number) => rgb[(row * 8 + 4) * 3];
       expect(redAt(0)).toBeLessThan(30);
