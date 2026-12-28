@@ -165,9 +165,12 @@ const examples: readonly Example[] = [
     },
     durationMs: 6_000,
     sources: [ref(1, "scene"), ref(2, "overlay"), ref(3, "voiceover")],
+    // The reveal runs from the 1,000 ms lead to the 1,000 ms tail, and two
+    // notes split it into 2,000 ms beats. These authored cues repeat the notes
+    // exactly, which is the only authored text the card accepts.
     captions: [
-      { startMs: 1_000, endMs: 2_500, text: "Cut the price" },
-      { startMs: 3_000, endMs: 4_500, text: "Ship on Friday" },
+      { startMs: 1_000, endMs: 3_000, text: "Cut the price" },
+      { startMs: 3_000, endMs: 5_000, text: "Ship on Friday" },
     ],
     roles: ["scene", "overlay", "caption", "caption"],
     scenes: [[0, 6_000]],
@@ -246,6 +249,10 @@ function captionCues(timeline: RenderTimeline) {
     }
   }
   return cues;
+}
+
+function cueWindow(cue: { startMs: number; endMs: number }) {
+  return [cue.startMs, cue.endMs];
 }
 
 function audioTracks(timeline: RenderTimeline) {
@@ -615,6 +622,8 @@ describe("presenter policy rejections", () => {
       direction: PresenterDirection;
       durationMs: number;
       cut: number;
+      /** A cue that stops at the cut; the card accepts none over itself. */
+      clear?: RenderCaptionInput;
     }[] = [
       {
         formatKey: "street-interview",
@@ -627,10 +636,11 @@ describe("presenter policy rejections", () => {
         direction: {
           formatKey: "notes-green-screen",
           notes: ["One", "Two"],
-          leadMs: 0,
+          leadMs: 500,
         },
         durationMs: 4_000,
         cut: 2_000,
+        clear: { startMs: 0, endMs: 500, text: "Lead" },
       },
       {
         formatKey: "speaking-hook",
@@ -673,7 +683,11 @@ describe("presenter policy rejections", () => {
         request(example.formatKey, presenter, {
           durationMs: example.durationMs,
           captions: [
-            { startMs: example.cut - 400, endMs: example.cut, text: "Cut" },
+            example.clear ?? {
+              startMs: example.cut - 400,
+              endMs: example.cut,
+              text: "Cut",
+            },
           ],
         }),
         clear.port,
@@ -793,6 +807,138 @@ describe("presenter policy rejections", () => {
       );
       expect(denied).toMatchObject({ code: "INVALID_OUTPUT" });
     }
+  });
+});
+
+describe("notes green screen script", () => {
+  const presenter = [ref(1, "scene"), ref(2, "overlay"), ref(3, "voiceover")];
+  const direction: PresenterDirection = {
+    formatKey: "notes-green-screen",
+    notes: ["Cut the price", "Ship on Friday"],
+    leadMs: 1_000,
+  };
+
+  it("shows each script note on the card for its own beat", async () => {
+    const { port, composed, effects } = recording();
+    const output = await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      port,
+      direction,
+    );
+
+    expect(output.mime).toBe("video/mp4");
+    expect(effects).toEqual(["caption-overlay"]);
+    const [timeline] = composed;
+    expect(captionCues(timeline)).toEqual([
+      { startMs: 1_000, endMs: 3_000, text: "Cut the price" },
+      { startMs: 3_000, endMs: 5_000, text: "Ship on Friday" },
+    ]);
+    // The card is revealed over the beats and nowhere else, so no note can
+    // appear in the presenter lead or the tail.
+    expect(visualLayer(timeline, "overlay")?.timing).toEqual({
+      startMs: 1_000,
+      endMs: 5_000,
+    });
+  });
+
+  it("composes the supplied note text, not just the note count", async () => {
+    const first = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      first.port,
+      direction,
+    );
+    const second = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, { durationMs: 6_000 }),
+      second.port,
+      {
+        formatKey: "notes-green-screen",
+        notes: [" Hold ", "Ship Monday"],
+        leadMs: 1_000,
+      },
+    );
+
+    expect(captionCues(first.composed[0]).map((cue) => cue.text)).toEqual([
+      "Cut the price",
+      "Ship on Friday",
+    ]);
+    expect(captionCues(second.composed[0]).map((cue) => cue.text)).toEqual([
+      "Hold",
+      "Ship Monday",
+    ]);
+    // Same note count, same beats, different words.
+    expect(captionCues(second.composed[0]).map(cueWindow)).toEqual(
+      captionCues(first.composed[0]).map(cueWindow),
+    );
+  });
+
+  it("keeps authored lead and tail cues and repeats no note twice", async () => {
+    const { port, composed } = recording();
+    await renderFormat(
+      request("notes-green-screen", presenter, {
+        durationMs: 6_000,
+        captions: [
+          { startMs: 0, endMs: 500, text: "Presenter" },
+          { startMs: 1_000, endMs: 3_000, text: "Cut the price" },
+          { startMs: 5_000, endMs: 5_500, text: "Outro" },
+        ],
+      }),
+      port,
+      direction,
+    );
+
+    expect(captionCues(composed[0])).toEqual([
+      { startMs: 0, endMs: 500, text: "Presenter" },
+      { startMs: 1_000, endMs: 3_000, text: "Cut the price" },
+      { startMs: 3_000, endMs: 5_000, text: "Ship on Friday" },
+      { startMs: 5_000, endMs: 5_500, text: "Outro" },
+    ]);
+  });
+
+  it("rejects a cue that disagrees with the note on the card", async () => {
+    const cues: readonly RenderCaptionInput[] = [
+      // Inside the first beat but not the beat itself.
+      { startMs: 1_000, endMs: 2_000, text: "Cut the price" },
+      // The right beat, different words.
+      { startMs: 1_000, endMs: 3_000, text: "Cut prices" },
+      // The second beat's words stacked on the first beat.
+      { startMs: 1_000, endMs: 3_000, text: "Ship on Friday" },
+    ];
+    for (const cue of cues) {
+      const { port, resolved, composed, effects } = recording();
+      const denied = await rejection(
+        renderFormat(
+          request("notes-green-screen", presenter, {
+            durationMs: 6_000,
+            captions: [cue],
+          }),
+          port,
+          direction,
+        ),
+      );
+      expect(denied).toMatchObject({
+        code: "INVALID_CAPTION",
+        message: "A caption cue over the notes card must match a script note.",
+      });
+      expect(resolved).toEqual([]);
+      expect(composed).toEqual([]);
+      expect(effects).toEqual([]);
+    }
+  });
+
+  it("leaves the other presenter formats' cues untouched", async () => {
+    const { port, composed } = recording();
+    await renderFormat(
+      request("street-interview", presenter, {
+        captions: [{ startMs: 0, endMs: 500, text: "Do you ship?" }],
+      }),
+      port,
+      { formatKey: "street-interview", questionMs: 1_000 },
+    );
+    expect(captionCues(composed[0])).toEqual([
+      { startMs: 0, endMs: 500, text: "Do you ship?" },
+    ]);
   });
 });
 
@@ -918,6 +1064,17 @@ function pins(sources: readonly LocalRenderSource[]): RenderSourceInput[] {
   }));
 }
 
+/**
+ * The local compositor draws caption layers itself, so the caption effect only
+ * has to be declared for the contract to reach composition.
+ */
+const captionOverlay: RenderEffectAdapter = {
+  effectIds: ["caption-overlay"],
+  async apply({ timeline }) {
+    return timeline;
+  },
+};
+
 function frames(bytes: Uint8Array) {
   return ffmpeg(
     ["-i", "pipe:0", "-vf", "scale=8:8", "-pix_fmt", "rgb24", "-f", "rawvideo"],
@@ -926,11 +1083,41 @@ function frames(bytes: Uint8Array) {
 }
 
 /** Center pixel of one decoded frame, snapped to the fixture colours. */
-function pixel(rgb: Buffer, frame: number) {
-  const offset = (frame * 64 + 36) * 3;
+function pixel(rgb: Buffer, frame: number, x = 4, y = 4) {
+  const offset = (frame * 64 + y * 8 + x) * 3;
   return Array.from(rgb.subarray(offset, offset + 3)).map((channel) =>
     channel > 180 ? 255 : channel < 50 ? 0 : channel,
   );
+}
+
+/**
+ * Lit pixels in the caption band of each decoded frame. The local compositor
+ * draws caption text in the bottom 140 rows, so ink there is text on screen.
+ */
+function captionInk(bytes: Uint8Array) {
+  const band = ffmpeg(
+    [
+      "-i",
+      "pipe:0",
+      "-vf",
+      "crop=720:140:0:1140,scale=720:70",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+    ],
+    bytes,
+  );
+  const size = 720 * 70;
+  const ink: number[] = [];
+  for (let offset = 0; offset + size <= band.length; offset += size) {
+    let lit = 0;
+    for (let index = offset; index < offset + size; index += 1) {
+      if (band[index] > 180) lit += 1;
+    }
+    ink.push(lit);
+  }
+  return ink;
 }
 
 /** Amplitude of one tone over a 50 ms window, away from AAC frame boundaries. */
@@ -988,7 +1175,11 @@ describe("presenter formats compose locally", () => {
     ];
     const output = await renderFormat(
       request("notes-green-screen", pins(sources), { durationMs: 2_000 }),
-      createLocalRenderPort({ capabilities: formatCapabilities, sources }),
+      createLocalRenderPort({
+        capabilities: formatCapabilities,
+        sources,
+        effects: captionOverlay,
+      }),
       {
         formatKey: "notes-green-screen",
         notes: ["Drop the price"],
@@ -1003,6 +1194,35 @@ describe("presenter formats compose locally", () => {
       blue,
       red,
     ]);
+  });
+
+  it("draws the script note over the card only while its beat runs", async () => {
+    const sources = [
+      still(1, "scene", "red"),
+      still(2, "overlay", "blue"),
+      tone(3, "voiceover", 500),
+    ];
+    const output = await renderFormat(
+      request("notes-green-screen", pins(sources), { durationMs: 2_000 }),
+      createLocalRenderPort({
+        capabilities: formatCapabilities,
+        sources,
+        effects: captionOverlay,
+      }),
+      {
+        formatKey: "notes-green-screen",
+        notes: ["Ship on Friday and drop the price", "Now"],
+        leadMs: 500,
+      },
+    );
+    const ink = captionInk(output.bytes);
+    expect(ink).toHaveLength(2 * fps);
+    // The reveal runs from 500 ms to 1,500 ms in two 500 ms beats.
+    expect([4, 50].map((frame) => ink[frame])).toEqual([0, 0]);
+    expect(ink[20]).toBeGreaterThan(0);
+    expect(ink[35]).toBeGreaterThan(0);
+    // Each beat shows its own note: the long one inks more than the short one.
+    expect(ink[20]).toBeGreaterThan(ink[35]);
   });
 
   it("stops narration at the hook cut and keeps the demo running", async () => {
@@ -1060,7 +1280,13 @@ describe("presenter formats compose locally", () => {
     );
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(2 * fps * 64 * 3);
-    expect([2, 20, 40, 58].map((frame) => pixel(rgb, frame))).toEqual([
+    expect([2, 20, 40, 58].map((frame) => pixel(rgb, frame, 3, 4))).toEqual([
+      red,
+      red,
+      red,
+      red,
+    ]);
+    expect([2, 20, 40, 58].map((frame) => pixel(rgb, frame, 6, 5))).toEqual([
       red,
       red,
       blue,

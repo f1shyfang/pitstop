@@ -29,13 +29,15 @@ import {
  * - `street-interview` separates the interviewer from the response: the
  *   interviewer overlay answers first, then the respondent footage alone.
  * - `notes-green-screen` reveals the notes card only after a presenter-only
- *   lead, and its script notes divide the reveal into one beat each.
+ *   lead, and its script notes divide the reveal into one beat each. The card
+ *   is an image, so the note text reaches the picture as one caption cue per
+ *   beat; nothing shows a note in the lead or the tail.
  * - `speaking-hook` stops narration at the hook cut so the demo runs silent.
  * - `talking-head-green-screen` keeps the demo as the background and insets the
  *   avatar for the closing span.
  *
  * Scene tiling stays with the contract. Only the person overlay, the narration
- * window and caption cuts are placed here. `renderFormat` validates the policy,
+ * window and the cue list are placed here. `renderFormat` validates the policy,
  * then calls the domain `render` with a port that re-times the composed
  * timeline to that policy. Nothing here resolves storage, opens a socket or
  * encodes media, and no effect is applied that the contract did not approve.
@@ -145,7 +147,12 @@ type PresenterPolicy = Readonly<{
   narration: RenderTiming;
   /** Output-time cuts a caption cue may not straddle. */
   cuts: readonly number[];
+  /** Cue text the format shows itself, in reading order; usually empty. */
+  cues: readonly PresenterCue[];
 }>;
+
+/** One caption cue a presenter format supplies, pinned to one beat. */
+type PresenterCue = Readonly<{ timing: RenderTiming; text: string }>;
 
 function fail(code: RenderContractErrorCode, message: string): never {
   throw new RenderContractError(code, message);
@@ -275,6 +282,7 @@ function policyFor(
         person: { startMs: 0, endMs: questionMs },
         narration: whole,
         cuts: [questionMs],
+        cues: [],
       };
     }
     case "notes-green-screen": {
@@ -297,13 +305,21 @@ function policyFor(
           `Every script note needs ${minNoteBeatMs} milliseconds on screen.`,
         );
       }
-      const cuts = notes.map(
-        (_, index) => leadMs + Math.round((index * span) / notes.length),
-      );
+      const edges = [
+        ...notes.map(
+          (_, index) => leadMs + Math.round((index * span) / notes.length),
+        ),
+        durationMs - leadMs,
+      ];
+      const beats: PresenterCue[] = notes.map((note, index) => ({
+        timing: { startMs: edges[index], endMs: edges[index + 1] },
+        text: note.trim(),
+      }));
       return {
         person: { startMs: leadMs, endMs: durationMs - leadMs },
         narration: whole,
-        cuts: [...cuts, durationMs - leadMs],
+        cuts: edges,
+        cues: beats,
       };
     }
     case "speaking-hook": {
@@ -322,6 +338,7 @@ function policyFor(
         person: { startMs: 0, endMs: hookMs },
         narration: { startMs: 0, endMs: hookMs },
         cuts: [hookMs],
+        cues: [],
       };
     }
     case "talking-head-green-screen": {
@@ -341,6 +358,7 @@ function policyFor(
         person: { startMs, endMs: durationMs },
         narration: whole,
         cuts: [startMs],
+        cues: [],
       };
     }
     default:
@@ -376,6 +394,76 @@ function assertCuts(
       );
     }
   }
+}
+
+/** Whether an authored cue already shows the note its beat carries. */
+function matchesPresentedCue(
+  cues: readonly PresenterCue[],
+  caption: RenderCaptionInput,
+): boolean {
+  const text = typeof caption.text === "string" ? caption.text.trim() : "";
+  return cues.some(
+    (cue) =>
+      cue.timing.startMs === caption.startMs &&
+      cue.timing.endMs === caption.endMs &&
+      cue.text === text,
+  );
+}
+
+/**
+ * A script note can only reach the picture as cue text over the notes card, so
+ * the format places one cue per note across the reveal and hands the contract a
+ * cue list that already holds them. Authored cues keep their place in the lead
+ * and tail, an authored cue that repeats a note is not shown twice, and an
+ * authored cue that would compete with a note over the card is rejected rather
+ * than guessed at.
+ */
+function withPresentedCues(
+  captions: readonly RenderCaptionInput[],
+  cues: readonly PresenterCue[],
+): readonly RenderCaptionInput[] {
+  if (cues.length === 0 || !Array.isArray(captions)) return captions;
+  const revealFromMs = cues[0].timing.startMs;
+  const revealToMs = cues[cues.length - 1].timing.endMs;
+  const supplied: RenderCaptionInput[] = cues.map(({ timing, text }) => ({
+    startMs: timing.startMs,
+    endMs: timing.endMs,
+    text,
+  }));
+  const merged: RenderCaptionInput[] = [];
+  let placed = false;
+  const placeSupplied = () => {
+    if (placed) return;
+    merged.push(...supplied);
+    placed = true;
+  };
+  for (const caption of captions) {
+    if (
+      !caption ||
+      !Number.isSafeInteger(caption.startMs) ||
+      !Number.isSafeInteger(caption.endMs)
+    ) {
+      // A malformed cue is the contract's to reject, in its own words.
+      merged.push(caption);
+      continue;
+    }
+    if (caption.endMs <= revealFromMs) {
+      merged.push(caption);
+      continue;
+    }
+    placeSupplied();
+    if (caption.startMs >= revealToMs) {
+      merged.push(caption);
+      continue;
+    }
+    if (matchesPresentedCue(cues, caption)) continue;
+    fail(
+      "INVALID_CAPTION",
+      "A caption cue over the notes card must match a script note.",
+    );
+  }
+  placeSupplied();
+  return merged;
 }
 
 function sameSource(a: RenderResolvedSource, b: RenderResolvedSource) {
@@ -465,7 +553,13 @@ function retime(
 ): RenderTimeline {
   const layers = timeline.layers.map((layer) =>
     layer.kind === "scene" && layer.source.role === "overlay"
-      ? { ...layer, timing: policy.person }
+      ? {
+          ...layer,
+          timing: policy.person,
+          ...(timeline.formatKey === "talking-head-green-screen"
+            ? { placement: "bottom-right" as const }
+            : {}),
+        }
       : layer,
   );
   const audio = timeline.audio.map((track) =>
@@ -507,8 +601,9 @@ function presenterPort(
  * Validates one presenter slug against its direction and role requirements,
  * then renders it through the shared contract. The port still resolves every
  * pinned version and composes every byte; the format policy only decides where
- * the person, the narration and the caption cuts fall. Format rejections happen
- * before the port resolves a pin or runs an approved effect.
+ * the person, the narration and the caption cuts fall, and which cues the
+ * format shows itself. Format rejections happen before the port resolves a pin
+ * or runs an approved effect.
  */
 export async function renderFormat(
   input: RenderInput,
@@ -524,7 +619,11 @@ export async function renderFormat(
   assertSources(formatKey, input.sources);
   const policy = policyFor(direction, input.durationMs);
   assertCuts(input.captions, policy.cuts);
+  const captions = withPresentedCues(input.captions, policy.cues);
   const demo =
     formatKey === "speaking-hook" || formatKey === "talking-head-green-screen";
-  return render({ ...input, formatKey }, presenterPort(port, policy, demo));
+  return render(
+    { ...input, formatKey, captions },
+    presenterPort(port, policy, demo),
+  );
 }
