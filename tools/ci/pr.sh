@@ -118,7 +118,11 @@ for group in install "${checks[@]}"; do
   pids=()
   for job in "${jobs[@]}"; do
     mkdir "$scratch/$job"
-    "${clean[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
+    job_env=()
+    if [[ $job == worker && -n ${CODEX_PROXY_CERT:-} ]]; then
+      job_env+=("CODEX_PROXY_CERT=$CODEX_PROXY_CERT")
+    fi
+    "${clean[@]}" "${job_env[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
       > "$scratch/$job/log" 2>&1 &
     pids+=("$!")
   done

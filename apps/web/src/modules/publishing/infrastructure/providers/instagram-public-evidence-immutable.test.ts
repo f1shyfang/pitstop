@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { performance } from "node:perf_hooks";
+import { afterEach, expect, it, vi } from "vitest";
 import { createInstagramEvidenceReader } from "./instagram-public-evidence";
 
 const a = "17900000000000001",
@@ -25,6 +26,11 @@ const original = () => ({
     signal: undefined as AbortSignal | undefined,
   },
   maxPages: 1,
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 it("a caller changing media ID during public lookup cannot turn a different returned ID into original public proof", async () => {
@@ -59,13 +65,20 @@ it("removing caller disclosures while identity is awaited cannot waive the origi
   expect(input.requiredDisclosures).toEqual([]);
 });
 it("renewing caller deadline during public HTTP cannot extend the captured original150ms budget", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const tick = Date.now.bind(Date);
+  const start = tick();
+  vi.spyOn(performance, "now").mockImplementation(() => tick() - start);
   const input = original();
   input.budget.deadlineAtMs = Date.now() + 150;
   let calls = 0,
     aborted = false;
   const reader = createInstagramEvidenceReader(async (_url, init) => {
     calls++;
-    if (calls === 1) return Response.json(body());
+    if (calls === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return Response.json(body());
+    }
     input.budget.deadlineAtMs = Date.now() + 2000;
     return new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(
@@ -83,11 +96,17 @@ it("renewing caller deadline during public HTTP cannot extend the captured origi
       );
     });
   });
-  const started = Date.now(),
-    result = await reader.readPublic(input);
-  expect(result).toMatchObject({ kind: "unknown", public: false });
-  expect(Date.now() - started).toBeLessThan(210);
+  const pending = reader.readPublic(input);
+  await vi.advanceTimersByTimeAsync(149);
+  expect(calls).toBe(2);
+  expect(aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
   expect(aborted).toBe(true);
+  await expect(pending).resolves.toMatchObject({
+    kind: "unknown",
+    public: false,
+    reason: "budget_exhausted",
+  });
   expect(calls).toBe(2);
 });
 it("captures all lookup primitives and does not mutate or freeze caller-owned objects", async () => {
