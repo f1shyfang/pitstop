@@ -643,6 +643,35 @@ const rejections: readonly Rejection[] = [
     },
     code: "INVALID_TIMING",
   },
+  {
+    name: "a source with no asset ID",
+    key: "yapper",
+    input: {
+      ...monologue,
+      sources: [
+        null as unknown as RenderInput["sources"][number],
+        source(assets.voice, "voiceover"),
+      ],
+    },
+    code: "INVALID_SOURCE",
+  },
+  {
+    name: "a cue with no span",
+    key: "yapper",
+    input: {
+      ...monologue,
+      captions: [null as unknown as RenderInput["captions"][number]],
+    },
+    code: "INVALID_TIMING",
+  },
+  {
+    name: "three takes without its transition effect",
+    key: "three-takes",
+    capabilities: [
+      capabilityFor("three-takes", { effectIds: ["caption-overlay"] }),
+    ],
+    code: "MISSING_CAPABILITY",
+  },
 ];
 
 describe("camera-led house format rejections", () => {
@@ -687,6 +716,49 @@ describe("camera-led house format rejections", () => {
     expect(rejected).toMatchObject({ code: "MISSING_LAYER" });
     expect(recorded.resolved).toEqual([]);
     expect(recorded.composed).toEqual([]);
+  });
+});
+
+describe("camera-led house format request binding", () => {
+  it("composes the validated request when the caller edits it", async () => {
+    const request = {
+      formatKey: monologue.formatKey,
+      prompt: monologue.prompt,
+      durationMs: monologue.durationMs,
+      sources: [...monologue.sources],
+      captions: monologue.captions.map((cue) => ({ ...cue })),
+    };
+    const recorded = recordingPort({
+      capabilities: [capabilityFor("yapper")],
+      resolve: (pin) => {
+        request.prompt = "  ";
+        request.captions.length = 0;
+        request.captions.push({ startMs: 5_000, endMs: 6_000, text: "swap" });
+        request.sources.push(source(assets.music, "music"));
+        return {
+          ...pin,
+          mime: pin.role === "voiceover" ? "audio/mpeg" : "video/mp4",
+          byteLength: 4096,
+        };
+      },
+    });
+
+    const output = await renderFormat(request, recorded.port);
+
+    expect(output.mime).toBe("video/mp4");
+    // The port did edit the caller's own request after it was validated.
+    expect(request.captions).toHaveLength(1);
+    expect(recorded.composed).toHaveLength(1);
+    const timeline = recorded.composed[0];
+    expect(timeline.prompt).toBe("talking to the front camera");
+    expect(layerRoles(timeline)).toEqual(expectations.yapper.roles);
+    expect(
+      timeline.layers.flatMap((layer) =>
+        layer.kind === "caption" ? [layer.timing] : [],
+      ),
+    ).toEqual(
+      monologue.captions.map(({ startMs, endMs }) => ({ startMs, endMs })),
+    );
   });
 });
 
@@ -767,6 +839,28 @@ describe("camera-led house format source drift", () => {
     const rejected = await caught(renderFormat(monologue, recorded.port));
 
     expect(rejected).toMatchObject({ code: "INVALID_OUTPUT" });
+  });
+
+  it("rejects a stale voice pin after the shot resolves", async () => {
+    const recorded = recordingPort({
+      capabilities: [capabilityFor("yapper")],
+      resolve: (pin) => ({
+        ...pin,
+        version: pin.role === "voiceover" ? pin.version + 1 : pin.version,
+        mime: pin.role === "voiceover" ? "audio/mpeg" : "video/mp4",
+        byteLength: 4096,
+      }),
+    });
+
+    const rejected = await caught(renderFormat(monologue, recorded.port));
+
+    expect(rejected).toMatchObject({ code: "INVALID_VERSION" });
+    expect(recorded.resolved).toEqual([
+      source(assets.monologue, "scene", 3),
+      source(assets.voice, "voiceover"),
+    ]);
+    expect(recorded.composed).toEqual([]);
+    expect(recorded.effects).toEqual([]);
   });
 });
 

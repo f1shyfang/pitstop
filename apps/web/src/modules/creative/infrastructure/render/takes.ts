@@ -195,6 +195,9 @@ function countRoles(input: RenderInput): RoleCounts {
     music: 0,
   };
   for (const source of input.sources) {
+    if (!source || typeof source.assetId !== "string") {
+      fail("INVALID_SOURCE", "Every camera-led source needs an asset ID.");
+    }
     if (!Object.hasOwn(counts, source.role)) {
       fail(
         "INVALID_ROLE",
@@ -282,6 +285,7 @@ function assertCues(
     );
   }
   for (const cue of cues) {
+    if (!cue) fail("INVALID_TIMING", `A ${key} cue needs a span.`);
     const inside =
       Number.isSafeInteger(cue.startMs) &&
       Number.isSafeInteger(cue.endMs) &&
@@ -354,8 +358,26 @@ function assertStages(
 }
 
 /**
+ * The request `render` composes: exactly the values validated above, copied so
+ * that a caller still holding its own arrays cannot change the request while
+ * `render` awaits a pin resolution and then rebuilds the timeline from it.
+ */
+function snapshotInput(
+  input: RenderInput,
+  formatKey: TakesFormatKey,
+): RenderInput {
+  return {
+    formatKey,
+    prompt: input.prompt,
+    durationMs: input.durationMs,
+    sources: input.sources.map((source) => ({ ...source })),
+    captions: input.captions.map((cue) => ({ ...cue })),
+  };
+}
+
+/**
  * Validates one camera-led look against the catalog, the port's approved
- * capability and its own direction, then hands the unchanged pinned request to
+ * capability and its own direction, then hands the validated values to
  * `render`. Request rejections happen before the port resolves a pin or applies
  * an effect; resolution drift, effect output and composed bytes stay `render`'s
  * to check on the state the port actually returns.
@@ -378,5 +400,5 @@ export async function renderFormat(
   assertSpeakers(formatKey, direction);
   assertCues(input, formatKey, spec);
   assertStages(formatKey, spec, direction, input.captions.length);
-  return render({ ...input, formatKey }, port);
+  return render(snapshotInput(input, formatKey), port);
 }
