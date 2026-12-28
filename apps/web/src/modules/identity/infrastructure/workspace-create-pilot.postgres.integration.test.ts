@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  PILOT_POLICY,
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
 } from "@/modules/billing/domain/pilot-policy";
@@ -284,6 +285,62 @@ const native = describe.skipIf(!connectionString)(
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       throw new Error(`Expected ${expected} observed actor-lock waiters.`);
+    }
+
+    async function enrollOwner(
+      workspaceId: string,
+      operationId: string = randomUUID(),
+    ) {
+      return enroll(enrollRequest(workspaceId, operationId), {
+        params: Promise.resolve({ workspaceId }),
+      });
+    }
+
+    async function pilotSummaryFor(workspaceId: string) {
+      const response = await pilotSummary(
+        new Request(
+          `http://localhost/api/billing/workspaces/${workspaceId}/pilot`,
+        ),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      return { status: response.status, body: await response.json() };
+    }
+
+    async function pilotFacts(workspaceActor: Actor, workspaceId: string) {
+      const [facts] = await admin<
+        {
+          grants: number;
+          slots: number;
+          intents: number;
+          creation_audits: number;
+          enrollment_audits: number;
+          grant_audits: number;
+          opening_audits: number;
+          opening_headers: number;
+          usage_rows: number;
+        }[]
+      >`
+        select
+          (select count(*)::int from billing_pilot_grants g
+            where g.workspace_id=${workspaceId}) as grants,
+          (select count(*)::int from billing_pilot_actor_slots s
+            where s.workspace_id=${workspaceId}) as slots,
+          (select count(*)::int from identity_operations o
+            where o.actor_user_id=${workspaceActor.userId} and o.result_workspace_id=${workspaceId}) as intents,
+          (select count(*)::int from identity_audit_events a
+            where a.workspace_id=${workspaceId} and a.action='identity.workspace.created') as creation_audits,
+          (select count(*)::int from identity_audit_events a
+            where a.workspace_id=${workspaceId} and a.action='identity.workspace.pilot_enrolled') as enrollment_audits,
+          (select count(*)::int from identity_audit_events a
+            where a.workspace_id=${workspaceId} and a.action='billing.pilot.granted') as grant_audits,
+          (select count(*)::int from identity_audit_events a
+            where a.workspace_id=${workspaceId} and a.action='billing.pilot.opening_recorded') as opening_audits,
+          (select count(*)::int from billing_pilot_opening_headers h
+            where h.workspace_id=${workspaceId}) as opening_headers,
+          (select count(*)::int from billing_pilot_usage u
+            where u.workspace_id=${workspaceId}) as usage_rows
+      `;
+      return facts;
     }
 
     it("persists each new grant atomically, replays at the two-slot cap, and rolls a third create back", async () => {
@@ -709,6 +766,417 @@ const native = describe.skipIf(!connectionString)(
       await runCreateCompetition();
       await runObservedRace("create");
       await runObservedRace("enroll");
+    }, 60_000);
+
+    it("replays lost create and enrollment responses onto one original grant", async () => {
+      const replayActor = await registerActor();
+      authenticateAs(replayActor);
+
+      const existingWorkspaceId = await createLegacyWorkspace(
+        replayActor,
+        `existing pilot workspace ${randomUUID()}`,
+      );
+      const beforeEnrollment = await pilotSummaryFor(existingWorkspaceId);
+      expect(beforeEnrollment.status).toBe(200);
+      expect(beforeEnrollment.body.data).toMatchObject({
+        state: "unconfigured",
+        policyHash: null,
+        meters: null,
+      });
+
+      // Enrollment commits, but the browser never sees the response. The retry
+      // replays the same operation key instead of claiming a fresh slot.
+      const enrollmentOperation = randomUUID();
+      const enrollment = await enrollOwner(
+        existingWorkspaceId,
+        enrollmentOperation,
+      );
+      expect(enrollment.status).toBe(200);
+      const enrolled = (await enrollment.json()).data;
+      expect(enrolled).toMatchObject({
+        state: "active",
+        policyVersion: PILOT_POLICY_VERSION,
+        policyHash: PILOT_POLICY_HASH,
+        enrollment: {
+          actorSlots: {
+            used: 1,
+            remaining: PILOT_POLICY.enrollmentSlotsPerVerifiedActor - 1,
+            limit: PILOT_POLICY.enrollmentSlotsPerVerifiedActor,
+          },
+        },
+      });
+      const enrollmentReplay = await enrollOwner(
+        existingWorkspaceId,
+        enrollmentOperation,
+      );
+      expect(enrollmentReplay.status).toBe(200);
+      const replayedEnrollment = (await enrollmentReplay.json()).data;
+      expect(replayedEnrollment.grantId).toBe(enrolled.grantId);
+      expect(replayedEnrollment.enrollment).toEqual(enrolled.enrollment);
+
+      // The same lost-response replay for a brand new workspace.
+      const createOperation = randomUUID();
+      const newWorkspaceName = `new pilot workspace ${randomUUID()}`;
+      const created = await create(newWorkspaceName, createOperation);
+      expect(created.status).toBe(200);
+      const createdBody = await created.json();
+      const newWorkspaceId = createdBody.data.workspace.id as string;
+      const createReplay = await create(newWorkspaceName, createOperation);
+      expect(createReplay.status).toBe(200);
+      expect((await createReplay.json()).data.workspace.id).toBe(
+        newWorkspaceId,
+      );
+
+      const comparison = await admin<
+        {
+          slot_ordinal: number;
+          workspace_id: string;
+          grant_id: string;
+          state: string;
+          source: string;
+          source_operation_id: string;
+          issued_by: string;
+          policy_version: string;
+          policy_hash: string;
+        }[]
+      >`
+        select s.slot_ordinal,
+               s.workspace_id::text as workspace_id,
+               s.grant_id::text as grant_id,
+               s.source_operation_id::text as source_operation_id,
+               g.state, g.source, g.issued_by::text as issued_by,
+               g.policy_version, g.policy_hash
+          from billing_pilot_actor_slots s
+          join billing_pilot_grants g
+            on g.id=s.grant_id and g.workspace_id=s.workspace_id
+         where s.actor_id=${replayActor.userId}
+         order by s.slot_ordinal
+      `;
+      const ordinals = comparison.map(({ slot_ordinal }) => slot_ordinal);
+      expect(ordinals).toEqual([1, 2]);
+      expect(comparison[0]).toMatchObject({
+        workspace_id: existingWorkspaceId,
+        source: "owner_enrollment",
+        source_operation_id: enrollmentOperation,
+        issued_by: replayActor.userId,
+        state: "active",
+        policy_version: PILOT_POLICY_VERSION,
+        policy_hash: PILOT_POLICY_HASH,
+      });
+      expect(comparison[1]).toMatchObject({
+        workspace_id: newWorkspaceId,
+        source: "workspace_create",
+        source_operation_id: createOperation,
+        issued_by: replayActor.userId,
+        state: "active",
+        policy_version: PILOT_POLICY_VERSION,
+        policy_hash: PILOT_POLICY_HASH,
+      });
+      expect(comparison[0].grant_id).not.toBe(comparison[1].grant_id);
+
+      // Replays leave one grant, one slot and one opening per workspace.
+      const existingFacts = await pilotFacts(replayActor, existingWorkspaceId);
+      expect(existingFacts).toMatchObject({
+        grants: 1,
+        slots: 1,
+        intents: 1,
+        creation_audits: 0,
+        enrollment_audits: 1,
+        grant_audits: 1,
+        opening_audits: 1,
+        opening_headers: 1,
+      });
+      expect(existingFacts.usage_rows).toBeGreaterThan(0);
+      const newFacts = await pilotFacts(replayActor, newWorkspaceId);
+      expect(newFacts).toMatchObject({
+        grants: 1,
+        slots: 1,
+        intents: 1,
+        creation_audits: 1,
+        enrollment_audits: 0,
+        grant_audits: 1,
+        opening_audits: 1,
+        opening_headers: 1,
+      });
+      expect(newFacts.usage_rows).toBeGreaterThan(0);
+
+      // Every grant-scoped row stays bound to its own workspace and provenance.
+      const crossScope = await admin<{ count: number }[]>`
+        select (
+          (select count(*) from billing_pilot_usage u
+            join billing_pilot_grants g on g.id=u.grant_id
+           where u.workspace_id<>g.workspace_id) +
+          (select count(*) from billing_pilot_opening_headers h
+            join billing_pilot_grants g on g.id=h.grant_id
+           where h.workspace_id<>g.workspace_id) +
+          (select count(*) from billing_pilot_actor_slots s
+            join billing_pilot_grants g on g.id=s.grant_id
+           where s.workspace_id<>g.workspace_id or s.source_operation_id<>g.source_operation_id)
+        )::int as count
+      `;
+      expect(crossScope[0].count).toBe(0);
+
+      // A neighbouring actor keeps its own slots and cannot read these grants.
+      const neighbour = await registerActor();
+      authenticateAs(neighbour);
+      const neighbourCreate = await create(
+        `neighbour workspace ${randomUUID()}`,
+        randomUUID(),
+      );
+      expect(neighbourCreate.status).toBe(200);
+      const neighbourBody = await neighbourCreate.json();
+      const neighbourWorkspaceId = neighbourBody.data.workspace.id as string;
+      const neighbourSlots = await admin<
+        { slot_ordinal: number; workspace_id: string }[]
+      >`
+        select slot_ordinal, workspace_id::text as workspace_id
+          from billing_pilot_actor_slots where actor_id=${neighbour.userId}
+      `;
+      expect(neighbourSlots).toEqual([
+        { slot_ordinal: 1, workspace_id: neighbourWorkspaceId },
+      ]);
+      const foreignRead = await pilotSummaryFor(newWorkspaceId);
+      expect(foreignRead.status).toBe(404);
+      expect(foreignRead.body.error.code).toBe("NOT_FOUND");
+
+      authenticateAs(replayActor);
+      const replaySlots = await admin`
+        select count(*)::int as count from billing_pilot_actor_slots
+         where actor_id=${replayActor.userId}
+      `;
+      expect(replaySlots).toEqual([{ count: 2 }]);
+      const replayableSummary = await pilotSummaryFor(newWorkspaceId);
+      expect(replayableSummary.body.data).toMatchObject({
+        state: "active",
+        policyHash: PILOT_POLICY_HASH,
+      });
+      const enrolledSummary = await pilotSummaryFor(existingWorkspaceId);
+      expect(enrolledSummary.body.data).toMatchObject({
+        state: "active",
+        policyHash: PILOT_POLICY_HASH,
+      });
+    }, 60_000);
+
+    it("coalesces concurrent duplicate enrollments and rejects a replayed intent for another workspace", async () => {
+      const raceActor = await registerActor();
+      authenticateAs(raceActor);
+      const targetWorkspaceId = await createLegacyWorkspace(
+        raceActor,
+        `enrollment target ${randomUUID()}`,
+      );
+      const targetOperation = randomUUID();
+
+      // The lost response makes the client resend both copies concurrently.
+      const duplicates = await Promise.all([
+        enrollOwner(targetWorkspaceId, targetOperation),
+        enrollOwner(targetWorkspaceId, targetOperation),
+      ]);
+      expect(duplicates.map(({ status }) => status)).toEqual([200, 200]);
+      const duplicateBodies = await Promise.all(
+        duplicates.map((response) => response.json()),
+      );
+      expect(
+        new Set(duplicateBodies.map((body) => body.data.grantId)).size,
+      ).toBe(1);
+      expect(
+        duplicateBodies.map((body) => body.data.enrollment.actorSlots),
+      ).toEqual([
+        {
+          used: 1,
+          remaining: PILOT_POLICY.enrollmentSlotsPerVerifiedActor - 1,
+          limit: PILOT_POLICY.enrollmentSlotsPerVerifiedActor,
+        },
+        {
+          used: 1,
+          remaining: PILOT_POLICY.enrollmentSlotsPerVerifiedActor - 1,
+          limit: PILOT_POLICY.enrollmentSlotsPerVerifiedActor,
+        },
+      ]);
+      const targetGrantId = duplicateBodies[0].data.grantId as string;
+      expect(await pilotFacts(raceActor, targetWorkspaceId)).toMatchObject({
+        grants: 1,
+        slots: 1,
+        intents: 1,
+        creation_audits: 0,
+        enrollment_audits: 1,
+        grant_audits: 1,
+        opening_audits: 1,
+        opening_headers: 1,
+      });
+
+      // Competing explicit enrollments with distinct keys converge on the
+      // original grant instead of opening a second slot for this workspace.
+      const competing = await Promise.all([
+        enrollOwner(targetWorkspaceId),
+        enrollOwner(targetWorkspaceId),
+      ]);
+      expect(competing.map(({ status }) => status)).toEqual([200, 200]);
+      const competingBodies = await Promise.all(
+        competing.map((response) => response.json()),
+      );
+      expect(
+        competingBodies.every((body) => body.data.grantId === targetGrantId),
+      ).toBe(true);
+      expect(
+        competingBodies.map((body) => body.data.enrollment.actorSlots.used),
+      ).toEqual([1, 1]);
+      expect(await pilotFacts(raceActor, targetWorkspaceId)).toMatchObject({
+        grants: 1,
+        slots: 1,
+        intents: 3,
+        enrollment_audits: 3,
+        grant_audits: 1,
+        opening_headers: 1,
+      });
+
+      // The same enrollment key cannot be replayed against another workspace.
+      const otherWorkspaceId = await createLegacyWorkspace(
+        raceActor,
+        `enrollment conflict ${randomUUID()}`,
+      );
+      const crossReplay = await enrollOwner(otherWorkspaceId, targetOperation);
+      expect(crossReplay.status).toBe(409);
+      const crossReplayBody = await crossReplay.json();
+      expect(crossReplayBody.error.code).toBe("CONFLICT");
+      const otherFacts = await pilotFacts(raceActor, otherWorkspaceId);
+      expect(otherFacts).toEqual({
+        grants: 0,
+        slots: 0,
+        intents: 0,
+        creation_audits: 0,
+        enrollment_audits: 0,
+        grant_audits: 0,
+        opening_audits: 0,
+        opening_headers: 0,
+        usage_rows: 0,
+      });
+      const unconfiguredOther = await pilotSummaryFor(otherWorkspaceId);
+      expect(unconfiguredOther.body.data).toMatchObject({
+        state: "unconfigured",
+        meters: null,
+      });
+    }, 60_000);
+
+    it("rolls the losing competing create back without consuming the free slot", async () => {
+      const capActor = await registerActor();
+      authenticateAs(capActor);
+      const seed = await create(`cap seed ${randomUUID()}`, randomUUID());
+      expect(seed.status).toBe(200);
+
+      const candidateNames = [
+        `cap candidate a ${randomUUID()}`,
+        `cap candidate b ${randomUUID()}`,
+      ];
+      const candidateOperations = [randomUUID(), randomUUID()];
+      const raced = await Promise.all(
+        candidateNames.map((name, index) =>
+          create(name, candidateOperations[index]),
+        ),
+      );
+      expect(raced.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const racedBodies = await Promise.all(
+        raced.map((response) => response.json()),
+      );
+      const winner = raced.findIndex(({ status }) => status === 200);
+      const loser = 1 - winner;
+      const winnerBody = racedBodies[winner].data.workspace;
+      const winnerWorkspaceId = winnerBody.id as string;
+      expect(winnerBody.name).toBe(candidateNames[winner]);
+      expect(racedBodies[loser].error.code).toBe("CONFLICT");
+      // The conflict is raised by the grant step, after the losing transaction
+      // inserted its workspace, defaults, operation and creation audit.
+      expect(racedBodies[loser].error.message).toBe(
+        "This actor has used both free pilot workspace slots.",
+      );
+
+      // The losing create wrote its workspace, defaults, operation and audit
+      // before the grant conflict; the transaction must roll all of it back.
+      const loserName = candidateNames[loser];
+      const loserWorkspaces = await admin`
+        select id from identity_workspaces
+         where owner_user_id=${capActor.userId} and name=${loserName}
+      `;
+      expect(loserWorkspaces).toHaveLength(0);
+      const loserOperations = await admin`
+        select operation_id from identity_operations
+         where actor_user_id=${capActor.userId}
+           and operation_id=${candidateOperations[loser]}
+      `;
+      expect(loserOperations).toHaveLength(0);
+      const orphanRows = await admin<{ count: number }[]>`
+        select (
+          (select count(*) from identity_audit_events a
+            where a.actor_user_id=${capActor.userId}
+              and a.action in ('identity.workspace.created','billing.pilot.granted','billing.pilot.opening_recorded')
+              and not exists (select 1 from identity_workspaces w where w.id=a.workspace_id)) +
+          (select count(*) from billing_pilot_usage u
+            where not exists (select 1 from billing_pilot_grants g where g.id=u.grant_id)) +
+          (select count(*) from billing_pilot_opening_headers h
+            where not exists (select 1 from billing_pilot_grants g where g.id=h.grant_id))
+        )::int as count
+      `;
+      expect(orphanRows[0].count).toBe(0);
+
+      const totals = await admin<
+        {
+          workspaces: number;
+          grants: number;
+          slots: number;
+          intents: number;
+          creation_audits: number;
+        }[]
+      >`
+        select
+          (select count(*)::int from identity_workspaces
+            where owner_user_id=${capActor.userId}) as workspaces,
+          (select count(*)::int from billing_pilot_grants
+            where issued_by=${capActor.userId}) as grants,
+          (select count(*)::int from billing_pilot_actor_slots
+            where actor_id=${capActor.userId}) as slots,
+          (select count(*)::int from identity_operations
+            where actor_user_id=${capActor.userId}) as intents,
+          (select count(*)::int from identity_audit_events
+            where actor_user_id=${capActor.userId} and action='identity.workspace.created') as creation_audits
+      `;
+      expect(totals[0]).toEqual({
+        workspaces: 2,
+        grants: 2,
+        slots: 2,
+        intents: 2,
+        creation_audits: 2,
+      });
+      const slotOrdinals = await admin`
+        select slot_ordinal from billing_pilot_actor_slots
+         where actor_id=${capActor.userId} order by slot_ordinal
+      `;
+      expect(slotOrdinals).toEqual([{ slot_ordinal: 1 }, { slot_ordinal: 2 }]);
+      expect(await pilotFacts(capActor, winnerWorkspaceId)).toMatchObject({
+        grants: 1,
+        slots: 1,
+        intents: 1,
+        creation_audits: 1,
+        enrollment_audits: 0,
+        grant_audits: 1,
+        opening_audits: 1,
+        opening_headers: 1,
+      });
+
+      // The cap stays enforced after the rollback.
+      const deniedName = `cap denied ${randomUUID()}`;
+      const denied = await create(deniedName, randomUUID());
+      expect(denied.status).toBe(409);
+      const deniedBody = await denied.json();
+      expect(deniedBody.error.code).toBe("CONFLICT");
+      const deniedWorkspaces = await admin`
+        select id from identity_workspaces
+         where owner_user_id=${capActor.userId} and name=${deniedName}
+      `;
+      expect(deniedWorkspaces).toHaveLength(0);
+      const finalSlots = await admin`
+        select count(*)::int as count from billing_pilot_actor_slots
+         where actor_id=${capActor.userId}
+      `;
+      expect(finalSlots).toEqual([{ count: 2 }]);
     }, 60_000);
   },
 );
