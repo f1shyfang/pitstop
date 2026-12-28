@@ -27,6 +27,10 @@ import {
   renderFormat,
   type TakesDirection,
   type TakesFormatKey,
+  type TakesPlacedScene,
+  type TakesPlacement,
+  type TakesSpeaker,
+  type TakesVisualRole,
 } from "./takes";
 
 const assets = {
@@ -762,6 +766,147 @@ describe("camera-led house format request binding", () => {
   });
 });
 
+/** Each composed visual's side of the split, keyed by the pinned asset. */
+function placements(
+  timeline: RenderTimeline,
+): Record<string, TakesPlacement | undefined> {
+  const byAsset: Record<string, TakesPlacement | undefined> = {};
+  for (const layer of timeline.layers) {
+    if (layer.kind !== "scene") continue;
+    byAsset[layer.source.assetId] = (layer as TakesPlacedScene).placement;
+  }
+  return byAsset;
+}
+
+const splits: readonly {
+  name: string;
+  speakers: Readonly<Record<TakesSpeaker, TakesVisualRole>>;
+  sources: RenderInput["sources"];
+}[] = [
+  {
+    name: "the driver in the scene layer",
+    speakers: { driver: "scene", passenger: "overlay" },
+    sources: [
+      source(assets.driver, "scene", 4),
+      source(assets.passenger, "overlay"),
+      source(assets.voice, "voiceover", 2),
+      source(assets.music, "music"),
+    ],
+  },
+  {
+    name: "the driver in the overlay layer",
+    speakers: { driver: "overlay", passenger: "scene" },
+    sources: [
+      source(assets.passenger, "scene"),
+      source(assets.driver, "overlay", 4),
+      source(assets.voice, "voiceover", 2),
+      source(assets.music, "music"),
+    ],
+  },
+];
+
+describe("camera-led car speaker placement", () => {
+  it.each(splits)(
+    "composes the driver left and the passenger right with $name",
+    async ({ speakers, sources }) => {
+      const recorded = recordingPort({
+        capabilities: [capabilityFor("two-people-car")],
+      });
+
+      const output = await renderFormat({ ...car, sources }, recorded.port, {
+        speakers,
+      });
+
+      expect(output.mime).toBe("video/mp4");
+      expect(recorded.composed).toHaveLength(1);
+      const timeline = recorded.composed[0];
+      // The side follows the speaker, not the layer: the driver holds the left
+      // half whichever layer their pin was stacked in.
+      expect(placements(timeline)).toEqual({
+        [assets.driver]: "left",
+        [assets.passenger]: "right",
+      });
+      expect(layerRoles(timeline)).toEqual(
+        expectations["two-people-car"].roles,
+      );
+      expect(visualTimings(timeline)).toEqual(
+        expectations["two-people-car"].visuals,
+      );
+    },
+  );
+
+  it("composes the two mappings of one request differently", async () => {
+    const forwards = recordingPort({
+      capabilities: [capabilityFor("two-people-car")],
+    });
+    const backwards = recordingPort({
+      capabilities: [capabilityFor("two-people-car")],
+    });
+
+    await renderFormat(car, forwards.port, {
+      speakers: { driver: "scene", passenger: "overlay" },
+    });
+    await renderFormat(car, backwards.port, {
+      speakers: { driver: "overlay", passenger: "scene" },
+    });
+
+    expect(placements(forwards.composed[0])).toEqual({
+      [assets.driver]: "left",
+      [assets.passenger]: "right",
+    });
+    // The mapping is carried, not discarded: the layer the caller declares for
+    // the driver keeps the left half even though the pins did not move.
+    expect(placements(backwards.composed[0])).toEqual({
+      [assets.driver]: "right",
+      [assets.passenger]: "left",
+    });
+  });
+
+  it("keeps the validated split when the caller edits it during resolution", async () => {
+    const direction: { speakers: Record<TakesSpeaker, TakesVisualRole> } = {
+      speakers: { driver: "scene", passenger: "overlay" },
+    };
+    const recorded = recordingPort({
+      capabilities: [capabilityFor("two-people-car")],
+      resolve: (pin) => {
+        direction.speakers.driver = "overlay";
+        direction.speakers.passenger = "scene";
+        const kind =
+          renderSourceRoles[pin.role] === "audio" ? "audio/mpeg" : "video/mp4";
+        return { ...pin, mime: kind, byteLength: 4096 };
+      },
+    });
+
+    await renderFormat(car, recorded.port, direction);
+
+    // The port did edit the caller's own mapping after it was validated.
+    expect(direction.speakers).toEqual({
+      driver: "overlay",
+      passenger: "scene",
+    });
+    expect(placements(recorded.composed[0])).toEqual({
+      [assets.driver]: "left",
+      [assets.passenger]: "right",
+    });
+  });
+
+  it.each(["yapper", "three-takes", "whiteboard-explainer"] as const)(
+    "leaves %s visuals without a car placement",
+    async (key) => {
+      const recorded = recordingPort({ capabilities: [capabilityFor(key)] });
+      const fixture = fixtures[key];
+
+      await renderFormat(fixture.input, recorded.port, fixture.direction);
+
+      const scenes = recorded.composed[0].layers.filter(
+        (layer) => layer.kind === "scene",
+      );
+      expect(scenes).not.toHaveLength(0);
+      expect(scenes.some((layer) => "placement" in layer)).toBe(false);
+    },
+  );
+});
+
 type Drift = Readonly<{
   name: string;
   resolve: (pin: RenderSource) => RenderResolvedSource;
@@ -1071,7 +1216,7 @@ describe("decoded local house samples", () => {
   it("decodes the car split with two speakers held at once", async () => {
     const sources = [
       still(localAssets.driver, "red"),
-      still(localAssets.passenger, "blue", "overlay", "36x128"),
+      still(localAssets.passenger, "blue", "overlay"),
       voice(localAssets.voice, 500),
     ];
     const port = createLocalRenderPort({
@@ -1097,8 +1242,8 @@ describe("decoded local house samples", () => {
 
     const rgb = frames(output.bytes);
     expect(rgb.length).toBeGreaterThanOrEqual(240 * 64 * 3);
-    expect([pixel(rgb, 40, 0), pixel(rgb, 40, 4)]).toEqual([red, blue]);
-    expect([pixel(rgb, 200, 0), pixel(rgb, 200, 4)]).toEqual([red, blue]);
+    expect([pixel(rgb, 40, 1), pixel(rgb, 40, 6)]).toEqual([red, blue]);
+    expect([pixel(rgb, 200, 1), pixel(rgb, 200, 6)]).toEqual([red, blue]);
     expect(amplitude(output.bytes, 1_000, 500)).toBeGreaterThan(0.1);
   });
 });

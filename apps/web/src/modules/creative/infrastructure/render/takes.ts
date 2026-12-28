@@ -7,7 +7,9 @@
  * layers each look pins, how long the look may run, and how its caption cues line
  * up with the shots and the voice track. It also pins the composition each look
  * must be composed as, so a port cannot silently render it with another
- * composition. Nothing here reads storage, opens a socket or calls a provider.
+ * composition, and names the side of the split frame each car speaker holds so
+ * the driver is never hidden by the passenger. Nothing here reads storage, opens
+ * a socket or calls a provider.
  */
 
 import { formats } from "@/components/fastlane/data";
@@ -17,7 +19,9 @@ import {
   type RenderInput,
   type RenderOutput,
   type RenderPort,
+  type RenderScene,
   type RenderSourceRole,
+  type RenderTimeline,
   render,
   renderLimits,
 } from "../../domain/render-contract";
@@ -38,6 +42,29 @@ export type TakesSpeaker = "driver" | "passenger";
 
 /** Visual roles the contract stacks bottom to top. */
 export type TakesVisualRole = "scene" | "overlay";
+
+/** Which half of the split frame a car speaker sits in. */
+export type TakesPlacement = "left" | "right";
+
+/** The side of the split each supplied visual role carries. */
+type TakesPlacements = Readonly<
+  Partial<Record<TakesVisualRole, TakesPlacement>>
+>;
+
+/**
+ * A car visual carrying the side of the split it belongs on. `placement` is
+ * structural: `RenderScene` does not declare it and the contract's checks read
+ * only the fields they know, so it reaches `compose` beside the pinned source
+ * and survives the effect pass, which clones the timeline.
+ */
+export type TakesPlacedScene = RenderScene &
+  Readonly<{ placement?: TakesPlacement }>;
+
+/** The driver holds the left half of the car frame, the passenger the right. */
+const speakerPlacements: Readonly<Record<TakesSpeaker, TakesPlacement>> = {
+  driver: "left",
+  passenger: "right",
+};
 
 /**
  * Direction `RenderInput` cannot carry. It is never folded into the prompt or an
@@ -376,6 +403,71 @@ function snapshotInput(
 }
 
 /**
+ * The validated split, keyed by the layer carrying each speaker and read once,
+ * before `render` resolves a pin, so a caller still holding `direction` cannot
+ * change the mapping while the render is in flight.
+ */
+function readPlacements(
+  direction: TakesDirection,
+): TakesPlacements | undefined {
+  const { speakers } = direction;
+  if (speakers === undefined) return undefined;
+  const placements: Partial<Record<TakesVisualRole, TakesPlacement>> = {};
+  for (const speaker of ["driver", "passenger"] as const) {
+    const role = speakers[speaker];
+    if (role !== "scene" && role !== "overlay") continue;
+    placements[role] = speakerPlacements[speaker];
+  }
+  if (placements.scene === undefined || placements.overlay === undefined) {
+    return undefined;
+  }
+  return placements;
+}
+
+/**
+ * Adds each car visual's side of the split to the timeline `compose` receives.
+ * Layer order, timing, sources and captions are copied unchanged: the contract
+ * has already validated the timeline this decorates.
+ */
+function placeSpeakers(
+  timeline: RenderTimeline,
+  placements: TakesPlacements,
+): RenderTimeline {
+  return {
+    ...timeline,
+    layers: timeline.layers.map((layer) => {
+      if (layer.kind !== "scene") return layer;
+      const role = layer.source.role;
+      if (role !== "scene" && role !== "overlay") return layer;
+      const placement = placements[role];
+      if (placement === undefined) return layer;
+      const placed: TakesPlacedScene = { ...layer, placement };
+      return placed;
+    }),
+  };
+}
+
+/**
+ * The port `render` validates, resolves and composes through, with the car
+ * placement added on the way into the caller's own `compose`. Every other call,
+ * including the effect adapter, is delegated to the caller's port, so capability
+ * and output checks are unchanged.
+ */
+function withPlacements(
+  port: RenderPort,
+  placements: TakesPlacements | undefined,
+): RenderPort {
+  if (placements === undefined) return port;
+  return {
+    capabilities: () => port.capabilities(),
+    resolve: (source) => port.resolve(source),
+    effects: port.effects,
+    compose: async (timeline) =>
+      port.compose(placeSpeakers(timeline, placements)),
+  };
+}
+
+/**
  * Validates one camera-led look against the catalog, the port's approved
  * capability and its own direction, then hands the validated values to
  * `render`. Request rejections happen before the port resolves a pin or applies
@@ -398,7 +490,11 @@ export async function renderFormat(
   assertDuration(formatKey, spec, input.durationMs);
   assertRoles(input, formatKey, spec);
   assertSpeakers(formatKey, direction);
+  const placements = readPlacements(direction);
   assertCues(input, formatKey, spec);
   assertStages(formatKey, spec, direction, input.captions.length);
-  return render(snapshotInput(input, formatKey), port);
+  return render(
+    snapshotInput(input, formatKey),
+    withPlacements(port, placements),
+  );
 }
