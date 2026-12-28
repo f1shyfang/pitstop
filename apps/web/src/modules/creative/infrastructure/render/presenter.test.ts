@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formats } from "@/components/fastlane/data";
 import {
   type RenderCapability,
   type RenderCaptionInput,
@@ -24,6 +25,7 @@ import {
 import { createLocalRenderPort, type LocalRenderSource } from "./compositor";
 import {
   formatCapabilities,
+  formatKeys,
   type PresenterDirection,
   type PresenterFormatKey,
   renderFormat,
@@ -72,6 +74,7 @@ type RecordingOptions = {
   capabilities?: readonly RenderCapability[];
   resolve?: (source: RenderSource) => RenderResolvedSource;
   effects?: boolean;
+  transform?: (timeline: RenderTimeline) => RenderTimeline;
   output?: RenderOutput;
 };
 
@@ -84,7 +87,7 @@ function recording(options: RecordingOptions = {}) {
     effectIds: ["caption-overlay", "scene-transition"],
     async apply({ effectId, timeline }) {
       effects.push(effectId);
-      return timeline;
+      return options.transform?.(timeline) ?? timeline;
     },
   };
   const port: RenderPort = {
@@ -682,6 +685,84 @@ describe("presenter policy rejections", () => {
     }
   });
 
+  it("re-checks the cuts against the cues that reach composition", async () => {
+    const captions: RenderCaptionInput[] = [
+      { startMs: 0, endMs: 500, text: "Question" },
+    ];
+    // A caller that keeps editing its cue list after the request was accepted
+    // must still not put a cue across the presenter cut.
+    const edited = recording({
+      resolve: (source) => {
+        captions[0] = { startMs: 0, endMs: 1_500, text: "Question" };
+        return { ...source, mime: sourceMime(source.role), byteLength: 4096 };
+      },
+    });
+    const denied = await rejection(
+      renderFormat(
+        request("street-interview", presenter, { captions }),
+        edited.port,
+        interview,
+      ),
+    );
+    expect(denied).toMatchObject({
+      code: "INVALID_CAPTION",
+      message: "A caption cue may not straddle a presenter cut.",
+    });
+    expect(edited.composed).toEqual([]);
+  });
+
+  it("refuses an approved caption effect that stretches a cue across a cut", async () => {
+    const stretched = recording({
+      transform: (timeline) => ({
+        ...timeline,
+        layers: timeline.layers.map((layer) =>
+          layer.kind === "caption"
+            ? { ...layer, timing: { startMs: 0, endMs: 1_500 } }
+            : layer,
+        ),
+      }),
+    });
+    const denied = await rejection(
+      renderFormat(
+        request("street-interview", presenter, {
+          captions: [{ startMs: 0, endMs: 500, text: "Question" }],
+        }),
+        stretched.port,
+        interview,
+      ),
+    );
+    expect(denied).toMatchObject({ code: "INVALID_CAPTION" });
+    expect(stretched.effects).toEqual(["caption-overlay"]);
+    expect(stretched.composed).toEqual([]);
+  });
+
+  it("keeps the format window when an approved effect re-times the person", async () => {
+    const widened = recording({
+      transform: (timeline) => ({
+        ...timeline,
+        layers: timeline.layers.map((layer) =>
+          layer.kind === "scene" && layer.source.role === "overlay"
+            ? { ...layer, timing: { startMs: 0, endMs: timeline.durationMs } }
+            : layer,
+        ),
+      }),
+    });
+    const output = await renderFormat(
+      request("street-interview", presenter, {
+        captions: [{ startMs: 1_000, endMs: 2_000, text: "Answer" }],
+      }),
+      widened.port,
+      interview,
+    );
+    expect(output.mime).toBe("video/mp4");
+    expect(widened.effects).toEqual(["caption-overlay"]);
+    expect(widened.composed).toHaveLength(1);
+    expect(visualLayer(widened.composed[0], "overlay")?.timing).toEqual({
+      startMs: 0,
+      endMs: 1_000,
+    });
+  });
+
   it("requires an approved caption adapter before resolving", async () => {
     const { port, resolved, composed } = recording({ effects: false });
     const denied = await rejection(
@@ -712,6 +793,22 @@ describe("presenter policy rejections", () => {
       );
       expect(denied).toMatchObject({ code: "INVALID_OUTPUT" });
     }
+  });
+});
+
+describe("presenter catalogue contract", () => {
+  it("keeps its format keys and demo prerequisites aligned with the catalogue", () => {
+    for (const formatKey of formatKeys) {
+      const matches = formats.filter((format) => format.slug === formatKey);
+      expect(matches).toHaveLength(1);
+    }
+    const demo = formats
+      .filter((format) =>
+        (formatKeys as readonly string[]).includes(format.slug),
+      )
+      .filter((format) => format.needs === "a demo video")
+      .map((format) => format.slug);
+    expect(demo).toEqual(["speaking-hook", "talking-head-green-screen"]);
   });
 });
 

@@ -351,6 +351,11 @@ function policyFor(
   }
 }
 
+/** A cue displayed across a cut would show the old layer past it. */
+function straddlesCut(timing: RenderTiming, cuts: readonly number[]): boolean {
+  return cuts.some((cut) => timing.startMs < cut && cut < timing.endMs);
+}
+
 function assertCuts(
   captions: readonly RenderCaptionInput[],
   cuts: readonly number[],
@@ -364,7 +369,7 @@ function assertCuts(
     ) {
       continue;
     }
-    if (cuts.some((cut) => caption.startMs < cut && cut < caption.endMs)) {
+    if (straddlesCut(caption, cuts)) {
       fail(
         "INVALID_CAPTION",
         "A caption cue may not straddle a presenter cut.",
@@ -385,11 +390,13 @@ function sameSource(a: RenderResolvedSource, b: RenderResolvedSource) {
 
 /**
  * The contract validated the timeline it built; this re-checks the re-timed one
- * so a policy can only move the person, the narration and caption windows.
+ * so a policy can only move the person and the narration, and so no cue that
+ * reaches composition can cross a cut the request was checked against.
  */
 function assertPresentTiming(
   before: RenderTimeline,
   after: RenderTimeline,
+  cuts: readonly number[],
 ): void {
   const fits = (timing: RenderTiming) =>
     Number.isSafeInteger(timing.startMs) &&
@@ -417,6 +424,14 @@ function assertPresentTiming(
     if (layer.kind === "caption") {
       if (original.kind !== "caption" || layer.text !== original.text) {
         fail("INVALID_TIMING", "Presenter timing cannot rewrite a caption.");
+      }
+      // The request was checked eagerly, but a caller that keeps editing its
+      // cue list, or an approved effect that moves a cue, can cross a cut.
+      if (straddlesCut(layer.timing, cuts)) {
+        fail(
+          "INVALID_CAPTION",
+          "A caption cue may not straddle a presenter cut.",
+        );
       }
       continue;
     }
@@ -459,7 +474,7 @@ function retime(
       : track,
   );
   const retimed: RenderTimeline = { ...timeline, layers, audio };
-  assertPresentTiming(timeline, retimed);
+  assertPresentTiming(timeline, retimed, policy.cuts);
   return retimed;
 }
 
