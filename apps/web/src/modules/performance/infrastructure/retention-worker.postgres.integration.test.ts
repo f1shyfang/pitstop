@@ -381,5 +381,228 @@ describe.skipIf(!databaseUrl)(
       ).toBe(true);
       expect(await remaining()).toEqual([]);
     }, 30_000);
+
+    it("holds several tenants across worker runs, releases them one by one and retires every expired fact exactly once", async () => {
+      const q = h.client;
+      const facts = async (workspaceId: string) => ({
+        receipts:
+          await q`SELECT request_key FROM performance_metrics_configuration_receipts WHERE workspace_id=${workspaceId} ORDER BY request_key`,
+        requestKeys:
+          await q`SELECT idempotency_key FROM performance_request_keys WHERE workspace_id=${workspaceId} ORDER BY idempotency_key`,
+        touchpoints:
+          await q`SELECT id FROM performance_touchpoints WHERE workspace_id=${workspaceId}`,
+        revisions:
+          await q`SELECT source_event_id FROM performance_conversion_revisions WHERE workspace_id=${workspaceId}`,
+        conversionHeads:
+          await q`SELECT source_event_id FROM performance_conversion_heads WHERE workspace_id=${workspaceId}`,
+        adjustments:
+          await q`SELECT conversion_source_event_id FROM performance_conversion_adjustments WHERE workspace_id=${workspaceId}`,
+        attributionResults:
+          await q`SELECT source_event_id,state FROM performance_attribution_results WHERE workspace_id=${workspaceId}`,
+        attributionHeads:
+          await q`SELECT source_event_id FROM performance_attribution_heads WHERE workspace_id=${workspaceId}`,
+        attributionJobs:
+          await q`SELECT id FROM performance_attribution_jobs WHERE workspace_id=${workspaceId}`,
+        nonces:
+          await q`SELECT nonce FROM performance_source_import_nonces WHERE workspace_id=${workspaceId} ORDER BY nonce`,
+        historyCoverage:
+          await q`SELECT count(*)::int AS n FROM performance_history_coverage WHERE workspace_id=${workspaceId}`,
+        historyEpochs:
+          await q`SELECT count(*)::int AS n FROM performance_token_history_epochs WHERE workspace_id=${workspaceId}`,
+        metricRevisions:
+          await q`SELECT metric FROM performance_metric_revisions WHERE workspace_id=${workspaceId} ORDER BY metric`,
+        metricHeads:
+          await q`SELECT logical_key FROM performance_metric_heads WHERE workspace_id=${workspaceId} ORDER BY logical_key`,
+        coverageSegments:
+          await q`SELECT metric FROM performance_coverage_segments WHERE workspace_id=${workspaceId} ORDER BY metric`,
+        decisions:
+          await q`SELECT id FROM performance_decisions WHERE workspace_id=${workspaceId}`,
+        learnings:
+          await q`SELECT id FROM performance_learnings WHERE workspace_id=${workspaceId}`,
+      });
+      const job = (workspaceId: string) =>
+        q`SELECT status,attempts FROM performance_retention_jobs WHERE workspace_id=${workspaceId}`;
+      const seeded = new Map<string, Awaited<ReturnType<typeof facts>>>();
+      for (let index = 0; index < 6; index++) {
+        const { workspaceId, actor } = await h.ownerFixture();
+        const source = randomUUID(),
+          namespace = randomUUID(),
+          token = String.fromCharCode(97 + index).repeat(64),
+          conversionToken = (index + 1).toString().repeat(64),
+          hash = index.toString(16).padStart(2, "0").repeat(32);
+        await q`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
+          VALUES(${source},${workspaceId},'retention','meta','active',${namespace})`;
+        // One expired and one live receipt/key: only the expired pair may go.
+        await q`INSERT INTO performance_metrics_configuration_receipts(workspace_id,actor_id,request_key,command_hash,source_id,result,created_at,expires_at)
+          VALUES (${workspaceId},${actor.userId},'expired',${hash},${source},'{}'::jsonb,now()-interval '376 days',now()-interval '1 day'),
+            (${workspaceId},${actor.userId},'live',${hash},${source},'{}'::jsonb,now(),now()+interval '375 days')`;
+        await q`INSERT INTO performance_request_keys(workspace_id,actor_id,operation,idempotency_key,payload_hash,expires_at)
+          VALUES (${workspaceId},${actor.userId},'import','expired',${hash},now()-interval '1 day'),
+            (${workspaceId},${actor.userId},'import','live',${hash},now()+interval '1 day')`;
+        // The expired click is the fact the sustained lock holds.
+        await q`INSERT INTO performance_touchpoints(workspace_id,source_id,source_event_id,revision,payload_hash,namespace_id,token_hash,placement_id,clicked_at,consent_generation,expires_at)
+          VALUES(${workspaceId},${source},'expired',1,${token},${namespace},${token},${randomUUID()},now()-interval '40 days',1,now()-interval '1 day')`;
+        await q`INSERT INTO performance_source_import_nonces(workspace_id,source_id,nonce,operation,request_hash,idempotency_key,created_at)
+          VALUES(${workspaceId},${source},'old','conversions',${hash},'expired',now()-interval '31 days'),
+            (${workspaceId},${source},'recent','conversions',${hash},'live',now())`;
+        await q`INSERT INTO performance_conversion_revisions(workspace_id,source_id,source_event_id,revision,payload_hash,conversion_type,occurred_at,token_hash,token_namespace_id)
+          VALUES(${workspaceId},${source},'expired',1,${hash},'signup',now()-interval '375 days',${conversionToken},${namespace})`;
+        await q`INSERT INTO performance_conversion_heads(workspace_id,source_id,source_event_id,revision_id,revision)
+          SELECT workspace_id,source_id,source_event_id,id,revision FROM performance_conversion_revisions WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_conversion_adjustments(workspace_id,source_id,source_event_id,conversion_source_event_id,revision,payload_hash,conversion_revision_id,amount_minor,currency,reason)
+          SELECT workspace_id,source_id,'adjustment',source_event_id,1,payload_hash,id,100,'USD','correction'
+          FROM performance_conversion_revisions WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_attribution_results(workspace_id,source_id,source_event_id,conversion_revision_id,model_version,calculation_version,history_epoch,consent_generation,input_hash,state)
+          SELECT workspace_id,source_id,source_event_id,id,'last-click-7d-v1',1,1,1,payload_hash,'unattributed' FROM performance_conversion_revisions WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_attribution_heads(workspace_id,source_id,source_event_id,result_id,calculation_version)
+          SELECT workspace_id,source_id,source_event_id,id,calculation_version FROM performance_attribution_results WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,epoch) VALUES(${workspaceId},${namespace},${conversionToken},1)`;
+        await q`INSERT INTO performance_history_coverage(workspace_id,namespace_id,token_hash,interval_start,interval_end,closed_through,complete,verified_at,epoch)
+          VALUES(${workspaceId},${namespace},${conversionToken},now()-interval '45 days',now(),now(),true,now(),1)`;
+        // 'views' stays referenced by a live decision; 'likes' has no reference.
+        await q`INSERT INTO performance_metric_revisions(workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,provider_as_of)
+          SELECT ${workspaceId},${source},metric,'v1',1,${hash},metric,'v1',now()-interval '401 days',now()-interval '400 days','interval',3,now()-interval '400 days'
+          FROM (VALUES('views'),('likes')) t(metric)`;
+        await q`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
+          SELECT workspace_id,source_id,logical_key,id,revision_order FROM performance_metric_revisions WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_coverage_segments(workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete)
+          SELECT workspace_id,source_id,metric,definition_version,${hash},interval_start,interval_end,1,provider_as_of,true FROM performance_metric_revisions WHERE workspace_id=${workspaceId}`;
+        await q`INSERT INTO performance_learnings(workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,status,created_at)
+          SELECT workspace_id,'{}'::jsonb,'test',ARRAY[id],${hash},'ready',now() FROM performance_metric_revisions WHERE workspace_id=${workspaceId} AND metric='views'`;
+        await q`INSERT INTO performance_decisions(workspace_id,learning_id,actor_id)
+          SELECT workspace_id,id,${actor.userId} FROM performance_learnings WHERE workspace_id=${workspaceId}`;
+        seeded.set(workspaceId, await facts(workspaceId));
+      }
+      const capability = performanceJobAuthority.authorizeCli();
+      // Discovery order decides which tenant the five-scope limit defers.
+      const order = (
+        await performanceJobAuthority.listRetentionScopes(capability, 20)
+      )
+        .map((scope) => scope.workspaceId)
+        .filter((workspaceId) => seeded.has(workspaceId));
+      expect(order).toHaveLength(6);
+      const [first, second, third, fourth, fifth, deferred] = order;
+      const pass = async () =>
+        Object.fromEntries(
+          (await runPerformanceJobsCli()).outcomes
+            .filter((outcome) => outcome.runId.startsWith("retention:"))
+            .map((outcome) => [
+              outcome.runId.slice("retention:".length),
+              outcome.status,
+            ]),
+        );
+      const hold = (workspaceId: string) => {
+        let acquired!: () => void;
+        const ready = new Promise<void>((resolve) => (acquired = resolve));
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const holding = q.begin(async (lock) => {
+          await lock`SELECT id FROM performance_touchpoints WHERE workspace_id IN ${lock([workspaceId])} FOR UPDATE`;
+          acquired();
+          await released;
+        });
+        return { ready, release, holding };
+      };
+      const holds = new Map<string, ReturnType<typeof hold>>();
+      const holdTenant = async (workspaceId: string) => {
+        const held = hold(workspaceId);
+        holds.set(workspaceId, held);
+        await held.ready;
+      };
+      const releaseTenant = async (workspaceId: string) => {
+        const held = holds.get(workspaceId);
+        if (!held) throw new Error("missing retention tenant hold");
+        holds.delete(workspaceId);
+        held.release();
+        await held.holding;
+      };
+      try {
+        for (const workspaceId of [first, second, third])
+          await holdTenant(workspaceId);
+        // The locked three roll back whole and stay due; the two unlocked
+        // tenants finish in the same run and the fifth-scope limit defers one.
+        const firstRun = await pass();
+        expect(Object.keys(firstRun)).toEqual([
+          first,
+          second,
+          third,
+          fourth,
+          fifth,
+        ]);
+        expect(firstRun).toEqual({
+          [first]: "failed",
+          [second]: "failed",
+          [third]: "failed",
+          [fourth]: "done",
+          [fifth]: "done",
+        });
+        expect(await job(deferred)).toEqual([]);
+        // A second run under the same locks retries every holder, and the
+        // never-attempted tenant is discovered ahead of them.
+        const secondRun = await pass();
+        expect(Object.keys(secondRun)).toEqual([
+          deferred,
+          first,
+          second,
+          third,
+        ]);
+        expect(secondRun).toEqual({
+          [deferred]: "done",
+          [first]: "failed",
+          [second]: "failed",
+          [third]: "failed",
+        });
+        for (const workspaceId of [first, second, third]) {
+          expect(await facts(workspaceId)).toEqual(seeded.get(workspaceId));
+          expect(await job(workspaceId)).toEqual([
+            { status: "queued", attempts: 0 },
+          ]);
+        }
+        // Releasing one tenant per run completes exactly that tenant.
+        await releaseTenant(first);
+        expect(await pass()).toEqual({
+          [first]: "done",
+          [second]: "failed",
+          [third]: "failed",
+        });
+        await releaseTenant(second);
+        expect(await pass()).toEqual({ [second]: "done", [third]: "failed" });
+        await releaseTenant(third);
+        expect(await pass()).toEqual({ [third]: "done" });
+        const settled = new Map<string, Awaited<ReturnType<typeof facts>>>();
+        for (const workspaceId of order)
+          settled.set(workspaceId, await facts(workspaceId));
+        // No tenant is due again, so no expired fact is retired twice.
+        expect(await pass()).toEqual({});
+        for (const workspaceId of order) {
+          expect(await job(workspaceId)).toEqual([
+            { status: "done", attempts: 1 },
+          ]);
+          expect(settled.get(workspaceId)).toEqual({
+            receipts: [{ request_key: "live" }],
+            requestKeys: [{ idempotency_key: "live" }],
+            touchpoints: [],
+            revisions: [],
+            conversionHeads: [],
+            adjustments: [],
+            attributionResults: [],
+            attributionHeads: [],
+            attributionJobs: [],
+            nonces: [{ nonce: "recent" }],
+            historyCoverage: [{ n: 0 }],
+            historyEpochs: [{ n: 0 }],
+            metricRevisions: [{ metric: "views" }],
+            metricHeads: [{ logical_key: "views" }],
+            coverageSegments: [{ metric: "views" }],
+            decisions: [{ id: expect.any(String) }],
+            learnings: [{ id: expect.any(String) }],
+          });
+          expect(await facts(workspaceId)).toEqual(settled.get(workspaceId));
+        }
+      } finally {
+        for (const workspaceId of [...holds.keys()])
+          await releaseTenant(workspaceId);
+      }
+    }, 60_000);
   },
 );
