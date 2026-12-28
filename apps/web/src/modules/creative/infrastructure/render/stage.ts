@@ -11,8 +11,10 @@
  * typed metadata and `renderFormat` binds them to the domain contract. The
  * module validates the request, hands the exact pinned versions to the injected
  * port, then re-checks the ordered timeline the port composed before the bytes
- * leave the contract. Nothing here fetches, stores or shells out, and every
- * format that is not listed stays unsupported.
+ * leave the contract. The contract is handed a detached copy of what was
+ * validated, so a caller cannot change a render while it is in flight. Nothing
+ * here fetches, stores or shells out, and every format that is not listed stays
+ * unsupported.
  */
 import {
   type RenderAudioRole,
@@ -569,6 +571,31 @@ function bindStage(port: RenderPort, layout: StageLayout): RenderPort {
 }
 
 /**
+ * A detached copy of exactly what `stageLayout` accepted. The contract builds
+ * its timeline from `captions`, `prompt` and `durationMs` only after the port
+ * has resolved every pin, so the caller's arrays must not stay reachable: a
+ * caller that reuses or rewrites its request mid-render would otherwise change
+ * what is composed, or turn a valid request into a spurious failure.
+ */
+function stagedRequest(input: RenderInput, layout: StageLayout): RenderInput {
+  return {
+    formatKey: layout.formatKey,
+    prompt: input.prompt,
+    durationMs: layout.durationMs,
+    sources: input.sources.map(({ assetId, version, role }) => ({
+      assetId,
+      version,
+      role,
+    })),
+    captions: input.captions.map(({ startMs, endMs, text }) => ({
+      startMs,
+      endMs,
+      text,
+    })),
+  };
+}
+
+/**
  * Validates one request against its stage format and renders it through the
  * injected port. The port still owns storage and provider access: it receives
  * only pins this request supplied, an approved effect adapter it already
@@ -579,5 +606,5 @@ export async function renderFormat(
   port: RenderPort,
 ): Promise<RenderOutput> {
   const layout = stageLayout(input);
-  return render(input, bindStage(port, layout));
+  return render(stagedRequest(input, layout), bindStage(port, layout));
 }

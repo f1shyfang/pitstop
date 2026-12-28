@@ -185,6 +185,26 @@ function requestFor(
   };
 }
 
+/** The same request, owned by the test so it can be rewritten mid-render. */
+function mutableRequest(scenario: Scenario) {
+  const request = requestFor(scenario);
+  return {
+    formatKey: request.formatKey,
+    prompt: request.prompt,
+    durationMs: request.durationMs,
+    sources: request.sources.map(({ assetId, version, role }) => ({
+      assetId,
+      version,
+      role,
+    })),
+    captions: request.captions.map(({ startMs, endMs, text }) => ({
+      startMs,
+      endMs,
+      text,
+    })),
+  };
+}
+
 const mimeByRole: Record<RenderSourceRole, RenderSourceMime> = {
   scene: "image/png",
   overlay: "image/png",
@@ -343,11 +363,16 @@ describe("stage formats", () => {
       [podcast, "scene"],
     ];
     for (const [scenario, role] of cases) {
-      const recorded = createRecordingPort();
+      const { adapter, applied } = createEffectAdapter([
+        "caption-overlay",
+        "scene-transition",
+      ]);
+      const recorded = createRecordingPort({ effects: adapter });
       const sources = scenario.sources.filter((source) => source.role !== role);
       await expect(
         renderFormat(requestFor(scenario, { sources }), recorded.port),
       ).rejects.toMatchObject({ code: "MISSING_LAYER" });
+      expect(applied).toEqual([]);
       expect(recorded.pins).toEqual([]);
       expect(recorded.timelines).toEqual([]);
     }
@@ -503,6 +528,51 @@ describe("stage formats", () => {
     ).rejects.toMatchObject({ code: "MISSING_CAPABILITY" });
     expect(recorded.pins).toEqual([]);
   });
+
+  it("keeps the validated cues when the caller rewrites them", async () => {
+    const input = mutableRequest(podcast);
+    const { captions } = input;
+    const { adapter } = createEffectAdapter(podcast.effectIds);
+    const recorded = createRecordingPort({
+      effects: adapter,
+      resolve: (pin) => {
+        // A caller that reuses its request while the pins resolve.
+        captions[0].text = "Rewritten after validation";
+        if (captions.length === podcast.captions.length) {
+          captions.push({ startMs: 3_900, endMs: 4_000, text: "Late cue" });
+        }
+        return resolution(pin);
+      },
+    });
+    const output = await renderFormat(input, recorded.port);
+    expect(output.mime).toBe("video/mp4");
+    const [timeline] = recorded.timelines;
+    const cueLayers = timeline.layers.filter(
+      (layer) => layer.kind === "caption",
+    );
+    expect(cueTextOf(timeline)).toEqual(
+      podcast.captions.map((cue) => cue.text),
+    );
+    expect(cueLayers.map(spanOf)).toEqual(
+      podcast.captions.map(({ startMs, endMs }) => ({ startMs, endMs })),
+    );
+  });
+
+  it("keeps the validated duration when the caller rewrites it", async () => {
+    const input = mutableRequest(tedTalk);
+    const recorded = createRecordingPort({
+      resolve: (pin) => {
+        input.durationMs = 20_000;
+        return resolution(pin);
+      },
+    });
+    await renderFormat(input, recorded.port);
+    const [timeline] = recorded.timelines;
+    expect(timeline.durationMs).toBe(tedTalk.durationMs);
+    expect(visualsOf(timeline).map(spanOf)).toEqual(
+      tedTalk.layers.map(() => ({ startMs: 0, endMs: tedTalk.durationMs })),
+    );
+  });
 });
 
 describe("staged timelines", () => {
@@ -593,6 +663,34 @@ describe("staged timelines", () => {
     await expect(
       renderFormat(requestFor(podcast), recorded.port),
     ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("refuses an approved effect dropping the presenter", async () => {
+    const input = requestFor(greenScreen, {
+      captions: [{ startMs: 0, endMs: 1_000, text: "Open the app" }],
+    });
+    const dropPresenter = (timeline: RenderTimeline): RenderTimeline => {
+      const layers: RenderLayer[] = [];
+      for (const layer of timeline.layers) {
+        if (layer.kind === "scene" && layer.source.assetId === presenterAsset) {
+          continue;
+        }
+        layers.push({ ...layer, layer: layers.length });
+      }
+      return { ...timeline, layers };
+    };
+    const { adapter, applied } = createEffectAdapter(
+      ["caption-overlay"],
+      dropPresenter,
+    );
+    const recorded = createRecordingPort({ effects: adapter });
+    // The pinned source set is contract-owned, so losing a required role here
+    // can only ever surface as a source failure, never as a shorter render.
+    await expect(renderFormat(input, recorded.port)).rejects.toMatchObject({
+      code: "UNRESOLVED_SOURCE",
+    });
+    expect(applied).toEqual(["caption-overlay"]);
     expect(recorded.timelines).toEqual([]);
   });
 });
