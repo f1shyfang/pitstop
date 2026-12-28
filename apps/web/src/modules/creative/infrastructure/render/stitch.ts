@@ -238,6 +238,11 @@ function verifyContainer(
   source: RenderSource,
   resolved: RenderResolvedSource,
 ): RenderResolvedSource {
+  // A port that answers with nothing is unresolved, never a crash: the
+  // contract reports that code, so this guard must not dereference first.
+  if (!resolved || typeof resolved.mime !== "string") {
+    fail("UNRESOLVED_SOURCE", "The port did not resolve a pinned source.");
+  }
   if (!containerFits(source.role, resolved.mime)) {
     fail(
       "UNRESOLVED_SOURCE",

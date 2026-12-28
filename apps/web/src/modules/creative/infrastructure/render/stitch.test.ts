@@ -320,6 +320,37 @@ describe("video hook and demo composition", () => {
     expect(timeline.audio[0].gainDb).toBe(0);
   });
 
+  it("joins the request's first clip as the hook when other roles come first", async () => {
+    const { port, recording } = recordingPort({
+      sources: [
+        { assetId: brandLayer, role: "brand", mime: "image/png" },
+        ...clips,
+      ],
+    });
+    await renderFormat(
+      request({
+        sources: [
+          { assetId: brandLayer, version: 2, role: "brand" },
+          { assetId: hookClip, version: 2, role: "scene" },
+          { assetId: demoClip, version: 2, role: "scene" },
+        ],
+      }),
+      port,
+      cut,
+    );
+    const [timeline] = recording.timelines;
+    expect(
+      timeline.layers.flatMap((layer) =>
+        layer.kind === "scene" ? [layer.source.assetId] : [],
+      ),
+    ).toEqual([hookClip, demoClip, brandLayer]);
+    expect(timeline.layers.map((layer) => layer.timing)).toEqual([
+      { startMs: 0, endMs: 5_000 },
+      { startMs: 5_000, endMs: 15_000 },
+      { startMs: 0, endMs: 15_000 },
+    ]);
+  });
+
   it("rejects anything but exactly two approved clips before resolving", async () => {
     const cases: readonly (readonly [RenderInput["sources"], string])[] = [
       [[pin(hookClip, "scene")], "MISSING_LAYER"],
@@ -607,6 +638,47 @@ describe("video hook and demo composition", () => {
       renderFormat(request(), joined.port, cut),
     ).resolves.toMatchObject({ mime: "video/mp4" });
   });
+
+  it("reads a delivered container that starts inside a larger buffer", async () => {
+    // A port may hand back a view, so the box scan must honour its offset.
+    const viewed = (bytes: Uint8Array) => {
+      const backing = new Uint8Array(bytes.byteLength + 8);
+      backing.set(bytes, 8);
+      return backing.subarray(8);
+    };
+    const joined = recordingPort({
+      bytes: (timeline) => viewed(delivered(timeline)),
+    });
+    await expect(
+      renderFormat(request(), joined.port, cut),
+    ).resolves.toMatchObject({ mime: "video/mp4" });
+
+    const short = recordingPort({
+      bytes: (timeline) =>
+        viewed(container(track("vide", 1000, timeline.durationMs - 4_000))),
+    });
+    await expect(
+      renderFormat(request(), short.port, cut),
+    ).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+  });
+
+  it("reports an unresolved pin when the port answers with nothing", async () => {
+    let composed = false;
+    const port: RenderPort = {
+      capabilities: () => [hookDemoCapability],
+      async resolve() {
+        return undefined as unknown as RenderResolvedSource;
+      },
+      async compose() {
+        composed = true;
+        return { mime: "video/mp4", bytes: new Uint8Array([1]) };
+      },
+    };
+    await expect(renderFormat(request(), port, cut)).rejects.toMatchObject({
+      code: "UNRESOLVED_SOURCE",
+    });
+    expect(composed).toBe(false);
+  });
 });
 
 describe("real local sample", { timeout: 120_000 }, () => {
@@ -689,5 +761,36 @@ describe("real local sample", { timeout: 120_000 }, () => {
     }
     expect(loudest).toBeGreaterThan(0.05);
     expect(quietest).toBeGreaterThan(loudest * 0.2);
+
+    // The cue belongs to the demo side of the join and is drawn there only:
+    // frames 45, 179, 180, 181, 269 and 270.
+    const panel = ffmpeg(
+      [
+        "-i",
+        "pipe:0",
+        "-vf",
+        "crop=720:120:0:1160,select=eq(n\\,45)" +
+          "+between(n\\,179\\,181)+between(n\\,269\\,270)",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gray",
+        "-f",
+        "rawvideo",
+      ],
+      output.bytes,
+    );
+    const lit = (index: number) =>
+      panel
+        .subarray(index * 720 * 120, (index + 1) * 720 * 120)
+        .some((value) => value > 180);
+    expect([0, 1, 2, 3, 4, 5].map(lit)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });
