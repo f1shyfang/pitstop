@@ -10,15 +10,16 @@
  * `RenderInput` carries no layout semantics, so `stageLayout` exposes them as
  * typed metadata and `renderFormat` binds them to the domain contract. The
  * module validates the request, hands the exact pinned versions to the injected
- * port, then re-checks the ordered timeline the port composed before the bytes
- * leave the contract. The contract is handed a detached copy of what was
- * validated, so a caller cannot change a render while it is in flight. Nothing
- * here fetches, stores or shells out, and every format that is not listed stays
- * unsupported.
+ * port, then re-checks the ordered timeline the port composed — composition,
+ * pins, turns, caption text, cue order and mix — before the bytes leave the
+ * contract. The contract is handed a detached copy of what was validated, so a
+ * caller cannot change a render while it is in flight. Nothing here fetches,
+ * stores or shells out, and every format that is not listed stays unsupported.
  */
 import {
   type RenderAudioRole,
   type RenderCapability,
+  type RenderCaption,
   type RenderCaptionInput,
   RenderContractError,
   type RenderContractErrorCode,
@@ -444,14 +445,67 @@ function isStagedVisual(layer: RenderLayer): layer is RenderScene {
   return layer.kind === "scene";
 }
 
+function isStagedCaption(layer: RenderLayer): layer is RenderCaption {
+  return layer.kind === "caption";
+}
+
+/**
+ * The caption text of exactly what `stageLayout` accepted, trimmed the way the
+ * contract trims it. `StageLayout` carries cue timings only, so the validated
+ * text travels with the bound port rather than widening the exported layout.
+ */
+function stagedCueTexts(
+  captions: readonly RenderCaptionInput[],
+): readonly string[] {
+  return captions.map(({ text }) =>
+    typeof text === "string" ? text.trim() : "",
+  );
+}
+
+/**
+ * Caption cues keep their validated text, their order and their count. An
+ * approved effect may restate the cue boundaries, but only an ordered,
+ * non-overlapping sequence of the unchanged text proves the cues survived.
+ */
+function assertStagedCaptions(
+  cueTexts: readonly string[],
+  captions: readonly RenderCaption[],
+  durationMs: number,
+): void {
+  if (captions.length !== cueTexts.length) {
+    fail(
+      "INVALID_CAPTION",
+      captions.length < cueTexts.length
+        ? "The port dropped a caption cue."
+        : "The port added a caption cue.",
+    );
+  }
+  let previousEndMs = 0;
+  for (const [index, caption] of captions.entries()) {
+    const expected = cueTexts.at(index);
+    const text =
+      typeof caption.text === "string" ? caption.text.trim() : undefined;
+    if (expected === undefined || text !== expected) {
+      fail("INVALID_CAPTION", "The port rewrote a validated caption cue.");
+    }
+    const { startMs, endMs } = caption.timing;
+    if (startMs < previousEndMs || endMs <= startMs || endMs > durationMs) {
+      fail("INVALID_TIMING", "Caption cues must stay ordered without overlap.");
+    }
+    previousEndMs = endMs;
+  }
+}
+
 /**
  * Checks the ordered timeline a port is about to compose against the bound
- * layout: the composition, every pinned source, the speaker turns and the
- * authorised gain per audio track. An approved effect may restate timings, but
- * it may not reseat a pin, drop a cue or change the mix.
+ * layout: the composition, every pinned source, the speaker turns, the caption
+ * cues and the authorised gain per audio track. An approved effect may restate
+ * timings, but it may not reseat a pin, substitute or reorder a cue, or change
+ * the mix.
  */
 function assertStagedTimeline(
   layout: StageLayout,
+  cueTexts: readonly string[],
   timeline: RenderTimeline,
 ): void {
   if (
@@ -468,9 +522,11 @@ function assertStagedTimeline(
   if (visuals.length !== layout.layers.length) {
     fail("MISSING_LAYER", "The port dropped a staged visual layer.");
   }
-  if (timeline.layers.length - visuals.length !== layout.cues.length) {
-    fail("INVALID_CAPTION", "The port dropped a caption cue.");
-  }
+  assertStagedCaptions(
+    cueTexts,
+    timeline.layers.filter(isStagedCaption),
+    timeline.durationMs,
+  );
   for (const [index, layer] of visuals.entries()) {
     const binding = layout.layers[index];
     if (!binding) {
@@ -536,7 +592,11 @@ function assertStagedTimeline(
   }
 }
 
-function bindStage(port: RenderPort, layout: StageLayout): RenderPort {
+function bindStage(
+  port: RenderPort,
+  layout: StageLayout,
+  cueTexts: readonly string[],
+): RenderPort {
   const matches = port
     .capabilities()
     .filter((capability) => capability.formatKey === layout.formatKey);
@@ -564,7 +624,7 @@ function bindStage(port: RenderPort, layout: StageLayout): RenderPort {
     resolve: (source) => port.resolve(source),
     ...(port.effects ? { effects: port.effects } : {}),
     async compose(timeline) {
-      assertStagedTimeline(layout, timeline);
+      assertStagedTimeline(layout, cueTexts, timeline);
       return port.compose(timeline);
     },
   };
@@ -606,5 +666,9 @@ export async function renderFormat(
   port: RenderPort,
 ): Promise<RenderOutput> {
   const layout = stageLayout(input);
-  return render(stagedRequest(input, layout), bindStage(port, layout));
+  const staged = stagedRequest(input, layout);
+  return render(
+    staged,
+    bindStage(port, layout, stagedCueTexts(staged.captions)),
+  );
 }

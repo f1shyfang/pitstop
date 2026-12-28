@@ -270,6 +270,12 @@ function cueTextOf(timeline: RenderTimeline) {
   );
 }
 
+function captionLayersOf(timeline: RenderTimeline) {
+  return timeline.layers.flatMap((layer) =>
+    layer.kind === "caption" ? [layer] : [],
+  );
+}
+
 function spanOf(layer: { timing: Span }) {
   return { startMs: layer.timing.startMs, endMs: layer.timing.endMs };
 }
@@ -663,6 +669,136 @@ describe("staged timelines", () => {
     await expect(
       renderFormat(requestFor(podcast), recorded.port),
     ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("rejects an adapter that adds a caption cue", async () => {
+    let added = false;
+    const addCue = (timeline: RenderTimeline): RenderTimeline => {
+      if (added) return timeline;
+      added = true;
+      const layers: RenderLayer[] = [...timeline.layers];
+      layers.push({
+        kind: "caption",
+        layer: layers.length,
+        timing: { startMs: 3_950, endMs: 4_000 },
+        text: "One more line",
+      });
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(podcast.effectIds, addCue);
+    const recorded = createRecordingPort({ effects: adapter });
+    await expect(
+      renderFormat(requestFor(podcast), recorded.port),
+    ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("accepts an approved adapter restating the caption cues", async () => {
+    const restated = [
+      { text: " Welcome to the show ", timing: { startMs: 0, endMs: 1_750 } },
+      {
+        text: "Thanks for having me",
+        timing: { startMs: 2_000, endMs: 3_950 },
+      },
+    ];
+    const restate = (timeline: RenderTimeline): RenderTimeline => {
+      let cue = 0;
+      const layers = timeline.layers.map((layer) => {
+        if (layer.kind !== "caption") return layer;
+        const next = restated.at(cue);
+        cue += 1;
+        return next ? { ...layer, ...next } : layer;
+      });
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(podcast.effectIds, restate);
+    const recorded = createRecordingPort({ effects: adapter });
+    await renderFormat(requestFor(podcast), recorded.port);
+    const [timeline] = recorded.timelines;
+    expect(captionLayersOf(timeline).map(spanOf)).toEqual(
+      restated.map((cue) => cue.timing),
+    );
+    expect(cueTextOf(timeline)).toEqual(restated.map((cue) => cue.text));
+  });
+
+  it("rejects an adapter that replaces the cues with one spanning line", async () => {
+    const openingLine = podcast.captions[0].text;
+    const substitute = (timeline: RenderTimeline): RenderTimeline => {
+      const layers = timeline.layers.map((layer) =>
+        layer.kind === "caption"
+          ? {
+              ...layer,
+              text: openingLine,
+              timing: { startMs: 0, endMs: timeline.durationMs },
+            }
+          : layer,
+      );
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(podcast.effectIds, substitute);
+    const recorded = createRecordingPort({ effects: adapter });
+    await expect(
+      renderFormat(requestFor(podcast), recorded.port),
+    ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("rejects an adapter that swaps the caption order", async () => {
+    // The podcast request approves two effects, so the swap happens once.
+    let swapped = false;
+    const swap = (timeline: RenderTimeline): RenderTimeline => {
+      if (swapped) return timeline;
+      swapped = true;
+      const texts = cueTextOf(timeline).reverse();
+      let index = 0;
+      const layers = timeline.layers.map((layer) => {
+        if (layer.kind !== "caption") return layer;
+        const text = texts.at(index);
+        index += 1;
+        return text === undefined ? layer : { ...layer, text };
+      });
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(podcast.effectIds, swap);
+    const recorded = createRecordingPort({ effects: adapter });
+    await expect(
+      renderFormat(requestFor(podcast), recorded.port),
+    ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("rejects an adapter that rewrites the only news cue", async () => {
+    const rewrite = (timeline: RenderTimeline): RenderTimeline => {
+      const layers = timeline.layers.map((layer) =>
+        layer.kind === "caption"
+          ? { ...layer, text: "Tonight's other story" }
+          : layer,
+      );
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(newsAnchor.effectIds, rewrite);
+    const recorded = createRecordingPort({ effects: adapter });
+    await expect(
+      renderFormat(requestFor(newsAnchor), recorded.port),
+    ).rejects.toMatchObject({ code: "INVALID_CAPTION" });
+    expect(recorded.timelines).toEqual([]);
+  });
+
+  it("rejects an adapter that lets the caption cues overlap", async () => {
+    const widen = (timeline: RenderTimeline): RenderTimeline => {
+      const layers = timeline.layers.map((layer) =>
+        layer.kind === "caption" && layer.timing.startMs === 0
+          ? { ...layer, timing: { startMs: 0, endMs: timeline.durationMs } }
+          : layer,
+      );
+      return { ...timeline, layers };
+    };
+    const { adapter } = createEffectAdapter(podcast.effectIds, widen);
+    const recorded = createRecordingPort({ effects: adapter });
+    await expect(
+      renderFormat(requestFor(podcast), recorded.port),
+    ).rejects.toMatchObject({ code: "INVALID_TIMING" });
     expect(recorded.timelines).toEqual([]);
   });
 
