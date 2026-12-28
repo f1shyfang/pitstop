@@ -3209,36 +3209,59 @@ native(
     });
     it("never starts provider HTTP after its budget expires under a real producer row lock", async () => {
       await admit();
-      let release = () => {};
-      let acquired = () => {};
-      const ready = new Promise<void>((done) => {
-        acquired = done;
-      });
-      const unlock = new Promise<void>((done) => {
-        release = done;
-      });
-      const blocker = h.client.begin(async (transaction) => {
-        await transaction`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${owner.workspaceId}::uuid FOR UPDATE`;
-        acquired();
-        await unlock;
-      });
-      await ready;
       const { runIntelligenceWorkerFromCli } = await import("./worker-runtime");
-      const running = runIntelligenceWorkerFromCli({
-        maxJobs: 1,
-        maxOutbox: 0,
-        maxRuntimeMs: 100,
+      const acquired = Promise.withResolvers<number>();
+      const unlock = Promise.withResolvers<void>();
+      const blocker = h.client.begin(async (transaction) => {
+        const [row] =
+          await transaction`SELECT pg_backend_pid() AS pid FROM intelligence_workspace_state WHERE workspace_id=${owner.workspaceId}::uuid FOR UPDATE`;
+        expect(row).toBeDefined();
+        acquired.resolve(Number(row.pid));
+        await unlock.promise;
       });
+      const clock = vi.spyOn(Date, "now");
+      let workerSettled: Promise<unknown> | undefined;
       try {
-        await new Promise((done) => setTimeout(done, 350));
-        const [waiting] =
-          await h.client`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND application_name='owned_research_canonical_foundation' AND wait_event_type='Lock'`;
-        expect(waiting.count).toBeGreaterThan(0);
+        const blockerPid = await Promise.race([
+          acquired.promise,
+          blocker.then(() => {
+            throw new Error(
+              "Producer lock transaction exited before acquisition",
+            );
+          }),
+        ]);
+        const startedAt = Date.now();
+        const maxRuntimeMs = 10_000;
+        clock.mockReturnValue(startedAt);
+        const running = runIntelligenceWorkerFromCli({
+          maxJobs: 1,
+          maxOutbox: 0,
+          maxRuntimeMs,
+        });
+        workerSettled = Promise.allSettled([running]);
+        await expect
+          .poll(
+            async () => {
+              const [row] = await h.client`SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                  AND query ILIKE '%intelligence_workspace_state%for update%'
+                  AND ${blockerPid}::int = ANY(pg_blocking_pids(pid))
+              ) AS blocked`;
+              return row.blocked;
+            },
+            { timeout: 2500, message: "Worker waits on the producer row lock" },
+          )
+          .toBe(true);
+        // Expire the worker's deadline while PostgreSQL still holds the row lock.
+        clock.mockReturnValue(startedAt + maxRuntimeMs + 1);
+        unlock.resolve();
+        await Promise.all([blocker, running]);
       } finally {
-        release();
-        await blocker;
+        unlock.resolve();
+        await Promise.allSettled([blocker, workerSettled]);
+        clock.mockRestore();
       }
-      await running;
       expect(fetcher).not.toHaveBeenCalled();
       expect(await meter()).toMatchObject({ used: "0", held: "1" });
       const [proof] =
