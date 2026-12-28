@@ -192,12 +192,9 @@ function shotPlan(
       index === treatment.shotWeights.length - 1
         ? durationMs
         : Math.floor((durationMs * cumulative) / total);
-    const lengthMs = endMs - startMs;
-    // Each shot needs room for its own frames, a transition and two insets.
-    const tooShort =
-      lengthMs <= treatment.transitionMs ||
-      lengthMs <= 2 * treatment.cueInsetMs;
-    if (tooShort) {
+    const transitionStart = endMs - treatment.transitionMs;
+    const cueStart = startMs + treatment.cueInsetMs;
+    if (cueStart >= transitionStart) {
       fail(
         "INVALID_DURATION",
         `${treatment.formatKey} needs longer shots than ${durationMs} milliseconds allows.`,
@@ -206,10 +203,10 @@ function shotPlan(
     shots.push({
       index,
       timing: { startMs, endMs },
-      transition: { startMs: endMs - treatment.transitionMs, endMs },
+      transition: { startMs: transitionStart, endMs },
       cue: {
-        startMs: startMs + treatment.cueInsetMs,
-        endMs: endMs - treatment.cueInsetMs,
+        startMs: cueStart,
+        endMs: transitionStart,
       },
     });
   }

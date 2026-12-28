@@ -206,7 +206,9 @@ describe("stop-motion material formats", () => {
       );
       const inset = rhythm[formatKey].cueInsetMs;
       expect(startsOf(cues)).toEqual(starts(bounds).map((ms) => ms + inset));
-      expect(endsOf(cues)).toEqual(ends(bounds).map((ms) => ms - inset));
+      expect(endsOf(cues)).toEqual(
+        ends(bounds).map((ms) => ms - rhythm[formatKey].transitionMs),
+      );
       expect(texts).toEqual(
         input.captions.map((caption) => caption.text.trim()),
       );
@@ -261,7 +263,7 @@ describe("stop-motion material formats", () => {
       expect(startsOf(cues)).toEqual(
         starts(bounds).map((ms) => ms + cueInsetMs),
       );
-      expect(endsOf(cues)).toEqual(ends(bounds).map((ms) => ms - cueInsetMs));
+      expect(endsOf(cues)).toEqual(ends(bounds).map((ms) => ms - transitionMs));
       expect(plan[0].timing.startMs).toBe(0);
       expect(plan[plan.length - 1].timing.endMs).toBe(4000);
     });
@@ -440,6 +442,11 @@ describe("stop-motion material formats", () => {
       { name: "too brief", formatKey: "claymation", durationMs: 900 },
       { name: "too long", formatKey: "lego", durationMs: 60_001 },
       { name: "fractional", formatKey: "felt", durationMs: 4000.5 },
+      {
+        name: "no time before the clay transition",
+        formatKey: "claymation",
+        durationMs: 1440,
+      },
       { name: "barbie reveal", formatKey: "barbie", durationMs: 1000 },
     ] as const;
 
@@ -601,7 +608,9 @@ describe("stop-motion material formats", () => {
     expect(startsOf(cues)).toEqual(
       starts(boundaries.felt).map((ms) => ms + inset),
     );
-    expect(endsOf(cues)).toEqual(ends(boundaries.felt).map((ms) => ms - inset));
+    expect(endsOf(cues)).toEqual(
+      ends(boundaries.felt).map((ms) => ms - rhythm.felt.transitionMs),
+    );
     const texts = timeline.layers.flatMap((layer) =>
       layer.kind === "caption" ? [layer.text] : [],
     );
