@@ -2233,6 +2233,68 @@ describe("local render generation runner", () => {
     expect(f.providerFor).not.toHaveBeenCalled();
   });
 
+  it("records a terminal failure when the adapter acknowledges its own deadline", async () => {
+    const f = fixture();
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(deadline.signal);
+    try {
+      f.resolve.mockImplementationOnce(async () => {
+        deadline.abort(new DOMException("Render deadline", "TimeoutError"));
+        throw deadline.signal.reason;
+      });
+      await expect(f.runner.runBatch()).resolves.toEqual({
+        claimed: 1,
+        completed: 1,
+      });
+      expect(f.recordTerminalFailure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          errorCode: "RENDER_TIMEOUT",
+          evidence: expect.objectContaining({
+            receiptType: "provider_observation",
+            leaseToken: "lease-1",
+            claimFence: 3,
+            payload: expect.objectContaining({
+              authenticated: true,
+              status: "failed",
+              outputCount: 0,
+            }),
+          }),
+        }),
+      );
+      expect(f.rescheduleWork).not.toHaveBeenCalled();
+      expect(f.compose).not.toHaveBeenCalled();
+      expect(f.put).not.toHaveBeenCalled();
+      expect(f.capture).not.toHaveBeenCalled();
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("keeps a transport failure ambiguous even when the render signal also expired", async () => {
+    const f = fixture();
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(deadline.signal);
+    try {
+      f.compose.mockImplementationOnce(async () => {
+        deadline.abort();
+        throw new Error("Unknown effect outcome");
+      });
+      await expect(f.runner.runBatch()).resolves.toEqual({
+        claimed: 1,
+        completed: 0,
+      });
+      expect(f.job.executionState).toBe("reconciling");
+      expect(f.recordTerminalFailure).not.toHaveBeenCalled();
+      expect(f.put).not.toHaveBeenCalled();
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("recovers a confirmed receipt when the lease is lost before the stored version reaches the job", async () => {
     const f = fixture();
     vi.mocked(f.repository.recordMaterializedOutput).mockRejectedValueOnce(

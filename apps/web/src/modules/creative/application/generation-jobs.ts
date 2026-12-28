@@ -1754,17 +1754,16 @@ function localRenderProvider(
       if (submitted) return unavailable();
       submitted = true;
       let errorCode: string | undefined;
+      const budget = Math.min(
+        renderWindowMs,
+        Math.max(0, timeoutMs - (persistWindowMs - 2_000)),
+      );
+      const signal = AbortSignal.timeout(budget);
       try {
-        const budget = Math.min(
-          renderWindowMs,
-          timeoutMs - (persistWindowMs - 2000),
-        );
-        if (budget < 1000)
-          throw new RenderContractError(
-            "MISSING_CAPABILITY",
+        if (budget < 1_000)
+          throw new GenerationUnavailableError(
             "Render deadline expired before execution.",
           );
-        const signal = AbortSignal.timeout(budget);
         const bound = target.bind({
           timeoutMs: budget,
           deadlineAt: Date.now() + budget,
@@ -1791,8 +1790,12 @@ function localRenderProvider(
 
         artifact = await entry.render(target.input, port, bound.plan);
       } catch (error) {
-        if (!(error instanceof RenderContractError)) throw error;
-        errorCode = error.code;
+        // Only an acknowledged cancellation by this exact adapter deadline
+        // proves no output. A concurrent transport error remains ambiguous.
+        if (budget < 1_000 || (signal.aborted && error === signal.reason))
+          errorCode = "RENDER_TIMEOUT";
+        else if (error instanceof RenderContractError) errorCode = error.code;
+        else throw error;
       }
       // The bound server adapter observed this outcome synchronously. Unknown
       // exceptions propagate to reconciliation without a completion receipt.
