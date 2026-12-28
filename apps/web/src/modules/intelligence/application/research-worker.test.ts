@@ -1,7 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { IntelligenceError } from "../domain/errors";
+import {
+  type AppTxExecutor,
+  IntelligenceRepository,
+} from "../infrastructure/drizzle-repository";
 import { readCompetitorAds } from "../infrastructure/providers/meta-ad-library";
 import type { ProviderResult } from "../infrastructure/providers/shared";
+import { commitResearchTerminal } from "../infrastructure/research-terminal";
+import { createIntelligenceHandlers } from "../presentation/handlers";
 import {
   canonicalScope,
   type IntelligenceBillingPort,
@@ -23,30 +46,6 @@ type Settlement = "settled" | "not_dispatched" | "unknown";
 type Reservation = { settlement: Settlement; captures: string[] };
 type Release = { reservationId: string; outcome: string };
 type DiscoveryCall = { type: string; query: string | null; aborted: boolean };
-
-type JobStatus =
-  | "running"
-  | "cancel_requested"
-  | "membership_lost"
-  | "inputs_edited"
-  | "archived"
-  | "config_changed";
-
-type ResearchJob = {
-  workspaceId: string;
-  jobId: string;
-  type: ResearchType;
-  generation: number;
-  scope: string;
-  status: JobStatus;
-  terminal: string[];
-};
-
-type RaceCause = {
-  name: string;
-  status: JobStatus;
-  apply: (job: ResearchJob) => void;
-};
 
 const researchTypes: ResearchType[] = [
   "competitor_ads",
@@ -182,98 +181,14 @@ function billingLedger() {
   return { port, reservations, releases, reconciliations, events, seed };
 }
 
-const competitorSnapshot = [{ id: "competitor-1", version: 3 }];
-
-function researchJob(type: ResearchType): ResearchJob {
-  return {
-    workspaceId: "workspace-1",
-    jobId: `job-${type}`,
-    type,
-    generation: 2,
-    scope: canonicalScope(type, competitorSnapshot, commands[type].query),
-    status: "running",
-    terminal: [],
-  };
+function researchJob(type: ResearchType) {
+  return { workspaceId: "workspace-1", jobId: `job-${type}`, type };
 }
-
-/** Digest of an edited input set: another competitor and another query. */
-function editedScope(job: ResearchJob) {
-  return canonicalScope(
-    job.type,
-    [{ id: "competitor-2", version: 1 }],
-    `${commands[job.type].query ?? ""} edited`,
-  );
-}
-
-function deferred() {
-  let release = () => {};
-  const promise = new Promise<void>((done) => {
-    release = () => done();
-  });
-  return { promise, release };
-}
-
-/** Persistence stage fenced on the job generation and input scope digest, the
- * same predicates the worker passes as `isCommitted`. */
-function fencedCommit(job: ResearchJob, gate: Promise<void>) {
-  return async () => {
-    const attempt = { scope: job.scope, generation: job.generation };
-    await gate;
-    const current =
-      job.status === "running" &&
-      job.generation === attempt.generation &&
-      job.scope === attempt.scope;
-    if (!current) return { committed: false, scope: attempt.scope };
-    job.terminal.push(attempt.scope);
-    return { committed: true, scope: attempt.scope };
-  };
-}
-
-const raceCauses: RaceCause[] = [
-  {
-    name: "cancellation",
-    status: "cancel_requested",
-    apply: (job) => {
-      job.status = "cancel_requested";
-      job.generation += 1;
-    },
-  },
-  {
-    name: "membership loss",
-    status: "membership_lost",
-    apply: (job) => {
-      job.status = "membership_lost";
-      job.generation += 1;
-    },
-  },
-  {
-    name: "an input edit",
-    status: "inputs_edited",
-    apply: (job) => {
-      job.status = "inputs_edited";
-      job.generation += 1;
-      job.scope = editedScope(job);
-    },
-  },
-  {
-    name: "an archive",
-    status: "archived",
-    apply: (job) => {
-      job.status = "archived";
-      job.generation += 1;
-    },
-  },
-  {
-    name: "a configuration change",
-    status: "config_changed",
-    apply: (job) => {
-      job.status = "config_changed";
-      job.generation += 1;
-    },
-  },
-];
-
-function discoveryPort(job: ResearchJob) {
+function discoveryPort(job: {
+  workspaceId: string;
+  jobId: string;
+  type: ResearchType;
+}) {
   const calls: DiscoveryCall[] = [];
   const providerUsage = `usage:${job.workspaceId}:${job.jobId}`;
   const port: ResearchProviderPorts = {
@@ -373,21 +288,22 @@ describe.each(researchTypes)("research worker lifecycle: %s", (type) => {
     const worker = workerFor(discovery.port, ledger);
 
     const output = await worker.discover(discoveryInput(type));
-    const gate = deferred();
-    gate.release();
+
     const completion = await worker.captureAndCommit({
       tx,
       reservationId: research.jobId,
       usageReferences: reportedReferences(output),
-      isCommitted: (saved) => saved.committed,
-      commit: fencedCommit(research, gate.promise),
+      isCommitted: (saved: { committed: boolean }) => saved.committed,
+      async commit() {
+        ledger.events.push("commit");
+        return { committed: true };
+      },
     });
 
-    expect(completion).toEqual({ committed: true, scope: research.scope });
-    expect(research.terminal).toEqual([research.scope]);
+    expect(completion).toEqual({ committed: true });
     const captures = ledger.reservations.get(research.jobId)?.captures;
     expect(captures).toEqual([discovery.providerUsage]);
-    expect(ledger.events).toEqual([`capture:${research.jobId}`]);
+    expect(ledger.events).toEqual(["commit", `capture:${research.jobId}`]);
     expect(discovery.calls).toEqual([
       { type, query: commands[type].query ?? null, aborted: false },
     ]);
@@ -408,50 +324,14 @@ describe.each(researchTypes)("research worker lifecycle: %s", (type) => {
         isCommitted: (saved: { committed: boolean }) => saved.committed,
         async commit() {
           committed = true;
-          return { committed: true, scope: research.scope };
+          return { committed: true };
         },
       }),
     ).rejects.toThrow("verified_usage_unavailable");
 
     expect(committed).toBe(false);
-    expect(research.terminal).toEqual([]);
     expect(ledger.events).toEqual([]);
   });
-
-  it.each(raceCauses)(
-    "suppresses the write and charge when $name wins",
-    async (race) => {
-      const ledger = billingLedger();
-      const research = researchJob(type);
-      ledger.seed(research.jobId);
-      const scopeBefore = research.scope;
-      const discovery = discoveryPort(research);
-      const worker = workerFor(discovery.port, ledger);
-      const output = await worker.discover(discoveryInput(type));
-
-      const gate = deferred();
-      const completing = worker.captureAndCommit({
-        tx,
-        reservationId: research.jobId,
-        usageReferences: reportedReferences(output),
-        isCommitted: (saved) => saved.committed,
-        commit: fencedCommit(research, gate.promise),
-      });
-      race.apply(research);
-      gate.release();
-      const completion = await completing;
-
-      expect(completion).toEqual({ committed: false, scope: scopeBefore });
-      expect(research.status).toBe(race.status);
-      expect(research.terminal).toEqual([]);
-      const captures = ledger.reservations.get(research.jobId)?.captures;
-      expect(captures).toEqual([]);
-      expect(ledger.releases).toEqual([]);
-      expect(ledger.events).toEqual([]);
-      if (race.status === "inputs_edited")
-        expect(research.scope).not.toBe(scopeBefore);
-    },
-  );
 
   it("keeps unknown settlements uncharged", async () => {
     const ledger = billingLedger();
@@ -474,7 +354,6 @@ describe.each(researchTypes)("research worker lifecycle: %s", (type) => {
     const captures = ledger.reservations.get(research.jobId)?.captures;
     expect(captures).toEqual([]);
     expect(ledger.releases).toEqual([]);
-    expect(research.terminal).toEqual([]);
   });
 
   it("records settled dispatch without a second charge", async () => {
@@ -548,69 +427,338 @@ describe("research worker without a billing adapter", () => {
   });
 });
 
-/** Workspace-scoped invalidation backlog: polling and the applied generation
- * cursor stay per tenant, and delivery is refused without membership. */
-function invalidationQueue() {
-  const state = {
-    memberships: new Set(["workspace-1"]),
-    applied: new Map<string, number>(),
-    pending: new Map<string, InvalidationEvent[]>(),
-    delivered: [] as Array<{ workspaceId: string; generation: number }>,
-    blockCursorAdvance: false,
-  };
-  function event(
-    workspaceId: string,
-    generation: number,
-    eventType: "corrected" | "redacted" = "corrected",
-    destination = "planning",
-  ): InvalidationEvent {
-    return {
-      id: `event-${workspaceId}-${generation}`,
-      workspaceId,
-      generation,
-      eventType,
-      evidenceId: `evidence-${workspaceId}`,
-      insightId: null,
-      destination,
-    };
-  }
-  function enqueue(...events: InvalidationEvent[]) {
-    for (const queued of events)
-      state.pending.set(queued.workspaceId, [
-        ...(state.pending.get(queued.workspaceId) ?? []),
-        queued,
-      ]);
-  }
-  function poll(workspaceId: string) {
-    return [...(state.pending.get(workspaceId) ?? [])];
-  }
-  const consumer: IntelligenceInvalidationConsumer = {
-    async deliver(_tx, queued) {
-      if (!state.memberships.has(queued.workspaceId))
-        throw new IntelligenceError("conflict", "consumer_revoked");
-      const cursor = state.applied.get(queued.workspaceId) ?? 0;
-      if (state.blockCursorAdvance || queued.generation <= cursor)
-        return {
-          receiptId: `receipt-${queued.workspaceId}-${cursor}`,
-          appliedGeneration: cursor,
-        };
-      state.applied.set(queued.workspaceId, queued.generation);
-      state.delivered.push({
-        workspaceId: queued.workspaceId,
-        generation: queued.generation,
-      });
-      state.pending.set(
-        queued.workspaceId,
-        poll(queued.workspaceId).filter((entry) => entry.id !== queued.id),
+// Exercise the production terminal transaction and poll handlers against the
+// legacy job schema. The empty Pilot joins support reads, not Pilot settlement.
+describe("research completion and polling", () => {
+  const client = new PGlite();
+  const db = drizzle(client);
+  const repository = new IntelligenceRepository((_workspace, run) =>
+    db.transaction((tx) => run(tx as unknown as AppTxExecutor)),
+  );
+
+  beforeAll(async () => {
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "isolated-intelligence-worker-test-token");
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "intelligence.jobs.run");
+    vi.stubEnv(
+      "INTELLIGENCE_ERASURE_HMAC_KEYRING",
+      JSON.stringify({
+        active: Buffer.alloc(32, 21).toString("base64url"),
+        retained: [],
+      }),
+    );
+    for (const migration of [
+      "0000_create_users",
+      "0001_sudden_salo",
+      "0002_identity_foundation",
+      "0004_intelligence",
+      "0047_intelligence_erasure_suppression",
+    ]) {
+      await client.exec(await readFile(`drizzle/${migration}.sql`, "utf8"));
+    }
+    await client.exec(`
+      ALTER TABLE intelligence_research_jobs ADD COLUMN accounting_protocol text NOT NULL DEFAULT 'legacy';
+      ALTER TABLE intelligence_evidence_revisions ADD COLUMN source_class text;
+      CREATE TABLE intelligence_pilot_research_operations (
+        workspace_id uuid, job_id uuid, protocol text, cancel_requested_at timestamptz
       );
-      return {
-        receiptId: `receipt-${queued.workspaceId}-${queued.generation}`,
-        appliedGeneration: queued.generation,
-      };
-    },
-  };
-  return { state, event, enqueue, poll, consumer };
-}
+      CREATE TABLE intelligence_research_deliveries (
+        workspace_id uuid, job_id uuid, batch_id uuid, target_type text, target_id uuid,
+        target_version integer, evidence_id uuid, revision integer, delivered_at timestamptz,
+        delivery_id uuid, usability_protocol text
+      );
+    `);
+  }, 30000);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await client.close();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  async function seed(type: ResearchType) {
+    const workspaceId = randomUUID(),
+      jobId = randomUUID(),
+      requestedBy = randomUUID(),
+      competitor = randomUUID();
+    const execution = {
+      workspaceId,
+      jobId,
+      requestedBy,
+      type,
+      provider: providerName(type),
+      reservationId: jobId,
+      attempt: 1,
+      fencingToken: randomUUID(),
+    };
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`INSERT INTO users (id,email) VALUES (${requestedBy},${`${requestedBy}@example.test`})`,
+      );
+      await tx.execute(
+        sql`INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES (${workspaceId},'Research',${requestedBy})`,
+      );
+      await tx.execute(
+        sql`INSERT INTO identity_memberships (workspace_id,user_id) VALUES (${workspaceId},${requestedBy})`,
+      );
+      await tx.execute(
+        sql`INSERT INTO intelligence_competitors (workspace_id,id,name) VALUES (${workspaceId},${competitor},'Original')`,
+      );
+      const snapshots =
+        type === "competitor_ads" ? [{ id: competitor, version: 1 }] : [];
+      await repository.queueResearchJob(tx as unknown as AppTxExecutor, {
+        ...execution,
+        id: jobId,
+        configRevision: "original",
+        generation: 1,
+        snapshots,
+        scopeHash: canonicalScope(type, snapshots, commands[type].query),
+        query: commands[type].query,
+      });
+      await tx.execute(sql`UPDATE intelligence_research_jobs SET state='running',started_at=now(),attempt=1,
+        fencing_token=${execution.fencingToken},lease_until=now()+interval '1 minute'
+        WHERE workspace_id=${workspaceId} AND id=${jobId}`);
+    });
+    return { execution, competitor };
+  }
+
+  function handlers(userId: string) {
+    const actor = {
+      userId,
+      clerkUserId: "test",
+      sessionId: "session",
+    } as Actor;
+    return createIntelligenceHandlers({
+      repository,
+      requireActor: async () => actor,
+      withWorkspace: (_actor, workspaceId, required, run) =>
+        db.transaction(async (tx) => {
+          const context = await requireWorkspaceInTransaction(
+            tx as unknown as AppTx,
+            actor,
+            workspaceId,
+            required,
+          );
+          return run(
+            { ...context, userId },
+            tx as unknown as AppTxExecutor,
+            context,
+          );
+        }),
+      config: { ...researchConfig(), billingReady: true },
+      queueJob: repository.queueResearchJob.bind(repository),
+      appendAudit: vi.fn(),
+      guardMutation: vi.fn(),
+      idempotencySecret: "test-history-key",
+    });
+  }
+
+  it("rejects polling without membership and scopes both job lists and individual reads", async () => {
+    const { execution: a } = await seed("customer_sources");
+    const { execution: b } = await seed("customer_sources");
+    const api = handlers(a.requestedBy);
+    const request = new Request("https://example.test/research");
+    const list = vi.spyOn(repository, "listResearchJobs");
+    const read = vi.spyOn(repository, "readResearchJob");
+    expect((await api.research(request, b.workspaceId)).status).toBe(404);
+    expect((await api.research(request, b.workspaceId, b.jobId)).status).toBe(
+      404,
+    );
+    expect(list).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    const own = await api.research(request, a.workspaceId);
+    expect((await own.json()).data).toMatchObject([{ id: a.jobId }]);
+    expect((await api.research(request, a.workspaceId, b.jobId)).status).toBe(
+      404,
+    );
+    const detail = await api.research(request, a.workspaceId, a.jobId);
+    expect((await detail.json()).data).toMatchObject({
+      id: a.jobId,
+      state: "running",
+    });
+  });
+
+  it("checks the cursor's tenant and actor before reading the next insight page", async () => {
+    const { execution: a } = await seed("trends");
+    const { execution: b } = await seed("trends");
+    // Both actors are authorized for both workspaces, so the cursor itself
+    // must prevent crossing the boundary.
+    await db.execute(sql`INSERT INTO identity_memberships (workspace_id,user_id)
+      VALUES (${a.workspaceId},${b.requestedBy}),(${b.workspaceId},${a.requestedBy})`);
+    const row = { id: randomUUID(), cursorTime: "2026-12-16T01:02:03.123456Z" };
+    const pages = vi
+      .spyOn(repository, "listInsightHistory")
+      .mockResolvedValueOnce([row, { ...row, id: randomUUID() }])
+      .mockResolvedValue([]);
+    const url = new URL("https://example.test/insights?view=trend&limit=1");
+    const api = handlers(a.requestedBy);
+    const first = await api.insights(new Request(url), a.workspaceId);
+    const cursor = (await first.json()).data.nextCursor;
+    expect(cursor).toEqual(expect.any(String));
+    url.searchParams.set("cursor", cursor);
+    expect((await api.insights(new Request(url), b.workspaceId)).status).toBe(
+      422,
+    );
+    expect(
+      (await handlers(b.requestedBy).insights(new Request(url), a.workspaceId))
+        .status,
+    ).toBe(422);
+    expect(pages).toHaveBeenCalledTimes(1);
+    expect((await api.insights(new Request(url), a.workspaceId)).status).toBe(
+      200,
+    );
+    expect(pages.mock.calls[1][2].cursor).toEqual({
+      id: row.id,
+      t: row.cursorTime,
+    });
+  });
+
+  it("persists an empty provider batch once for a current claim and refuses replay", async () => {
+    const { execution } = await seed("customer_sources");
+    const audit = vi.fn();
+    const complete = () =>
+      db.transaction((transaction) =>
+        commitResearchTerminal({
+          capability: serviceCapabilityForCli("intelligence.jobs.run"),
+          tx: transaction as unknown as AppTxExecutor,
+          repository,
+          execution,
+          currentConfigRevision: () => "original",
+          results: [
+            { result: { ...providerResult(execution.type), observations: [] } },
+          ],
+          digestSecret: "test-digest",
+          audit,
+        }),
+      );
+    expect(await complete()).toEqual({ committed: true, outcome: "succeeded" });
+    expect(await complete()).toEqual({ committed: false });
+    expect(audit).toHaveBeenCalledTimes(1);
+    const batches = await db.execute(
+      sql`SELECT outcome,returned_count FROM intelligence_research_batches WHERE workspace_id=${execution.workspaceId} AND job_id=${execution.jobId}`,
+    );
+    expect(batches.rows).toEqual([{ outcome: "succeeded", returned_count: 0 }]);
+  });
+
+  describe.each(researchTypes)("%s completion", (type) => {
+    it.each([
+      ["cancel", "user_cancelled"],
+      ["membership loss", "initiator_revoked"],
+      ["edit", "inputs_changed"],
+      ["archive", "inputs_changed"],
+      ["configuration", "config_changed"],
+      ["generation", "inputs_changed"],
+    ] as const)("discards provider output after %s", async (change, reason) => {
+      const { execution, competitor } = await seed(type);
+      const { workspaceId, requestedBy, jobId } = execution;
+      const ledger = billingLedger();
+      ledger.seed(jobId);
+      const discovery = discoveryPort(execution);
+      const worker = workerFor(discovery.port, ledger);
+      const audit = vi.fn();
+      const persist = vi.spyOn(repository, "persistResearchObservations");
+      // Suspend the provider result outside the database transaction. The
+      // intervening change commits before the worker takes its terminal lock.
+      const reply =
+        Promise.withResolvers<
+          Awaited<ReturnType<ResearchProviderPorts["discover"]>>
+        >();
+      let config = "original";
+      const completing = reply.promise.then((output) =>
+        db.transaction((transaction) => {
+          const tx = transaction as unknown as AppTxExecutor;
+          return worker.captureAndCommit({
+            tx,
+            reservationId: jobId,
+            usageReferences: reportedReferences(output),
+            isCommitted: (saved) =>
+              saved.outcome === "succeeded" || saved.outcome === "partial",
+            commit: () =>
+              commitResearchTerminal({
+                capability: serviceCapabilityForCli("intelligence.jobs.run"),
+                tx,
+                repository,
+                execution,
+                currentConfigRevision: () => config,
+                results: output.results,
+                digestSecret: "test-digest",
+                audit,
+              }),
+          });
+        }),
+      );
+      const output = await worker.discover(discoveryInput(type));
+      if (change === "configuration") config = "new";
+      else if (change === "cancel")
+        await db.transaction((transaction) => {
+          const tx = transaction as unknown as AppTxExecutor;
+          return repository.cancelResearchJob(tx, workspaceId, jobId);
+        });
+      else if (change === "membership loss") {
+        const replacement = randomUUID();
+        await db.transaction(async (tx) => {
+          await tx.execute(
+            sql`INSERT INTO users (id,email) VALUES (${replacement},${`${replacement}@example.test`})`,
+          );
+          await tx.execute(
+            sql`INSERT INTO identity_memberships (workspace_id,user_id) VALUES (${workspaceId},${replacement})`,
+          );
+          await tx.execute(
+            sql`UPDATE identity_workspaces SET owner_user_id=${replacement} WHERE id=${workspaceId}`,
+          );
+          await tx.execute(
+            sql`DELETE FROM identity_memberships WHERE workspace_id=${workspaceId} AND user_id=${requestedBy}`,
+          );
+        });
+      } else if (change === "generation") {
+        await db.execute(
+          sql`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${workspaceId}`,
+        );
+      } else {
+        await db.transaction(async (tx) => {
+          if (change === "edit")
+            await tx.execute(
+              sql`UPDATE intelligence_competitors SET name='Edited',version=version+1 WHERE id=${competitor}`,
+            );
+          else
+            await tx.execute(
+              sql`UPDATE intelligence_competitors SET archived_at=now() WHERE id=${competitor}`,
+            );
+          // Non-ad jobs track the workspace generation instead of a target
+          // version. Keep it unchanged for ads to isolate the target guard.
+          if (type !== "competitor_ads")
+            await tx.execute(
+              sql`UPDATE intelligence_workspace_state SET generation=generation+1 WHERE workspace_id=${workspaceId}`,
+            );
+        });
+      }
+      reply.resolve(output);
+      expect(await completing).toEqual(
+        change === "cancel"
+          ? { committed: false }
+          : { committed: true, outcome: "cancelled" },
+      );
+      expect(
+        await repository.researchStatus(
+          db as unknown as AppTxExecutor,
+          workspaceId,
+          jobId,
+        ),
+      ).toMatchObject({
+        state: "cancelled",
+        safe_reason: reason,
+        billing_state: "unknown",
+      });
+      expect(persist).not.toHaveBeenCalled();
+      const batches = await db.execute(
+        sql`SELECT id FROM intelligence_research_batches WHERE workspace_id=${workspaceId} AND job_id=${jobId}`,
+      );
+      expect(batches.rows).toHaveLength(0);
+      expect(audit).toHaveBeenCalledTimes(change === "cancel" ? 0 : 1);
+      expect(ledger.events).toEqual([]);
+      expect(ledger.releases).toEqual([]);
+    });
+  });
+});
 
 function workerWith(consumers: IntelligenceInvalidationConsumer) {
   return workerFor(
@@ -624,115 +772,57 @@ function workerWith(consumers: IntelligenceInvalidationConsumer) {
   );
 }
 
-describe("invalidation polling, tenant and cursor checks", () => {
-  it("polls one tenant and advances the cursor", async () => {
-    const queue = invalidationQueue();
-    queue.state.memberships.add("workspace-2");
-    queue.enqueue(
-      queue.event("workspace-1", 2),
-      queue.event("workspace-1", 3),
-      queue.event("workspace-2", 4),
-    );
-    const worker = workerWith(queue.consumer);
-    const acks: string[] = [];
-
-    for (const queued of queue.poll("workspace-1"))
-      await worker.deliverAndAcknowledge({
-        tx,
-        event: queued,
-        async acknowledge(receipt) {
-          acks.push(`${receipt.receiptId}@${receipt.appliedGeneration}`);
-          return true;
-        },
-      });
-
-    expect(acks).toEqual([
-      "receipt-workspace-1-2@2",
-      "receipt-workspace-1-3@3",
-    ]);
-    expect(queue.state.applied.get("workspace-1")).toBe(3);
-    expect(queue.state.delivered).toEqual([
-      { workspaceId: "workspace-1", generation: 2 },
-      { workspaceId: "workspace-1", generation: 3 },
-    ]);
-    expect(queue.poll("workspace-1")).toEqual([]);
-    const foreign = queue.poll("workspace-2");
-    expect(foreign.map((queued) => queued.generation)).toEqual([4]);
-    expect(queue.state.applied.has("workspace-2")).toBe(false);
-  });
-
-  it("refuses delivery for an unserved tenant", async () => {
-    const queue = invalidationQueue();
-    queue.enqueue(queue.event("workspace-2", 2));
-    const worker = workerWith(queue.consumer);
-    const acks: string[] = [];
-
+describe("Planning invalidation receipts", () => {
+  const event: InvalidationEvent = {
+    id: "event",
+    workspaceId: "workspace",
+    generation: 8,
+    eventType: "redacted",
+    evidenceId: "evidence",
+    insightId: null,
+    destination: "planning",
+  };
+  it.each([8, 9])(
+    "acknowledges generation %i after delivery",
+    async (appliedGeneration) => {
+      const receipt = { receiptId: "planning", appliedGeneration };
+      const deliver = vi.fn(async () => receipt);
+      const acknowledge = vi.fn(async () => true);
+      expect(
+        await workerWith({ deliver }).deliverAndAcknowledge({
+          tx,
+          event,
+          acknowledge,
+        }),
+      ).toBe(true);
+      expect(deliver).toHaveBeenCalledWith(tx, event);
+      expect(acknowledge).toHaveBeenCalledWith(receipt);
+      expect(deliver).toHaveBeenCalledBefore(acknowledge);
+    },
+  );
+  it("refuses a receipt behind the event cursor", async () => {
+    const acknowledge = vi.fn();
+    const worker = workerWith({
+      async deliver() {
+        return { receiptId: "planning", appliedGeneration: 7 };
+      },
+    });
     await expect(
-      worker.deliverAndAcknowledge({
-        tx,
-        event: queue.poll("workspace-2")[0],
-        async acknowledge(receipt) {
-          acks.push(receipt.receiptId);
-          return true;
-        },
-      }),
-    ).rejects.toThrow("consumer_revoked");
-
-    expect(acks).toEqual([]);
-    expect(queue.state.delivered).toEqual([]);
-    const pending = queue.poll("workspace-2");
-    expect(pending.map((queued) => queued.generation)).toEqual([2]);
-  });
-
-  it("does not acknowledge behind the applied cursor", async () => {
-    const queue = invalidationQueue();
-    queue.state.applied.set("workspace-1", 1);
-    queue.state.blockCursorAdvance = true;
-    queue.enqueue(queue.event("workspace-1", 5));
-    const worker = workerWith(queue.consumer);
-    const acks: string[] = [];
-
-    await expect(
-      worker.deliverAndAcknowledge({
-        tx,
-        event: queue.poll("workspace-1")[0],
-        async acknowledge(receipt) {
-          acks.push(receipt.receiptId);
-          return true;
-        },
-      }),
+      worker.deliverAndAcknowledge({ tx, event, acknowledge }),
     ).rejects.toThrow("invalidation_receipt_invalid");
-
-    expect(acks).toEqual([]);
-    expect(queue.state.delivered).toEqual([]);
-    const pending = queue.poll("workspace-1");
-    expect(pending.map((queued) => queued.generation)).toEqual([5]);
+    expect(acknowledge).not.toHaveBeenCalled();
   });
-
-  it("does not acknowledge before the consumer succeeds", async () => {
-    const queue = invalidationQueue();
-    queue.enqueue(queue.event("workspace-1", 2));
+  it("keeps delivery failures unacknowledged", async () => {
+    const acknowledge = vi.fn();
     const worker = workerWith({
       async deliver() {
         throw new IntelligenceError("unavailable", "delivery_offline");
       },
     });
-    const acks: string[] = [];
-
     await expect(
-      worker.deliverAndAcknowledge({
-        tx,
-        event: queue.poll("workspace-1")[0],
-        async acknowledge(receipt) {
-          acks.push(receipt.receiptId);
-          return true;
-        },
-      }),
+      worker.deliverAndAcknowledge({ tx, event, acknowledge }),
     ).rejects.toThrow("delivery_offline");
-
-    expect(acks).toEqual([]);
-    const pending = queue.poll("workspace-1");
-    expect(pending.map((queued) => queued.generation)).toEqual([2]);
+    expect(acknowledge).not.toHaveBeenCalled();
   });
 });
 
