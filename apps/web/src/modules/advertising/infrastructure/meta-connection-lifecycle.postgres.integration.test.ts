@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -137,6 +138,7 @@ async function setup(subject = numericId(), beforeStore?: () => Promise<void>) {
     service,
     transport,
     config,
+    subject,
     start,
     callback,
     pending,
@@ -504,6 +506,142 @@ describe.skipIf(!url)(
         }
       },
       15000,
+    );
+
+    it.each(["commit", "rollback"])(
+      "bounds the final COMMIT after deferred checks so a late %s leaves a consistent connection and vault",
+      async (outcome) => {
+        if (!url) throw new Error("Expected attested credential fixture");
+        const f = await setup();
+        const state = await f.start();
+        const pool = postgres(url, {
+          max: 1,
+          prepare: false,
+          connect_timeout: 5,
+          connection: { search_path: h.namespace, statement_timeout: 5000 },
+        });
+        const database = drizzle(pool, { schema });
+        let pending: Promise<unknown> | undefined;
+        // Queue a session-local constraint only after the store flushed its
+        // deferred checks. The extra trigger holds PostgreSQL inside COMMIT.
+        const held = new Proxy(database, {
+          get(target, key) {
+            if (key !== "transaction") return Reflect.get(target, key);
+            return (run: Parameters<AppDb["transaction"]>[0]) => {
+              pending = target.transaction(async (tx) => {
+                const result = await run(tx);
+                // Model an uncancellable commit. Keep a separate safety limit
+                // on the test lock without changing the caller's deadline.
+                await tx.execute(sql`set local statement_timeout = '8s'`);
+                await tx.execute(sql`set constraints all deferred`);
+                await tx.execute(
+                  sql`insert into commit_gate values (${f.workspaceId}, ${outcome})`,
+                );
+                return result;
+              });
+              return pending;
+            };
+          },
+        });
+        const complete = f.store.completeConnection;
+        vi.spyOn(f.store, "completeConnection").mockImplementationOnce(
+          (input) => {
+            locator.db = held;
+            return complete({
+              ...input,
+              deadlineAt: performance.now() + 1000,
+            });
+          },
+        );
+        const identity = async () => {
+          const [count] =
+            await h.client`select (select count(*)::int from advertising_connections where workspace_id=${f.workspaceId}) as connections,(select count(*)::int from publishing_credential_vault where workspace_id=${f.workspaceId}) as vault`;
+          const connections =
+            await h.client`select id,state,connection_revision::int as revision,provider_connection_subject as provider_subject,secret_ref from advertising_connections where workspace_id=${f.workspaceId}`;
+          const vault =
+            await h.client`select id,provider,purpose,subject_ref,revoked_at from publishing_credential_vault where workspace_id=${f.workspaceId}`;
+          return { count, connections, vault };
+        };
+        try {
+          const [session] = await pool`select pg_backend_pid() as pid`;
+          await pool`create temporary table commit_gate (workspace text, outcome text)`;
+          await pool`create function pg_temp.wait_at_commit() returns trigger language plpgsql as $$
+            begin
+              perform pg_advisory_xact_lock(hashtextextended(new.workspace, 0));
+              if new.outcome = 'rollback' then raise exception 'controlled rollback'; end if;
+              return new;
+            end
+          $$`;
+          await pool`create constraint trigger wait_at_commit after insert on commit_gate
+            deferrable initially deferred for each row execute function pg_temp.wait_at_commit()`;
+          await h.client.begin(async (control) => {
+            const [owner] = await control`select pg_backend_pid() as pid,
+              pg_advisory_xact_lock(hashtextextended(${f.workspaceId}, 0))`;
+            await expect(f.callback(state)).rejects.toMatchObject({
+              code: "INTERNAL_ERROR",
+              status: 504,
+              fields: { outcome: "unknown" },
+            });
+            const [blocked] =
+              await control`select state,query,pg_blocking_pids(pid) as blockers
+              from pg_stat_activity where pid=${session.pid}`;
+            expect(blocked.state).toBe("active");
+            expect(blocked.query.trim().toLowerCase()).toBe("commit");
+            expect(blocked.blockers).toContain(owner.pid);
+            expect(await f.counts()).toEqual(empty);
+          });
+          if (!pending) throw new Error("missing completion transaction");
+          if (outcome === "rollback")
+            await expect(pending).rejects.toThrow("controlled rollback");
+          else await pending;
+          locator.db = h.db;
+          const persisted = await identity();
+          if (outcome === "rollback") {
+            // A late rollback leaves exactly what the caller saw: nothing.
+            expect(persisted.connections).toEqual([]);
+            expect(persisted.vault).toEqual([]);
+            expect(await f.counts()).toEqual(empty);
+            expect(
+              await h.client`select consumed_status from advertising_oauth_states where workspace_id=${f.workspaceId}`,
+            ).toEqual([{ consumed_status: "callback" }]);
+            expect((await f.pending()).items).toEqual([]);
+          } else {
+            expect(persisted.count).toEqual({ connections: 1, vault: 1 });
+            const [connection] = persisted.connections;
+            const [credential] = persisted.vault;
+            if (!connection || !credential)
+              throw new Error("late commit must persist both sides");
+            expect(connection).toMatchObject({
+              state: "connected",
+              revision: 1,
+              provider_subject: f.subject,
+            });
+            expect(credential).toMatchObject({
+              provider: "meta",
+              purpose: "advertising",
+              subject_ref: `meta-user-${f.actor.userId}`,
+              revoked_at: null,
+            });
+            // The connection points at the vault row committed with it.
+            expect(credential.id).toBe(connection.secret_ref);
+            expect(await f.counts()).toEqual(connected);
+            expect((await f.pending()).items).toMatchObject([
+              { connectionId: connection.id, name: "Test account" },
+            ]);
+          }
+          // The ambiguous caller outcome is never replayed into new writes.
+          expect(await f.callback(state)).toEqual({
+            status: "restart_required",
+          });
+          expect(f.transport).toHaveBeenCalledTimes(4);
+          expect(await identity()).toEqual(persisted);
+        } finally {
+          locator.db = h.db;
+          await pending?.catch(() => undefined);
+          await pool.end({ timeout: 5 });
+        }
+      },
+      20000,
     );
 
     it("cancels an audit write blocked behind a second session and restores the prior flow", async () => {

@@ -744,9 +744,6 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
 // Native lifecycle and deadline coverage lives in meta-connection-lifecycle.postgres.integration.test.ts.
 describe("Advertising Meta remaining acceptance", () => {
   it.todo(
-    "bounds the final COMMIT itself, including waits after deferred checks",
-  );
-  it.todo(
     "uses the Root-approved Meta protocol, app settings, and confidential-flow approval for the provider callback",
   );
 });
