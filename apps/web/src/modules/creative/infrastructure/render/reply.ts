@@ -6,11 +6,12 @@
  * slug, the mode's role inventory and the speaker-attributed cue track, then
  * delegates to `render()` in the render contract, which validates the request,
  * resolves the exact pinned versions it is handed and composes only ordered
- * layers. Format timing (the host cut, the reply card, the question sticker, the
- * call connect beat and the dialogue start) travels through the approved
+ * layers. Format timing (the host turns, the reply card, the question sticker,
+ * the call connect beat and the dialogue start) travels through the approved
  * `scene-transition` and `caption-overlay` effects, chained ahead of any adapter
- * the caller bound. Nothing here reads storage, opens a socket or calls a
- * provider.
+ * the caller bound. The turns each host speaks, and the side each driver takes,
+ * ride along on the layers as structural metadata the compositor reads back.
+ * Nothing here reads storage, opens a socket or calls a provider.
  */
 
 import {
@@ -25,8 +26,10 @@ import {
   type RenderLayer,
   type RenderOutput,
   type RenderPort,
+  type RenderScene,
   type RenderSourceInput,
   type RenderSourceRole,
+  type RenderTiming,
   render,
   renderSourceRoles,
 } from "../../domain/render-contract";
@@ -107,10 +110,11 @@ const roleOrder: readonly RenderSourceRole[] = [
 
 /**
  * Pin order is speaking order. `two-host-cut` takes host 0 then host 1 as its
- * scene pins and cuts between them. `dual-driver-call` takes the driver who
- * opens as its scene pin and the other driver as its overlay pin, both on
- * screen for the call. Both reply modes take the creator as the scene pin and
- * the reply card or question sticker as the overlay pin.
+ * scene pins and switches between them on every turn each host speaks.
+ * `dual-driver-call` takes the driver who opens as its scene pin and the other
+ * driver as its overlay pin, both on screen for the call, side by side. Both
+ * reply modes take the creator as the scene pin and the reply card or question
+ * sticker as the overlay pin.
  */
 const replyFormats: Readonly<Record<ReplyFormatKey, ReplyFormat>> = {
   "baby-podcast": {
@@ -190,7 +194,7 @@ export async function renderFormat(
   const captions = assertDialogue(input, format, direction);
   return render(
     { ...input, formatKey: format.key, sources, captions },
-    withFormatTiming(port, timingOf(format, captions)),
+    withFormatTiming(port, timingOf(format, captions, direction.speakers)),
   );
 }
 
@@ -522,9 +526,23 @@ function assertSticker(
   }
 }
 
+/** One side of a split call frame: the pair keeps both drivers visible. */
+type ReplyPlacement = "left" | "right";
+
+/**
+ * Structural additions a scene layer carries to the compositor. The domain
+ * contract owns neither, so they travel beside its validated fields.
+ */
+type SpannedScene = RenderScene & {
+  readonly visibleSpans: readonly RenderTiming[];
+};
+type PlacedScene = RenderScene & { readonly placement: ReplyPlacement };
+
 type FormatTiming = Readonly<{
-  /** Output time where the second host takes the frame. */
-  cutAtMs: number | undefined;
+  /** Turns each podcast host is on screen for, in scene pin order. */
+  sceneSpans: readonly (readonly RenderTiming[])[] | undefined;
+  /** Split the call frame so the second driver never covers the first. */
+  splitCall: boolean;
   /** Output time where a dismissed question sticker leaves the frame. */
   stickerEndMs: number | undefined;
   /** Output time where the brand enters after the call connects. */
@@ -542,16 +560,18 @@ const formatEffects: readonly RenderEffectId[] = [
 function timingOf(
   format: ReplyFormat,
   cues: readonly RenderCaptionInput[],
+  speakers: readonly ReplySpeaker[],
 ): FormatTiming {
   const still: FormatTiming = {
-    cutAtMs: undefined,
+    sceneSpans: undefined,
+    splitCall: false,
     stickerEndMs: undefined,
     brandStartMs: undefined,
     dialogueStartMs: cues[0].startMs,
   };
   switch (format.layout) {
     case "two-host-cut":
-      return { ...still, cutAtMs: cues[1].startMs };
+      return { ...still, sceneSpans: turnSpans(cues, speakers) };
     case "pinned-reply-card":
       return { ...still, dialogueStartMs: cues[1].startMs };
     case "dismissed-question-sticker":
@@ -561,16 +581,36 @@ function timingOf(
         dialogueStartMs: cues[1].startMs,
       };
     case "dual-driver-call":
-      return { ...still, brandStartMs: connectBeatMs };
+      return { ...still, splitCall: true, brandStartMs: connectBeatMs };
   }
 }
 
 /**
- * Retimes only the layers the format owns: the host cut, the dismissed sticker,
- * the brand after the connect beat and the dialogue track that starts with the
- * first on-camera speaker. Captions, a music bed and pinned sources are left
- * exactly as the contract built them, so re-applying the effect is idempotent
- * and the contract still re-validates the result.
+ * The turns each host speaks, indexed by speaker. The scene pins speak in turn,
+ * so scene 0 carries every turn of speaker 0 and scene 1 the rest of the
+ * episode. Every accepted turn lands in exactly one list.
+ */
+function turnSpans(
+  cues: readonly RenderCaptionInput[],
+  speakers: readonly ReplySpeaker[],
+): readonly (readonly RenderTiming[])[] {
+  const hosts: RenderTiming[][] = [[], []];
+  for (const [index, cue] of cues.entries()) {
+    const speaker = speakers[index];
+    if (speaker === 0 || speaker === 1) {
+      hosts[speaker].push({ startMs: cue.startMs, endMs: cue.endMs });
+    }
+  }
+  return hosts;
+}
+
+/**
+ * Retimes only the layers the format owns: the dismissed sticker, the brand
+ * after the connect beat and the dialogue track that starts with the first
+ * on-camera speaker, and tags the host turns and the call sides the compositor
+ * reads. Captions, a music bed, the contract's scene tiling and pinned sources
+ * are left exactly as the contract built them, so re-applying the effect is
+ * idempotent and the contract still re-validates the result.
  */
 function dialogueTiming(timing: FormatTiming): RenderEffectAdapter {
   return {
@@ -615,6 +655,11 @@ function retimeAudio(
   );
 }
 
+/**
+ * The turns a scene layer is visible for, indexed by scene pin. The contract
+ * still tiles the scenes; every turn a host speaks is tagged on that host's
+ * layer so the compositor can cut back to them.
+ */
 function retimeLayer(
   layer: RenderLayer,
   sceneIndex: number,
@@ -623,18 +668,25 @@ function retimeLayer(
 ): RenderLayer {
   if (layer.kind === "caption") return layer;
   const { role } = layer.source;
-  if (role === "scene" && timing.cutAtMs !== undefined && sceneIndex < 2) {
-    const cutAtMs = timing.cutAtMs;
-    return {
-      ...layer,
-      timing:
-        sceneIndex === 0
-          ? { startMs: 0, endMs: cutAtMs }
-          : { startMs: cutAtMs, endMs: durationMs },
-    };
+  if (role === "scene") {
+    const visibleSpans = timing.sceneSpans?.[sceneIndex];
+    if (visibleSpans) {
+      const host: SpannedScene = { ...layer, visibleSpans };
+      return host;
+    }
+    if (timing.splitCall && sceneIndex === 0) {
+      const driver: PlacedScene = { ...layer, placement: "left" };
+      return driver;
+    }
   }
-  if (role === "overlay" && timing.stickerEndMs !== undefined) {
-    return { ...layer, timing: { startMs: 0, endMs: timing.stickerEndMs } };
+  if (role === "overlay") {
+    if (timing.stickerEndMs !== undefined) {
+      return { ...layer, timing: { startMs: 0, endMs: timing.stickerEndMs } };
+    }
+    if (timing.splitCall) {
+      const driver: PlacedScene = { ...layer, placement: "right" };
+      return driver;
+    }
   }
   if (role === "brand" && timing.brandStartMs !== undefined) {
     return {

@@ -6,11 +6,13 @@ import {
   type RenderEffectAdapter,
   type RenderEffectId,
   type RenderInput,
+  type RenderLayer,
   type RenderPort,
   type RenderSource,
   type RenderSourceMime,
   type RenderSourceRole,
   type RenderTimeline,
+  type RenderTiming,
   renderSourceRoles,
 } from "../../domain/render-contract";
 import { createLocalRenderPort, type LocalRenderSource } from "./compositor";
@@ -115,6 +117,42 @@ function spans(timeline: RenderTimeline) {
     layer.timing.startMs,
     layer.timing.endMs,
   ]);
+}
+
+/**
+ * The turns a scene layer stays visible for and the side it takes. The reply
+ * formats add both beside the contract's layer fields, so the same composed
+ * layer is read here as those contract fields plus the additions.
+ */
+type LayerMetadata = Readonly<{
+  kind: RenderLayer["kind"];
+  timing: RenderTiming;
+  source?: Readonly<{ role: RenderSourceRole }>;
+  visibleSpans?: readonly RenderTiming[];
+  placement?: "left" | "right";
+}>;
+
+function metadata(timeline: RenderTimeline): readonly LayerMetadata[] {
+  return timeline.layers;
+}
+
+/** Visible turns per visual layer, in composition order. */
+function turns(timeline: RenderTimeline) {
+  return metadata(timeline)
+    .filter((layer) => layer.kind === "scene")
+    .map((layer) => [
+      layer.source?.role,
+      layer.timing.startMs,
+      layer.timing.endMs,
+      layer.visibleSpans?.map(({ startMs, endMs }) => [startMs, endMs]) ?? null,
+    ]);
+}
+
+/** Side each visual layer takes, in composition order. */
+function placements(timeline: RenderTimeline) {
+  return metadata(timeline)
+    .filter((layer) => layer.kind === "scene")
+    .map((layer) => [layer.source?.role, layer.placement ?? null]);
 }
 
 function tracks(timeline: RenderTimeline) {
@@ -223,7 +261,7 @@ const midSentenceCaptions: Line[] = [
 ];
 
 describe("reply format renders", () => {
-  it("cuts the podcast on the answering host", async () => {
+  it("hands every podcast turn back to the host who speaks", async () => {
     const recording = recordingPort();
     const output = await renderFormat(
       request("baby-podcast", 4_000, podcastPins, podcastCaptions),
@@ -242,13 +280,67 @@ describe("reply format renders", () => {
     ]);
     const [timeline] = recording.timelines;
     expect(timeline.compositionKey).toBe(formatCompositions["baby-podcast"]);
+    // The contract still tiles the two scene pins; the turns each host speaks
+    // ride along so the compositor can cut back and forth.
+    expect(turns(timeline)).toEqual([
+      [
+        "scene",
+        0,
+        2_000,
+        [
+          [0, 1_000],
+          [2_000, 3_000],
+        ],
+      ],
+      [
+        "scene",
+        2_000,
+        4_000,
+        [
+          [1_000, 2_000],
+          [3_000, 4_000],
+        ],
+      ],
+    ]);
     expect(spans(timeline)).toEqual([
-      ["scene", 0, 1_000],
-      ["scene", 1_000, 4_000],
+      ["scene", 0, 2_000],
+      ["scene", 2_000, 4_000],
       ["caption:So this is the whole product?", 0, 1_000],
       ["caption:It is, and it ships today.", 1_000, 2_000],
       ["caption:That is a lot of pressure.", 2_000, 3_000],
       ["caption:Deadpan is the whole bit.", 3_000, 4_000],
+    ]);
+    expect(tracks(timeline)).toEqual([
+      ["voiceover", 0, 0, 4_000],
+      ["music", -12, 0, 4_000],
+    ]);
+  });
+
+  it("carries every accepted podcast turn of an odd dialogue", async () => {
+    // Host 0 opens, host 1 answers and host 0 lands the episode.
+    const captions: Line[] = [
+      podcastCaptions[0],
+      podcastCaptions[1],
+      { startMs: 2_000, endMs: 4_000, text: podcastCaptions[2].text },
+    ];
+    const recording = recordingPort();
+    await renderFormat(
+      request("baby-podcast", 4_000, podcastPins, captions),
+      recording.port,
+      { speakers: [0, 1, 0] },
+    );
+    const [timeline] = recording.timelines;
+    expect(turns(timeline)).toEqual([
+      [
+        "scene",
+        0,
+        2_000,
+        [
+          [0, 1_000],
+          [2_000, 4_000],
+        ],
+      ],
+      ["scene", 2_000, 4_000, [[1_000, 2_000]]],
     ]);
     expect(tracks(timeline)).toEqual([
       ["voiceover", 0, 0, 4_000],
@@ -325,6 +417,28 @@ describe("reply format renders", () => {
       ["caption:On a drive?", 2_100, 2_600],
     ]);
     // Neither driver speaks before the call connects.
+    expect(tracks(timeline)).toEqual([["voiceover", 0, 400, 2_600]]);
+  });
+
+  it("gives each driver a side so neither covers the other", async () => {
+    const recording = recordingPort();
+    await renderFormat(
+      request("casual-car-ride", 2_600, carPins, carCaptions),
+      recording.port,
+      carDirection,
+    );
+    const [timeline] = recording.timelines;
+    // The overlay driver can no longer sit centred over the scene driver.
+    expect(placements(timeline)).toEqual([
+      ["scene", "left"],
+      ["overlay", "right"],
+      ["brand", null],
+    ]);
+    expect(spans(timeline).slice(0, 3)).toEqual([
+      ["scene", 0, 2_600],
+      ["overlay", 0, 2_600],
+      ["brand", 400, 2_600],
+    ]);
     expect(tracks(timeline)).toEqual([["voiceover", 0, 400, 2_600]]);
   });
 
@@ -657,8 +771,8 @@ function frames(bytes: Uint8Array) {
   );
 }
 
-function pixel(rgb: Buffer, frame: number) {
-  const offset = (frame * 64 + 36) * 3;
+function pixel(rgb: Buffer, frame: number, x = 4) {
+  const offset = (frame * 64 + 32 + x) * 3;
   return Array.from(rgb.subarray(offset, offset + 3)).map((channel) =>
     channel > 180 ? 255 : channel < 50 ? 0 : channel,
   );
@@ -703,13 +817,9 @@ describe("reply format local samples", () => {
     expect(output.mime).toBe("video/mp4");
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(120 * 64 * 3);
-    expect([0, 29, 30, 90, 119].map((frame) => pixel(rgb, frame))).toEqual([
-      red,
-      red,
-      blue,
-      blue,
-      blue,
-    ]);
+    expect(
+      [0, 29, 30, 59, 60, 89, 90, 119].map((frame) => pixel(rgb, frame)),
+    ).toEqual([red, red, blue, blue, red, red, blue, blue]);
   });
 
   it("keeps the reply card in the local take", async () => {
@@ -762,7 +872,8 @@ describe("reply format local samples", () => {
     );
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(78 * 64 * 3);
-    expect([0, 11, 12, 40, 77].map((frame) => pixel(rgb, frame))).toEqual([
+    expect([0, 11].map((frame) => pixel(rgb, frame, 1))).toEqual([red, red]);
+    expect([0, 11, 12, 40, 77].map((frame) => pixel(rgb, frame, 6))).toEqual([
       blue,
       blue,
       lime,
