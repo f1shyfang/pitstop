@@ -229,7 +229,7 @@ function visualFilters(layer: LocalScene, input: number, durationMs: number) {
       : "";
   const scale = `scale=w='max(2,2*round(min(${width},${height}*dar)/2))':h='max(2,2*round(min(${height},${width}/dar)/2))',setsar=1`;
   const gate = still ? "" : `:enable='${ranges.join("+")}'`;
-  let fade = "";
+  let visual = clock + scale;
   if (fadeOutMs !== undefined) {
     if (
       visibleSpans !== undefined ||
@@ -242,26 +242,44 @@ function visualFilters(layer: LocalScene, input: number, durationMs: number) {
     const from = frameAtOrAfter(timing.endMs - fadeOutMs);
     const until = frameAtOrAfter(timing.endMs);
     if (from >= until) invalidSource();
-    // Apply on the canvas clock, including held stills, before titles and captions.
-    fade = `,fade=t=out:s=${from}:n=${until - from}:enable='lt(n,${until})'`;
+    // Hold the local source through its last tick and fade before overlay.
+    // Shifting the source afterwards keeps the fade relative to its own start.
+    const count = until - start;
+    visual = [
+      "setpts=PTS-STARTPTS",
+      `fps=${fps}:round=up`,
+      scale,
+      `tpad=stop_mode=clone:stop=${count}`,
+      `trim=end_frame=${count}`,
+      `fade=t=out:s=${from - start}:n=${until - from}`,
+      `setpts=PTS+${start}`,
+    ].join(",");
   }
   return [
-    `[${input}:v:0]${clock}${scale}[p${input}]`,
-    `[v${index}][p${input}]overlay=x=${x}:y=${y}:repeatlast=1${gate}${fade}[v${index + 1}]`,
+    `[${input}:v:0]${visual}[p${input}]`,
+    `[v${index}][p${input}]overlay=x=${x}:y=${y}:repeatlast=1${gate}[v${index + 1}]`,
   ];
 }
+
+const latinFont = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+const unicodeFont = "/usr/share/fonts/opentype/unifont/unifont.otf";
 
 function cardText(prompt: string) {
   if (
     typeof prompt !== "string" ||
     !prompt.trim() ||
+    // GNU Unifont covers the BMP except surrogates and private-use glyphs.
+    /[\p{Cs}\p{Co}\p{Cn}\u{10000}-\u{10ffff}]/u.test(prompt) ||
     prompt.includes("\0") ||
     prompt.length > renderLimits.maxPromptChars
   )
     throw new RenderContractError("INVALID_PROMPT", "Invalid still text.");
+  const font = /[^\p{ASCII}]/u.test(prompt) ? unicodeFont : latinFont;
   // Bound the rendered block, preserving explicit breaks and Unicode code points.
   for (const size of [44, 36, 28, 22, 18]) {
-    const columns = Math.floor(640 / (size * 0.62));
+    const columns = Math.floor(
+      640 / (size * (font === unicodeFont ? 1 : 0.62)),
+    );
     const lines: string[] = [];
     for (const paragraph of prompt
       .replace(/\r\n?/g, "\n")
@@ -277,7 +295,7 @@ function cardText(prompt: string) {
       lines.push(chars.join(""));
     }
     if (lines.length * (size * 1.3 + 6) <= 1160)
-      return { size, text: lines.join("\n") };
+      return { font, size, text: lines.join("\n") };
   }
   throw new RenderContractError(
     "INVALID_PROMPT",
@@ -383,11 +401,13 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
 
   // A longer secondary input can keep overlay running beyond the canvas.
   // Trim by frame index so a partial last frame survives and audio has its own end.
+  let cardFont: string | undefined;
   let visual = `[v${layers.length}]`;
   if (still && timeline.formatKey === "wall-of-text") {
     const card = cardText(timeline.prompt);
+    cardFont = card.font;
     filters.push(
-      `${visual}drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
+      `${visual}drawtext=fontfile=${card.font}:textfile=/input/c0:expansion=none:fontsize=${card.size}:line_spacing=6:fontcolor=white:borderw=3:bordercolor=black:x=(w-tw)/2:y=(h-th)/2[card]`,
     );
     captions.push(card.text);
     visual = "[card]";
@@ -440,7 +460,7 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
         ]),
     "/output/render",
   ];
-  return { inputs, captions, args };
+  return { inputs, captions, args, cardFont };
 }
 
 async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
@@ -520,6 +540,9 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
     }
   }
   try {
+    // Do not let drawtext silently substitute a fallback with missing glyphs.
+    if (job.cardFont && !(await stat(job.cardFont).catch(() => null))?.isFile())
+      throw new RenderContractError("INVALID_OUTPUT", "Card font unavailable.");
     await mkdir(inputDir);
     await mkdir(outputDir);
     const options = { mode: 0o600, flag: "wx" };

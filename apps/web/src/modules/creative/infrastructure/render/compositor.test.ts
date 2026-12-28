@@ -150,6 +150,11 @@ describe("bounded local render port", () => {
     expect(pixels.length).toBe(720 * 1280);
     expect(pixels.some((value) => value > 200)).toBe(true);
     expect(pixels.equals(await draw("Changed prompt"))).toBe(false);
+    expect((await draw("日本語")).equals(await draw("你好嗎"))).toBe(false);
+    expect((await draw("한글")).equals(await draw("서울"))).toBe(false);
+    await expect(draw("missing \u{20000}")).rejects.toMatchObject({
+      code: "INVALID_PROMPT",
+    });
     await expect(draw("unsafe\0text")).rejects.toMatchObject({
       code: "INVALID_PROMPT",
     });
@@ -235,6 +240,19 @@ describe("bounded local render port", () => {
     expect(channel(24)).toBeLessThan(170);
     expect(channel(24)).toBeGreaterThan(80);
     expect(channel(29)).toBeLessThan(45);
+  });
+
+  it("fades only the departing speaker, including a held still", async () => {
+    const rgb = await composite([
+      { placement: "left" },
+      { placement: "right", fadeOutMs: 400 },
+    ]);
+    const left = (n: number) => rgb[(n * 64 + 33) * 3];
+    const right = (n: number) => rgb[(n * 64 + 38) * 3 + 2];
+    expect(left(17)).toBeGreaterThan(210);
+    expect(left(29)).toBeGreaterThan(210);
+    expect(right(17)).toBeGreaterThan(210);
+    expect(right(29)).toBeLessThan(45);
   });
 
   it("rejects unsupported layout instructions before starting the encoder", async () => {
