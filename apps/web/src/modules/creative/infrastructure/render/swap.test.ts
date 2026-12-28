@@ -215,6 +215,39 @@ describe("character-swap", () => {
     ]);
   });
 
+  it("keeps the authorized request when the record is mutated", async () => {
+    const { port, composed } = createRecordingPort(library());
+    const { adapter, calls } = swappingAdapter();
+    const input = swapInput();
+    // A caller that keeps mutating its own record cannot change what was
+    // authorized: composition and the adapter both see the snapshot.
+    const mutating: RenderPort = {
+      ...port,
+      async resolve(pin) {
+        const mutable = input as { prompt: string; durationMs: number };
+        mutable.prompt = "tampered";
+        mutable.durationMs = 2000;
+        (input.sources[0] as { version: number }).version = 3;
+        return port.resolve(pin);
+      },
+    };
+    const output = await renderFormat(
+      input,
+      mutating,
+      swapRequest({ adapter }),
+    );
+    expect(output).toEqual({ bytes: Uint8Array.of(5, 1), mime: "video/mp4" });
+    expect(composed[0].durationMs).toBe(4000);
+    expect(composed[0].layers).toMatchObject([
+      { kind: "scene", source: { assetId: clipAsset, version: 2 } },
+    ]);
+    expect(calls[0]).toMatchObject({
+      durationMs: 4000,
+      prompt: "Swap the performer for the reference subject",
+      clip: { assetId: clipAsset, version: 2 },
+    });
+  });
+
   it("composes approved cues before the replacement", async () => {
     const { port, composed, applied } = createRecordingPort(library());
     const { adapter, calls } = swappingAdapter();
@@ -279,6 +312,17 @@ describe("character-swap", () => {
           adapter,
           subject: { assetId: clipAsset, version: 2, role: "scene" },
         }),
+        "DUPLICATE_SOURCE",
+      ],
+      [
+        "the subject reference as a source",
+        swapInput({
+          sources: [
+            { assetId: clipAsset, version: 2, role: "scene" },
+            { assetId: subjectAsset, version: 5, role: "overlay" },
+          ],
+        }),
+        swapRequest({ adapter }),
         "DUPLICATE_SOURCE",
       ],
       [
@@ -461,6 +505,11 @@ describe("character-swap", () => {
       [
         "a stale clip revision",
         { clip: { assetId: clipAsset, version: 3 } },
+        "INVALID_VERSION",
+      ],
+      [
+        "a stale subject revision",
+        { subject: { assetId: subjectAsset, version: 4 } },
         "INVALID_VERSION",
       ],
       [

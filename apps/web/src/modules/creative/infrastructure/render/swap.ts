@@ -13,9 +13,14 @@
  * Nothing here reads storage, opens a socket or decodes media: the port
  * resolves and composes, the adapter owns any provider call, and an absent
  * adapter fails closed before either is used.
+ *
+ * The request is snapshotted once, so validation, composition and the adapter
+ * all see the same authorized values even if the caller keeps mutating its
+ * record.
  */
 
 import {
+  type RenderCaptionInput,
   RenderContractError,
   type RenderContractErrorCode,
   type RenderInput,
@@ -44,7 +49,7 @@ export type CharacterSwapPin = Readonly<{ assetId: string; version: number }>;
  * The authorized original subject reference. Its visual role is part of the
  * pin because `RenderPort.resolve` authorizes the exact revision of the asset
  * registered under that role. The reference identifies who is replaced; it is
- * never composited.
+ * never composited, so it cannot also be one of the input sources.
  */
 export type CharacterSwapSubject = CharacterSwapPin &
   Readonly<{ role: RenderVisualRole }>;
@@ -129,6 +134,38 @@ type AuthorizedPins = Readonly<{
 }>;
 
 /**
+ * Freeze the request once. Validation, the composed baseline and the adapter
+ * must agree on the authorized prompt, duration and sources, so a caller that
+ * keeps mutating its record cannot authorize one render and hand the adapter
+ * another. A value that is not a list is carried across unchanged so the
+ * contract still rejects it.
+ */
+function snapshotInput(input: RenderInput): RenderInput {
+  const sources: readonly RenderSourceInput[] = Array.isArray(input.sources)
+    ? input.sources.map((source) => ({
+        assetId: source?.assetId,
+        version: source?.version,
+        role: source?.role,
+      }))
+    : input.sources;
+  const captions: readonly RenderCaptionInput[] = Array.isArray(input.captions)
+    ? input.captions.map((caption) => ({
+        startMs: caption?.startMs,
+        endMs: caption?.endMs,
+        text: caption?.text,
+      }))
+    : input.captions;
+  const snapshot: RenderInput = {
+    formatKey: input.formatKey,
+    prompt: input.prompt,
+    durationMs: input.durationMs,
+    sources,
+    captions,
+  };
+  return Object.freeze(snapshot);
+}
+
+/**
  * Static request requirements from the catalog entry: one original source
  * video, one distinct authorized subject reference and a video duration.
  */
@@ -186,10 +223,15 @@ function authorizedPins(
       "A character swap renders a 1,000 to 60,000 millisecond video.",
     );
   }
-  if (clipId === subjectId) {
+  const composited = sources.some(
+    (source) =>
+      typeof source?.assetId === "string" &&
+      canonicalId(source.assetId) === subjectId,
+  );
+  if (composited) {
     fail(
       "DUPLICATE_SOURCE",
-      "The subject reference and the clip are different assets.",
+      "The subject reference is never composited: it cannot be a source.",
     );
   }
   return {
@@ -315,9 +357,10 @@ export async function renderFormat(
   port: RenderPort,
   request: CharacterSwapRequest,
 ): Promise<RenderOutput> {
-  requireFormatKey(input.formatKey);
-  const pins = authorizedPins(input, request);
-  const span = swapWindow(input.durationMs, request.window);
+  const authorized = snapshotInput(input);
+  requireFormatKey(authorized.formatKey);
+  const pins = authorizedPins(authorized, request);
+  const span = swapWindow(authorized.durationMs, request.window);
   const adapter = request.adapter;
   if (!adapter || typeof adapter.swap !== "function") {
     fail(
@@ -336,7 +379,7 @@ export async function renderFormat(
   if (clip.mime !== "video/mp4") {
     fail("INVALID_SOURCE", "A character swap needs a source video.");
   }
-  const baseline = await render(input, port);
+  const baseline = await render(authorized, port);
   if (baseline.mime !== "video/mp4") {
     fail("INVALID_OUTPUT", "A character swap composes a video.");
   }
@@ -344,13 +387,13 @@ export async function renderFormat(
     clip: { assetId: pins.clip.assetId, version: pins.clip.version },
     subject: { assetId: pins.subject.assetId, version: pins.subject.version },
     window: span,
-    durationMs: input.durationMs,
-    prompt: input.prompt.trim(),
+    durationMs: authorized.durationMs,
+    prompt: authorized.prompt.trim(),
     baseline,
   });
   return acceptResult(result, {
     clip: pins.clip,
     subject: pins.subject,
-    durationMs: input.durationMs,
+    durationMs: authorized.durationMs,
   });
 }
