@@ -57,7 +57,7 @@ describe("automatic pricing verification without dollar or model escalation", ()
       "INSERT INTO dataset_spending(workspace_id,limit_microusd,committed_microusd) VALUES($1,5000000,576)",
       [workspace],
     );
-  });
+  }, 30_000);
   beforeEach(async () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
