@@ -520,6 +520,101 @@ describe("bounded local render port", () => {
     expect([5, 6, 20, 21].map(lit)).toEqual([false, true, true, false]);
   });
 
+  it("centres the notes card cues over a landscape overlay and keeps lead and tail in the band", async () => {
+    const card = source(
+      3,
+      "overlay",
+      "image/png",
+      ffmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        "color=navy:s=160x90",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "png",
+        "-f",
+        "image2pipe",
+      ]),
+    );
+    const sources = [image(1, "black"), card];
+    const notes = {
+      formatKey: "notes-green-screen",
+      compositionKey: "notes-green-screen:presenter+notes-beats",
+      mime: "video/mp4",
+    } as const;
+    const port = createLocalRenderPort({
+      capabilities: [notes],
+      sources,
+    });
+    const scenes: LocalScene[] = sources.map(({ bytes: _, ...pin }, index) => ({
+      kind: "scene",
+      layer: index,
+      source: pin,
+      timing:
+        index === 1
+          ? { startMs: 200, endMs: 800 }
+          : { startMs: 0, endMs: 1000 },
+    }));
+    const cues = [
+      { startMs: 0, endMs: 200, text: "Lead in" },
+      {
+        startMs: 200,
+        endMs: 800,
+        text: Array(12).fill("Visible note").join("\n"),
+      },
+      { startMs: 800, endMs: 1000, text: "Tail out" },
+    ];
+    const out = await port.compose({
+      ...notes,
+      durationMs: 1000,
+      prompt: "notes",
+      layers: [
+        ...scenes,
+        ...cues.map(({ startMs, endMs, text }, index) => ({
+          kind: "caption" as const,
+          layer: scenes.length + index,
+          timing: { startMs, endMs },
+          text,
+        })),
+      ],
+      audio: [],
+    });
+    const strip = (top: number) =>
+      ffmpeg(
+        [
+          "-i",
+          "pipe:0",
+          "-vf",
+          `crop=720:120:0:${top}`,
+          "-pix_fmt",
+          "gray",
+          "-f",
+          "rawvideo",
+        ],
+        out.bytes,
+      );
+    const lit = (rgb: Buffer, frame: number) =>
+      rgb
+        .subarray(frame * 720 * 120, (frame + 1) * 720 * 120)
+        .some((value) => value > 180);
+    const center = strip(580);
+    const band = strip(1160);
+    // The card is revealed from 200 ms to 800 ms, so frame 12 is the note and
+    // frames 3 and 27 are the ordinary lead and tail cues.
+    expect([3, 12, 27].map((frame) => lit(center, frame))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect([3, 12, 27].map((frame) => lit(band, frame))).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
   it("mixes only the supplied tone intervals, applies the music gain and pads silence", async () => {
     const tone = (hz: number) => {
       const wav = ffmpeg([
