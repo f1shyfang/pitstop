@@ -277,7 +277,9 @@ async function cardText(
     prompt.length > renderLimits.maxPromptChars
   )
     throw new RenderContractError("INVALID_PROMPT", "Invalid still text.");
-  const text = prompt.replace(/\r\n?/g, "\n").replaceAll("\t", "    ");
+  const text = prompt
+    .replace(/\r\n?|[\v\f\u2028\u2029]/g, "\n")
+    .replaceAll("\t", "    ");
   const points = new Set(
     Array.from(text.replaceAll("\n", ""), (c) => c.codePointAt(0) ?? -1),
   );

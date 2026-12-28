@@ -156,6 +156,8 @@ describe("bounded local render port", () => {
     expect(pixels.length).toBe(720 * 1280);
     expect(pixels.some((value) => value > 200)).toBe(true);
     expect(pixels.equals(await draw("Changed prompt"))).toBe(false);
+    const lines = await draw("First\nSecond\nThird");
+    expect((await draw("First\fSecond\vThird")).equals(lines)).toBe(true);
     await expect(draw("unsafe\0text")).rejects.toMatchObject({
       code: "INVALID_PROMPT",
     });
