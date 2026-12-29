@@ -14,10 +14,12 @@ import {
   type MediaRecoveryRepository,
 } from "../../application/media-recovery";
 import type {
+  MediaInspection,
   MediaProbePort,
   MediaQuotaPort,
   PrivateObjectStoragePort,
   RecoverableMediaUpload,
+  UploadContext,
 } from "../../application/media-service";
 import type {
   CreativeSql,
@@ -124,6 +126,7 @@ async function applyRecoveryMigration(db: PGlite) {
 function adapters(input: {
   quotaState?: "held" | "committed" | "released" | "absent" | "unknown";
   storageState?: "complete" | "incomplete";
+  recovered?: { bytes: Uint8Array; inspection: MediaInspection };
 }) {
   let state = input.quotaState ?? "held";
   const quota: MediaQuotaPort = {
@@ -170,18 +173,21 @@ function adapters(input: {
         ? { state: "incomplete" as const }
         : {
             state: "complete" as const,
-            bytes: imageBytes,
+            bytes: input.recovered?.bytes ?? imageBytes,
             objectVersion: "immutable-v1",
           },
     ),
   };
   const probe: MediaProbePort = {
-    inspect: vi.fn(async () => ({
-      kind: "image" as const,
-      mime: "image/png" as const,
-      width: 2,
-      height: 2,
-    })),
+    inspect: vi.fn(
+      async () =>
+        input.recovered?.inspection ?? {
+          kind: "image" as const,
+          mime: "image/png" as const,
+          width: 2,
+          height: 2,
+        },
+    ),
   };
   return { quota, storage, probe };
 }
@@ -1628,5 +1634,708 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
       databases.release(db);
     }
+  });
+});
+
+const mp4HeaderBytes = new Uint8Array([
+  0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0,
+]);
+const mp3HeaderBytes = new Uint8Array([73, 68, 51, 4, 0, 0, 0, 0, 0, 0]);
+
+const imageInspection: MediaInspection = {
+  kind: "image",
+  mime: "image/png",
+  width: 2,
+  height: 2,
+};
+
+type SourceClassFixture = {
+  context: UploadContext;
+  maxBytes: number;
+  bytes: Uint8Array;
+  inspection: MediaInspection;
+};
+
+/**
+ * Recovery sizes multipart completion and validates bytes per upload source
+ * class. `library` and `persona_base` already run above; `generated_output` is
+ * excluded because migration 0006 requires its job lineage and committed
+ * reservation, so it never enters the multipart recovery path.
+ */
+const untestedSourceClasses: SourceClassFixture[] = [
+  {
+    context: "composer",
+    maxBytes: 52_428_800,
+    bytes: imageBytes,
+    inspection: imageInspection,
+  },
+  {
+    context: "custom",
+    maxBytes: 52_428_800,
+    bytes: imageBytes,
+    inspection: imageInspection,
+  },
+  {
+    context: "ai_reference",
+    maxBytes: 10_485_760,
+    bytes: imageBytes,
+    inspection: imageInspection,
+  },
+  {
+    context: "product_image",
+    maxBytes: 10_485_760,
+    bytes: imageBytes,
+    inspection: imageInspection,
+  },
+  {
+    context: "slideshow_member",
+    maxBytes: 10_485_760,
+    bytes: imageBytes,
+    inspection: imageInspection,
+  },
+  {
+    context: "demo_video",
+    maxBytes: 104_857_600,
+    bytes: mp4HeaderBytes,
+    inspection: {
+      kind: "video",
+      mime: "video/mp4",
+      width: 2,
+      height: 2,
+      durationMs: 1_000,
+    },
+  },
+  {
+    context: "pronunciation_audio",
+    maxBytes: 10_485_760,
+    bytes: mp3HeaderBytes,
+    inspection: { kind: "audio", mime: "audio/mpeg", durationMs: 1_000 },
+  },
+];
+
+function mediaSql(db: PGlite): MediaSqlTx {
+  return {
+    async unsafe<R extends Record<string, unknown>>(
+      query: string,
+      values?: readonly unknown[],
+    ) {
+      return (await db.query<R>(query, values ? [...values] : undefined)).rows;
+    },
+  };
+}
+
+/**
+ * Local stand-in for the Publishing retention table: production binds it to
+ * Publishing placements, snapshots and approvals, while recovery only reads
+ * workspace_id, media_id and released_at.
+ */
+async function applyRetentionHoldSchema(db: PGlite) {
+  await db.exec(`CREATE TABLE creative_instagram_copy_retentions (
+    workspace_id uuid NOT NULL,
+    media_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    released_at timestamptz,
+    PRIMARY KEY (workspace_id, media_id)
+  )`);
+}
+
+async function holdRetainedCopy(
+  db: PGlite,
+  input: { workspaceId: string; mediaId: string },
+) {
+  await db.query(
+    "INSERT INTO creative_instagram_copy_retentions (workspace_id,media_id) VALUES ($1,$2)",
+    [input.workspaceId, input.mediaId],
+  );
+}
+
+async function releaseRetainedCopy(
+  db: PGlite,
+  input: { workspaceId: string; mediaId: string },
+) {
+  await db.query(
+    "UPDATE creative_instagram_copy_retentions SET released_at=clock_timestamp() WHERE workspace_id=$1 AND media_id=$2 AND released_at IS NULL",
+    [input.workspaceId, input.mediaId],
+  );
+}
+
+async function expireRecoveryLease(
+  db: PGlite,
+  input: { workspaceId: string; mediaId: string },
+) {
+  await db.query(
+    "UPDATE creative_media SET recovery_lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=$1 AND id=$2",
+    [input.workspaceId, input.mediaId],
+  );
+}
+
+async function cleanupAuditCount(
+  db: PGlite,
+  input: { workspaceId: string; mediaId: string },
+) {
+  const result = await db.query<{ count: number }>(
+    "SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.reject'",
+    [input.workspaceId, input.mediaId],
+  );
+  return result.rows[0]!.count;
+}
+
+async function deleteEffectRows(
+  db: PGlite,
+  input: { workspaceId: string; mediaId: string },
+) {
+  const result = await db.query<{
+    outcome: string;
+    provider_request_id: string | null;
+    object_version: string | null;
+    multipart_upload_id: string | null;
+  }>(
+    "SELECT outcome,provider_request_id,object_version,multipart_upload_id FROM creative_media_effects WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete'",
+    [input.workspaceId, input.mediaId],
+  );
+  return result.rows;
+}
+
+async function createMultipartUpload(
+  db: PGlite,
+  input: {
+    workspaceId: string;
+    actorId: string;
+    uploadId: string;
+    context: UploadContext;
+    declaredBytes: number;
+    expiresAt: Date;
+    finalize: boolean;
+  },
+) {
+  const { workspaceId, actorId, uploadId } = input;
+  const repository = createPostgresMediaUploadRepository(mediaSql(db));
+  const uploadTokenHash = "7".repeat(64);
+  const objectKey = `creative/private/${workspaceId}/uploads/${uploadId}`;
+  await repository.createIntent({
+    workspaceId,
+    actorId,
+    uploadId,
+    objectKey,
+    context: input.context,
+    declaredBytes: input.declaredBytes,
+    reservationKey: `creative:upload:${uploadId}`,
+    expiresAt: input.expiresAt,
+  });
+  await repository.markReserved({
+    workspaceId,
+    uploadId,
+    reservationId: "quota-id",
+  });
+  await repository.markMultipartCreating({ workspaceId, uploadId });
+  await repository.markUploadStaging({
+    workspaceId,
+    uploadId,
+    uploadTokenHash,
+    multipartUploadId: `mpu-${uploadId}`,
+    partSize: 8_388_608,
+    expectedParts: 1,
+  });
+  if (input.finalize) {
+    const lease = await repository.claimFinalize({
+      workspaceId,
+      uploadId,
+      uploadTokenHash,
+      leaseToken: randomUUID(),
+      leaseUntil: new Date(Date.now() + 60_000),
+    });
+    if (!lease) throw new Error("Expected finalize lease.");
+    await repository.releaseFinalizeClaim({ workspaceId, uploadId, lease });
+  }
+  // Billing records the ledger family with the reservation; recovery refuses a
+  // reservation id that has no resolved family.
+  await db.query(
+    "UPDATE creative_media SET quota_ledger_family='legacy' WHERE workspace_id=$1 AND id=$2",
+    [workspaceId, uploadId],
+  );
+}
+
+async function withRecoveryCapability<T>(run: () => Promise<T>) {
+  const previousToken = process.env.INTERNAL_JOB_TOKEN;
+  const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+  process.env.INTERNAL_JOB_TOKEN =
+    "creative-recovery-retention-synthetic-token";
+  process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+  try {
+    return await run();
+  } finally {
+    if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+    else process.env.INTERNAL_JOB_TOKEN = previousToken;
+    if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+    else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+  }
+}
+
+describe("multipart recovery across untested source classes", () => {
+  it.each(untestedSourceClasses)(
+    "recovers a late multipart completion for the $context source class",
+    async (fixture) => {
+      await withRecoveryCapability(async () => {
+        const db = await databases.acquire();
+        try {
+          await applyProductionRecoverySchema(db);
+          const currentWorkspaceId = randomUUID();
+          const currentActorId = randomUUID();
+          await addWorkspace(db, {
+            workspaceId: currentWorkspaceId,
+            actorId: currentActorId,
+          });
+          const id = randomUUID();
+          await createMultipartUpload(db, {
+            workspaceId: currentWorkspaceId,
+            actorId: currentActorId,
+            uploadId: id,
+            context: fixture.context,
+            declaredBytes: fixture.bytes.byteLength,
+            expiresAt: new Date(Date.now() + 60_000),
+            finalize: true,
+          });
+
+          const external = adapters({
+            quotaState: "held",
+            storageState: "complete",
+            recovered: {
+              bytes: fixture.bytes,
+              inspection: fixture.inspection,
+            },
+          });
+          const runner = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 180_000),
+          });
+          expect(await runner.run()).toMatchObject({
+            visited: 1,
+            ready: 1,
+            cleaned: 0,
+            deferred: 0,
+            failed: 0,
+          });
+          expect(external.storage.recoverMultipart).toHaveBeenCalledOnce();
+          expect(external.storage.recoverMultipart).toHaveBeenCalledWith(
+            expect.objectContaining({
+              uploadId: id,
+              multipartUploadId: `mpu-${id}`,
+              declaredBytes: fixture.bytes.byteLength,
+              expectedParts: 1,
+              maxBytes: fixture.maxBytes,
+            }),
+          );
+          expect(external.quota.commit).toHaveBeenCalledOnce();
+          expect(external.quota.commit).toHaveBeenCalledWith(
+            "quota-id",
+            fixture.bytes.byteLength,
+          );
+          expect(external.quota.release).not.toHaveBeenCalled();
+          expect(external.storage.remove).not.toHaveBeenCalled();
+          expect(
+            await createPostgresMediaUploadRepository(mediaSql(db)).getStaging({
+              workspaceId: currentWorkspaceId,
+              uploadId: id,
+            }),
+          ).toMatchObject({
+            context: fixture.context,
+            status: "ready",
+            uploadState: "complete",
+            quotaState: "committed",
+            storageVersion: "immutable-v1",
+            byteSize: fixture.bytes.byteLength,
+          });
+
+          await expireRecoveryLease(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          const replayed = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 240_000),
+          });
+          expect(await replayed.run()).toMatchObject({
+            visited: 0,
+            ready: 0,
+            cleaned: 0,
+            deferred: 0,
+            failed: 0,
+          });
+          expect(external.storage.recoverMultipart).toHaveBeenCalledOnce();
+          expect(external.quota.commit).toHaveBeenCalledOnce();
+          expect(external.quota.release).not.toHaveBeenCalled();
+          expect(external.storage.remove).not.toHaveBeenCalled();
+        } finally {
+          databases.release(db);
+        }
+      });
+    },
+  );
+
+  it.each(untestedSourceClasses)(
+    "reclaims an abandoned $context upload and releases it after the hold",
+    async (fixture) => {
+      await withRecoveryCapability(async () => {
+        const db = await databases.acquire();
+        try {
+          await applyProductionRecoverySchema(db);
+          await applyRetentionHoldSchema(db);
+          const currentWorkspaceId = randomUUID();
+          const currentActorId = randomUUID();
+          await addWorkspace(db, {
+            workspaceId: currentWorkspaceId,
+            actorId: currentActorId,
+          });
+          const id = randomUUID();
+          await createMultipartUpload(db, {
+            workspaceId: currentWorkspaceId,
+            actorId: currentActorId,
+            uploadId: id,
+            context: fixture.context,
+            declaredBytes: fixture.bytes.byteLength,
+            expiresAt: new Date(Date.now() - 1_000),
+            finalize: false,
+          });
+          const objectKey = `creative/private/${currentWorkspaceId}/uploads/${id}`;
+          const external = adapters({
+            quotaState: "held",
+            storageState: "incomplete",
+          });
+
+          const uncertain = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+          });
+          expect(await uncertain.run()).toMatchObject({
+            visited: 1,
+            ready: 0,
+            cleaned: 0,
+            deferred: 1,
+            failed: 0,
+          });
+          expect(external.storage.recoverMultipart).not.toHaveBeenCalled();
+          expect(external.storage.remove).toHaveBeenCalledOnce();
+          expect(external.storage.remove).toHaveBeenCalledWith(
+            expect.objectContaining({
+              workspaceId: currentWorkspaceId,
+              objectKey,
+              multipartUploadId: `mpu-${id}`,
+            }),
+          );
+          expect(external.quota.release).not.toHaveBeenCalled();
+          expect(external.quota.commit).not.toHaveBeenCalled();
+          expect(
+            await deleteEffectRows(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toEqual([
+            {
+              outcome: "intent",
+              provider_request_id: null,
+              object_version: null,
+              multipart_upload_id: `mpu-${id}`,
+            },
+          ]);
+          expect(
+            await cleanupAuditCount(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toBe(0);
+
+          await holdRetainedCopy(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          await expireRecoveryLease(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          const retained = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 240_000),
+          });
+          expect(await retained.run()).toMatchObject({
+            visited: 1,
+            ready: 0,
+            cleaned: 0,
+            deferred: 0,
+            failed: 1,
+          });
+          expect(external.storage.remove).toHaveBeenCalledOnce();
+          expect(external.quota.release).not.toHaveBeenCalled();
+          expect(
+            await deleteEffectRows(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toHaveLength(1);
+
+          await expireRecoveryLease(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          const repeated = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 300_000),
+          });
+          expect(await repeated.run()).toMatchObject({
+            visited: 1,
+            ready: 0,
+            cleaned: 0,
+            deferred: 0,
+            failed: 1,
+          });
+          expect(external.storage.remove).toHaveBeenCalledOnce();
+          expect(external.quota.release).not.toHaveBeenCalled();
+          expect(
+            await persistedMediaRow(db, currentWorkspaceId, id),
+          ).toMatchObject({
+            status: "rejected",
+            upload_state: "cleanup_pending",
+            multipart_state: "abort_pending",
+            quota_state: "release_pending",
+            storage_version: null,
+            byte_size: null,
+          });
+          const [claimed] = (
+            await db.query<{ recovery_fence: string | number }>(
+              "SELECT recovery_fence FROM creative_media WHERE workspace_id=$1 AND id=$2",
+              [currentWorkspaceId, id],
+            )
+          ).rows;
+          expect(String(claimed?.recovery_fence)).toBe("3");
+          expect(
+            await cleanupAuditCount(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toBe(0);
+
+          await releaseRetainedCopy(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          await expireRecoveryLease(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          vi.mocked(external.storage.remove).mockResolvedValue({
+            providerRequestId: "synthetic-retention-release",
+          });
+          const released = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 360_000),
+          });
+          expect(await released.run()).toMatchObject({
+            visited: 1,
+            ready: 0,
+            cleaned: 1,
+            deferred: 0,
+            failed: 0,
+          });
+          expect(external.storage.remove).toHaveBeenCalledTimes(2);
+          expect(external.quota.release).toHaveBeenCalledOnce();
+          expect(external.quota.release).toHaveBeenCalledWith("quota-id");
+          expect(external.quota.commit).not.toHaveBeenCalled();
+          expect(
+            await deleteEffectRows(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toEqual([
+            {
+              outcome: "deleted",
+              provider_request_id: "synthetic-retention-release",
+              object_version: null,
+              multipart_upload_id: `mpu-${id}`,
+            },
+          ]);
+          expect(
+            await cleanupAuditCount(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toBe(1);
+          expect(
+            await persistedMediaRow(db, currentWorkspaceId, id),
+          ).toMatchObject({
+            status: "rejected",
+            upload_state: "complete",
+            multipart_state: "aborted",
+            quota_state: "released",
+          });
+
+          await expireRecoveryLease(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          });
+          const settled = createMediaRecoveryRunner({
+            repository: productionRecoveryBindings(db).repository,
+            ...external,
+            now: () => new Date(Date.now() + 420_000),
+          });
+          expect(await settled.run()).toMatchObject({
+            visited: 0,
+            ready: 0,
+            cleaned: 0,
+            deferred: 0,
+            failed: 0,
+          });
+          expect(external.storage.remove).toHaveBeenCalledTimes(2);
+          expect(external.quota.release).toHaveBeenCalledOnce();
+          expect(
+            await cleanupAuditCount(db, {
+              workspaceId: currentWorkspaceId,
+              mediaId: id,
+            }),
+          ).toBe(1);
+        } finally {
+          databases.release(db);
+        }
+      });
+    },
+  );
+
+  it("releases held bytes once when a durable delete receipt outlives a failed quota release", async () => {
+    await withRecoveryCapability(async () => {
+      const db = await databases.acquire();
+      try {
+        await applyProductionRecoverySchema(db);
+        const currentWorkspaceId = randomUUID();
+        const currentActorId = randomUUID();
+        await addWorkspace(db, {
+          workspaceId: currentWorkspaceId,
+          actorId: currentActorId,
+        });
+        const id = randomUUID();
+        await createMultipartUpload(db, {
+          workspaceId: currentWorkspaceId,
+          actorId: currentActorId,
+          uploadId: id,
+          context: "custom",
+          declaredBytes: imageBytes.byteLength,
+          expiresAt: new Date(Date.now() - 1_000),
+          finalize: false,
+        });
+        const external = adapters({
+          quotaState: "held",
+          storageState: "incomplete",
+        });
+        vi.mocked(external.storage.remove).mockResolvedValue({
+          providerRequestId: "synthetic-durable-receipt",
+        });
+        vi.mocked(external.quota.release).mockRejectedValueOnce(
+          new Error("Synthetic quota release failure."),
+        );
+
+        const failedRelease = createMediaRecoveryRunner({
+          repository: productionRecoveryBindings(db).repository,
+          ...external,
+        });
+        expect(await failedRelease.run()).toMatchObject({
+          visited: 1,
+          ready: 0,
+          cleaned: 0,
+          deferred: 0,
+          failed: 1,
+        });
+        expect(external.storage.remove).toHaveBeenCalledOnce();
+        expect(external.quota.release).toHaveBeenCalledOnce();
+        expect(
+          await deleteEffectRows(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          }),
+        ).toEqual([
+          {
+            outcome: "deleted",
+            provider_request_id: "synthetic-durable-receipt",
+            object_version: null,
+            multipart_upload_id: `mpu-${id}`,
+          },
+        ]);
+        expect(
+          await cleanupAuditCount(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          }),
+        ).toBe(0);
+        expect(
+          await persistedMediaRow(db, currentWorkspaceId, id),
+        ).toMatchObject({
+          status: "rejected",
+          upload_state: "cleanup_pending",
+          quota_state: "release_pending",
+        });
+
+        await expireRecoveryLease(db, {
+          workspaceId: currentWorkspaceId,
+          mediaId: id,
+        });
+        const recovered = createMediaRecoveryRunner({
+          repository: productionRecoveryBindings(db).repository,
+          ...external,
+          now: () => new Date(Date.now() + 120_000),
+        });
+        expect(await recovered.run()).toMatchObject({
+          visited: 1,
+          ready: 0,
+          cleaned: 1,
+          deferred: 0,
+          failed: 0,
+        });
+        expect(external.storage.remove).toHaveBeenCalledOnce();
+        // The failed attempt settled nothing, so the durable receipt lets the
+        // retry release quota without repeating the provider delete.
+        expect(external.quota.release).toHaveBeenCalledTimes(2);
+        expect(
+          await cleanupAuditCount(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          }),
+        ).toBe(1);
+        expect(
+          await persistedMediaRow(db, currentWorkspaceId, id),
+        ).toMatchObject({
+          status: "rejected",
+          upload_state: "complete",
+          multipart_state: "aborted",
+          quota_state: "released",
+        });
+
+        await expireRecoveryLease(db, {
+          workspaceId: currentWorkspaceId,
+          mediaId: id,
+        });
+        const settled = createMediaRecoveryRunner({
+          repository: productionRecoveryBindings(db).repository,
+          ...external,
+          now: () => new Date(Date.now() + 180_000),
+        });
+        expect(await settled.run()).toMatchObject({
+          visited: 0,
+          ready: 0,
+          cleaned: 0,
+          deferred: 0,
+          failed: 0,
+        });
+        expect(external.storage.remove).toHaveBeenCalledOnce();
+        expect(
+          await cleanupAuditCount(db, {
+            workspaceId: currentWorkspaceId,
+            mediaId: id,
+          }),
+        ).toBe(1);
+      } finally {
+        databases.release(db);
+      }
+    });
   });
 });

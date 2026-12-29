@@ -115,6 +115,8 @@ docker image inspect pgvector/pgvector:0.8.7-pg18-bookworm --format '{{.Id}}'
 
 Confirm a local Unix socket and Linux host networking. The web preflight checks loopback from the test process. If Docker or host networking is unavailable, record the block and run `./tools/ci/pr.sh --fast` for the Docker-free subset. For `--all`, also prepare `pgvector/pgvector:pg16`, the native tools and Buildx inputs above.
 
+The cache-only worker build still needs registry access when resolving its base image. The runner forwards the configured HTTP(S) proxy and bypass variables to the worker job. `CODEX_PROXY_CERT`, when set, supplies a BuildKit secret for dependency downloads inside the build.
+
 ### Individual checks
 
 ```sh
