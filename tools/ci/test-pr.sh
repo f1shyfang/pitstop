@@ -23,6 +23,10 @@ fi
 if [[ $1 == web-2 && -f check-context ]]; then
   [[ $DOCKER_HOST == unix:///tmp/selected.sock && ! -v DOCKER_CONTEXT ]]
 fi
+case $1 in
+  web-[123]|core|creative-deletion|research|linked-draft|social)
+    [[ $PWD == "$RUNNER_TEMP/src" ]] ;;
+esac
 echo "job $1"
 [[ ! -e "fail-$1" ]]
 CHECK
@@ -99,6 +103,11 @@ check_jobs "$fast" --fast
 check_jobs "$standard"
 check_jobs "install $native" --native
 check_jobs "$standard $native worker" --all
+# No third installed tree or competing fixture during the expensive scans.
+grep -Fxq '== web-1 web-2' "$fixture/out"
+grep -Fxq '== web-3' "$fixture/out"
+grep -Fxq '== research' "$fixture/out"
+grep -Fxq '== social' "$fixture/out"
 touch check-network-proxy
 HTTP_PROXY=http://http.example.invalid:8080 HTTPS_PROXY=http://https.example.invalid:8080 NO_PROXY=localhost,127.0.0.1 \
   http_proxy=http://lower-http.example.invalid:8080 https_proxy=http://lower-https.example.invalid:8080 no_proxy=example.invalid,localhost \

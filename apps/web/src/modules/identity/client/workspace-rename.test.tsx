@@ -154,6 +154,7 @@ function transport(mode = "normal") {
           });
         }
         reads++;
+        if (mode === "initial failure" && reads === 3) await refresh.promise;
         if (mode === "rejoined during reload" && reads === 2)
           joinedAt = "2026-05-01T00:00:00.000Z";
         if (mode === "reload failure" && reads === 2) return reply(null, 503);
@@ -215,7 +216,14 @@ describe("Workspace rename actual provider", () => {
       name: "Café studio",
       version: 7,
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    // Save acknowledgement precedes the refreshed editor's detail read.
+    await waitFor(() => expect(f.reads()).toBe(3));
+    expect(control("Rename")).toHaveProperty("disabled", true);
+    await act(async () => f.refresh());
+    await waitFor(() =>
+      expect(control("Rename")).toHaveProperty("disabled", false),
+    );
+    fireEvent.click(control("Rename"));
     expect(
       screen.getByRole("textbox", { name: "Workspace name" }),
     ).toHaveProperty("value", "Café studio");

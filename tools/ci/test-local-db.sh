@@ -41,16 +41,18 @@ case "$1" in
     [[ "$*" == *" -e POSTGRES_PASSWORD=$(printf '%048d' 1) "* ]]
     [[ "$*" == *" --network host "* && "$*" == *" -h 127.0.0.1 -p 27153" ]]
     [[ -d web-port-27153 ]]
-    echo owned ;;
+    [[ $2 == --cidfile ]]
+    printf '%064d' 1 > "$3"
+    if [[ ${SCENARIO:-} == interrupted ]]; then exit 143; fi ;;
   exec)
-    [[ $2 == owned ]]
+    [[ $2 == "$(printf '%064d' 1)" ]]
     case "$3 ${!#}" in
       "pg_isready test_fastlane") echo ready >> events ;;
       "psql SELECT extract(epoch FROM pg_postmaster_start_time())") echo 42.123456 ;;
       "psql CREATE EXTENSION"*) echo extensions >> events ;;
       *) exit 1 ;;
     esac ;;
-  rm) [[ "$*" == "rm -f owned" ]]; echo cleanup >> events ;;
+  rm) [[ "$*" == "rm -f $(printf '%064d' 1)" ]]; echo cleanup >> events ;;
   *) exit 1 ;;
 esac
 DOCKER
@@ -85,6 +87,7 @@ chmod +x bin/openssl bin/docker tools/ci/check.sh
 SCENARIO=ECONNREFUSED tools/ci/local-db.sh web-2
 [[ $(paste -sd ' ' events) == 'ready probe end probe end extensions test cleanup' ]]
 for scenario in mismatch 28P01; do
+  rm "$RUNNER_TEMP/postgres.cid"
   rmdir web-port-27153
   : > events
   if SCENARIO=$scenario tools/ci/local-db.sh web-2 >out 2>&1; then exit 1; fi
@@ -96,11 +99,26 @@ done
 cat > bin/timeout <<'TIMEOUT'
 #!/usr/bin/env bash
 set -eu
+if [[ $1 == -k ]]; then
+  (( $3 > 0 && $3 <= 60 ))
+  if [[ $5 == exec && ${SCENARIO:-} == stalled ]]; then exit 124; fi
+  shift 3
+  exec "$@"
+fi
 [[ $2 == node ]]
 (( $1 > 0 && $1 <= 60 ))
 exit 124
 TIMEOUT
 chmod +x bin/timeout
+for scenario in interrupted stalled; do
+  rm "$RUNNER_TEMP/postgres.cid"
+  rmdir web-port-27153
+  : > events
+  if SCENARIO=$scenario tools/ci/local-db.sh web-2 >out 2>&1; then exit 1; fi
+  [[ $(cat events) == cleanup ]]
+  if [[ $scenario == stalled ]]; then grep -q 'did not become ready inside' out; fi
+done
+rm "$RUNNER_TEMP/postgres.cid"
 rmdir web-port-27153
 : > events
 if tools/ci/local-db.sh web-2 >out 2>&1; then exit 1; fi
@@ -108,6 +126,7 @@ grep -q 'Check Docker host networking' out
 [[ $(paste -sd ' ' events) == 'ready cleanup' ]]
 
 # Both available candidates are now claimed. Fail before starting Docker.
+rm "$RUNNER_TEMP/postgres.cid"
 : > events
 if tools/ci/local-db.sh web-2 >out 2>&1; then exit 1; fi
 grep -q 'Could not claim a distinct web shard PostgreSQL port' out
