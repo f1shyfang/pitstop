@@ -5,13 +5,16 @@ fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 repo="$fixture/repo with spaces"
 mkdir -p "$repo/tools/ci" "$repo/apps/web/scripts" "$fixture/bin"
-cp tools/ci/{pr,brand,local-job}.sh "$repo/tools/ci/"
+cp tools/ci/{pr,brand,local-job,worker}.sh "$repo/tools/ci/"
 cd "$repo"
 git init -q
 cat > tools/ci/check.sh <<'CHECK'
 #!/usr/bin/env bash
 set -eu
 [[ "$CI" == true && ! -v BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE && ! -v TEST_DATABASE_URL ]]
+[[ ! -v CODEX_PROXY_CERT ]]
+[[ ! -v HTTP_PROXY && ! -v HTTPS_PROXY && ! -v NO_PROXY ]]
+[[ ! -v http_proxy && ! -v https_proxy && ! -v no_proxy ]]
 [[ "$DATABASE_URL" != *external* && ! -e apps/web/.env.local && -f apps/web/.env.example ]]
 [[ -f new-file && ! -f removed-file && $(cat tracked) == edited ]]
 if [[ $1 == core && -f cancel-test ]]; then
@@ -25,7 +28,6 @@ echo "job $1"
 CHECK
 cp tools/ci/check.sh tools/ci/local-db.sh
 cp tools/ci/check.sh tools/ci/brand-reports.sh
-echo 'echo "job worker"' > tools/ci/worker.sh
 echo 'echo "job parity"' > apps/web/scripts/verify-schema-parity-ci.sh
 cat > "$fixture/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
@@ -38,6 +40,26 @@ case "$1" in
       *) exit 1 ;;
     esac ;;
   info) [[ ! -f no-docker ]] ;;
+  buildx)
+    [[ $2 == build && ${!#} == . ]] || exit 1
+    if [[ -f check-network-proxy ]]; then
+      [[ ${HTTP_PROXY-} == http://http.example.invalid:8080 &&
+        ${HTTPS_PROXY-} == http://https.example.invalid:8080 &&
+        ${NO_PROXY-} == localhost,127.0.0.1 ]] || exit 1
+      [[ ${http_proxy-} == http://lower-http.example.invalid:8080 &&
+        ${https_proxy-} == http://lower-https.example.invalid:8080 &&
+        ${no_proxy-} == example.invalid,localhost ]] || exit 1
+    else
+      [[ ! -v HTTP_PROXY && ! -v HTTPS_PROXY && ! -v NO_PROXY ]] || exit 1
+      [[ ! -v http_proxy && ! -v https_proxy && ! -v no_proxy ]] || exit 1
+    fi
+    if [[ -f check-proxy ]]; then
+      [[ ${@: -3:1} == --secret && ${@: -2:1} == "id=proxy_ca,src=$CODEX_PROXY_CERT" ]] || exit 1
+      [[ $CODEX_PROXY_CERT == /* && $CODEX_PROXY_CERT -ef "$(dirname "$0")/../cloud CA.crt" ]] || exit 1
+    else
+      [[ " $* " != *" --secret "* ]] || exit 1
+    fi
+    echo 'job worker' ;;
   inspect) exit 17 ;;
   *) exit 1 ;;
 esac
@@ -48,7 +70,8 @@ echo "$PPID $$ $RUNNER_TEMP" > "$(dirname "$0")/../running"
 exec sleep 30
 HELD
 chmod +x tools/ci/*.sh "$fixture/bin/"*
-unset DOCKER_HOST DOCKER_CONTEXT
+unset DOCKER_HOST DOCKER_CONTEXT CODEX_PROXY_CERT
+unset HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy
 export PATH="$fixture/bin:$PATH"
 export DATABASE_URL=postgres://external/db TEST_DATABASE_URL=postgres://external/test
 export BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE=true
@@ -76,6 +99,15 @@ check_jobs "$fast" --fast
 check_jobs "$standard"
 check_jobs "install $native" --native
 check_jobs "$standard $native worker" --all
+touch check-network-proxy
+HTTP_PROXY=http://http.example.invalid:8080 HTTPS_PROXY=http://https.example.invalid:8080 NO_PROXY=localhost,127.0.0.1 \
+  http_proxy=http://lower-http.example.invalid:8080 https_proxy=http://lower-https.example.invalid:8080 no_proxy=example.invalid,localhost \
+  check_jobs "$standard $native worker" --all
+rm check-network-proxy
+touch check-proxy
+touch "$fixture/cloud CA.crt"
+CODEX_PROXY_CERT="$fixture/cloud CA.crt" check_jobs 'install worker' --only worker
+CODEX_PROXY_CERT='../cloud CA.crt' check_jobs 'install worker' --only worker
 check_jobs 'install web-2' --only web-2
 if tools/ci/pr.sh --only unknown >/dev/null 2>&1; then exit 1; else test "$?" = 2; fi
 touch check-context

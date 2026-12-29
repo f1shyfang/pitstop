@@ -32,15 +32,29 @@ const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.query),
 }));
+const workspaceState = vi.hoisted(() => ({
+  snapshot: {
+    status: "ready" as "ready" | "loading" | "unavailable",
+    id: "workspace" as string | undefined,
+    actorId: "actor" as string | undefined,
+    generation: 1 as string | number,
+  },
+}));
+const client = { current: api };
 vi.mock("@/modules/creative/client/workspace-client", () => ({
-  useWorkspace: () => ({
-    status: "ready",
-    id: "workspace",
-    actorId: "actor",
-    generation: 1,
-  }),
-  useWorkspaceApi: () => api,
-  workspaceScopeKey: () => "checked-workspace",
+  useWorkspace: () => workspaceState.snapshot,
+  useWorkspaceApi: () => client.current,
+  workspaceScopeKey: ({
+    status,
+    actorId,
+    id,
+    generation,
+  }: {
+    status: string;
+    actorId?: string;
+    id?: string;
+    generation: string | number;
+  }) => `${status}:${actorId ?? "none"}:${id ?? "none"}:${generation}`,
   uploadCreativeMedia: uploadState.upload,
 }));
 vi.mock("@/components/fastlane/app", () => ({
@@ -88,8 +102,15 @@ vi.mock("@/components/fastlane/ui", () => ({
   }) => <span>{items.includes(value) ? value : ""}</span>,
 }));
 afterEach(() => {
+  client.current = api;
   cleanup();
   search.query = "";
+  workspaceState.snapshot = {
+    status: "ready",
+    id: "workspace",
+    actorId: "actor",
+    generation: 1,
+  };
   uploadState.upload.mockReset();
   uploadState.onFiles = null;
 });
@@ -969,4 +990,573 @@ it("quotes the language resolved at save and requires a fresh draft after an ove
   expect(request.mock.calls.some(([path]) => path.includes("/jobs"))).toBe(
     false,
   );
+});
+
+type RecordedWrite = {
+  path: string;
+  body: Record<string, unknown>;
+  init?: RequestInit;
+};
+function recordWrite(
+  writes: RecordedWrite[],
+  path: string,
+  init?: RequestInit,
+) {
+  writes.push({
+    path,
+    body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+    init,
+  });
+}
+const slideshowFrame = {
+  id: "slide-a",
+  version: 5,
+  mediaType: "image",
+  status: "ready",
+  mimeType: "image/png",
+  bytes: 2048,
+};
+const slideshowSet = {
+  id: "set-slide",
+  name: "Opening frames",
+  version: 2,
+  mediaType: "image",
+  members: [
+    { mediaId: "slide-a", mediaVersion: 5, position: 0 },
+    { mediaId: "slide-b", mediaVersion: 1, position: 1 },
+  ],
+};
+function configureSlideshowRenderer(
+  writes: RecordedWrite[] = [],
+  model = "slideshow-renderer",
+) {
+  request.mockReset();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/creative/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "slideshow",
+            modeKey: "video",
+            available: true,
+            models: [
+              {
+                id: "decoy-renderer",
+                label: "Decoy video renderer",
+                operation: "video",
+              },
+            ],
+            options: ["durationSeconds", "mentionBrand"],
+          },
+          {
+            formatKey: "slideshow",
+            modeKey: "slideshow",
+            available: true,
+            models: [
+              {
+                id: model,
+                label: "Configured slideshow renderer",
+                operation: "video",
+              },
+            ],
+            options: ["language", "captionStyle"],
+          },
+        ],
+      };
+    if (path.includes("/creative/media?")) return { media: [slideshowFrame] };
+    if (path.includes("/creative/sets?")) return { sets: [slideshowSet] };
+    if (path.endsWith("/creative/variants")) {
+      recordWrite(writes, path, init);
+      const body = JSON.parse(String(init?.body));
+      return {
+        creative: { ...body.creative, id: "slide-draft", version: 1 },
+        variant: {
+          id: "slide-variant",
+          creativeId: "slide-draft",
+          inputHash: "slide-hash",
+        },
+      };
+    }
+    if (path.endsWith("/creative/quotes")) {
+      recordWrite(writes, path, init);
+      return {
+        quoteId: "8a1c1f5e-6b1a-4c3b-9d1e-2f3a4b5c6d7e",
+        price: { kind: "included", action: "creative.video", units: "1" },
+        expiresAt: "2032-01-01T00:00:00.000Z",
+        inputHash: "slide-hash",
+      };
+    }
+    if (path.endsWith("/creative/jobs")) {
+      recordWrite(writes, path, init);
+      return { jobId: "job-slide", state: "queued" };
+    }
+    throw new Error(`Unexpected slideshow request ${path}`);
+  });
+  return writes;
+}
+
+it("drives slideshow controls from the matching capability row, keeps source order and waits for approval", async () => {
+  const writes = configureSlideshowRenderer();
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Configured slideshow renderer");
+  expect(screen.queryByText("Decoy video renderer")).toBeNull();
+  expect(screen.getByLabelText("Caption style")).toBeTruthy();
+  expect(screen.queryByLabelText("Duration")).toBeNull();
+  expect(screen.queryByText("Mention brand")).toBeNull();
+  fireEvent.click(
+    await screen.findByRole("checkbox", { name: /Opening frames/ }),
+  );
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Frame one then frame two" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  expect(
+    writes.find((write) => write.path.endsWith("/variants"))?.body,
+  ).toMatchObject({
+    input: {
+      formatKey: "slideshow",
+      modeKey: "slideshow",
+      prompt: "Frame one then frame two",
+      options: { captionStyle: "Classic" },
+      media: [],
+      sets: [
+        {
+          setId: "set-slide",
+          version: 2,
+          members: [
+            { assetId: "slide-a", version: 5 },
+            { assetId: "slide-b", version: 1 },
+          ],
+        },
+      ],
+    },
+  });
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Get current quote",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+  expect(
+    writes.find((write) => write.path.endsWith("/quotes"))?.body,
+  ).toMatchObject({
+    operation: "video",
+    model: "slideshow-renderer",
+    formatKey: "slideshow",
+    modeKey: "slideshow",
+    creativeId: "slide-draft",
+    variantId: "slide-variant",
+    options: { captionStyle: "Classic" },
+    sets: [
+      {
+        setId: "set-slide",
+        version: 2,
+        members: [
+          { assetId: "slide-a", version: 5 },
+          { assetId: "slide-b", version: 1 },
+        ],
+      },
+    ],
+  });
+  expect(writes.some((write) => write.path.endsWith("/creative/jobs"))).toBe(
+    false,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Approve and generate/ }));
+  await waitFor(() =>
+    expect(writes.some((write) => write.path.endsWith("/creative/jobs"))).toBe(
+      true,
+    ),
+  );
+  const job = writes.find((write) => write.path.endsWith("/creative/jobs"));
+  expect(job?.body).toEqual({
+    quoteId: "8a1c1f5e-6b1a-4c3b-9d1e-2f3a4b5c6d7e",
+    approved: true,
+  });
+  const idempotencyKey = new Headers(job?.init?.headers).get("Idempotency-Key");
+  expect(idempotencyKey?.length).toBeGreaterThanOrEqual(8);
+  expect(await screen.findByText("Job job-slide")).toBeTruthy();
+});
+
+it.each(["workspace", "model"])(
+  "clears selections, the saved variant and quote when the %s changes",
+  async (change) => {
+    configureSlideshowRenderer();
+    const view = render(
+      <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+    );
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /Opening frames/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Script or prompt"), {
+      target: { value: "Keep the order" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByRole("button", { name: "Save a new draft revision" });
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Get current quote",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+    await screen.findByText("Server quote");
+    expect(
+      screen.getByRole("checkbox", { name: /Opening frames/ }),
+    ).toHaveProperty("checked", true);
+
+    if (change === "model") {
+      configureSlideshowRenderer([], "replacement-renderer");
+      client.current = { ...api };
+    } else
+      workspaceState.snapshot = {
+        ...workspaceState.snapshot,
+        id: "second-workspace",
+        generation: 2,
+      };
+    view.rerender(
+      <StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    if (change === "model")
+      await screen.findByText(
+        "Renderer changed. Review your inputs and save again.",
+      );
+    await waitFor(() => expect(screen.queryByText("Server quote")).toBeNull());
+    const set = await screen.findByRole("checkbox", { name: /Opening frames/ });
+    expect(set).toHaveProperty("checked", false);
+    expect(
+      screen.queryByRole("button", { name: "Save a new draft revision" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Get current quote",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  },
+);
+
+it("clears the image draft and its quote when the AI mode switches to videos", async () => {
+  search.query = "tab=images";
+  const writes: RecordedWrite[] = [];
+  request.mockReset();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/creative/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "ai",
+            modeKey: "ai:image",
+            available: true,
+            models: [
+              {
+                id: "image-model",
+                label: "Configured image",
+                operation: "image",
+              },
+            ],
+            options: ["aspectRatio"],
+          },
+          {
+            formatKey: "ai",
+            modeKey: "ai:video",
+            available: true,
+            models: [
+              {
+                id: "video-model",
+                label: "Configured video",
+                operation: "video",
+              },
+            ],
+            options: ["durationSeconds", "language"],
+          },
+        ],
+      };
+    if (path.includes("/creative/media?")) return { media: [image] };
+    if (path.includes("/creative/sets?")) return { sets: [] };
+    if (path.endsWith("/creative/variants")) {
+      recordWrite(writes, path, init);
+      const body = JSON.parse(String(init?.body));
+      return {
+        creative: { ...body.creative, id: "image-draft", version: 1 },
+        variant: {
+          id: "image-variant",
+          creativeId: "image-draft",
+          inputHash: "image-hash",
+        },
+      };
+    }
+    if (path.endsWith("/creative/quotes")) {
+      recordWrite(writes, path, init);
+      return {
+        quoteId: "5b2d3c4e-1111-4222-8333-444455556666",
+        price: { credits: 2 },
+        expiresAt: "2032-01-01T00:00:00.000Z",
+        inputHash: "image-hash",
+      };
+    }
+    throw new Error(`Unexpected AI request ${path}`);
+  });
+  const view = render(
+    <StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText("Configured image");
+  fireEvent.change(screen.getByLabelText("Prompt"), {
+    target: { value: "A still frame" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Get current quote",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  await screen.findByText("Server quote");
+
+  search.query = "tab=videos";
+  view.rerender(<StudioBuilder slug="ai" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText("Configured video");
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect((screen.getByLabelText("Draft title") as HTMLInputElement).value).toBe(
+    "Videos draft",
+  );
+  expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe(
+    "",
+  );
+  expect(screen.getByLabelText("Duration")).toBeTruthy();
+  expect(screen.getByLabelText("Language")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Save a new draft revision" }),
+  ).toBeNull();
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Get current quote",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+it("keeps a static Wall of Text mode unavailable with its server reason and saves the image draft", async () => {
+  const writes: RecordedWrite[] = [];
+  const reason = "Static image rendering is not configured for this workspace.";
+  request.mockReset();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/creative/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "wall-of-text",
+            modeKey: "image",
+            available: false,
+            reason,
+            models: [],
+            options: [],
+          },
+        ],
+      };
+    if (path.includes("/creative/media?")) return { media: [] };
+    if (path.includes("/creative/sets?")) return { sets: [] };
+    if (path.endsWith("/creative/variants")) {
+      recordWrite(writes, path, init);
+      const body = JSON.parse(String(init?.body));
+      return {
+        creative: { ...body.creative, id: "static-draft", version: 1 },
+        variant: { id: "static-variant" },
+      };
+    }
+    throw new Error(`Unexpected Wall of Text request ${path}`);
+  });
+  render(
+    <StudioBuilder slug="wall-of-text" notify={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await screen.findByText(reason);
+  expect(screen.queryByLabelText("Caption style")).toBeNull();
+  expect(screen.queryByLabelText("Duration")).toBeNull();
+  expect(screen.queryByText("Mention brand")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "One clear statement" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  expect(writes[0]?.body).toMatchObject({
+    creative: {
+      title: "Wall of Text draft",
+      formatKey: "wall-of-text",
+      modeKey: "image",
+      origin: { source: "studio" },
+    },
+    input: {
+      formatKey: "wall-of-text",
+      modeKey: "image",
+      prompt: "One clear statement",
+      options: {},
+      media: [],
+      sets: [],
+    },
+  });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Get current quote",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(screen.queryByText("Job undefined")).toBeNull();
+  expect(
+    writes.some(
+      (write) =>
+        write.path.endsWith("/quotes") || write.path.endsWith("/creative/jobs"),
+    ),
+  ).toBe(false);
+});
+
+it("keeps an unavailable clip disabled even when another mode of the same format is available", async () => {
+  const writes: RecordedWrite[] = [];
+  const reason = "Video stitching is not configured for this workspace.";
+  request.mockReset();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/creative/capabilities"))
+      return {
+        capabilities: [
+          {
+            formatKey: "video-hook-and-demo",
+            modeKey: "slideshow",
+            available: true,
+            models: [
+              {
+                id: "other-mode-renderer",
+                label: "Other mode renderer",
+                operation: "image",
+              },
+            ],
+            options: ["captionStyle", "durationSeconds"],
+          },
+          {
+            formatKey: "video-hook-and-demo",
+            modeKey: "video",
+            available: false,
+            reason,
+            models: [],
+            options: [],
+          },
+        ],
+      };
+    if (path.includes("/creative/media?")) return { media: [] };
+    if (path.includes("/creative/sets?")) return { sets: [] };
+    if (path.endsWith("/creative/variants")) {
+      recordWrite(writes, path, init);
+      const body = JSON.parse(String(init?.body));
+      return {
+        creative: { ...body.creative, id: "clip-draft", version: 1 },
+        variant: { id: "clip-variant" },
+      };
+    }
+    throw new Error(`Unexpected clip request ${path}`);
+  });
+  render(
+    <StudioBuilder
+      slug="video-hook-and-demo"
+      notify={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+  await screen.findByText(reason);
+  expect(screen.queryByText("Other mode renderer")).toBeNull();
+  expect(screen.queryByLabelText("Caption style")).toBeNull();
+  expect(screen.queryByLabelText("Duration")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Hook then demo" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  expect(writes[0]?.body).toMatchObject({
+    input: {
+      formatKey: "video-hook-and-demo",
+      modeKey: "video",
+      prompt: "Hook then demo",
+      options: {},
+      media: [],
+      sets: [],
+    },
+  });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Get current quote",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(screen.getByText(/^No generation job/)).toBeTruthy();
+  expect(
+    writes.some(
+      (write) =>
+        write.path.endsWith("/quotes") || write.path.endsWith("/creative/jobs"),
+    ),
+  ).toBe(false);
+});
+
+it("never promotes a mode when the capability lookup fails", async () => {
+  const writes: RecordedWrite[] = [];
+  request.mockReset();
+  request.mockImplementation(async (path, init) => {
+    if (path.endsWith("/creative/capabilities"))
+      throw new ApiError(
+        "PROVIDER_UNAVAILABLE",
+        "Capability lookup failed.",
+        503,
+      );
+    if (path.includes("/creative/media?")) return { media: [] };
+    if (path.includes("/creative/sets?")) return { sets: [] };
+    if (path.endsWith("/creative/variants")) {
+      recordWrite(writes, path, init);
+      const body = JSON.parse(String(init?.body));
+      return {
+        creative: { ...body.creative, id: "unavailable-draft", version: 1 },
+        variant: { id: "unavailable-variant" },
+      };
+    }
+    throw new Error(`Unexpected unavailable request ${path}`);
+  });
+  render(<StudioBuilder slug="slideshow" notify={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByText(
+    "Generation availability is unavailable. Capability lookup failed.",
+  );
+  fireEvent.change(screen.getByLabelText("Script or prompt"), {
+    target: { value: "Still saveable" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Save a new draft revision" });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Get current quote",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Get current quote" }));
+  expect(screen.queryByText("Server quote")).toBeNull();
+  expect(
+    writes.some(
+      (write) =>
+        write.path.endsWith("/quotes") || write.path.endsWith("/creative/jobs"),
+    ),
+  ).toBe(false);
 });

@@ -10,6 +10,12 @@ import type {
 import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
 import {
+  RenderContractError,
+  type RenderInput,
+  type RenderOutput,
+  type RenderPort,
+} from "../domain/render-contract";
+import {
   brandProviderInputFits,
   providerBrandContext,
 } from "../infrastructure/providers/brand-context";
@@ -19,6 +25,10 @@ import type {
   ProviderReferenceImage,
 } from "../infrastructure/providers/contracts";
 import { isSupportedBrandImageContract } from "../infrastructure/providers/supported-brand-image";
+import {
+  type RenderRegistryEntry,
+  resolveRenderEntry,
+} from "../infrastructure/render/registry";
 import { hashCreativeInput } from "./creative-service";
 
 const knownFormatKeys = new Set(
@@ -58,7 +68,7 @@ export const generationRequestSchema = z
     variantId: z.string().uuid().optional(),
     personaId: z.string().uuid().optional(),
     formatKey: formatKeySchema,
-    modeKey: z.enum(["ai:image", "ai:video", "video", "slideshow"]),
+    modeKey: z.enum(["ai:image", "ai:video", "image", "video", "slideshow"]),
     model: z.string().trim().min(1).max(120),
     prompt: z.string().trim().min(1).max(10_000),
     options: generationOptionsSchema.default({}),
@@ -110,7 +120,13 @@ export const generationRequestSchema = z
       .max(10)
       .default([]),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.modeKey !== "image" ||
+      (value.formatKey === "wall-of-text" && value.operation === "image"),
+    "Only Wall of Text supports static composition.",
+  );
 
 export function generationBillingInputs(input: {
   inputHash: string;
@@ -194,10 +210,34 @@ export interface GenerationCapabilityPort {
   >;
 }
 
+/** Server configuration owns the model binding and plan. Preparation must
+ * not resolve media or submit an effect before dispatch intent is durable. */
+export type GenerationRenderTarget = Readonly<{
+  model: string;
+  modelVersion: string;
+  input: RenderInput;
+  /** Bind every resolver, effect and encoder to this deadline. An adapter
+   * that cannot honor cancellation must remain disabled. */
+  bind(budget: {
+    timeoutMs: number;
+    deadlineAt: number;
+    signal: AbortSignal;
+  }): { port: RenderPort; plan?: unknown };
+}>;
+
+export interface GenerationRenderPort {
+  prepare(input: {
+    job: GenerationJob;
+    leaseToken: string;
+    claimFence: number;
+  }): Promise<GenerationRenderTarget | null>;
+}
+
 type PilotFunding = Extract<
   GenerationFundingSelection,
   { protocol: "pilot_creative_v1" }
 >;
+
 type IssuedGenerationQuote = {
   quoteId: string | null;
   price: Record<string, unknown>;
@@ -317,7 +357,10 @@ export interface GenerationRepository {
     jobId: string;
     leaseToken: string;
     claimFence: number;
-    receiptType: "output_delete_intent" | "output_delete_confirmed";
+    receiptType:
+      | "output_delete_intent"
+      | "output_delete_confirmed"
+      | "output_put_confirmed";
     attemptKey: string;
   }): Promise<{
     id: string;
@@ -751,6 +794,12 @@ export function createGenerationService(dependencies: {
         media: input.request.media,
         sets: input.request.sets,
       });
+      // The static request can be saved before the format validator and
+      // runtime capability adapter support issuing a funded quote.
+      if (!formatInput.ok && input.request.modeKey === "image")
+        throw new GenerationUnavailableError(
+          "Wall of Text rendering is unavailable.",
+        );
       if (!formatInput.ok)
         throw new GenerationValidationError(formatInput.error.message);
       const normalizedRequest: GenerationRequest = {
@@ -1644,6 +1693,136 @@ function hasOriginalGenerationFunding(job: GenerationJob) {
   return Boolean(job.reservationId || job.pilotActionOperationId);
 }
 
+type RenderPin = { assetId: string; version: number };
+function renderPins(snapshot: GenerationJob["inputSnapshot"]) {
+  type Pin = { id: string; version: number };
+  const refs = snapshot.references as
+    | { media?: Pin[]; sets?: { members: Pin[] }[] }
+    | undefined;
+  const versions = new Map<string, number>();
+  for (const pin of [
+    ...(refs?.media ?? []),
+    ...(refs?.sets ?? []).flatMap((set) => set.members),
+  ])
+    versions.set(pin.id.toLowerCase(), pin.version);
+  return (pin: RenderPin) =>
+    Number.isSafeInteger(pin.version) &&
+    versions.get(pin.assetId.toLowerCase()) === pin.version;
+}
+
+// Reserve a full encoder window plus time for probing, storage and receipts.
+// remainingProviderBudget already subtracts the last two seconds of the lease.
+const renderWindowMs = 15_000;
+const persistWindowMs = 6_000;
+const localRenderId = "local-render";
+function requireRenderWindow(remaining: () => number) {
+  if (remaining() < renderWindowMs + persistWindowMs)
+    throw new GenerationUnavailableError(
+      "Defer local composition to a fresh batch.",
+    );
+}
+
+const localHandle = (jobId: string) => `https://local-render.invalid/${jobId}`;
+
+/** A single-use, in-process artifact provider. The opaque URL is only a
+ * handle for verifyAndStore. No bytes, handles or plans enter a receipt. */
+function localRenderProvider(
+  job: GenerationJob,
+  entry: RenderRegistryEntry,
+  target: GenerationRenderTarget,
+  authorized: (pin: RenderPin) => boolean,
+  now: () => Date,
+): GenerationProvider & {
+  downloadArtifact(
+    url: string,
+  ): Promise<{ bytes: Uint8Array; contentType: string }>;
+} {
+  const responseId = job.id;
+  const handle = localHandle(responseId);
+  let artifact: RenderOutput | undefined;
+  let submitted = false;
+  const unavailable = async (): Promise<never> => {
+    throw new GenerationUnavailableError(
+      "A local render cannot be resubmitted.",
+    );
+  };
+  return {
+    id: localRenderId,
+    capabilities: () => [],
+    preflight: () => ({ ok: true, modelVersion: target.modelVersion }),
+    async submit({ timeoutMs = 0 }) {
+      if (submitted) return unavailable();
+      submitted = true;
+      let errorCode: string | undefined;
+      const budget = Math.min(
+        renderWindowMs,
+        Math.max(0, timeoutMs - (persistWindowMs - 2_000)),
+      );
+      const signal = AbortSignal.timeout(budget);
+      try {
+        if (budget < 1_000)
+          throw new GenerationUnavailableError(
+            "Render deadline expired before execution.",
+          );
+        const bound = target.bind({
+          timeoutMs: budget,
+          deadlineAt: Date.now() + budget,
+          signal,
+        });
+        const port: RenderPort = {
+          capabilities: () => bound.port.capabilities(),
+          effects: bound.port.effects,
+          resolve(source) {
+            signal.throwIfAborted();
+            // Also cover auxiliary pins supplied by the authorized plan.
+            if (!authorized(source))
+              throw new RenderContractError(
+                "INVALID_SOURCE",
+                "Source was not pinned in the approved request.",
+              );
+            return bound.port.resolve(source);
+          },
+          compose(timeline) {
+            signal.throwIfAborted();
+            return bound.port.compose(timeline);
+          },
+        };
+
+        artifact = await entry.render(target.input, port, bound.plan);
+      } catch (error) {
+        // Only an acknowledged cancellation by this exact adapter deadline
+        // proves no output. A concurrent transport error remains ambiguous.
+        if (budget < 1_000 || (signal.aborted && error === signal.reason))
+          errorCode = "RENDER_TIMEOUT";
+        else if (error instanceof RenderContractError) errorCode = error.code;
+        else throw error;
+      }
+      // The bound server adapter observed this outcome synchronously. Unknown
+      // exceptions propagate to reconciliation without a completion receipt.
+      return {
+        provider: localRenderId,
+        providerJobId: responseId,
+        status: artifact ? "succeeded" : "failed",
+        outputUrls: artifact ? [handle] : [],
+        errorCode,
+        verifiedObservation: {
+          authenticated: true,
+          modelVersion: target.modelVersion,
+          responseId,
+          observedAt: now().toISOString(),
+        },
+      };
+    },
+    async downloadArtifact(url) {
+      if (!artifact || url !== handle)
+        throw new OutputVerificationError("OUTPUT_URL_INVALID");
+      return { bytes: artifact.bytes, contentType: artifact.mime };
+    },
+    get: unavailable,
+    cancel: unavailable,
+  };
+}
+
 export function createGenerationRunner(dependencies: {
   repository: GenerationRepository;
   billing: GenerationBillingPort;
@@ -1651,6 +1830,7 @@ export function createGenerationRunner(dependencies: {
   terminalSettlement?: GenerationTerminalSettlementPort;
   access: GenerationAccessPort;
   referenceImages?: GenerationReferenceImagePort;
+  renders?: GenerationRenderPort;
   providerFor: (job: GenerationJob) => GenerationProvider | null;
   materializer: OutputMaterializer;
   createLeaseToken?: () => string;
@@ -2125,6 +2305,143 @@ export function createGenerationRunner(dependencies: {
     }
     if (work.kind === "dispatch" || work.kind === "reconcile") {
       const firstSubmission = job.executionState === "queued";
+      const registered = resolveRenderEntry(job.inputSnapshot.formatKey);
+      const local =
+        job.providerKey === localRenderId ||
+        (!job.providerKey &&
+          (registered !== undefined || job.inputSnapshot.modeKey === "image"));
+      if (local && !firstSubmission) {
+        // Composed bytes live only on the dispatch lease. A reclaimed job
+        // must reconcile durable receipts, never issue another render or PUT.
+        const prior = job.materializationIntents?.["0"];
+        if (
+          dependencies.terminalSettlement &&
+          job.providerKey === localRenderId &&
+          job.providerExternalId === job.id &&
+          job.executionState === "materializing" &&
+          typeof prior?.writeAttemptKey === "string" &&
+          !prior.objectVersion &&
+          !prior.cleanupState
+        ) {
+          // A confirmed receipt commits before recordStored updates the job.
+          // Recover only this exact attempt, under the reclaiming lease.
+          const receipt = await dependencies.repository.findEvidence?.({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            leaseToken: token,
+            claimFence: job.claimFence,
+            receiptType: "output_put_confirmed",
+            attemptKey: prior.writeAttemptKey,
+          });
+          if (receipt) {
+            const proof = receipt.payload;
+            if (
+              !receipt.objectKey ||
+              !receipt.objectVersion ||
+              receipt.objectKey !== prior.objectKey ||
+              receipt.objectVersion !== proof.objectVersion ||
+              proof.jobId !== job.id ||
+              proof.workspaceId !== job.workspaceId ||
+              proof.actorId !== job.actorId ||
+              proof.inputHash !== job.inputHash ||
+              proof.operation !== job.operation ||
+              !prior.putIntentReceiptId ||
+              proof.intentReceiptId !== prior.putIntentReceiptId ||
+              ![
+                "writeAttemptKey",
+                "objectKey",
+                "assetId",
+                "checksumSha256",
+                "byteSize",
+                "mime",
+                "width",
+                "height",
+                "durationMs",
+              ].every((key) => proof[key] === prior[key])
+            )
+              throw new GenerationUnavailableError(
+                "Stored render evidence does not match its intent.",
+              );
+            await dependencies.repository.recordMaterializedOutput({
+              jobId: job.id,
+              leaseToken: token,
+              index: 0,
+              objectKey: receipt.objectKey,
+              objectVersion: receipt.objectVersion,
+            });
+            prior.objectVersion = receipt.objectVersion;
+          }
+        }
+        if (
+          dependencies.terminalSettlement &&
+          job.providerKey === localRenderId &&
+          job.providerExternalId === job.id &&
+          job.outputQuotaReservationId &&
+          job.outputQuotaKey &&
+          typeof prior?.writeAttemptKey === "string" &&
+          typeof prior.objectVersion === "string" &&
+          prior.objectVersion &&
+          !prior.cleanupState
+        ) {
+          // If the worker stopped between recordStored and queueing capture,
+          // let the existing materializer rebuild its manifest from the confirmed
+          // intent. This recovery path has no writable or downloadable artifact.
+          const readOnly = async (): Promise<never> => {
+            throw new GenerationUnavailableError(
+              "Cannot repeat a stored render.",
+            );
+          };
+          const provider = {
+            id: localRenderId,
+            capabilities: () => [],
+            get: readOnly,
+            cancel: readOnly,
+            submit: readOnly,
+            downloadArtifact: readOnly,
+          };
+          const manifest = await dependencies.materializer.verifyAndStore({
+            workspaceId: job.workspaceId,
+            actorId: job.actorId,
+            jobId: job.id,
+            operation: job.operation === "image" ? "image" : "video",
+            provider,
+            outputUrls: [localHandle(job.id)],
+            existingIntents: job.materializationIntents,
+            outputQuotaReservationId: job.outputQuotaReservationId,
+            outputQuotaKey: job.outputQuotaKey,
+            recordIntent: readOnly,
+            recordStored: readOnly,
+            recordQuotaState: readOnly,
+            terminalEvidence: { append: readOnly },
+          });
+          await dependencies.repository.markVerifiedAndQueueCapture({
+            jobId: job.id,
+            leaseToken: token,
+            manifest,
+          });
+          return;
+        }
+        await dependencies.repository.markProvider({
+          jobId: job.id,
+          leaseToken: token,
+          state: "reconciling",
+        });
+        throw new GenerationUnavailableError(
+          "Local render outcome requires reconciliation.",
+        );
+      }
+      if (
+        local &&
+        (!dependencies.renders ||
+          !registered ||
+          registered.modeKey !== job.inputSnapshot.modeKey ||
+          (registered.mime === "image/png" ? "image" : "video") !==
+            job.operation)
+      ) {
+        await failBeforeDispatch("RENDER_UNAVAILABLE");
+        return;
+      }
+      if (local) requireRenderWindow(remaining);
       const hasBrandMedia = snapshotHasBrandMedia(job.inputSnapshot);
       let referenceImageJob = false;
       if (firstSubmission && job.runnerAuthority === "reconciliation") {
@@ -2169,7 +2486,34 @@ export function createGenerationRunner(dependencies: {
         !(await ensureOutputQuota(job, token, referenceImageJob))
       )
         return;
-      const provider = dependencies.providerFor(job);
+      let provider: GenerationProvider | null;
+      if (local && registered && dependencies.renders) {
+        const pins = renderPins(job.inputSnapshot);
+        const target = await dependencies.renders.prepare({
+          job,
+          leaseToken: token,
+          claimFence: job.claimFence,
+        });
+        const duration = (
+          job.inputSnapshot.options as { durationSeconds?: number } | undefined
+        )?.durationSeconds;
+        if (
+          !target?.modelVersion ||
+          target.modelVersion !== job.capabilityVersion ||
+          target.model !== job.inputSnapshot.model ||
+          target.input.formatKey !== registered.formatKey ||
+          target.input.prompt !== job.inputSnapshot.prompt ||
+          (duration !== undefined &&
+            duration * 1000 !== target.input.durationMs) ||
+          !target.input.sources.every(pins)
+        ) {
+          await failBeforeDispatch("RENDER_INPUT_MISMATCH");
+          return;
+        }
+        provider = localRenderProvider(job, registered, target, pins, now);
+      } else {
+        provider = dependencies.providerFor(job);
+      }
       if (!provider) {
         if (firstSubmission) await failBeforeDispatch("PROVIDER_UNAVAILABLE");
         else
@@ -2259,6 +2603,9 @@ export function createGenerationRunner(dependencies: {
           return;
         }
       }
+      // Preparation and authorization may have consumed the batch budget.
+      // Rescheduling here keeps the job queued, with no dispatch receipt.
+      if (local) requireRenderWindow(remaining);
       if (firstSubmission && dependencies.terminalSettlement) {
         await appendEvidence({
           receiptType: "dispatch_intent",
@@ -2326,7 +2673,7 @@ export function createGenerationRunner(dependencies: {
           snapshot.outputCount ?? snapshot.outputUrls.length;
         const terminalFailureCode =
           snapshot.status === "failed" || snapshot.status === "canceled"
-            ? "PROVIDER_FAILED"
+            ? (local && snapshot.errorCode) || "PROVIDER_FAILED"
             : snapshot.status === "succeeded" &&
                 providerOutputCount === 0 &&
                 snapshot.outputUrls.length === 0
@@ -2442,7 +2789,9 @@ export function createGenerationRunner(dependencies: {
         return;
       }
       const operation =
-        job.operation === "persona_base" || request.modeKey === "ai:image"
+        job.operation === "image" ||
+        job.operation === "persona_base" ||
+        request.modeKey === "ai:image"
           ? "image"
           : "video";
       let manifest: Record<string, unknown>;
