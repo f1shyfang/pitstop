@@ -6,27 +6,38 @@ import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { policyId } from "./decoded-media-policy-id.json";
 
+const provisioner = resolve(
+  import.meta.dirname,
+  "../../../../../scripts/provision-creative-decoder.mjs",
+);
+
 it("loads the native provisioner and rejects missing image configuration before authentication", async () => {
   await expect(
-    promisify(execFile)(
-      process.execPath,
-      [
-        resolve(
-          import.meta.dirname,
-          "../../../../../scripts/provision-creative-decoder.mjs",
-        ),
-      ],
-      {
-        env: { ...process.env, CREATIVE_DECODER_BASE_IMAGE: "" },
-        timeout: 3000,
-        maxBuffer: 65536,
-      },
-    ),
+    promisify(execFile)(process.execPath, [provisioner], {
+      env: { ...process.env, CREATIVE_DECODER_BASE_IMAGE: "" },
+      timeout: 3000,
+      maxBuffer: 65536,
+    }),
   ).rejects.toMatchObject({
     code: 1,
     stderr: expect.stringContaining(
       "Set a reviewed clean managed or custom base image",
     ),
+  });
+});
+
+it("loads the sandbox SDK for a pinned image and requires host authentication", async () => {
+  await expect(
+    promisify(execFile)(process.execPath, [provisioner], {
+      env: {
+        CREATIVE_DECODER_BASE_IMAGE: `example.invalid/base@sha256:${"a".repeat(64)}`,
+      },
+      timeout: 10_000,
+      maxBuffer: 65536,
+    }),
+  ).rejects.toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining("Host OIDC authentication is required."),
   });
 });
 
