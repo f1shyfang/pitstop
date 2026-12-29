@@ -7,7 +7,6 @@
       "prompt": "example-review.md",
       "write_boundary": ["docs/verification/billing-review.md"],
       "ci": "native",
-      "migration_range": [65, 65],
       "depends_on": []
     },
     {

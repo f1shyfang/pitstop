@@ -11,7 +11,7 @@ uses documentation tasks and demonstrates reservations without authorizing SQL e
 Planning reads the local origin/main ref and writes nothing. A real run fetches main,
 creates sibling worktrees and starts `codex exec` with the [preamble](lane-preamble.md)
 and each task. Run only trusted plans and code. Workers need a configured Codex CLI,
-access to Git, the local toolchain and permission to push and open PRs. The launcher
+authenticated GitHub CLI (gh) access to f1shyfang/pitstop, Git, the local toolchain and permission to push and open PRs. The launcher
 does not override the configured sandbox or grant provider access.
 
 ```sh
@@ -27,12 +27,14 @@ unblock scheduling but do not change the pinned base. Use repository-relative
 `write_boundary` globs. A single `*` matches within a path component and `**`
 matches zero or more components. An optional `migration_range` is an inclusive
 pair of integers within 63–66. Already applied and overlapping numbers are
-unavailable. Main already owns 0063 and 0064. SQL and journal paths also need
-explicit coverage in the write boundary.
+unavailable. Main already owns 0063 through 0065. SQL, journal and snapshot paths need
+explicit coverage in the write boundary. Register each new SQL tag in the
+journal. Name new snapshots by appended journal index, preserving base snapshots.
 
 At most eight `fast` or `default` workers and three `native` or `all` workers
 run concurrently. The worker's supplied `--check` command records the clean
-head and runs the selected pr.sh level. Docker-backed checks reserve three
+head and runs default CI for fast and default lanes, default plus native
+for native lanes, and the combined --all suite for all lanes. Docker-backed checks reserve three
 container slots for their largest parallel group. The shared `container_cap`
 defaults to nine and includes running containers at admission. Reservations
 are conservative while other groups are active. If unrelated containers leave
@@ -42,14 +44,16 @@ commands outside the launcher do not participate in its locks.
 
 Inspect `../pitstop-state/<id>/report.json` for the head, changed files, checks,
 independent policy result and blockers. The same directory holds `worker.log`,
-`ci.log` and `policy.log` when those steps ran. Keep raw logs private. The
+`ci.log`, `native.log` (native lanes) and `policy.log` when those steps ran. Keep raw logs private. The
 coordinator compares the clean local commit with the pushed branch, checks
 ownership and reruns `./tools/ci/pr.sh --only policy` on that revision.
 Workers can edit files before these checks run.
 
 Run the same command again to resume. It reuses `../pitstop-<id>` without
 resetting changes. Verified results require intact evidence, matching inputs
-and the same clean pushed head. Resolve any branch divergence before retrying.
+and the same clean pushed head. Both fresh and cached results require an
+open PR from that branch and head to main in f1shyfang/pitstop. The report
+records its URL. Resolve any branch divergence before retrying.
 
 ## Wave 0
 

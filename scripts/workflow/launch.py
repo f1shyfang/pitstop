@@ -87,7 +87,7 @@ def matches(path, pattern):
     return match(0, 0)
 
 
-def check_paths(lane, paths):
+def check_paths(lane, paths, snapshots=()):
     start, end = lane.get("migration_range", (1, 0))
     numbers = set()
     for path in paths:
@@ -96,25 +96,34 @@ def check_paths(lane, paths):
         if path.startswith(MIGRATIONS):
             if path == dag.JOURNAL:
                 require(start <= end, "unreserved migration journal")
-            else:
-                number = re.fullmatch(r"(?:meta/)?([0-9]{4})_[\w-]+\.(?:sql|json)",
-                                      path.removeprefix(MIGRATIONS))
+            elif path not in snapshots:
+                number = re.fullmatch(r"([0-9]{4})_[\w-]+\.sql", path.removeprefix(MIGRATIONS))
                 require(number and start <= int(number[1]) <= end,
                         f"outside migration range: {path}")
-                if path.endswith(".sql"):
-                    require(number[1] not in numbers, f"duplicate migration: {path}")
-                    numbers.add(number[1])
+                require(number[1] not in numbers, f"duplicate migration: {path}")
+                numbers.add(number[1])
 
 
 def check_journal(tree, base, head, files):
-    if dag.JOURNAL not in files:
-        return
-    old, new = [json.loads(git(tree, "show", f"{rev}:{dag.JOURNAL}"))["entries"]
-                for rev in (base, head)]
-    added = [MIGRATIONS + entry["tag"] + ".sql" for entry in new[len(old):]]
     sql = sorted(p for p in files if p.startswith(MIGRATIONS) and p.endswith(".sql"))
-    require(added and new[:len(old)] == old and added == sql,
+    if dag.JOURNAL not in files:
+        require(not sql, "new SQL requires a migration journal append")
+        return set()
+    old, new = [json.loads(git(tree, "show", f"{rev}:{dag.JOURNAL}"))
+                for rev in (base, head)]
+    prior, entries = old.pop("entries"), new.pop("entries")
+    appended = entries[len(prior):]
+    added = [MIGRATIONS + entry["tag"] + ".sql" for entry in appended]
+    require(old == new and appended and entries[:len(prior)] == prior and added == sql,
             "journal must append only the reserved SQL files")
+    snapshots = set()
+    for idx, entry in enumerate(appended, len(prior)):
+        require(type(entry.get("idx")) is int and entry["idx"] == idx,
+                "invalid appended journal index")
+        snapshots.add(f"{MIGRATIONS}meta/{idx:04}_snapshot.json")
+    require(not git(tree, "ls-tree", "--name-only", base, "--", *snapshots),
+            "cannot replace an existing migration snapshot")
+    return snapshots
 
 
 def parse_table(output):
@@ -208,9 +217,18 @@ def read_ci(log, head):
     return parse_table(table), code == "0"
 
 
-def evidence_matches(report, ci, policy, level):
+def final_checks(level, folder):
+    if level == "all":
+        return [("all", folder / "ci.log", "checks")]
+    checks = [("default", folder / "ci.log", "checks")]
+    if level == "native":
+        checks.append(("native", folder / "native.log", "native_checks"))
+    return checks
+
+
+def evidence_matches(report, folder, policy, level):
     try:
-        for log, key, expected in ((ci, "checks", level), (policy, "policy", "policy")):
+        for expected, log, key in final_checks(level, folder) + [("policy", policy, "policy")]:
             rows, passed = read_ci(log, report["head"])
             if not passed or not green(rows, expected) or report[key] != rows:
                 return False
@@ -242,12 +260,26 @@ def pushed(tree, branch, head):
     return git(tree, "ls-remote", "--refs", "origin", ref) == f"{head}\t{ref}"
 
 
+def open_pr(tree, branch, head):
+    output = subprocess.check_output([
+        "gh", "pr", "list", "--repo", "f1shyfang/pitstop", "--state", "open",
+        "--base", "main", "--head", branch,
+        "--json", "url,state,baseRefName,headRefName,headRefOid,isCrossRepository",
+    ], cwd=tree, text=True, timeout=30)
+    urls = [pr["url"] for pr in json.loads(output)
+            if pr["state"] == "OPEN" and pr["baseRefName"] == "main"
+            and pr["headRefName"] == branch and pr["headRefOid"] == head
+            and pr["isCrossRepository"] is False and re.fullmatch(dag.URL, pr["url"])]
+    require(len(urls) == 1, f"expected one open PR to main for {branch} at {head}")
+    return urls[0]
+
+
 def execute(lane, deps, base, path, preamble):
     name, branch = lane["id"], lane["branch"]
     tree, folder = worktree(lane), STATE / name
     folder.mkdir(parents=True, exist_ok=True)
     report, log = folder / "report.json", folder / "worker.log"
-    ci, policy = folder / "ci.log", folder / "policy.log"
+    policy = folder / "policy.log"
     inputs = dag.digest([lane, base, preamble, Path(__file__).read_text(),
                          {k: v["input_hash"] for k, v in deps.items()}])
     result = dict(id=name, branch=branch, base=base, ci=lane["ci"], input_hash=inputs, status="failed",
@@ -261,12 +293,15 @@ def execute(lane, deps, base, path, preamble):
         before = git(tree, "rev-parse", "HEAD")
         result["head"] = before
         cached = dag.cached(report, dict(input_hash=dag.digest([inputs, before]), head=before))
-        if (cached and evidence_matches(cached, ci, policy, lane["ci"])
+        if (cached and evidence_matches(cached, folder, policy, lane["ci"])
                 and not git(tree, "status", "--porcelain") and pushed(tree, branch, before)):
+            require(open_pr(tree, branch, before) == cached["pr_url"], "cached PR changed")
             print(f"{name}: cached {before}", flush=True)
             return cached
 
-        ci.unlink(missing_ok=True)
+        checks = final_checks(lane["ci"], folder)
+        for _, receipt, _ in checks:
+            receipt.unlink(missing_ok=True)
         policy.unlink(missing_ok=True)
         check = shlex.join(["python3", str(Path(__file__).resolve()), str(path), "--check", name])
         spec = {k: v for k, v in lane.items() if k != "task"}
@@ -283,11 +318,12 @@ def execute(lane, deps, base, path, preamble):
         result.update(head=head, touched_files=files, input_hash=dag.digest([inputs, head]))
         if worker.returncode:
             result["blockers"].append(f"codex exited {worker.returncode}")
-        try:
-            result["checks"], passed = read_ci(ci, head)
-            require(passed and green(result["checks"], lane["ci"]), "incomplete or failed lane CI")
-        except (OSError, ValueError) as exc:
-            result["blockers"].append(str(exc))
+        for level, receipt, key in checks:
+            try:
+                result[key], passed = read_ci(receipt, head)
+                require(passed and green(result[key], level), f"incomplete or failed {level} CI")
+            except (OSError, ValueError) as exc:
+                result["blockers"].append(str(exc))
 
         require(git(tree, "branch", "--show-current") == branch, "worker changed branch")
         require(clean_head(tree) == head and files, "no clean committed changes")
@@ -295,8 +331,11 @@ def execute(lane, deps, base, path, preamble):
         # Include both sides of renames and changes later reverted in the branch.
         history = git(tree, "log", "--format=", "--no-renames", "--name-only", "-z",
                       f"{base}..{head}", "--")
-        check_paths(lane, set(files) | set(history.split("\0")[:-1]))
-        check_journal(tree, base, head, files)
+        touched = set(files) | set(history.split("\0")[:-1])
+        metadata = {p for p in touched if p.startswith(MIGRATIONS + "meta/") and p != dag.JOURNAL}
+        check_paths(lane, touched - metadata)
+        snapshots = check_journal(tree, base, head, files)
+        check_paths(lane, metadata, snapshots)
         require(pushed(tree, branch, head), "head does not match pushed branch")
         run_ci(tree, "policy", policy)
         result["policy"], passed = read_ci(policy, head)
@@ -304,7 +343,8 @@ def execute(lane, deps, base, path, preamble):
             result["blockers"].append("independent policy failed")
         require(clean_head(tree) == head and pushed(tree, branch, head), "head moved")
         if not result["blockers"]:
-            result.update(status="verified", verify_output=f"policy passed at {head}", pr_url=None)
+            result.update(status="verified", verify_output=f"policy passed at {head}",
+                          pr_url=open_pr(tree, branch, head))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         result["blockers"].append(str(exc))
     result["artifact_hash"] = dag.digest(result)
@@ -356,13 +396,19 @@ def dispatch(args):
         lane = lanes[args.check]
         tree, folder = worktree(lane), STATE / args.check
         require(Path.cwd() == tree, "run the final check in the lane worktree")
-        log = folder / "ci.log"
-        with capacity(lane["ci"], cap, folder):
-            code = run_ci(tree, lane["ci"], log)
-        output = log.read_text(errors="replace")
-        print(output.splitlines()[0])
-        print(output[output.rfind("Local CI ("):] if "Local CI (" in output else output[-2000:])
-        return code
+        head = clean_head(tree)
+        for level, log, _ in final_checks(lane["ci"], folder):
+            with capacity(level, cap, folder):
+                require(clean_head(tree) == head, "head changed between CI runs")
+                code = run_ci(tree, level, log)
+            output = log.read_text(errors="replace")
+            print(output.splitlines()[0])
+            print(output[output.rfind("Local CI ("):] if "Local CI (" in output else output[-2000:])
+            if code:
+                return code
+            rows, passed = read_ci(log, head)
+            require(passed and green(rows, level), f"incomplete or failed {level} CI")
+        return 0
 
     for name in (".admission", ".parity"):
         (STATE / name).touch()

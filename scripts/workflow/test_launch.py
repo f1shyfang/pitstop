@@ -42,6 +42,16 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "journal"):
                 launch.check_journal(None, "base", "head", files)
 
+    def test_partial_registration_and_invalid_indices_fail(self):
+        files = [launch.dag.JOURNAL, launch.MIGRATIONS + "0065_feature.sql"]
+        for entry, extra in [({"idx": 0}, ["0066_other.sql"]), ({}, []), ({"idx": 65}, [])]:
+            journal = {"entries": [dict(entry, tag="0065_feature")]}
+            with self.subTest(entry=entry), patch.object(launch, "git", side_effect=[
+                    json.dumps({"entries": []}), json.dumps(journal)]):
+                with self.assertRaisesRegex(ValueError, "journal"):
+                    launch.check_journal(None, "base", "head",
+                                         files + [launch.MIGRATIONS + name for name in extra])
+
     def test_only_complete_last_summary_is_green(self):
         summary = "Local CI (42s)\n" + "".join(
             f"PASS {name} (2s)\n" for name in launch.FAST)
@@ -128,9 +138,27 @@ class WorkflowTests(unittest.TestCase):
         migration = self.root / launch.MIGRATIONS / "0064_prior.sql"
         migration.parent.mkdir(parents=True)
         migration.touch()
+        journal = self.root / launch.dag.JOURNAL
+        journal.parent.mkdir()
+        journal.write_text(json.dumps({"entries": [{"idx": i} for i in range(51)]}))
+        (journal.parent / "0050_snapshot.json").touch()
+        self.script(self.home / "docker", """
+case $1 in
+    context) echo unix:///var/run/docker.sock ;;
+    ps) echo called >> ../docker-calls ;;
+    *) exit 1 ;;
+esac
+""")
+        self.script(self.home / "gh", """
+[[ "$*" == "pr list --repo f1shyfang/pitstop --state open --base main --head MichaelF/alpha "* ]]
+if [[ -n ${NO_PR:-} ]]; then echo '[]'; exit; fi
+echo '[{"url":"https://github.com/f1shyfang/pitstop/pull/123","state":"OPEN",
+"baseRefName":"main","headRefName":"MichaelF/alpha","isCrossRepository":false,
+"headRefOid":"'"${PR_SHA:-$(git rev-parse HEAD)}"'"}]'
+""")
         self.script(self.root / "tools/ci/pr.sh", """
 echo 'Local CI (5s)'
-if [[ -n ${BAD_INSTALL:-} && "$*" == --fast ]]; then
+if [[ -n ${BAD_INSTALL:-} && -z "$*" ]]; then
     echo 'FAIL install (1s)  ./tools/ci/pr.sh --fast'
     exit 1
 fi
@@ -139,8 +167,19 @@ if [[ "$*" == '--only policy' ]]; then
     if [[ -n ${BAD_POLICY:-} ]]; then echo 'FAIL policy (1s)'; exit 1; fi
     echo 'PASS policy (1s)'
 else
-    [[ "$*" == --fast ]]
-    for check in trust policy lint types; do echo "PASS $check (1s)"; done
+    echo "run $*" >> ../levels
+    if [[ -z "$*" || "$*" == --all ]]; then
+        for check in trust policy lint types; do echo "PASS $check (1s)"; done
+        if [[ -z ${FAST_ONLY:-} ]]; then
+            for check in web-1 web-2 web-3 workspace build; do echo "PASS $check (1s)"; done
+        fi
+    fi
+    if [[ "$*" == --native || "$*" == --all ]]; then
+        for check in core creative-deletion research linked-draft parity social biome web-types; do
+            echo "PASS $check (1s)"
+        done
+    fi
+    if [[ "$*" == --all ]]; then echo "PASS worker (1s)"; fi
 fi
 """)
         git(self.root, "add", ".")
@@ -152,6 +191,14 @@ prompt=$(cat)
 [[ $prompt == *"24.22.1"* && $prompt == *"Document the alpha contract."* ]]
 echo called >> ../calls
 echo change >> "${TARGET:-alpha.md}"
+if [[ -n ${APPEND:-} ]]; then
+    python3 -c 'import json, pathlib
+p = pathlib.Path("apps/web/drizzle/meta/_journal.json")
+j = json.loads(p.read_text())
+j["entries"].append(dict(idx=51, tag="0065_feature"))
+p.write_text(json.dumps(j))'
+    echo snapshot >> "apps/web/drizzle/meta/${APPEND}_snapshot.json"
+fi
 git add -A
 git commit -qm work
 if [[ -z ${NO_CI:-} ]]; then
@@ -206,13 +253,50 @@ if [[ -z ${UNPUSHED:-} ]]; then git push origin HEAD; fi
         self.assertEqual(report["head"], git(self.tree, "rev-parse", "HEAD"))
         self.assertEqual(report["touched_files"], ["alpha.md"])
         self.assertEqual(report["policy"]["policy"]["status"], "PASS")
-        self.assertEqual(set(report["checks"]), set(launch.FAST))
+        self.assertEqual(set(report["checks"]), set(launch.DEFAULT))
         self.assertIn("cached", self.invoke())
         (self.state / "ci.log").unlink()
         self.invoke()
         git(self.tree, "commit", "--allow-empty", "-qm", "changed head")
         self.invoke()
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["called"] * 3)
+
+    def test_missing_pr_blocks_dependents_and_invalidates_resume(self):
+        self.invoke()
+        self.assertEqual(self.report()["pr_url"], "https://github.com/f1shyfang/pitstop/pull/123")
+        self.plan(self.lane, dict(self.lane, id="beta", branch="MichaelF/beta", depends_on=["alpha"]))
+        for env in (dict(NO_PR="1"), dict(PR_SHA="wrong"), dict(NO_PR="1")):
+            self.assertIn("expected one open PR", self.invoke(success=False, **env))
+            self.assertEqual(self.report()["status"], "failed")
+            self.assertFalse((self.home / "pitstop-beta").exists())
+
+    def test_fast_receipt_is_insufficient(self):
+        self.assertIn("failed default CI", self.invoke(success=False, FAST_ONLY="1"))
+        self.assertTrue((self.home / "docker-calls").exists())
+
+    def test_native_and_all_gate_coverage(self):
+        self.plan(dict(self.lane, ci="native"))
+        self.invoke()
+        self.assertEqual(set(self.report()["native_checks"]), set(launch.CHECKS["native"]))
+        self.assertEqual(set(self.report()["checks"]), set(launch.DEFAULT))
+        self.assertIn("cached", self.invoke())
+        self.plan(dict(self.lane, ci="all"))
+        self.invoke()
+        self.assertEqual((self.home / "levels").read_text().splitlines(),
+                         ["run ", "run --native", "run --all"])
+
+    def test_unregistered_sql_is_rejected(self):
+        self.plan(dict(self.lane, write_boundary=["**"], migration_range=[65, 65]))
+        self.assertIn("journal append", self.invoke(success=False, TARGET=launch.MIGRATIONS + "0065_feature.sql"))
+
+    def test_snapshot_uses_journal_index(self):
+        self.plan(dict(self.lane, write_boundary=["**"], migration_range=[65, 65]))
+        self.invoke(TARGET=launch.MIGRATIONS + "0065_feature.sql", APPEND="0051")
+
+    def test_base_snapshot_cannot_change(self):
+        self.plan(dict(self.lane, write_boundary=["**"], migration_range=[65, 65]))
+        self.assertIn("outside migration range", self.invoke(
+            success=False, TARGET=launch.MIGRATIONS + "0065_feature.sql", APPEND="0050"))
 
     def test_missing_or_stale_table_and_unpushed_head(self):
         for mode, message in (("NO_CI", "ci.log"), ("STALE", "another head"),
