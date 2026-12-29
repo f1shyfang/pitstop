@@ -62,3 +62,32 @@ Codex repeated the checks on that same documentation-only revision of the pinned
 - `./tools/ci/pr.sh --only parity` passed in 45 seconds, with 89 tests in 13 files. The emitted category counts showed 549 column differences and zero in every other compared category. All five fingerprint rows matched when recomputed.
 - The disposable populated fixture ran once and passed. Both passes returned the same 31 seeded rows across 16 populated and eight empty tables. All 24 ordered row snapshots matched on each pass, as did the saved DTO fields and both function settings. The second pass reapplied no migrations.
 - The core runner selects `pgvector/pgvector:pg16` in [local-db.sh](../../../tools/ci/local-db.sh). This populated replay uses a different server from the fresh PostgreSQL 18 parity check. The result covers the Custom image fixture only.
+
+## Reconciliation with main at 0b527069
+
+Codex independently reviewed the corrected report at `83d5a94d` and repeated the checks against [integrated main](https://github.com/f1shyfang/pitstop/tree/0b5270693e56c33b24959a58c17481915bc554af) merged into #451 at `48b5c2d3d4486d3935d605f4ab579b3fea810b30`. The only difference from main was this report. This is automated review. A maintainer still needs to accept the evidence for #361.
+
+Between `47edc369` and `0b527069`, 66 files changed, including Creative generation jobs, the generation repository and renderers. The migration tree, registered baseline, database comparison code, populated fixture, Creative draft service and deletion mapping did not change. The CI runner change forwards proxy settings to the worker build. None of these changes invalidates the scoped parity result. The draft fixture does not exercise the new renderer paths.
+
+- The 52 journal entries matched the baseline in order by tag, timestamp and SQL digest. All five fingerprint rows above reproduced. All 52 snapshot IDs were distinct and linked from the zero root. The final snapshot contains 289 tables, including 44 Creative tables.
+- The isolated PostgreSQL 18 parity job used the same image digest as above. It passed the fresh 52-entry migration and rerun, catalog checks and both negative controls. It reported 549 physical column positions, zero semantic differences and zero failed statements. The normalized comparison still excludes deferrability and does not establish behavioral equivalence for all 106 deferred constraints, 317 routines or 358 triggers.
+- The disposable 36-to-52 replay used PostgreSQL 16.16 with pgvector 1.0.0. One extended test passed. On each pass the 24 ordered snapshots matched exactly. The group totals were 10 Identity, 13 Billing, four Creative and four Intelligence rows. The 16 populated tables held 31 rows. The eight empty tables were the three Billing allocation, generation and storage-effect tables and Creative scripts, media, jobs, quotes and outbox. The new empty attachment table is separate from those 24.
+- The 36-entry ledger prefix survived, the second pass left the 52-entry ledger unchanged, and all three attachment guards were present. Both owner readbacks matched the saved Creative and sole variant fields. Both UUID-pair functions returned `join_collapse_limit=1` after each upgrade. These assertions cover the Custom image draft and held Research fixture only.
+
+### Local CI on the integrated revision
+
+Node 24.22.1 and pnpm 12.14.0 ran the repository wrapper. Times include setup. Counts below include repeated invocations, with no credit for skips or TODOs.
+
+| Command | Result |
+| --- | --- |
+| `--only parity` | PASS 33s, 89 tests in 13 files, no skips |
+| `--fast` | PASS 62s |
+| standard | FAIL 753s. Install, trust, policy, lint, types, workspace and build passed. Web shards failed with 4, 1 and 1 Creative renderer failures respectively. Web totals were 6,523 passed, 1,156 skipped and one TODO. Workspace totals were 117 passed and six skipped. |
+| `--native` | PASS 1353s. Core 707s, Creative deletion 141s, Research 819s, linked draft 467s, parity 49s, Social 467s, Biome 6s and web types 54s. Vitest reported 2,124 passed and eight skipped across invocations. |
+| `--only web-1` | FAIL 356s, 2,028 passed, four failed, 347 skipped (dialogue and reply) |
+| `--only web-2` | FAIL 341s, 2,243 passed, four failed, 413 skipped (motion, slides and takes) |
+| `--only web-3` | FAIL 460s, 2,249 passed, one failed, 396 skipped, one TODO (materials) |
+
+The native skips were conditional Brand migration, Social, PDF and public website checks and three native-only cases under the embedded media backend. The migration and Social cases also run in dedicated configurations. Standard skips include opt-in database and external checks. No live acceptance is inferred.
+
+All failed cases reported local media processing errors in unchanged Creative renderer code from main. Disposable diagnostics with FFmpeg 7.1.5 showed non-monotonic AAC timestamps and failures creating threads under the compositor's process limit. The exact failing samples varied. The standard gate remains blocked pending a separate renderer resolution and successful rerun. After that, a maintainer must review the normalized catalog scope, SQL-only limits and populated readback and decide whether to accept #361. This report does not approve the PR.
