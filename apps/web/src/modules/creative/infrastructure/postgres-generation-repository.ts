@@ -267,7 +267,9 @@ export function createPostgresGenerationRepository(
       return inExistingEffect(
         input.jobId,
         input.leaseToken,
-        "output_cleanup",
+        input.receiptType === "output_put_confirmed"
+          ? "provider_result"
+          : "output_cleanup",
         async (tx) => {
           const [claim] = await tx.unsafe<{ claim_fence: number | string }>(
             `SELECT claim_fence FROM creative_jobs
