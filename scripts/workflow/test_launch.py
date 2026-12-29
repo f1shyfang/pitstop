@@ -152,7 +152,7 @@ esac
         self.script(self.home / "gh", """
 [[ "$*" == "pr list --repo f1shyfang/pitstop --state open --base main --head MichaelF/alpha "* ]]
 if [[ -n ${NO_PR:-} ]]; then echo '[]'; exit; fi
-echo '[{"url":"https://github.com/f1shyfang/pitstop/pull/123","state":"OPEN",
+echo '[{"url":"https://github.com/f1shyfang/pitstop/pull/'"${PR_NUMBER:-123}"'","state":"OPEN",
 "baseRefName":"main","headRefName":"MichaelF/alpha","isCrossRepository":false,
 "headRefOid":"'"${PR_SHA:-$(git rev-parse HEAD)}"'"}]'
 """)
@@ -260,6 +260,18 @@ if [[ -z ${UNPUSHED:-} ]]; then git push origin HEAD; fi
         git(self.tree, "commit", "--allow-empty", "-qm", "changed head")
         self.invoke()
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["called"] * 3)
+
+    def test_replacement_pr_refreshes_cached_handoff_without_relaunch(self):
+        self.invoke()
+        before = self.report()
+        for _ in range(2):
+            self.assertIn("cached", self.invoke(PR_NUMBER="124"))
+            report = self.report()
+            self.assertEqual(report["pr_url"], "https://github.com/f1shyfang/pitstop/pull/124")
+            self.assertEqual(report["head"], before["head"])
+            self.assertEqual(report["checks"], before["checks"])
+            self.assertEqual(report.pop("artifact_hash"), launch.dag.digest(report))
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["called"])
 
     def test_missing_pr_blocks_dependents_and_invalidates_resume(self):
         self.invoke()

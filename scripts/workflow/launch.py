@@ -295,7 +295,12 @@ def execute(lane, deps, base, path, preamble):
         cached = dag.cached(report, dict(input_hash=dag.digest([inputs, before]), head=before))
         if (cached and evidence_matches(cached, folder, policy, lane["ci"])
                 and not git(tree, "status", "--porcelain") and pushed(tree, branch, before)):
-            require(open_pr(tree, branch, before) == cached["pr_url"], "cached PR changed")
+            url = open_pr(tree, branch, before)
+            if url != cached["pr_url"]:
+                cached["pr_url"] = url
+                del cached["artifact_hash"]
+                cached["artifact_hash"] = dag.digest(cached)
+                dag.write(report, cached)
             print(f"{name}: cached {before}", flush=True)
             return cached
 
