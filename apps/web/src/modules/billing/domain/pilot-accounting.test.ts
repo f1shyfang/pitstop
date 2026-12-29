@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import {
+  applyVerifiedPilotSettlementLine,
+  reservePilotActionInTransaction,
+} from "../infrastructure/pilot-repository";
 import type {
   PilotSettlementLine,
   PilotSettlementRevision,
@@ -18,7 +24,22 @@ import {
   validatePilotProducerReservationLines,
   validatePilotReservationLines,
 } from "./pilot-accounting";
-import { PILOT_POLICY, PILOT_PRODUCER_METERS } from "./pilot-policy";
+import {
+  PILOT_METERS,
+  PILOT_POLICY,
+  PILOT_POLICY_HASH,
+  PILOT_PRODUCER_METERS,
+  type PilotMeter,
+  type PilotProducer,
+} from "./pilot-policy";
+
+vi.mock("@/lib/auth/workspace", () => ({
+  requireWorkspaceInTransaction: async (
+    _tx: unknown,
+    actor: unknown,
+    workspaceId: string,
+  ) => ({ actor, workspaceId, role: "owner" }),
+}));
 
 const digest = "a".repeat(64);
 function line(partial: Partial<PilotSettlementLine> = {}): PilotSettlementLine {
@@ -667,4 +688,330 @@ describe("research child finality", () => {
       "invalid_research_children",
     );
   });
+});
+
+type CapacityReceipt = Readonly<{
+  meter: PilotMeter;
+  held: string;
+  committed: string;
+  released: string;
+}>;
+
+type ProducerReceipt = Readonly<{
+  producer: PilotProducer;
+  operation: string;
+  /** Meter and units of one fresh action; its receipt uses the same meter. */
+  action: Readonly<{ meter: PilotMeter; units: string; retries: number }>;
+  /** Producer-owned capacity meter with its measured capture and release. */
+  capacity: CapacityReceipt | null;
+}>;
+
+// Retry counts are duplicate delivery samples, not provider retry policy.
+const PRODUCER_RECEIPTS: readonly ProducerReceipt[] = [
+  {
+    producer: "creative",
+    operation: "creative.image.generate",
+    action: {
+      meter: "creative.static",
+      units: "1",
+      retries: 2,
+    },
+    capacity: {
+      meter: "storage.bytes",
+      held: "1048576",
+      committed: "786432",
+      released: "262144",
+    },
+  },
+  {
+    producer: "planning",
+    operation: "planning.relay.complete",
+    action: {
+      meter: "planning.relay",
+      units: "1",
+      retries: 2,
+    },
+    capacity: {
+      meter: "planning.campaigns",
+      held: "1",
+      committed: "1",
+      released: "0",
+    },
+  },
+  {
+    producer: "intelligence",
+    operation: "intelligence.competitor_ads",
+    action: {
+      meter: "intelligence.research",
+      units: "1",
+      retries: 2,
+    },
+    capacity: {
+      meter: "intelligence.competitors",
+      held: "1",
+      committed: "1",
+      released: "0",
+    },
+  },
+  {
+    producer: "advertising",
+    operation: "advertising.campaign.create",
+    action: { meter: "advertising.campaigns", units: "1", retries: 1 },
+    capacity: null,
+  },
+  {
+    producer: "publishing",
+    operation: "publishing.post.publish",
+    action: { meter: "publishing.posts", units: "1", retries: 1 },
+    capacity: {
+      meter: "publishing.connections",
+      held: "1",
+      committed: "1",
+      released: "0",
+    },
+  },
+];
+
+function actionReceipt(
+  row: ProducerReceipt,
+  committed: string = row.action.units,
+  stillHeld = "0",
+): PilotSettlementLine {
+  return line({
+    meter: row.action.meter,
+    originallyHeld: row.action.units,
+    committed,
+    released: "0",
+    stillHeld,
+    resourceId: `${row.producer}-action`,
+    evidenceId: `${row.producer}-evidence`,
+  });
+}
+
+function settleRevoked(
+  previous: PilotSettlementRevision | null,
+  next: PilotSettlementRevision,
+  usage: { limit: string; used: string; held: string },
+  kind: "lifetime" | "capacity",
+) {
+  const { line, ...proof } = next;
+  return applyVerifiedPilotSettlementLine(
+    previous,
+    { ...proof, ...line, approvedGrowth: line.approvedGrowth ?? "0" },
+    usage,
+    kind,
+    "revoked",
+  );
+}
+
+describe("producer receipts across Pilot revocation and restart", () => {
+  it("keeps every producer meter inside the closed producer mapping", () => {
+    expect(PRODUCER_RECEIPTS.map((row) => row.producer)).toEqual([
+      "creative",
+      "planning",
+      "intelligence",
+      "advertising",
+      "publishing",
+    ]);
+    for (const row of PRODUCER_RECEIPTS) {
+      const owned = PILOT_PRODUCER_METERS[row.producer];
+      expect(owned).toContain(row.action.meter);
+      if (row.capacity) expect(owned).toContain(row.capacity.meter);
+    }
+  });
+
+  for (const row of PRODUCER_RECEIPTS) {
+    const meter = row.action.meter;
+    const units = row.action.units;
+    const kind = PILOT_POLICY.meters[meter].kind;
+    const limit = PILOT_POLICY.meters[meter].limit;
+    const usage = { limit, used: "0", held: units };
+    const label = `${row.producer} ${row.operation}`;
+
+    describe(`${label} receipt`, () => {
+      it("denies fresh work even with spare quota after grant revocation", async () => {
+        const context = {
+          workspaceId: "10000000-0000-4000-8000-000000000001",
+          actor: { userId: "10000000-0000-4000-8000-000000000002" },
+          role: "owner",
+        } as WorkspaceContext;
+        const execute = vi
+          .fn()
+          .mockResolvedValueOnce([
+            { policy_hash: PILOT_POLICY_HASH, policy_document: PILOT_POLICY },
+          ])
+          .mockResolvedValueOnce([
+            { workspace_id: context.workspaceId, state: "revoked" },
+          ]);
+        expect(admitPilotHold(limit, "0", units, units).held).toBe("2");
+        await expect(
+          reservePilotActionInTransaction(
+            { execute } as unknown as AppTx,
+            context,
+            {
+              producer: row.producer,
+              operationId: "10000000-0000-4000-8000-000000000003",
+              jobOrResourceId: "new-job",
+              idempotencyKey: "new-reservation-key",
+              canonicalIntent: "{}",
+              lines: [{ meter, units }],
+            },
+          ),
+        ).rejects.toMatchObject({
+          code: "PILOT_UNCONFIGURED",
+          message: "Active pilot access is required.",
+        });
+        expect(execute).toHaveBeenCalledTimes(2);
+      });
+
+      it("cannot reopen a terminal receipt", () => {
+        const first = revision(1, `${label}-settled`, actionReceipt(row));
+        const result = settleRevoked(null, first, usage, kind);
+        expect(result).toMatchObject({
+          kind: "advanced",
+          usage: { used: units, held: "0" },
+        });
+        const { used, held } = result.usage;
+        expect(formatPilotUnits(BigInt(used) + BigInt(held))).toBe(units);
+        const forge = revision(2, `${label}-fresh`, actionReceipt(row));
+        expectCode(
+          () => applyPilotSettlementRevision(first, forge, kind),
+          "terminal_line_cannot_reopen",
+        );
+      });
+
+      it("reconciles a restarted retry once", () => {
+        expect(PILOT_POLICY.research.uncertainSubmission).toBe(
+          "lookup_or_idempotent_reconcile_no_blind_retry",
+        );
+        const delivery = revision(1, `${label}-v1`, actionReceipt(row));
+        let totals = { used: "0", held: units };
+        let previous: PilotSettlementRevision | null = null;
+        let actions = 0;
+        let replays = 0;
+        for (let attempt = 0; attempt <= row.action.retries; attempt += 1) {
+          const applied = settleRevoked(
+            previous,
+            delivery,
+            { limit, ...totals },
+            kind,
+          );
+          totals = applied.usage;
+          if (applied.kind === "advanced") {
+            actions += 1;
+            previous = structuredClone(applied.revision);
+          } else {
+            replays += 1;
+          }
+        }
+        expect({ actions, replays }).toEqual({
+          actions: 1,
+          replays: row.action.retries,
+        });
+        expect(totals).toEqual({ used: units, held: "0" });
+        const current = { limit, ...totals };
+        const blind = revision(1, `${label}-blind`, actionReceipt(row));
+        expectCode(
+          () => settleRevoked(previous, blind, current, kind),
+          "conflicting_revision",
+        );
+        const future = revision(2, `${label}-v2`, actionReceipt(row));
+        expectCode(
+          () => settleRevoked(future, delivery, current, kind),
+          "stale_revision",
+        );
+      });
+
+      it("preserves an uncertain hold after access loss", () => {
+        const waiting = actionReceipt(row, "0", units);
+        expect(derivePilotReservationState([waiting])).toBe("held");
+        const next = revision(1, `${label}-uncertain`, waiting);
+        const out = settleRevoked(null, next, usage, kind);
+        expect(out).toMatchObject({
+          kind: "advanced",
+          delta: { committed: "0", released: "0", held: "0" },
+          usage: { used: "0", held: units },
+        });
+        const replay = settleRevoked(next, next, usage, kind);
+        expect(replay).toMatchObject({
+          kind: "replay",
+          usage: { used: "0", held: units },
+        });
+      });
+
+      it("denies fresh work outside the producer's own meters", () => {
+        const own = [{ meter, units }];
+        const ok = validatePilotProducerReservationLines(row.producer, own);
+        expect(ok).toEqual(own);
+        const foreign = PILOT_METERS.find(
+          (item) => !PILOT_PRODUCER_METERS[row.producer].includes(item),
+        );
+        expect(foreign).toBeDefined();
+        const other = [{ meter: foreign, units: "1" }];
+        expectCode(
+          () => validatePilotProducerReservationLines(row.producer, other),
+          "foreign_or_unknown_meter",
+        );
+        const full = formatPilotUnits(BigInt(limit) + BigInt("1"));
+        const over = [{ meter, units: full }];
+        expectCode(
+          () => validatePilotProducerReservationLines(row.producer, over),
+          "request_exceeds_meter_limit",
+        );
+        expectCode(
+          () => validatePilotProducerReservationLines("provisioning", own),
+          "unknown_producer",
+        );
+      });
+
+      if (kind === "lifetime") {
+        it("keeps the lifetime allowance unreleasable", () => {
+          expectCode(
+            () => releasePilotCapacityUsage(meter, units, units),
+            "lifetime_usage_is_immutable",
+          );
+        });
+      }
+
+      const capacity = row.capacity;
+      if (capacity) {
+        it("conserves the hold and releases measured capacity", () => {
+          const { held, committed, released } = capacity;
+          expect(BigInt(committed) + BigInt(released)).toBe(BigInt(held));
+          const limitForMeter = PILOT_POLICY.meters[capacity.meter].limit;
+          const receipt = line({
+            meter: capacity.meter,
+            originallyHeld: held,
+            committed,
+            released,
+            stillHeld: "0",
+            resourceId: `${row.producer}-capacity`,
+            evidenceId: `${row.producer}-capacity`,
+          });
+          const applied = settleRevoked(
+            null,
+            revision(1, `${label}-capacity`, receipt),
+            { limit: limitForMeter, used: "0", held },
+            "capacity",
+          );
+          expect(applied).toMatchObject({
+            kind: "advanced",
+            delta: { committed, released, held: `-${held}` },
+            usage: { used: committed, held: "0" },
+          });
+          const unused = releasePilotCapacityUsage(
+            capacity.meter,
+            committed,
+            committed,
+          );
+          expect(unused).toBe("0");
+          const surplus = formatPilotUnits(BigInt(committed) + BigInt("1"));
+          expectCode(
+            () => releasePilotCapacityUsage(capacity.meter, committed, surplus),
+            "capacity_underflow",
+          );
+        });
+      }
+    });
+  }
 });

@@ -19,7 +19,10 @@ import { createCampaignReviewService } from "@/modules/planning/application/camp
 import { createPlanningCampaignAuditRecorder } from "@/modules/planning/infrastructure/audit-actions";
 import { createCampaignResearchService } from "@/modules/planning/infrastructure/campaign-research";
 import { createPlanningReviewReferences } from "@/modules/planning/infrastructure/campaign-review-references";
-import { createPlanningSqlConnection } from "@/modules/planning/infrastructure/planning-sql-connection";
+import {
+  createPlanningSqlConnection,
+  rowsFromExecution,
+} from "@/modules/planning/infrastructure/planning-sql-connection";
 import { PlanningPostgresRepository } from "@/modules/planning/infrastructure/postgres-repository";
 import { createAudienceOpportunityService } from "../application/audience-opportunities";
 import { createOpportunityRepository } from "./audience-opportunity-repository";
@@ -87,10 +90,20 @@ async function authorized<T>(
     );
   });
 }
-async function seed(h: ResearchFixture) {
-  const f = await h.ownerFixture({ includePlanning: true }),
-    service = services(h);
-  const facts = await authorized(h, f.owner, async (tx) => {
+type ResearchFacts = {
+  evidence: string;
+  insight: string;
+  audience: string;
+  otherAudience: string;
+};
+type OwnerFixture = Awaited<ReturnType<ResearchFixture["ownerFixture"]>>;
+type CampaignRef = { id: string; version: number };
+async function researchFacts(
+  h: ResearchFixture,
+  f: OwnerFixture,
+  service: ReturnType<typeof services>,
+) {
+  const facts: ResearchFacts = await authorized(h, f.owner, async (tx) => {
     const e = await h.repo.createManualEvidence(executor(tx), f.workspaceId, {
       excerpt: "Private cited observation; never copy into a campaign",
     });
@@ -123,13 +136,14 @@ async function seed(h: ResearchFixture) {
     }),
   );
   await drain(h, f.workspaceId);
-  const campaign = await authorized(h, f.owner, (tx, c) =>
-    planning(tx, c).createCampaign({
-      workspaceId: f.workspaceId,
-      actorId: f.actor.userId,
-      idempotencyKey: randomUUID(),
-    }),
-  );
+  return { facts, opportunity };
+}
+async function configureCampaign(
+  h: ResearchFixture,
+  f: OwnerFixture,
+  facts: ResearchFacts,
+  campaign: CampaignRef,
+) {
   // SQL seeds only external connected-account prerequisites; no OAuth, usable
   // ciphertext or provider request. Actual capability projection reads the rows.
   const account = randomUUID(),
@@ -221,6 +235,16 @@ async function seed(h: ResearchFixture) {
       },
     });
   });
+  return configured;
+}
+async function seedCampaign(
+  h: ResearchFixture,
+  f: OwnerFixture,
+  campaign: CampaignRef,
+) {
+  const service = services(h);
+  const { facts, opportunity } = await researchFacts(h, f, service);
+  const configured = await configureCampaign(h, f, facts, campaign);
   return {
     ...f,
     ...facts,
@@ -229,6 +253,17 @@ async function seed(h: ResearchFixture) {
     campaignVersion: configured.version,
     ...service,
   };
+}
+async function seed(h: ResearchFixture) {
+  const f = await h.ownerFixture({ includePlanning: true });
+  const campaign = await authorized(h, f.owner, (tx, c) =>
+    planning(tx, c).createCampaign({
+      workspaceId: f.workspaceId,
+      actorId: f.actor.userId,
+      idempotencyKey: randomUUID(),
+    }),
+  );
+  return seedCampaign(h, f, campaign);
 }
 type Fixture = Awaited<ReturnType<typeof seed>>;
 async function link(
@@ -316,6 +351,248 @@ async function approve(
       }),
     true,
   );
+}
+
+function boundedWait<T>(promise: Promise<T>, label: string) {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`bounded_gate_${label}`)),
+        2500,
+      );
+      timer.unref();
+    }),
+  ]);
+}
+type SameTxObservation = {
+  linked: Awaited<ReturnType<typeof link>>;
+  read: Awaited<ReturnType<Fixture["research"]["read"]>>;
+  sources: { evidence_id: string; revision: number }[];
+};
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+/** INT-BIND-05: the citations a Planning use retains are the insight's sources. */
+async function retainedSources(
+  h: ResearchFixture,
+  f: Fixture,
+  useVersion: number,
+) {
+  const retained =
+    await h.client`SELECT evidence_id,revision FROM planning_campaign_research_use_sources WHERE workspace_id=${f.workspaceId} AND campaign_id=${f.campaign} AND use_version=${useVersion} ORDER BY evidence_id,revision`;
+  const insight =
+    await h.client`SELECT evidence_id,revision FROM intelligence_insight_sources WHERE workspace_id=${f.workspaceId} AND insight_id=${f.insight} ORDER BY evidence_id,revision`;
+  expect([...retained]).toEqual([...insight]);
+  expect([...retained]).toEqual([{ evidence_id: f.evidence, revision: 1 }]);
+}
+/** INT-BIND-01..05 against real rows, prefixes and guards in the fixture schema. */
+async function bindingRace(
+  h: ResearchFixture,
+  f: Fixture,
+  mode: "fresh" | "upgraded",
+) {
+  // INT-BIND-01/03: the campaign mutation and its binding share one AppTx, the
+  // same-AppTx read observes them, and aborting persists none of them.
+  const key = randomUUID();
+  let sameTx: SameTxObservation | undefined;
+  await expect(
+    authorized(h, f.owner, async (tx, c) => {
+      const linked = await f.research.change(tx, c, {
+        campaignId: f.campaign,
+        expectedCampaignVersion: f.campaignVersion,
+        idempotencyKey: key,
+        opportunityId: f.opportunity.id,
+        expectedOpportunityVersion: f.opportunity.version,
+      });
+      if (!linked.use) throw new Error("missing_same_tx_use");
+      const read = await f.research.read(tx, c, f.campaign);
+      const sources = rowsFromExecution<{
+        evidence_id: string;
+        revision: number;
+      }>(
+        await tx.execute(
+          sql`SELECT evidence_id,revision FROM planning_campaign_research_use_sources WHERE workspace_id=${f.workspaceId}::uuid AND campaign_id=${f.campaign}::uuid AND use_version=${linked.use.version} ORDER BY evidence_id,revision`,
+        ),
+      );
+      sameTx = { linked, read, sources };
+      throw new Error(`owned_binding_rollback_${mode}`);
+    }),
+  ).rejects.toThrow(`owned_binding_rollback_${mode}`);
+  if (!sameTx) throw new Error("missing_same_tx_observation");
+  expect(sameTx.linked.use).toMatchObject({
+    version: 1,
+    state: "current",
+    available: true,
+  });
+  expect(sameTx.linked.researchEpoch).toBe(1);
+  expect(sameTx.read.use).toMatchObject({
+    version: 1,
+    state: "current",
+    available: true,
+  });
+  expect(sameTx.read.researchEpoch).toBe(1);
+  expect(sameTx.sources).toEqual([{ evidence_id: f.evidence, revision: 1 }]);
+  const [rolledBack] =
+    await h.client`SELECT (SELECT count(*)::int FROM planning_campaign_research_uses u WHERE u.workspace_id=${f.workspaceId} AND u.campaign_id=${f.campaign}) AS uses,(SELECT count(*)::int FROM planning_campaign_research_use_sources s WHERE s.workspace_id=${f.workspaceId} AND s.campaign_id=${f.campaign}) AS sources,(SELECT research_epoch FROM planning_campaigns c WHERE c.workspace_id=${f.workspaceId} AND c.id=${f.campaign}) AS epoch,(SELECT count(*)::int FROM planning_idempotency WHERE workspace_id=${f.workspaceId} AND operation='campaign.research.change' AND key=${key}) AS receipts`;
+  expect(rolledBack).toEqual({ uses: 0, sources: 0, epoch: 0, receipts: 0 });
+
+  // INT-BIND-04: the same key retries after the rollback and replays exactly,
+  // without allocating a second epoch or a second use.
+  const committed = await link(h, f, key);
+  expect(committed.use).toMatchObject({
+    version: 1,
+    state: "current",
+    available: true,
+  });
+  expect(committed.researchEpoch).toBe(1);
+  expect(await link(h, f, key)).toEqual(committed);
+  await retainedSources(h, f, 1);
+
+  // INT-BIND-02: an invalidation writer cannot interleave with a same-AppTx
+  // read; it waits on the shared prefix and only applies once that read commits.
+  const gate = Promise.withResolvers<void>(),
+    entered = Promise.withResolvers<number>(),
+    writerPid = Promise.withResolvers<number>();
+  const readerWork = async (tx: AppTx) => {
+    const c = await requireWorkspaceInTransaction(
+      tx,
+      f.actor as Actor,
+      f.workspaceId,
+      "owner",
+    );
+    const read = await f.research.read(tx, c, f.campaign);
+    expect(read.use).toMatchObject({
+      version: 1,
+      state: "current",
+      available: true,
+    });
+    return read;
+  };
+  const correctionWork = async (tx: AppTx) => {
+    await requireWorkspaceInTransaction(
+      tx,
+      f.actor as Actor,
+      f.workspaceId,
+      "owner",
+    );
+    await h.repo.correctManualEvidence(
+      executor(tx),
+      f.workspaceId,
+      f.evidence,
+      1,
+      { excerpt: `Corrected during the ${mode} binding race` },
+    );
+    return true;
+  };
+  const run = (work: (tx: AppTx) => Promise<unknown>, held: boolean) =>
+    h.db.transaction(async (tx) => {
+      const [pid] = rowsFromExecution<{ pid: number }>(
+        await tx.execute(sql`SELECT pg_backend_pid() AS pid`),
+      );
+      if (!held) writerPid.resolve(Number(pid.pid));
+      const result = await work(tx);
+      if (held) {
+        entered.resolve(Number(pid.pid));
+        await boundedWait(gate.promise, "release");
+      }
+      return result;
+    });
+  const reader = run(readerWork, true).then(
+    (value) => ({ ok: true as const, value }),
+    (error) => ({ ok: false as const, error }),
+  );
+  let writer: Promise<Settled<unknown>> | undefined;
+  try {
+    const readerPid = await boundedWait(entered.promise, "reader_entered");
+    writer = run(correctionWork, false).then(
+      (value) => ({ ok: true as const, value }),
+      (error) => ({ ok: false as const, error }),
+    );
+    const blockedPid = await boundedWait(writerPid.promise, "writer_pid");
+    let blocked = false;
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const [row] =
+        await h.client`SELECT ${readerPid}::int=ANY(pg_blocking_pids(${blockedPid}::int)) AS blocked`;
+      if (row.blocked) {
+        blocked = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(blocked).toBe(true);
+    gate.resolve();
+    expect((await reader).ok).toBe(true);
+    expect((await writer).ok).toBe(true);
+  } finally {
+    gate.resolve();
+    await reader;
+    if (writer) await writer;
+  }
+
+  // The real delivery stales the retained use once and retains its citations.
+  const eventIds = await drain(h, f.workspaceId);
+  expect(eventIds.length).toBeGreaterThan(0);
+  await retainedSources(h, f, 1);
+  const [use] =
+    await h.client`SELECT version,state,is_current,source_generation,invalidated_generation FROM planning_campaign_research_uses WHERE workspace_id=${f.workspaceId} AND campaign_id=${f.campaign}`;
+  expect(use).toMatchObject({ version: 1, state: "stale", is_current: true });
+  expect(Number(use.invalidated_generation)).toBeGreaterThanOrEqual(
+    Number(use.source_generation),
+  );
+  const [correction] =
+    await h.client`SELECT r.checked_count,r.stale_count,r.revoked_count,o.acknowledged_at FROM planning_intelligence_invalidation_receipts r JOIN intelligence_invalidation_outbox o ON o.workspace_id=r.workspace_id AND o.id=r.event_id WHERE r.workspace_id=${f.workspaceId} AND o.evidence_id=${f.evidence} AND o.event_type='corrected'`;
+  expect(correction).toMatchObject({
+    checked_count: 1,
+    stale_count: 1,
+    revoked_count: 0,
+  });
+  expect(correction.acknowledged_at).not.toBeNull();
+  for (const eventId of eventIds) {
+    expect(
+      await h.db.transaction((tx) =>
+        deliverPlanningInvalidation(tx, h.cap, {
+          workspaceId: f.workspaceId,
+          eventId,
+        }),
+      ),
+    ).toBe(false);
+    const [again] =
+      await h.client`SELECT count(*)::int AS n FROM planning_intelligence_invalidation_receipts WHERE workspace_id=${f.workspaceId} AND event_id=${eventId}`;
+    expect(again.n).toBe(1);
+  }
+  const stale = await authorized(h, f.owner, (tx, c) =>
+    f.research.read(tx, c, f.campaign),
+  );
+  expect(stale.use).toMatchObject({
+    version: 1,
+    state: "stale",
+    available: false,
+  });
+
+  // Failure case: corrected evidence cannot be rebound to the same campaign.
+  const [current] =
+    await h.client`SELECT version,research_epoch FROM planning_campaigns WHERE workspace_id=${f.workspaceId} AND id=${f.campaign}`;
+  expect(Number(current.research_epoch)).toBe(1);
+  await expect(
+    authorized(h, f.owner, (tx, c) =>
+      f.research.change(tx, c, {
+        campaignId: f.campaign,
+        expectedCampaignVersion: Number(current.version),
+        idempotencyKey: randomUUID(),
+        opportunityId: f.opportunity.id,
+        expectedOpportunityVersion: f.opportunity.version,
+      }),
+    ),
+  ).rejects.toMatchObject({
+    code: "conflict",
+    message: "opportunity_not_current",
+  });
+  const [afterFailure] =
+    await h.client`SELECT version,research_epoch FROM planning_campaigns WHERE workspace_id=${f.workspaceId} AND id=${f.campaign}`;
+  expect(afterFailure).toEqual(current);
+  const [uses] =
+    await h.client`SELECT count(*)::int AS n FROM planning_campaign_research_uses WHERE workspace_id=${f.workspaceId} AND campaign_id=${f.campaign}`;
+  expect(uses.n).toBe(1);
 }
 
 native("manual research to actual Planning and Publishing adapters", () => {
@@ -994,6 +1271,66 @@ native("manual research to actual Planning and Publishing adapters", () => {
       ).use?.available,
     ).toBe(false);
   });
+});
+
+native("Intelligence to Planning binding races", () => {
+  let h: ResearchFixture,
+    upgraded: { owner: OwnerFixture; campaign: CampaignRef };
+  beforeAll(async () => {
+    if (!url) throw new Error("explicit database URL required");
+    // Prefix 30 stops before 0044, so the campaign below is a real pre-binding
+    // row that only the migration can introduce to the research schema.
+    h = await openResearchFixture(url, 30);
+    vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "native-planning");
+    vi.stubEnv(
+      "PUBLISHING_KEYRING_KEYS",
+      JSON.stringify({
+        "native-planning": Buffer.alloc(32, 7).toString("base64"),
+      }),
+    );
+    vi.stubEnv("GOOGLE_CLIENT_ID", "controlled-no-provider");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "controlled-no-provider");
+    vi.stubEnv("APP_ORIGIN", "http://127.0.0.1:1");
+    // Eager unused Billing composition creates a lazy client; never point it at a real database.
+    vi.stubEnv("DATABASE_URL", "postgresql://unused@127.0.0.1:1/unused");
+    ({ listPlanningOrganicAccountsInTransaction } = await import(
+      "@/modules/publishing/composition"
+    ));
+    ({ createPlanningSchedulingCampaignResolver } = await import(
+      "@/modules/publishing/scheduling-composition"
+    ));
+    const owner = await h.ownerFixture({ includePlanning: true });
+    const campaign = await authorized(h, owner.owner, (tx, c) =>
+      planning(tx, c).createCampaign({
+        workspaceId: owner.workspaceId,
+        actorId: owner.actor.userId,
+        idempotencyKey: randomUUID(),
+      }),
+    );
+    expect(campaign.version).toBe(1);
+    await h.upgrade(31);
+    const [row] =
+      await h.client`SELECT research_epoch FROM planning_campaigns WHERE workspace_id=${owner.workspaceId} AND id=${campaign.id}`;
+    expect(row.research_epoch).toBe(0);
+    upgraded = {
+      owner,
+      campaign: { id: campaign.id, version: campaign.version },
+    };
+  }, 180000);
+  afterAll(async () => {
+    await (await import("@/lib/db")).closeDb();
+    if (h) await h.close();
+  });
+  it("holds INT-BIND-01..05 for a campaign that predates the research binding schema", async () => {
+    await bindingRace(
+      h,
+      await seedCampaign(h, upgraded.owner, upgraded.campaign),
+      "upgraded",
+    );
+  }, 60000);
+  it("holds INT-BIND-01..05 for a campaign born with the research binding schema", async () => {
+    await bindingRace(h, await seed(h), "fresh");
+  }, 60000);
 });
 
 native("actual legacy Planning event upgrade", () => {

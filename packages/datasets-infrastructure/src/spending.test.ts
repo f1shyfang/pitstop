@@ -61,7 +61,7 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
       transaction: (fn) => pg.transaction((tx) => fn(adapt(tx))),
     });
     db = adapt(pg);
-  });
+  }, 30_000);
   beforeEach(async () => {
     vi.restoreAllMocks();
     await db.query(

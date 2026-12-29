@@ -22,17 +22,24 @@ const original = (ms = 150) => ({
   requiredDisclosures: ["synthetic_media"],
   budget: { deadlineAtMs: Date.now() + ms },
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 it("wall rollback between actual GETs cannot renew the one original physical150ms budget", async () => {
-  const input = original(),
-    realNow = Date.now.bind(Date);
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const tick = Date.now.bind(Date);
+  const start = tick();
+  vi.spyOn(performance, "now").mockImplementation(() => tick() - start);
+  const input = original();
   let calls = 0,
     aborted = false;
   const reader = createInstagramEvidenceReader(async (_url, init) => {
     calls++;
     if (calls === 1) {
-      vi.spyOn(Date, "now").mockImplementation(() => realNow() - 1000);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      vi.spyOn(Date, "now").mockImplementation(() => tick() - 1000);
       return Response.json(identity());
     }
     return new Promise<Response>((resolve, reject) => {
@@ -51,12 +58,17 @@ it("wall rollback between actual GETs cannot renew the one original physical150m
       );
     });
   });
-  const started = performance.now(),
-    result = await reader.readPublic(input),
-    elapsed = performance.now() - started;
-  expect(result).toMatchObject({ kind: "unknown", public: false });
-  expect(elapsed).toBeLessThan(210);
+  const pending = reader.readPublic(input);
+  await vi.advanceTimersByTimeAsync(149);
+  expect(calls).toBe(2);
+  expect(aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
   expect(aborted).toBe(true);
+  await expect(pending).resolves.toMatchObject({
+    kind: "unknown",
+    public: false,
+    reason: "budget_exhausted",
+  });
   expect(calls).toBe(2);
 });
 it("terminal JSON parsing cannot return public after physical expiry while wall time is rolled back", async () => {

@@ -29,6 +29,11 @@ case ${1:-} in
 esac
 if (( $# > 1 )); then usage >&2; exit 2; fi
 
+# Buildx opens the CA from the worker snapshot, which has a different parent.
+if [[ -n ${CODEX_PROXY_CERT:-} && $CODEX_PROXY_CERT != /* ]]; then
+  CODEX_PROXY_CERT="$PWD/$CODEX_PROXY_CERT"
+fi
+
 # Include uncommitted work but keep dotenv files, generated output and local
 # dependencies out of the test tree. The clone supplies Git metadata for tests.
 scratch=$(mktemp -d)
@@ -118,7 +123,15 @@ for group in install "${checks[@]}"; do
   pids=()
   for job in "${jobs[@]}"; do
     mkdir "$scratch/$job"
-    "${clean[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
+    job_env=()
+    if [[ $job == worker ]]; then
+      # Buildx needs the configured proxy to resolve the base image before any RUN step.
+      for proxy_var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+        if [[ -v $proxy_var ]]; then job_env+=("$proxy_var=${!proxy_var}"); fi
+      done
+      if [[ -n ${CODEX_PROXY_CERT:-} ]]; then job_env+=("CODEX_PROXY_CERT=$CODEX_PROXY_CERT"); fi
+    fi
+    "${clean[@]}" "${job_env[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
       > "$scratch/$job/log" 2>&1 &
     pids+=("$!")
   done

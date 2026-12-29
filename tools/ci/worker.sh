@@ -9,5 +9,9 @@ output=type=cacheonly
 if [[ ${1:-} == --github-output ]]; then
   printf 'file=%s\nplatform=%s\noutput=%s\n' "$file" "$platform" "$output" >> "$GITHUB_OUTPUT"
 else
-  docker buildx build --file "$file" --platform "$platform" --output "$output" --provenance=false .
+  secrets=()
+  if [[ -n ${CODEX_PROXY_CERT:-} ]]; then
+    secrets+=(--secret "id=proxy_ca,src=$CODEX_PROXY_CERT")
+  fi
+  docker buildx build --file "$file" --platform "$platform" --output "$output" --provenance=false "${secrets[@]}" .
 fi

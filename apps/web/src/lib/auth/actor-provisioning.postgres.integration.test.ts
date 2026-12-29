@@ -2,12 +2,15 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import dns from "node:dns";
 import {
+  closeSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  readSync,
   realpathSync,
   rmSync,
   statSync,
@@ -763,6 +766,60 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     }
   });
 
+  it("checks Corepack's native pnpm against the package, path, version and byte pins", async () => {
+    const root = mkdtempSync(join(tmpdir(), "identity-corepack-"));
+    try {
+      const version = "12.14.0";
+      const directory = join(root, "v1", "pnpm", version);
+      mkdirSync(directory, { recursive: true });
+      const binary =
+        process.platform === "win32" ? "pnpm-native.exe" : "pnpm-native";
+      const path = join(directory, binary);
+      const manifest = {
+        name: "pnpm",
+        version,
+        bin: { pnpm: "pnpm" },
+        optionalDependencies: {
+          [`@pnpm/exe.${process.platform}-${process.arch}`]: version,
+        },
+      };
+      writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
+      writeFileSync(path, "pinned bytes");
+      const tool = {
+        path,
+        realPath: realpathSync(path),
+        version,
+        sha256: fixtureSha256(readFileSync(path)),
+      };
+      await verifyPnpmTool(tool);
+      expect(matchesPnpmPackageLayout(join(root, binary), manifest)).toBe(
+        false,
+      );
+      expect(
+        matchesPnpmPackageLayout(path, { ...manifest, name: "other" }),
+      ).toBe(false);
+      expect(
+        matchesPnpmPackageLayout(path, { ...manifest, version: "0.0.0" }),
+      ).toBe(false);
+      expect(
+        matchesPnpmPackageLayout(path, {
+          ...manifest,
+          optionalDependencies: {},
+        }),
+      ).toBe(false);
+      await expect(
+        verifyPnpmTool({ ...tool, version: "0.0.0" }),
+      ).rejects.toThrow(/root tool authority/);
+      await expect(verifyPnpmTool({ ...tool, realPath: root })).rejects.toThrow(
+        /root tool authority/,
+      );
+      writeFileSync(path, "replacement bytes");
+      await expect(verifyPnpmTool(tool)).rejects.toThrow(/root tool authority/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("pins the actual bytes of every canonical identity migration", async () => {
     for (const migration of MIGRATIONS) {
       const bytes = await readFile(
@@ -800,6 +857,31 @@ const pure = describe("actor provisioning fixture authority guards", () => {
         sha256: expected.digest("hex"),
         files: records.length,
       });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads fresh bytes through deep directory aliases without replaying the symlink chain", () => {
+    const root = mkdtempSync(join(tmpdir(), "identity-deep-tree-"));
+    try {
+      const dirs = Array.from({ length: 48 }, (_, i) =>
+        join(root, String(i).padStart(2, "0")),
+      );
+      for (const dir of dirs) mkdirSync(dir);
+      for (const [i, dir] of dirs.entries())
+        symlinkSync(dirs[(i + 1) % dirs.length], join(dir, "next"), "dir");
+      const file = join(dirs[dirs.length - 1], "payload");
+      const bytes = Buffer.alloc(2 * 1024 * 1024 + 1, 1);
+      writeFileSync(file, bytes);
+      expect(fileHasher(() => {})(file, bytes.length)).toBe(
+        fixtureSha256(bytes),
+      );
+      const before = hashTree(root, Date.now() + 5_000);
+      expect(before.files).toBe(dirs.length + 2);
+      bytes[bytes.length - 1] = 2;
+      writeFileSync(file, bytes);
+      expect(hashTree(root, Date.now() + 5_000).sha256).not.toBe(before.sha256);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1069,6 +1151,8 @@ function assertServerIdentity(
 type PnpmPackageManifest = {
   name?: string;
   version?: string;
+  bin?: { pnpm?: string };
+  optionalDependencies?: Record<string, string>;
   os?: string[];
   cpu?: string[];
   libc?: string[];
@@ -1080,12 +1164,26 @@ function matchesPnpmPackageLayout(
   manifest: PnpmPackageManifest,
 ): boolean {
   const normalized = executablePath.replaceAll("\\", "/");
-  if (manifest.name === "pnpm")
+  if (manifest.name === "pnpm") {
+    // Corepack runs bin/pnpm.mjs, which places the native executable next
+    // to the wrapper manifest in the versioned cache. Pin that executable.
+    const binary =
+      process.platform === "win32" ? "pnpm-native.exe" : "pnpm-native";
+    const target = `@pnpm/exe.${process.platform}-${process.arch}`;
+    const version = manifest.version;
+    if (version && normalized.endsWith(`/v1/pnpm/${version}/${binary}`))
+      return (
+        manifest.bin?.pnpm === "pnpm" &&
+        (manifest.optionalDependencies?.[target] === version ||
+          (process.platform === "linux" &&
+            manifest.optionalDependencies?.[`${target}-musl`] === version))
+      );
     return (
       normalized.endsWith("/pnpm/bin/pnpm.cjs") ||
       normalized.endsWith("/pnpm/pnpm") ||
       normalized.endsWith("/pnpm/pnpm.exe")
     );
+  }
   if (
     process.platform === "linux" &&
     (manifest.libc?.length !== 1 ||
@@ -1244,6 +1342,41 @@ function installLocalOnlyNetworkGuards(): NetworkGuards {
   };
 }
 
+// Read every byte on each scan. A single reusable buffer keeps large tracked
+// media and dependency binaries from displacing the rest of the working set.
+function fileHasher(checkDeadline: () => void) {
+  const chunk = Buffer.allocUnsafe(1024 * 1024);
+  return (path: string, size: number): string => {
+    checkDeadline();
+    if (size <= chunk.length) {
+      const bytes = readFileSync(path);
+      checkDeadline();
+      if (bytes.length !== size)
+        throw new Error("File size changed during pin verification.");
+      return fixtureSha256(bytes);
+    }
+    const hash = createHash("sha256");
+    const fd = openSync(path, "r");
+    try {
+      let total = 0;
+      while (true) {
+        checkDeadline();
+        const count = readSync(fd, chunk, 0, chunk.length, null);
+        checkDeadline();
+        if (!count) break;
+        total += count;
+        if (total > size) break;
+        hash.update(chunk.subarray(0, count));
+      }
+      if (total !== size)
+        throw new Error("File size changed during pin verification.");
+      return hash.digest("hex");
+    } finally {
+      closeSync(fd);
+    }
+  };
+}
+
 function hashTree(
   root: string,
   deadline = preflightDeadline,
@@ -1278,26 +1411,22 @@ function hashTree(
       );
     checkDeadline();
   };
+  const hashFile = fileHasher(checkDeadline);
   function readFileDigest(resolved: string, fileSize: number): string {
     if (fileSize > maxFileBytes)
       throw new Error(
         "HOLD: dependency closure contains a file above the bounded size cap.",
       );
-    const bytes = boundedSync(() => readFileSync(resolved));
-    return fixtureSha256(bytes);
+    return hashFile(resolved, fileSize);
   }
   function walk(current: string, relative: string): void {
     checkDeadline();
     const info = boundedSync(() => lstatSync(current));
-    const resolved =
-      info.isSymbolicLink() || info.isDirectory()
-        ? boundedSync(() => realpathSync(current))
-        : current;
-    let targetInfo = info;
     if (info.isSymbolicLink()) {
+      const resolved = boundedSync(() => realpathSync(current));
       const target = boundedSync(() => readlinkSync(current));
       record(relative, fixtureSha256(Buffer.from(`symlink\0${target}`)));
-      targetInfo = boundedSync(() => statSync(resolved));
+      const targetInfo = boundedSync(() => statSync(resolved));
       if (targetInfo.isFile()) {
         record(
           `${relative}/@target`,
@@ -1309,34 +1438,32 @@ function hashTree(
         throw new Error(
           "Dependency symlink target is not a file or directory.",
         );
-    }
-    if (targetInfo.isDirectory()) {
-      walkDirectory(current, relative, resolved);
+      walkDirectory(resolved, relative);
       return;
     }
-    if (!targetInfo.isFile())
+    if (info.isDirectory()) {
+      walkDirectory(current, relative);
+      return;
+    }
+    if (!info.isFile())
       throw new Error(
         "Dependency closure contains a non-file, non-directory entry.",
       );
-    record(relative, readFileDigest(resolved, targetInfo.size));
+    record(relative, readFileDigest(current, info.size));
   }
-  function walkDirectory(
-    current: string,
-    relative: string,
-    resolved: string,
-  ): void {
+  // The root and each symlink target are canonical. Descend from that
+  // physical path, keeping the first logical alias only for digest records.
+  function walkDirectory(resolved: string, relative: string): void {
     if (visited.has(resolved)) return;
     visited.add(resolved);
-    const children = boundedSync(() =>
-      readdirSync(current, { withFileTypes: true }),
-    );
+    const children = boundedSync(() => readdirSync(resolved));
     if (entries.length + children.length > maxRecords)
       throw new Error(
         "HOLD: installed dependency closure exceeded the bounded record cap.",
       );
-    children.sort((a, b) => a.name.localeCompare(b.name));
+    children.sort((a, b) => a.localeCompare(b));
     for (const child of children)
-      walk(join(current, child.name), join(relative, child.name));
+      walk(join(resolved, child), join(relative, child));
   }
   record("@root", fixtureSha256(Buffer.from(rootPath)));
   if (rootLink) record("@root-link", fixtureSha256(Buffer.from(rootLink)));
@@ -1358,20 +1485,22 @@ function trackedRepositoryHash(repositoryRoot: string): string {
     .filter(Boolean)
     .sort();
   const hash = createHash("sha256");
+  const checkDeadline = () => {
+    if (Date.now() >= preflightDeadline)
+      throw new Error(
+        "HOLD: tracked source closure scan exceeded the bounded preflight.",
+      );
+  };
+  const hashFile = fileHasher(checkDeadline);
   for (const relative of tracked) {
-    if (Date.now() >= preflightDeadline)
-      throw new Error(
-        "HOLD: tracked source closure scan exceeded the bounded preflight.",
-      );
+    checkDeadline();
     const path = join(repositoryRoot, relative);
-    const bytes = lstatSync(path).isSymbolicLink()
-      ? Buffer.from(readlinkSync(path))
-      : readFileSync(path);
-    if (Date.now() >= preflightDeadline)
-      throw new Error(
-        "HOLD: tracked source closure scan exceeded the bounded preflight.",
-      );
-    hash.update(`${relative}\0${fixtureSha256(bytes)}\n`);
+    const info = lstatSync(path);
+    const digest = info.isSymbolicLink()
+      ? fixtureSha256(Buffer.from(readlinkSync(path)))
+      : hashFile(path, info.size);
+    checkDeadline();
+    hash.update(`${relative}\0${digest}\n`);
   }
   return hash.digest("hex");
 }
@@ -1440,7 +1569,14 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
     fixtureSha256(await readFile(actualNodePath)) !== nodeTool.sha256
   )
     throw new Error("Node executable does not match root tool authority.");
-  const pnpmTool = authority.pins.tools.pnpm;
+  await verifyPnpmTool(authority.pins.tools.pnpm);
+  profileStage("tools", toolsStarted);
+  return repositoryRoot;
+}
+
+async function verifyPnpmTool(
+  pnpmTool: NativeAuthority["pins"]["tools"]["pnpm"],
+): Promise<void> {
   const actualPnpmPath = await realpath(pnpmTool.path);
   const pnpmPackage = JSON.parse(
     await readFile(pnpmPackageManifestPath(actualPnpmPath), "utf8"),
@@ -1452,8 +1588,6 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
     fixtureSha256(await readFile(actualPnpmPath)) !== pnpmTool.sha256
   )
     throw new Error("pnpm executable does not match root tool authority.");
-  profileStage("tools", toolsStarted);
-  return repositoryRoot;
 }
 
 const native = describe.skipIf(envAuthority.kind === "absent")(

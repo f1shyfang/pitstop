@@ -175,8 +175,6 @@ function StudioBuilderForm({
     slug,
     modeKey,
   ]);
-  const operation =
-    modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
   const [title, setTitle] = useState(`${format.name} draft`);
   const [prompt, setPrompt] = useState("");
   const [language, setLanguage] = useState("workspace");
@@ -485,12 +483,30 @@ function StudioBuilderForm({
     };
   }, [api, job?.jobId, job?.id]);
 
-  const modelOptions = capability?.models ?? [];
-  const selectedModel = modelOptions.find(
+  const operation =
+    modeKey === "ai:image" || modeKey === "image" ? "image" : "video";
+  const selectedModel = capability?.models?.find(
     (model) => model.operation === operation,
   );
   const modelKey =
     selectedModel?.key ?? selectedModel?.id ?? selectedModel?.model ?? "";
+  const activeModel = capability?.available ? modelKey : "";
+  const previousModel = useRef("");
+  useEffect(() => {
+    const previous = previousModel.current;
+    previousModel.current = activeModel;
+    if (!previous || previous === activeModel) return;
+    // A refreshed capability can replace a renderer without changing the
+    // workspace or format. Reject late saves and quotes for the prior model.
+    inputRevision.current++;
+    setSelectedMedia([]);
+    setSelectedSets([]);
+    setSavedVariant(null);
+    setQuote(null);
+    setPriceLabel("");
+    setJobIdempotencyKey("");
+    setQuoteError("Renderer changed. Review your inputs and save again.");
+  }, [activeModel]);
   const supportsOption = (key: string) =>
     Boolean(capability?.options?.includes(key));
   const videoLanguage = Boolean(
@@ -613,7 +629,7 @@ function StudioBuilderForm({
       ),
     [mediaSets, modeKey, requiredMediaType, slug],
   );
-  const modeAvailable = Boolean(capability?.available && modelKey);
+  const modeAvailable = !capabilityLoading && Boolean(activeModel);
   const selectedSetSnapshots = selectedSets.flatMap((setId) => {
     const set = supportedSets.find((candidate) => candidate.id === setId);
     return set
@@ -1095,7 +1111,7 @@ function StudioBuilderForm({
   };
 
   const approveAndGenerate = async () => {
-    if (!quote || !priceLabel || !jobIdempotencyKey) return;
+    if (!modeAvailable || !quote || !priceLabel || !jobIdempotencyKey) return;
     setApproving(true);
     setQuoteError("");
     try {
@@ -1704,14 +1720,14 @@ function StudioBuilderForm({
                 ) : (
                   !modeAvailable && (
                     <div className="inline-notice">
-                      {slug === "wall-of-text"
-                        ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
-                        : capability?.reason ||
-                          "No configured provider model is available for this format and mode."}
+                      {capability?.reason ||
+                        (slug === "wall-of-text"
+                          ? "Wall of Text static image composition is unavailable. You can save an image draft; generation is not enabled."
+                          : "No configured provider model is available for this format and mode.")}
                     </div>
                   )
                 )}
-                {quote && (
+                {modeAvailable && quote && (
                   <div className="surface">
                     <strong>Server quote</strong>
                     <p>{priceLabel || "Price unavailable"}</p>
