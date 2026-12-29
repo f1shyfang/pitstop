@@ -30,6 +30,7 @@ it("loads the sandbox SDK for a pinned image and requires host authentication", 
   await expect(
     promisify(execFile)(process.execPath, [provisioner], {
       env: {
+        NODE_ENV: "test",
         CREATIVE_DECODER_BASE_IMAGE: `example.invalid/base@sha256:${"a".repeat(64)}`,
       },
       timeout: 10_000,
