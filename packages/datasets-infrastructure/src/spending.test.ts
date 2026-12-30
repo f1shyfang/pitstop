@@ -14,6 +14,7 @@ import { createDatasetIntelligence, createOpenAIIntelligence } from "./ai";
 import type { Database, Row } from "./db";
 import { MISTRAL_PRICING_POLICY } from "./pricing";
 import {
+  assertPricedEmbedding,
   ROUTING_RESERVE,
   reserveSpending,
   routingReserve,
@@ -358,4 +359,17 @@ describe("strict USD gate at the actual provider dispatch boundary", () => {
     ).rejects.toThrow();
     expect((await spendingUsage(db, workspace)).committedMicrousd).toBe(0);
   });
+});
+
+it("rejects unpriced import models before admission and allows a retained OpenAI index", () => {
+  expect(() =>
+    assertPricedEmbedding("openai", "text-embedding-3-large"),
+  ).toThrow(/verified pricing/);
+  expect(() => assertPricedEmbedding("openai", "mistral-embed")).toThrow();
+  expect(() =>
+    assertPricedEmbedding("mistral", "text-embedding-3-small"),
+  ).toThrow();
+  assertPricedEmbedding("mistral", "text-embedding-3-small", "fixture");
+  assertPricedEmbedding("mistral", "mistral-embed");
+  assertPricedEmbedding("openai", "text-embedding-3-small");
 });

@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { parseCorpus } from "@repo/datasets/corpus";
 import {
+  assertPricedEmbedding,
   connect,
   corpusId,
   corpusStats,
@@ -61,6 +62,7 @@ if (
   );
 if (!apiKey || !config.embeddingModel || !config.answerModel)
   throw new Error("Configure dataset embedding and answer models securely.");
+assertPricedEmbedding(config.provider, config.embeddingModel, config.openAiKey);
 const url =
   process.env.DATASET_TARGET_DATABASE_URL ??
   process.env.DATABASE_URL_UNPOOLED ??

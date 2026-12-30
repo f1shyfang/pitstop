@@ -3,6 +3,28 @@ import { DatasetError } from "@repo/datasets";
 import type { Database } from "./db";
 import { ensurePricing, type PricingProvider, pricingStatus } from "./pricing";
 
+const pricedEmbeddingModels = {
+  openai: "text-embedding-3-small",
+  mistral: "mistral-embed",
+} as const;
+
+export function assertPricedEmbedding(
+  provider: PricingProvider,
+  model: string,
+  openAiEmbeddingKey?: string,
+) {
+  const retainedIndex =
+    provider === "mistral" &&
+    openAiEmbeddingKey &&
+    model === pricedEmbeddingModels.openai;
+  if (!retainedIndex && model !== pricedEmbeddingModels[provider])
+    throw new DatasetError(
+      "UNSUPPORTED_EMBEDDING_MODEL",
+      400,
+      "Configure an embedding model with verified pricing before importing posts.",
+    );
+}
+
 export const DEFAULT_USD_LIMIT = 5_000_000;
 // USD millionths; reviewed 2026-11-04 against the official model/pricing pages.
 // Luna: long-context x2 input, x1.5 output, longest cache-write x2.5,
@@ -154,7 +176,7 @@ export function spendingFetch(
         reserve = mistralReserve(body.max_tokens);
       } else if (
         url.pathname === "/v1/embeddings" &&
-        body.model === "mistral-embed"
+        body.model === pricedEmbeddingModels.mistral
       ) {
         if (
           !Array.isArray(body.input) ||
@@ -188,7 +210,7 @@ export function spendingFetch(
       );
     } else if (
       url.pathname === "/v1/embeddings" &&
-      body.model === "text-embedding-3-small"
+      body.model === pricedEmbeddingModels.openai
     ) {
       // Reserve the endpoint's maximum aggregate input, not a token estimate.
       inputRate = EMBEDDING_INPUT;

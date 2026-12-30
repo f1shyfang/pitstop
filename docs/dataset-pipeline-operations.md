@@ -58,7 +58,7 @@ Set `MISTRAL_API_KEY` in the ignored `apps/web/.env.local` and restart the app a
 
 With only a Mistral key, indexing and semantic search use [Mistral Embed](https://docs.mistral.ai/models/mistral-embed-23-12). If an OpenAI key and `DATASET_EMBEDDING_MODEL=text-embedding-3-small` are present, the existing OpenAI index stays active and embeddings still incur OpenAI usage. Keyword queries can use Mistral synthesis without embedding calls.
 
-To prepare a separate Mistral index for an existing JSONL corpus, preview one source using its dataset administrator ID, workspace ID and source ID from the import receipt. The command uses the direct database URL when available and otherwise uses `DATABASE_URL`.
+To prepare a separate Mistral index for an existing JSONL corpus or an uploaded recording, preview one source using its dataset administrator ID, workspace ID and source ID. Use the recording UUID for MP4 or QuickTime sources. The command embeds eligible approved revisions directly, without repeating video extraction or approval. The command uses the direct database URL when available and otherwise uses `DATABASE_URL`.
 
 ```sh
 DATASET_AI_PROVIDER=mistral DATASET_EMBEDDING_MODEL=mistral-embed \
@@ -66,7 +66,7 @@ DATASET_AI_PROVIDER=mistral DATASET_EMBEDDING_MODEL=mistral-embed \
   --actor user_ID --workspace WORKSPACE_UUID --source SOURCE_UUID
 ```
 
-Append `--admit` only with permission to send eligible posts and spend the workspace allowance. The command skips matching vectors and retains existing OpenAI vectors. Repeat for each source, confirm indexed and eligible counts match, then set `DATASET_EMBEDDING_MODEL=mistral-embed` in the app and worker environments and restart both. To switch back, restore the previous model and its credentials.
+Append `--admit` only with permission to send eligible posts and spend the workspace allowance. The command skips matching vectors and retains existing OpenAI vectors. Repeat for every recording and JSONL source, confirm indexed and eligible counts match, then set `DATASET_EMBEDDING_MODEL=mistral-embed` in the app and worker environments and restart both. To switch back, restore the previous model and its credentials.
 
 ## OpenAI API configuration
 
