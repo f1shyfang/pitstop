@@ -308,7 +308,8 @@ def execute(lane, deps, base, path, preamble):
         for _, receipt, _ in checks:
             receipt.unlink(missing_ok=True)
         policy.unlink(missing_ok=True)
-        check = shlex.join(["python3", str(Path(__file__).resolve()), str(path), "--check", name])
+        check = shlex.join(["python3", str(Path(__file__).resolve()), str(path),
+                            "--check", name, "--base", base])
         spec = {k: v for k, v in lane.items() if k != "task"}
         prompt = (f"{preamble}\n\nLane: {json.dumps(spec)}\nBase: {base}\n"
                   f"Final CI command: {check}\n\n{lane['task']}\n")
@@ -374,6 +375,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--check", metavar="LANE", help="run this worker's final pr.sh level")
+    parser.add_argument("--base", help="pinned origin/main commit to check against (requires --check)")
     args = parser.parse_args()
     with ExitStack() as stack:
         if not args.dry_run and not args.check:
@@ -386,7 +388,16 @@ def main():
 
 def dispatch(args):
     path = args.file.resolve()
-    base = git(ROOT, "rev-parse", "origin/main")
+    require(args.base is None or args.check, "--base requires --check")
+    if args.base is None:
+        base = git(ROOT, "rev-parse", "origin/main")
+    else:
+        require(re.fullmatch(r"[0-9a-f]{40}", args.base), "invalid pinned base")
+        try:
+            base = git(ROOT, "rev-parse", "--verify", f"{args.base}^{{commit}}")
+        except ValueError:
+            base = ""
+        require(base == args.base, "unknown pinned base")
     lanes, cap = load_lanes(path, base)
     preamble = PREAMBLE.read_text()
     if args.dry_run:
@@ -402,6 +413,9 @@ def dispatch(args):
         tree, folder = worktree(lane), STATE / args.check
         require(Path.cwd() == tree, "run the final check in the lane worktree")
         head = clean_head(tree)
+        if args.base is not None:
+            require(git(tree, "merge-base", base, head) == base,
+                    "lane head does not descend from the pinned base")
         for level, log, _ in final_checks(lane["ci"], folder):
             with capacity(level, cap, folder):
                 require(clean_head(tree) == head, "head changed between CI runs")

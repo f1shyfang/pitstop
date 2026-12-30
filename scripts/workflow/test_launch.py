@@ -340,3 +340,87 @@ if [[ -z ${UNPUSHED:-} ]]; then git push origin HEAD; fi
     def test_out_of_scope_commit_fails(self):
         self.assertIn("outside write boundary", self.invoke(success=False, TARGET="other.md"))
         self.assertEqual(self.report()["touched_files"], ["other.md"])
+
+    def test_worker_check_keeps_pinned_base_when_main_advances(self):
+        self.plan(self.lane, dict(self.lane, id="beta", branch="MichaelF/beta",
+                                  depends_on=["alpha"], migration_range=[65, 65]))
+        self.script(self.home / "gh", """
+[[ $1 == pr && $2 == list ]]
+while [[ $# -gt 0 ]]; do
+    if [[ $1 == --head ]]; then branch=$2; shift; fi
+    shift
+done
+if [[ -n ${NO_PR:-} ]]; then echo '[]'; exit; fi
+echo '[{"url":"https://github.com/f1shyfang/pitstop/pull/'"${PR_NUMBER:-123}"'","state":"OPEN",
+"baseRefName":"main","headRefName":"'"$branch"'","isCrossRepository":false,
+"headRefOid":"'"${PR_SHA:-$(git rev-parse HEAD)}"'"}]'
+""")
+        codex = self.home / "codex"
+        script = codex.read_text().replace(
+            "    command=$(sed",
+            "    touch ../coordinator/" + launch.MIGRATIONS + "0065_main.sql\n"
+            "    git -C ../coordinator add " + launch.MIGRATIONS + "0065_main.sql\n"
+            "    git -C ../coordinator commit --allow-empty -qm \"advance temporary main\"\n"
+            "    git -C ../coordinator push origin HEAD:main\n"
+            "    command=$(sed",
+        ).replace(
+            "    bash -c \"$command\"",
+            "    echo \"$command\" >> ../commands\n"
+            "    bash -c \"$command\"",
+        )
+        self.assertIn("advance temporary main", script)
+        self.assertIn("../commands", script)
+        codex.write_text(script)
+        base = git(self.root, "rev-parse", "origin/main")
+        output = self.invoke()
+        self.assertIn("alpha: verified", output)
+        self.assertIn("beta: verified", output)
+        # Main really advanced mid-run and took the migration beta reserved.
+        self.assertNotEqual(git(self.root, "rev-parse", "origin/main"), base)
+        self.assertIn("0065_main.sql", git(self.root, "ls-tree", "-r", "--name-only",
+                                           "origin/main", "--", launch.MIGRATIONS))
+        # Each worker check validated against the pinned base, not the moved main.
+        commands = (self.home / "commands").read_text().splitlines()
+        self.assertEqual(len(commands), 2)
+        self.assertEqual({c.split("--check ")[1].split()[0] for c in commands}, {"alpha", "beta"})
+        for command in commands:
+            self.assertIn(f"--base {base}", command)
+        for name in ("alpha", "beta"):
+            folder = self.home / "pitstop-state" / name
+            report = json.loads((folder / "report.json").read_text())
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(report["base"], base)
+            self.assertTrue((folder / "ci.log").exists())
+            self.assertNotIn("already reserved", (folder / "worker.log").read_text())
+
+    def test_check_base_flag_validation_and_standalone_fallback(self):
+        self.invoke()
+        base = self.report()["base"]
+
+        def check(*args, cwd=None):
+            return subprocess.run([sys.executable, self.workflow / "launch.py", self.config, *args],
+                                  cwd=cwd or self.tree, text=True, capture_output=True, env=self.env)
+
+        # A standalone check without --base still resolves the local origin/main.
+        result = check("--check", "alpha")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = check("--check", "alpha", "--base", base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for bad, message in (("not-a-sha", "invalid pinned base"), ("0" * 40, "unknown pinned base")):
+            with self.subTest(bad=bad):
+                result = check("--check", "alpha", "--base", bad)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stdout + result.stderr)
+        # A pinned base the lane head does not descend from fails before CI runs.
+        git(self.root, "commit", "--allow-empty", "-qm", "advance main")
+        git(self.root, "push", "origin", "HEAD:main")
+        advanced = git(self.root, "rev-parse", "origin/main")
+        receipt = (self.state / "ci.log").read_text()
+        result = check("--check", "alpha", "--base", advanced)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not descend from the pinned base", result.stdout + result.stderr)
+        self.assertEqual((self.state / "ci.log").read_text(), receipt)
+        # --base is rejected outside worker check mode.
+        result = check("--base", base, cwd=self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--base requires --check", result.stdout + result.stderr)
