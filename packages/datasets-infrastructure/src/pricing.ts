@@ -151,15 +151,101 @@ function verified(row: Row | undefined) {
     until > Date.now()
   );
 }
-const read = async (db: Database) =>
+
+export type PricingProvider = "openai" | "mistral";
+export const MISTRAL_PRICING_POLICY = "relay-mistral-small-2603-embed-2312-v1";
+const policyFor = (provider: PricingProvider) =>
+  provider === "mistral" ? MISTRAL_PRICING_POLICY : PRICING_POLICY;
+
+export const MISTRAL_SOURCES = {
+  small: "https://docs.mistral.ai/models/mistral-small-4-0-26-03.md",
+  embed: "https://docs.mistral.ai/models/mistral-embed-23-12.md",
+} as const;
+
+function verifyMistralPricing(
+  docs: Record<keyof typeof MISTRAL_SOURCES, string>,
+) {
+  const verify = (
+    text: string,
+    model: string,
+    context: string,
+    rates: number[],
+  ) => {
+    const lines = text.split("\n");
+    const ids = lines.filter((line) =>
+      line.startsWith("- **API model IDs:** "),
+    );
+    const limits = lines.filter((line) =>
+      line.startsWith("- **Context window:** "),
+    );
+    if (
+      ids.length !== 1 ||
+      !ids[0].includes(`\`${model}\``) ||
+      limits.length !== 1 ||
+      limits[0] !== `- **Context window:** ${context} tokens` ||
+      !lines.includes("- **Status:** GA")
+    )
+      throw invalid();
+    const pricing = section(text, "## Pricing\n", "## Features\n")
+      .trim()
+      .split("\n");
+    if (
+      pricing[0] !== "| Type | USD | EUR | Unit |" ||
+      pricing.length !== rates.length + 2
+    )
+      throw invalid();
+    rates.forEach((limit, i) => {
+      const row = pricing[i + 2].match(
+        /^\| (Input|Output) \| \$([0-9]+(?:\.[0-9]+)?) \| [0-9.]+€ \| \/M Tokens \|$/,
+      );
+      if (
+        !row ||
+        row[1] !== (i ? "Output" : "Input") ||
+        Number(row[2]) <= 0 ||
+        Number(row[2]) > limit
+      )
+        throw invalid();
+    });
+  };
+  verify(docs.small, "mistral-small-2603", "256K", [0.15, 0.6]);
+  verify(docs.embed, "mistral-embed", "8K", [0.1]);
+  return {
+    small: { url: MISTRAL_SOURCES.small, sha256: digest(docs.small) },
+    embed: { url: MISTRAL_SOURCES.embed, sha256: digest(docs.embed) },
+  };
+}
+
+async function loadDocuments<K extends string>(
+  sources: Record<K, string>,
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+) {
+  const keys = Object.keys(sources) as K[];
+  const results = await Promise.allSettled(
+    keys.map((key) => readDocument(sources[key], fetcher, signal)),
+  );
+  if (results.some((result) => result.status === "rejected"))
+    throw new Error("pricing_fetch_failed");
+  return Object.fromEntries(
+    results.map((result, index) => [
+      keys[index],
+      result.status === "fulfilled" ? result.value : "",
+    ]),
+  ) as Record<K, string>;
+}
+
+const read = async (db: Database, provider: PricingProvider) =>
   (
     await db.query("SELECT * FROM dataset_pricing_validation WHERE policy=$1", [
-      PRICING_POLICY,
+      policyFor(provider),
     ])
   )[0];
 
-export async function pricingStatus(db: Database) {
-  const row = await read(db);
+export async function pricingStatus(
+  db: Database,
+  provider: PricingProvider = "openai",
+) {
+  const row = await read(db, provider);
   return {
     status: verified(row)
       ? ("verified" as const)
@@ -183,36 +269,32 @@ export async function pricingStatus(db: Database) {
 export async function refreshPricing(
   db: Database,
   fetcher: typeof fetch = fetch,
+  provider: PricingProvider = "openai",
 ) {
   await db.query(
     "INSERT INTO dataset_pricing_validation(policy) VALUES($1) ON CONFLICT DO NOTHING",
-    [PRICING_POLICY],
+    [policyFor(provider)],
   );
   const token = randomUUID();
   const [lease] = await db.query(
     "UPDATE dataset_pricing_validation SET lease_token=$2,lease_until=now()+interval '90 seconds' WHERE policy=$1 AND (next_attempt_at IS NULL OR next_attempt_at<=now()) AND (lease_until IS NULL OR lease_until<=now()) RETURNING policy",
-    [PRICING_POLICY, token],
+    [policyFor(provider), token],
   );
-  if (!lease) return pricingStatus(db);
+  if (!lease) return pricingStatus(db, provider);
   try {
     const signal = AbortSignal.timeout(12000);
-    const keys = Object.keys(PRICING_SOURCES) as Array<keyof Documents>;
-    const results = await Promise.allSettled(
-      keys.map((key) => readDocument(PRICING_SOURCES[key], fetcher, signal)),
-    );
-    if (results.some((result) => result.status === "rejected"))
-      throw new Error("pricing_fetch_failed");
-    const docs = Object.fromEntries(
-      results.map((result, index) => [
-        keys[index],
-        result.status === "fulfilled" ? result.value : "",
-      ]),
-    ) as Documents;
-    const evidence = verifyPricingDocuments(docs);
+    const evidence =
+      provider === "mistral"
+        ? verifyMistralPricing(
+            await loadDocuments(MISTRAL_SOURCES, fetcher, signal),
+          )
+        : verifyPricingDocuments(
+            await loadDocuments(PRICING_SOURCES, fetcher, signal),
+          );
     const fingerprint = digest(JSON.stringify(evidence));
     await db.query(
       "UPDATE dataset_pricing_validation SET status='verified',checked_at=now(),valid_until=now()+interval '72 hours',next_attempt_at=now()+interval '24 hours',last_error=NULL,fingerprint=$3,evidence=$4::jsonb,lease_token=NULL,lease_until=NULL WHERE policy=$1 AND lease_token=$2",
-      [PRICING_POLICY, token, fingerprint, JSON.stringify(evidence)],
+      [policyFor(provider), token, fingerprint, JSON.stringify(evidence)],
     );
   } catch (error) {
     const changed =
@@ -220,22 +302,25 @@ export async function refreshPricing(
     await db.query(
       "UPDATE dataset_pricing_validation SET status=$3,valid_until=CASE WHEN $3='review_required' THEN NULL ELSE valid_until END,last_error=$4,next_attempt_at=now()+interval '1 hour',lease_token=NULL,lease_until=NULL WHERE policy=$1 AND lease_token=$2",
       [
-        PRICING_POLICY,
+        policyFor(provider),
         token,
         changed ? "review_required" : "unavailable",
         changed ? "pricing_terms_changed" : "pricing_fetch_failed",
       ],
     );
   }
-  return pricingStatus(db);
+  return pricingStatus(db, provider);
 }
 
-export async function ensurePricing(db: Database) {
-  const row = await read(db);
+export async function ensurePricing(
+  db: Database,
+  provider: PricingProvider = "openai",
+) {
+  const row = await read(db, provider);
   const status =
     !row || ms(row.next_attempt_at) <= Date.now()
-      ? await refreshPricing(db)
-      : await pricingStatus(db);
+      ? await refreshPricing(db, fetch, provider)
+      : await pricingStatus(db, provider);
   if (status.status !== "verified")
     throw new DatasetError(
       "AI_PRICING_UNVERIFIED",

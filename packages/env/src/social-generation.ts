@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { datasetEmbeddingModel } from "./datasets";
 
 const id = z
   .string()
@@ -16,6 +17,7 @@ const model = z.strictObject({
     .regex(/^[\w-]+$/),
 });
 const textPolicy = z.strictObject({
+  transport: z.literal("mistral").optional(),
   version: id,
   approvedBy: id,
   promptVersion: z.enum(["social-prompts-v1", "social-prompts-v2"]),
@@ -73,9 +75,19 @@ export function socialGenerationConfiguration(
     env.NODE_ENV === "production" || env.VERCEL_ENV === "production";
   if (production && env.SOCIAL_GENERATION_PRODUCTION_ENABLED !== "true")
     return null;
-  if ("window" in globalThis || !hasGatewayCredentials(env)) return null;
+  if ("window" in globalThis) return null;
   const text = textPolicy.safeParse(json(env.SOCIAL_GENERATION_MODEL_MANIFEST));
   if (!text.success) return null;
+  const direct = text.data.transport === "mistral";
+  const gateway = hasGatewayCredentials(env);
+  if (direct) {
+    if (!env.MISTRAL_API_KEY || !/^[\x21-\x7e]+$/.test(env.MISTRAL_API_KEY))
+      return null;
+    for (const pin of [text.data.generator, text.data.checker]) {
+      if (pin.provider !== "mistral" || !pin.id.startsWith("mistral/"))
+        return null;
+    }
+  } else if (!gateway) return null;
   const embedding = embeddingPolicy.safeParse(
     json(env.SOCIAL_GENERATION_EMBEDDING),
   );
@@ -87,9 +99,17 @@ export function socialGenerationConfiguration(
     embedding:
       embedding.success &&
       embedding.data.version === text.data.version &&
-      embedding.data.servedId === env.DATASET_EMBEDDING_MODEL &&
-      embedding.data.id === `openai/${embedding.data.servedId}` &&
-      embedding.data.provider === "openai"
+      embedding.data.servedId === datasetEmbeddingModel(env) &&
+      ((gateway &&
+        embedding.data.servedId !== "mistral-embed" &&
+        embedding.data.id === `openai/${embedding.data.servedId}` &&
+        embedding.data.provider === "openai") ||
+        (direct &&
+          env.DATASET_AI_PROVIDER?.trim() !== "openai" &&
+          embedding.data.provider === "mistral" &&
+          embedding.data.id === "mistral/mistral-embed" &&
+          embedding.data.servedId === "mistral-embed" &&
+          embedding.data.dimensions === 1024))
         ? embedding.data
         : null,
   };

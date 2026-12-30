@@ -18,12 +18,13 @@ adapter, worker, cleanup and Studio. Do not deploy a dependency-only base branch
    mandatory rule set and the default subject and platform.
 2. Configure SOCIAL_DEPLOYMENT_ID, SOCIAL_POLICY_VERSION,
    SOCIAL_SETTLEMENT_POLICY_VERSION and a positive
-   SOCIAL_HEALTH_MAX_AGE_SECONDS. Pin the approved Gateway generator, checker,
+   SOCIAL_HEALTH_MAX_AGE_SECONDS. Pin the approved generator, checker,
    served identities, prompt, schema, tokenizer, context window and framing
    reserve through SOCIAL_GENERATION_MODEL_MANIFEST. Supply matching
    SOCIAL_GENERATION_MODEL_EVIDENCE from authorized synthetic staging calls
-   and use a server Gateway key or current OIDC credential. Keep secrets out
-   of evidence. Confirm the actual prompt fits the validation reserve.
+   and configure the selected transport. Gateway uses a server Gateway key
+   or current OIDC credential. Direct Mistral setup is covered below. Keep
+   secrets out of evidence. Confirm the actual prompt fits the validation reserve.
 3. Confirm the funding link, paid subscription, feature grants and available
    credits. Require approved prices for prepare, generate, refine and validate.
    Check request hash eligibility, expiry, replay and exact settlement with
@@ -51,6 +52,33 @@ node apps/web/scripts/creative-runner.mjs --limit 10 --batches 1
    manually to clear a blocker. Check the signed-in capability response
    again after every grant or rollout change. Verify absence of quotes,
    provider calls and ledger changes on GET.
+
+## Direct Mistral staging
+
+Set `MISTRAL_API_KEY` in the server environment. To select direct Mistral
+for generation, refinement, preparation and validation, add
+`"transport": "mistral"` to both the reviewed model manifest and the
+staging evidence. Omitting the field keeps Gateway routing. Each text pin
+must specify `"provider": "mistral"`, a requested ID of the form
+`mistral/<native-model-id>` and the exact native `servedId` observed during
+staging. Confirm structured JSON output at all three stages. The runtime
+prefixes the stored manifest version with `mistral:` so queued Gateway work
+cannot change transports. Renew health checks for this version.
+
+Mistral validation returns verbatim claim quotes. The adapter requires a
+unique exact match in the normalized candidate and derives Unicode code
+point offsets before running the shared validation checks. Record the
+validated result with offsets in the staging evidence. Test preparation,
+generation and validation for each intended platform with its reviewed
+framing reserve. LinkedIn needs room for a 3,000-character candidate.
+
+For retrieval with a Mistral index, use the same manifest version and pin
+`mistral/mistral-embed` with provider `mistral`, served ID `mistral-embed`
+and 1024 dimensions. Check staging evidence includes the embedding response
+ID from the body or the provider's `x-request-id` header. A missing ID leaves
+the delivery unverified. A retained OpenAI index still needs its matching
+OpenAI embedding pin and Gateway credentials. Changing embedding spaces
+requires a compatible index. Verify retrieval separately before rollout.
 
 ## Workspace rollout control
 
