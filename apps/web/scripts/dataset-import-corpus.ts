@@ -5,9 +5,11 @@ import {
   connect,
   corpusId,
   corpusStats,
-  createOpenAIIntelligence,
+  createDatasetIntelligence,
   DatasetService,
+  DEFAULT_USD_LIMIT,
   digest,
+  embeddingBatchLimit,
   importCorpus,
   indexCorpus,
   localStore,
@@ -34,10 +36,15 @@ if (!values.file)
   );
 const text = await readFile(values.file, "utf8"),
   records = parseCorpus(text);
+const config = datasetConfiguration();
+const apiKey =
+  config.provider === "mistral" ? config.mistralKey : config.openAiKey;
 const plan = {
   records: records.length,
   sourceSha256: digest(text),
-  maximumBatches: Math.ceil(records.length / 64),
+  maximumBatches: Math.ceil(
+    records.length / embeddingBatchLimit(config.embeddingModel),
+  ),
 };
 if (!values.admit) {
   console.log(JSON.stringify({ mode: "dry-run", ...plan }));
@@ -52,11 +59,8 @@ if (
   throw new Error(
     "Admission needs --actor user_ID, --workspace UUID or --create-workspace NAME, --source-ref and --declaration.",
   );
-const config = datasetConfiguration();
-if (!config.openAiKey || !config.embeddingModel || !config.answerModel)
-  throw new Error(
-    "Configure dataset OpenAI embedding and answer models securely.",
-  );
+if (!apiKey || !config.embeddingModel || !config.answerModel)
+  throw new Error("Configure dataset embedding and answer models securely.");
 const url =
   process.env.DATASET_TARGET_DATABASE_URL ??
   process.env.DATABASE_URL_UNPOOLED ??
@@ -101,13 +105,16 @@ try {
           endpoint: config.endpoint,
         })
       : localStore(config.root);
-  const ai = createOpenAIIntelligence({
-    apiKey: config.openAiKey,
+  const ai = createDatasetIntelligence({
+    apiKey,
+    provider: config.provider,
+    openAiEmbeddingKey: config.openAiKey,
     visionId: config.visionModel ?? "gpt-6-luna",
     classificationId: config.classificationModel ?? "gpt-6-luna",
     embeddingId: config.embeddingModel,
     answerId: config.answerModel,
     enabled: true,
+    spending: { db: connection.db, ceilingMicrousd: DEFAULT_USD_LIMIT },
   });
   const service = new DatasetService(
     connection.db,

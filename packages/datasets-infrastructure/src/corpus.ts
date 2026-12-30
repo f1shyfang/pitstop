@@ -364,8 +364,13 @@ export async function indexCorpus(
               "Corpus source permission is unavailable.",
             );
           const pending = await db.query(
-            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT 64`,
-            [workspaceId, sourceId, service.embeddingModel],
+            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT $4`,
+            [
+              workspaceId,
+              sourceId,
+              service.embeddingModel,
+              embeddingBatchLimit(service.embeddingModel),
+            ],
           );
           let bytes = 0;
           const count = pending.findIndex((row) => {
@@ -501,4 +506,9 @@ export async function indexCorpus(
       [sourceId, workspaceId, token],
     );
   }
+}
+
+// Match the SDK batch limit so one call reservation always covers one dispatch.
+export function embeddingBatchLimit(embeddingModel?: string) {
+  return embeddingModel === "mistral-embed" ? 32 : 64;
 }

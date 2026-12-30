@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatasetError } from "@repo/datasets";
 import type { Database } from "./db";
-import { ensurePricing, pricingStatus } from "./pricing";
+import { ensurePricing, type PricingProvider, pricingStatus } from "./pricing";
 
 export const DEFAULT_USD_LIMIT = 5_000_000;
 // USD millionths; reviewed 2026-11-04 against the official model/pricing pages.
@@ -14,6 +14,15 @@ const LUNA_CONTEXT = 1_050_000;
 export const ROUTING_RESERVE = Math.ceil(
   LUNA_CONTEXT * LUNA_INPUT + 1800 * LUNA_OUTPUT,
 );
+// Standard Mistral rates with a 10% reserve margin, in microdollars per token.
+// Match the pinned model cards verified independently from OpenAI in pricing.ts.
+const MISTRAL_INPUT = 0.165;
+const MISTRAL_OUTPUT = 0.66;
+const MISTRAL_EMBEDDING = 0.11;
+const mistralReserve = (output: number) =>
+  Math.ceil(262144 * MISTRAL_INPUT + output * MISTRAL_OUTPUT);
+export const routingReserve = (provider: PricingProvider = "openai") =>
+  provider === "mistral" ? mistralReserve(1800) : ROUTING_RESERVE;
 const unavailable = () =>
   new DatasetError(
     "AI_SPEND_REQUIRED",
@@ -31,6 +40,7 @@ export async function spendingUsage(
   db: Database,
   workspace: string,
   ceiling = DEFAULT_USD_LIMIT,
+  provider: PricingProvider = "openai",
 ) {
   const [row] = await db.query(
     "SELECT limit_microusd,committed_microusd FROM dataset_spending WHERE workspace_id=$1",
@@ -45,8 +55,8 @@ export async function spendingUsage(
     limitMicrousd,
     committedMicrousd,
     remainingMicrousd: Math.max(0, limitMicrousd - committedMicrousd),
-    minimumRequestMicrousd: ROUTING_RESERVE,
-    pricing: await pricingStatus(db),
+    minimumRequestMicrousd: routingReserve(provider),
+    pricing: await pricingStatus(db, provider),
   };
 }
 
@@ -113,10 +123,54 @@ export function spendingFetch(
     const url = new URL(
       typeof input === "string" || input instanceof URL ? input : input.url,
     );
-    if (url.origin !== "https://api.openai.com") throw unavailable();
+    const mistral = url.origin === "https://api.mistral.ai";
+    if (!mistral && url.origin !== "https://api.openai.com")
+      throw unavailable();
     const body = JSON.parse(init.body);
     let inputRate: number, outputRate: number, reserve: number;
-    if (url.pathname === "/v1/responses" && body.model === "gpt-6-luna") {
+    if (mistral) {
+      if (
+        init.method !== "POST" ||
+        url.search ||
+        body.stream ||
+        body.tools?.length ||
+        body.service_tier ||
+        body.n != null ||
+        body.prompt_cache_key
+      )
+        throw unavailable();
+      if (
+        url.pathname === "/v1/chat/completions" &&
+        body.model === "mistral-small-2603"
+      ) {
+        if (
+          !Number.isSafeInteger(body.max_tokens) ||
+          body.max_tokens < 1 ||
+          body.max_tokens > 14000
+        )
+          throw unavailable();
+        inputRate = MISTRAL_INPUT;
+        outputRate = MISTRAL_OUTPUT;
+        reserve = mistralReserve(body.max_tokens);
+      } else if (
+        url.pathname === "/v1/embeddings" &&
+        body.model === "mistral-embed"
+      ) {
+        if (
+          !Array.isArray(body.input) ||
+          !body.input.length ||
+          body.input.length > 32 ||
+          !body.input.every((text: unknown) => typeof text === "string")
+        )
+          throw unavailable();
+        inputRate = MISTRAL_EMBEDDING;
+        outputRate = 0;
+        reserve = Math.ceil(body.input.length * 8192 * inputRate);
+      } else throw unavailable();
+    } else if (
+      url.pathname === "/v1/responses" &&
+      body.model === "gpt-6-luna"
+    ) {
       if (
         body.stream ||
         body.background ||
@@ -142,21 +196,28 @@ export function spendingFetch(
       reserve = Math.ceil(300_000 * inputRate);
     } else throw unavailable();
     init.signal?.throwIfAborted();
-    await ensurePricing(db);
+    await ensurePricing(db, mistral ? "mistral" : "openai");
     init.signal?.throwIfAborted();
     const id = await reserveSpending(db, workspace, reserve, ceiling);
     init.signal?.throwIfAborted();
     // A failed, timed-out or ambiguous dispatch retains its complete reservation.
     const response = await dispatch(input, {
       ...init,
+      redirect: "error",
       body: JSON.stringify(body),
     });
     if (!response.ok) return response;
     try {
       const json = await response.clone().json();
       const usage = json.usage;
-      const incoming = usage?.input_tokens ?? usage?.total_tokens;
-      const outgoing = outputRate ? usage?.output_tokens : 0;
+      const incoming = mistral
+        ? usage?.prompt_tokens
+        : (usage?.input_tokens ?? usage?.total_tokens);
+      const outgoing = outputRate
+        ? mistral
+          ? usage?.completion_tokens
+          : usage?.output_tokens
+        : 0;
       if (
         Number.isSafeInteger(incoming) &&
         incoming >= 0 &&

@@ -681,6 +681,38 @@ describe("persistent corpus admission and batched indexing", () => {
       (await service.readAnswer(actor, workspace, answer)).sources[0].body,
     ).toContain("burnout");
   });
+  it("reindexes into a separate Mistral vector space in one reserved call per batch", async () => {
+    const model = "mistral-embed";
+    const sizes: number[] = [];
+    const mistral = new DatasetService(
+      db,
+      service.storage,
+      {
+        ...service.ai,
+        embedMany: async (texts) => {
+          sizes.push(texts.length);
+          return { model, vectors: texts.map(() => [0, 1]) };
+        },
+      },
+      model,
+      service.callLimit,
+    );
+    const before = await corpusStats(mistral, actor, workspace, sourceId);
+    expect(before.indexed).toBe(0);
+    expect(
+      await indexCorpus(mistral, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 233, batches: 8 });
+    expect(sizes).toEqual([32, 32, 32, 32, 32, 32, 32, 9]);
+    expect(
+      await indexCorpus(mistral, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 0, batches: 0 });
+    expect(
+      await corpusStats(mistral, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 233, callsUsed: before.callsUsed + 8 });
+    expect(
+      (await corpusStats(service, actor, workspace, sourceId)).indexed,
+    ).toBe(233);
+  });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
     const [recording] = await db.query(
