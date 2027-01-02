@@ -47,7 +47,16 @@ function fixture() {
   const saveQuote = vi.fn();
   const funding = vi.fn();
   const resolve = vi.fn();
+  const prepareInTransaction = vi.fn();
   const service = createGenerationService({
+    pilotActions: {
+      withAdmissionInTransaction: (_tx, _context, run) =>
+        run({
+          lookupExistingReplayInTransaction: vi.fn().mockResolvedValue(null),
+          prepareInTransaction,
+          commitInTransaction: vi.fn(),
+        }),
+    },
     repository: {
       getQuoteForApproval,
       consumeQuoteAndEnqueue,
@@ -67,6 +76,7 @@ function fixture() {
   });
   return {
     service,
+    prepareInTransaction,
     getQuoteForApproval,
     resolve,
     funding,
@@ -132,6 +142,32 @@ describe("persona training admission without a reviewed meter", () => {
       expect(consumeQuoteAndEnqueue).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects a stored static Pilot binding for training before enqueue", async () => {
+    const {
+      service,
+      getQuoteForApproval,
+      prepareInTransaction,
+      consumeQuoteAndEnqueue,
+    } = fixture();
+    getQuoteForApproval.mockResolvedValue({
+      ...quote,
+      billingQuoteId: null,
+      pilotFunding: {
+        protocol: "pilot_creative_v1",
+        grantId: "grant",
+        policyVersion: "mvp-free-pilot-v1",
+        policyHash: "policy",
+        action: "creative.static",
+        units: "1",
+      },
+    });
+    await expect(service.approve(approval)).rejects.toThrow(
+      "Persona training is not enabled",
+    );
+    expect(consumeQuoteAndEnqueue).not.toHaveBeenCalled();
+    expect(prepareInTransaction).not.toHaveBeenCalled();
+  });
 
   it("requires explicit approval even for replay", async () => {
     const { service, getQuoteForApproval } = fixture();

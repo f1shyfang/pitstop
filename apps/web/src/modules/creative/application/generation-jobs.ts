@@ -750,10 +750,10 @@ export class OutputVerificationError extends Error {
 }
 
 // Prepared and persisted quotes can reach later stages without prepareQuote.
-function assertGenerationAdmission(
-  operation: string,
+function assertGenerationAdmission<T extends string>(
+  operation: T,
   snapshotOperation?: unknown,
-) {
+): asserts operation is Exclude<T, "persona_training"> {
   if (
     operation === "persona_training" ||
     snapshotOperation === "persona_training"
