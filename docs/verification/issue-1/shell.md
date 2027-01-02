@@ -2,6 +2,15 @@
 
 [Issue #365](https://github.com/f1shyfang/pitstop/issues/365) · Identity-I5, Shell-S01 and the retained account boundaries of IDENTITY-13 in [#1](https://github.com/f1shyfang/pitstop/issues/1). Tested 28 December 2026 at [`8ac98ccb0cfd1410663ddaf753bd45352c365cc8`](https://github.com/f1shyfang/pitstop/commit/8ac98ccb0cfd1410663ddaf753bd45352c365cc8).
 
+## Outstanding acceptance for #365
+
+This report records evidence only. Keep #365 open pending both checks on a follow-up revision.
+
+- Repeat the interrupted sidebar sign-out below. Verify that the user can recover from an incomplete sign-out and that reopening Workspaces without signing in cannot restore C after sign-out completes. Check the Clerk session and workspace API together.
+- Repeat the owner Members check on entry and after reload. Verify that a valid address cannot enable an invitation action while administration is deferred. No submission is needed.
+
+The observations below apply to `8ac98ccb`. Local CI on a later merge does not repeat these browser checks.
+
 ## Acceptance findings
 
 **Interrupted sidebar sign-out can restore the prior workspace.** On a fresh sign-in to C, open the sidebar account menu and click **Sign out**. Interrupt the outbound Clerk client write at the browser transport. The browser aborted one POST to the sessions endpoint. I restored transport after five seconds without fabricating a response.
@@ -12,9 +21,9 @@
 | Reopen `/settings/workspaces` in the same browser without entering credentials | Active | 200, one workspace | C visible again, no retry prompt |
 | Sign out manually again from the sidebar with transport restored | Removed | 401 | Landing page, C absent |
 
-The first 401 did not establish session termination. The [workspace provider](../../../apps/web/src/components/providers/workspace-provider.tsx#L230) clears content before awaiting Clerk and has a retry state, but the interrupted path did not expose that recovery. Both ordinary sign-outs below ended the session and kept prior content hidden.
+The first 401 did not establish session termination. The [workspace provider](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/components/providers/workspace-provider.tsx#L230) clears content before awaiting Clerk and has a retry state, but the interrupted path did not expose that recovery. Both ordinary sign-outs below ended the session and kept prior content hidden.
 
-**An owner can reach an enabled invitation action.** Open the account menu → Settings → Members. The link advertises invitations. On first entry and after reload, the empty form disabled **Send invitation**. Typing a syntactically valid address under `.invalid` enabled it and passed browser validation. Clearing the field disabled it again. I never submitted the form. The browser recorded a read of invitations and no invitation write. This fails the [retained shell boundary](../../slowlane/backend-completion-20261211/backlog.json#L8884) even with delivery disabled. The link and submit condition are in [Settings navigation](../../../apps/web/src/components/fastlane/data.ts#L325) and [Identity Members](../../../apps/web/src/modules/identity/client/settings.tsx#L721). This does not establish whether the server would accept or deliver an invitation.
+**An owner can reach an enabled invitation action.** Open the account menu → Settings → Members. The link advertises invitations. On first entry and after reload, the empty form disabled **Send invitation**. Typing a syntactically valid address under `.invalid` enabled it and passed browser validation. Clearing the field disabled it again. I never submitted the form. The browser recorded a read of invitations and no invitation write. This fails the [retained shell boundary](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/docs/slowlane/backend-completion-20261211/backlog.json#L8884) even with delivery disabled. The link and submit condition are in [Settings navigation](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/components/fastlane/data.ts#L325) and [Identity Members](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/modules/identity/client/settings.tsx#L721). This does not establish whether the server would accept or deliver an invitation.
 
 ## Navigation and workspace evidence
 
@@ -50,7 +59,7 @@ Read-only SQL after both ordinary sign-outs counted three workspaces and zero in
 
 ## Local checks
 
-Run on the tested application revision with Node 24.22.1 and pnpm 12.14.0. The only proposed change is this report. At review preparation, main had advanced to `28ec21f7` with two test-file changes outside the shell. The results below apply to the pinned revision.
+Run on the tested application revision with Node 24.22.1 and pnpm 12.14.0. The only proposed change is this report. At the original review preparation, main had advanced to `28ec21f7` with two test-file changes outside the shell. The results below apply to the pinned revision.
 
 | Command | Local output |
 | --- | --- |
