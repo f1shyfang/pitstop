@@ -1904,8 +1904,8 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_accounts SET provider='instagram' WHERE id=$1",
         [accountId],
       );
-    const advanceClock = boundary === "schedule" ? pinDatabaseClock() : null;
-    const scheduleDelayMs = 1000;
+    const advanceClock = pinDatabaseClock();
+    const expiryMs = 1000;
     let deadline = Date.now() + 600000;
     const approved = vi.fn(async () => deadline);
     const reserve = vi.fn(
@@ -1917,8 +1917,7 @@ describe("single confirmation completion boundaries", () => {
         await tx.execute(
           sql`INSERT INTO single_confirmation_reservations VALUES(${input.jobId}::uuid,${input.placementId}::uuid)`,
         );
-        if (advanceClock) advanceClock(scheduleDelayMs);
-        else await new Promise((resolve) => setTimeout(resolve, 1250));
+        advanceClock(expiryMs);
       },
     );
     const { service, creative } = setup(
@@ -1951,7 +1950,7 @@ describe("single confirmation completion boundaries", () => {
             : { disableComments: true },
         ...(boundary === "schedule"
           ? {
-              localDateTime: new Date(Date.now() + scheduleDelayMs)
+              localDateTime: new Date(Date.now() + expiryMs)
                 .toISOString()
                 .replace(/Z$/u, ""),
             }
@@ -1968,7 +1967,7 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_review_retentions SET expires_at=clock_timestamp()+interval '1 second' WHERE placement_id=$1",
         [reviewed.placementId],
       );
-    if (boundary === "provider") deadline = Date.now() + 1000;
+    if (boundary === "provider") deadline = Date.now() + expiryMs;
     const before = await client.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM identity_audit_events",
     );
