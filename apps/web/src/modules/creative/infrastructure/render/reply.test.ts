@@ -771,6 +771,24 @@ function frames(bytes: Uint8Array) {
   );
 }
 
+function audioSamples(bytes: Uint8Array) {
+  return ffmpeg(
+    [
+      "-i",
+      "pipe:0",
+      "-map",
+      "0:a:0",
+      "-ac",
+      "1",
+      "-ar",
+      "48000",
+      "-f",
+      "f32le",
+    ],
+    bytes,
+  );
+}
+
 function pixel(rgb: Buffer, frame: number, x = 4) {
   const offset = (frame * 64 + 32 + x) * 3;
   return Array.from(rgb.subarray(offset, offset + 3)).map((channel) =>
@@ -831,6 +849,13 @@ describe("reply format local samples", () => {
       }),
       commentDirection,
     );
+    const pcm = audioSamples(output.bytes);
+    // The 1.2 s delay must survive timestamp normalization. Allow one AAC
+    // frame of encoder padding at the end of the three-second timeline.
+    expect(pcm.length / 4).toBeGreaterThanOrEqual(144_000);
+    expect(pcm.length / 4).toBeLessThan(144_000 + 1_024);
+    expect(amplitude(pcm, 1_100, 520)).toBeLessThan(0.002);
+    expect(amplitude(pcm, 1_300, 520)).toBeGreaterThan(0.09);
     const rgb = frames(output.bytes);
     expect(rgb.length).toBe(90 * 64 * 3);
     expect([0, 60, 89].map((frame) => pixel(rgb, frame))).toEqual([
@@ -880,21 +905,7 @@ describe("reply format local samples", () => {
       lime,
       lime,
     ]);
-    const pcm = ffmpeg(
-      [
-        "-i",
-        "pipe:0",
-        "-map",
-        "0:a:0",
-        "-ac",
-        "1",
-        "-ar",
-        "48000",
-        "-f",
-        "f32le",
-      ],
-      output.bytes,
-    );
+    const pcm = audioSamples(output.bytes);
     expect(pcm.length / 4).toBeGreaterThanOrEqual(124_800);
     expect(pcm.length / 4).toBeLessThan(124_800 + 1_024);
     // Neither driver speaks until the call connects at 400 ms.

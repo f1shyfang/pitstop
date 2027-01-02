@@ -13,6 +13,7 @@ import type { Database, Row } from "./db";
 import docs from "./fixtures/pricing-reviewed.json";
 import {
   ensurePricing,
+  MISTRAL_SOURCES,
   PRICING_POLICY,
   PRICING_SOURCES,
   pricingStatus,
@@ -85,6 +86,46 @@ describe("automatic pricing verification without dollar or model escalation", ()
     expect(await db.query("SELECT * FROM dataset_spending")).toEqual(before);
     await refreshPricing(db, fetcher);
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it("checks Mistral cards separately and rejects higher prices", async () => {
+    const fetcher =
+      (rate: string) => async (url: Parameters<typeof fetch>[0]) => {
+        const chat = String(url) === MISTRAL_SOURCES.small;
+        const card = [
+          "- **Status:** GA",
+          chat
+            ? "- **API model IDs:** `mistral-small-2603`"
+            : "- **API model IDs:** `mistral-embed`",
+          chat
+            ? "- **Context window:** 256K tokens"
+            : "- **Context window:** 8K tokens",
+          "## Pricing",
+          "",
+          "| Type | USD | EUR | Unit |",
+          "| --- | --- | --- | --- |",
+          chat
+            ? `| Input | $${rate} | 0.1275€ | /M Tokens |`
+            : "| Input | $0.1 | 0.085€ | /M Tokens |",
+          ...(chat ? ["| Output | $0.6 | 0.51€ | /M Tokens |"] : []),
+          "",
+          "## Features",
+          "",
+        ].join("\n");
+        return new Response(card, {
+          headers: { "content-type": "text/markdown" },
+        });
+      };
+    expect((await refreshPricing(db, fetcher("0.15"), "mistral")).status).toBe(
+      "verified",
+    );
+    expect((await pricingStatus(db)).status).toBe("unverified");
+    await due();
+    expect((await refreshPricing(db, fetcher("0.16"), "mistral")).status).toBe(
+      "review_required",
+    );
+    await expect(ensurePricing(db, "mistral")).rejects.toMatchObject({
+      code: "AI_PRICING_UNVERIFIED",
+    });
   });
   it("only fetches once for concurrent refreshes", async () => {
     const fetcher = publicDocs();
