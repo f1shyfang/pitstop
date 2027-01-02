@@ -1,15 +1,24 @@
-# Brand promotion expiry and consumer readback
+# Brand offer rollover and authenticated snapshot captures
 
 On [a690fb5e774fbfd78a5d665c41d355b249c8fae6](https://github.com/f1shyfang/pitstop/commit/a690fb5e774fbfd78a5d665c41d355b249c8fae6),
 the open Brand tab switched to **Expired** at the controlled UTC boundary.
 The saved offer stayed at revision 3. Planning and Creative included the exact
 offer one millisecond before expiry and omitted it at and after expiry.
 
-This checks [#375](https://github.com/f1shyfang/pitstop/issues/375) against
-Brand-B04 and Brand-B13 in [#1](https://github.com/f1shyfang/pitstop/issues/1).
-The browser persisted Brand changes in PostgreSQL. The driver stored the
-consumer snapshots as private evidence files. Retention in a submitted
-campaign brief or generated Creative job remains unverified.
+## Evidence and remaining acceptance
+
+These observations apply to the pinned run above. For [#1](https://github.com/f1shyfang/pitstop/issues/1),
+Brand-B04 covers the UTC fallback rollover. Authenticated reads, reloads
+and SQL confirmed that expiry changed eligibility while the saved offer
+remained intact. For Brand-B13, the driver compared 13 Planning and Creative
+snapshot pairs saved in private files. Their hashes verify those files only.
+
+**Open follow-up · [#375](https://github.com/f1shyfang/pitstop/issues/375).**
+Durable downstream retention remains unverified. To complete that check,
+read back the original snapshots from an application-saved Planning brief
+and Creative generation record after editing the Brand, archiving the
+product and clearing the offer. Compare those stored originals with their
+initial contents and with fresh captures at each step.
 
 ## Authenticated setup
 
@@ -66,7 +75,7 @@ Both transitions kept the unsaved wording and date. A deliberate reload
 at +1 ms restored the saved wording and showed Expired. Chromium timers,
 Clerk and the host clock ran normally. The run used UTC fallback throughout.
 
-## Brand-B13 · Fresh and retained snapshots
+## Brand-B13 · Fresh captures and driver-saved originals
 
 For each of 13 reads the driver checked the browser session's active status
 and user with the development Clerk Backend API. It matched the bootstrap
@@ -115,7 +124,7 @@ live providers beyond development authentication, workers or messages were
 enabled. [#349](https://github.com/f1shyfang/pitstop/pull/349) was read-only
 context. Both of its test files stayed unchanged.
 
-## Checks and cleanup
+## Pinned run checks and cleanup
 
 - Node 24.22.1 and pnpm 12.14.0. `pnpm install --frozen-lockfile` passed.
 - `pnpm --filter @repo/web exec vitest run src/modules/planning/application/brand-snapshot.test.ts`
@@ -136,7 +145,7 @@ Doctor, action, network and cleanup records remained outside Git, along with
 20 screenshot and ARIA pairs from the completed run and the earlier failure
 records.
 
-## Shared local CI
+## Historical shared local CI
 
 The tree comparison for the shared `./tools/ci/pr.sh` run matched the tested
 SHA above, excluding only this report and generated local hooks. Install,
