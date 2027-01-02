@@ -52,3 +52,18 @@ describe("dataset cleanup composition", () => {
     );
   });
 });
+
+it("composes metered Mistral for the web library with only its key", async () => {
+  vi.stubEnv("DATASETS_ENABLED", "true");
+  vi.stubEnv("DATASET_STORAGE", "local");
+  vi.stubEnv("DATASET_AI_PROVIDER", "");
+  vi.stubEnv("MISTRAL_API_KEY", "fixture-mistral");
+  vi.stubEnv("OPENAI_API_KEY", "");
+  vi.stubEnv("DATASET_OPENAI_API_KEY", "");
+  vi.stubEnv("DATASET_EMBEDDING_MODEL", "text-embedding-3-small");
+  const service = datasetService();
+  expect(service.embeddingModel).toBe("mistral-embed");
+  expect(service.ai.pricingProvider).toBe("mistral");
+  expect(service.ai.forWorkspace).toBeTypeOf("function");
+  await expect(service.ai.planChat?.("hello")).rejects.toThrow();
+});

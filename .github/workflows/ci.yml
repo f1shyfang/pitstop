@@ -62,6 +62,12 @@ jobs:
         if: matrix.shard == 1
       - run: tools/ci/check.sh types
         if: matrix.shard == 1
+      - name: Install media tools for rendering tests
+        run: |
+          if [[ ! -x /usr/bin/ffmpeg || ! -x /usr/bin/ffprobe || ! -x /usr/bin/identify || ! -x /usr/bin/convert ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg imagemagick
+          fi
       # Each shard keeps the single-worker Vitest setting and its own PostgreSQL service.
       - run: tools/ci/check.sh web ${{ matrix.shard }}/${{ strategy.job-total }}
       # Run workspace-wide checks once, excluding the root test dispatcher and sharded web tests.

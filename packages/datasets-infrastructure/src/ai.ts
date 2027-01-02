@@ -1,3 +1,4 @@
+import { createMistral } from "@ai-sdk/mistral";
 import { createOpenAI } from "@ai-sdk/openai";
 import {
   answerDraftSchema,
@@ -22,7 +23,7 @@ import {
 import type { Database } from "./db";
 import { spendingFetch } from "./spending";
 
-export function createOpenAIIntelligence(config: {
+type ModelConfig = {
   apiKey: string;
   visionId: string;
   classificationId: string;
@@ -30,9 +31,26 @@ export function createOpenAIIntelligence(config: {
   answerId?: string;
   enabled: boolean;
   spending?: { db: Database; ceilingMicrousd: number };
-}): Intelligence {
+};
+
+export function createOpenAIIntelligence(config: ModelConfig): Intelligence {
+  return createDatasetIntelligence({ ...config, provider: "openai" });
+}
+
+export function createDatasetIntelligence(
+  config: ModelConfig & {
+    provider: "openai" | "mistral";
+    openAiEmbeddingKey?: string;
+  },
+): Intelligence {
+  if (config.provider === "mistral" && !config.spending)
+    throw new DatasetError(
+      "AI_SPEND_REQUIRED",
+      503,
+      "A scoped dollar budget is required.",
+    );
   const create = (workspace?: string): Intelligence => {
-    const openai = createOpenAI({
+    const options = {
       apiKey: config.apiKey,
       ...(config.spending
         ? {
@@ -51,16 +69,30 @@ export function createOpenAIIntelligence(config: {
                 },
           }
         : {}),
-    });
+    };
+    const provider =
+      config.provider === "mistral"
+        ? createMistral(options)
+        : createOpenAI(options);
+    const embedding =
+      config.provider === "mistral" &&
+      config.embeddingId === "text-embedding-3-small" &&
+      config.openAiEmbeddingKey
+        ? createOpenAI({
+            ...options,
+            apiKey: config.openAiEmbeddingKey,
+          }).embeddingModel(config.embeddingId)
+        : provider.embeddingModel(config.embeddingId);
     return {
+      pricingProvider: config.provider,
       ...createIntelligence({
-        vision: openai(config.visionId),
-        classification: openai(config.classificationId),
-        embedding: openai.embeddingModel(config.embeddingId),
+        vision: provider(config.visionId),
+        classification: provider(config.classificationId),
+        embedding,
         visionId: config.visionId,
         classificationId: config.classificationId,
         embeddingId: config.embeddingId,
-        answer: config.answerId ? openai(config.answerId) : undefined,
+        answer: config.answerId ? provider(config.answerId) : undefined,
         answerId: config.answerId,
         enabled: config.enabled,
       }),
@@ -88,7 +120,7 @@ export function createIntelligence(config: {
       throw new DatasetError(
         "AI_NOT_CONFIGURED",
         503,
-        "Configure OpenAI credentials and dataset models before processing.",
+        "Configure AI credentials and dataset models before processing.",
       );
   };
   return {

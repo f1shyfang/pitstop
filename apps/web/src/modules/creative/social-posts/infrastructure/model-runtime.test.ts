@@ -473,3 +473,256 @@ describe("social Gateway composition", () => {
     expect(transport).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("direct Mistral social generation", () => {
+  const brand = context({
+    mode: "brand_only",
+    examples: [],
+    modelManifestVersion: "mistral:models-1",
+  });
+  const pin = {
+    provider: "mistral",
+    id: "mistral/mistral-small-2603",
+    servedId: "mistral-small-2603",
+  };
+  const manifest = {
+    ...policy,
+    transport: "mistral",
+    generator: pin,
+    checker: pin,
+  };
+  const identity = {
+    modelId: pin.id,
+    servedModelId: pin.servedId,
+    provider: pin.provider,
+  };
+  const proof = {
+    version: policy.version,
+    transport: "mistral",
+    generate: { ...evidence.generate, ...identity },
+    prepare: { ...evidence.prepare, ...identity },
+    validate: { ...evidence.validate, ...identity },
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", transport);
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+    vi.stubEnv("MISTRAL_API_KEY", "private-mistral-key");
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", JSON.stringify(manifest));
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_EVIDENCE", JSON.stringify(proof));
+    vi.stubEnv("SOCIAL_GENERATION_EMBEDDING", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    transport.mockReset();
+  });
+
+  function completion(output: unknown, override = {}) {
+    return Response.json({
+      id: "completion-1",
+      model: pin.servedId,
+      object: "chat.completion",
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+      choices: [
+        {
+          index: 0,
+          finish_reason: "stop",
+          message: {
+            role: "assistant",
+            content: JSON.stringify(output),
+          },
+        },
+      ],
+      ...override,
+    });
+  }
+
+  it("requires matching reviewed transport and credentials", () => {
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", JSON.stringify(policy));
+    expect(loadSocialModelConfig()).toBeNull();
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_MANIFEST", JSON.stringify(manifest));
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({ ...proof, transport: undefined }),
+    );
+    expect(loadSocialModelConfig()).toBeNull();
+    vi.stubEnv("SOCIAL_GENERATION_MODEL_EVIDENCE", JSON.stringify(proof));
+    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-key");
+    vi.stubEnv("MISTRAL_API_KEY", "");
+    expect(loadSocialModelConfig()).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("pins an independent identity and sends structured generation and checking to Mistral", async () => {
+    const settings = config();
+    expect(JSON.stringify(settings)).not.toContain("private-mistral-key");
+    expect(settings.manifest.version).toBe("mistral:models-1");
+    expect(
+      socialModelIdentity(settings.manifest, "brand_only", settings.pins).mode,
+    ).toBe("brand_only");
+    const model = createSocialTextModel(settings);
+    expect(transport).not.toHaveBeenCalled();
+    transport.mockResolvedValueOnce(completion(proof.generate.output));
+    expect(await model.generate(brand)).toMatchObject({
+      status: "response",
+      observation: {
+        modelId: pin.id,
+        servedModelId: pin.servedId,
+        responseId: "completion-1",
+      },
+    });
+    transport.mockResolvedValueOnce(completion(proof.prepare.output));
+    expect(
+      await model.prepare({
+        brief: brand.brief,
+        briefProcessing: "allowed",
+        facts: brand.facts,
+        rules: brand.rules,
+        examples: [],
+      }),
+    ).toMatchObject({ status: "response" });
+    expect(transport).toHaveBeenCalledTimes(2);
+    for (const [url, init] of transport.mock.calls) {
+      expect(String(url)).toBe("https://api.mistral.ai/v1/chat/completions");
+      expect(init?.redirect).toBe("error");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer private-mistral-key",
+      );
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        model: pin.servedId,
+        response_format: { type: "json_schema" },
+      });
+    }
+  });
+
+  it("requests real fact IDs and empty checks without accepting invented references", async () => {
+    const model = createSocialTextModel(config());
+    const generated = proof.generate.output;
+    transport.mockResolvedValueOnce(
+      completion({
+        ...generated,
+        variants: generated.variants.map((v) => ({
+          ...v,
+          proposedFactRefs: ["brand-name-hash"],
+        })),
+      }),
+    );
+    expect((await model.generate(brand)).status).toBe("invalid_response");
+    transport.mockResolvedValueOnce(
+      completion({
+        ...clean(brand),
+        rules: [{ ruleId: "invented", verdict: "pass", reason: "unsolicited" }],
+      }),
+    );
+    expect(
+      (await model.validate(brand, "Write clearly.", "allowed")).status,
+    ).toBe("invalid_response");
+    const instructions = transport.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).messages[0].content,
+    );
+    expect(instructions[0]).toContain("confirmedFacts[].ref.id");
+    expect(instructions[1]).toContain("rules=[]");
+    expect(instructions[1]).toContain("originality=[]");
+  });
+
+  it("derives code point spans only from a unique verbatim Mistral quote", async () => {
+    const model = createSocialTextModel(config());
+    const reply = {
+      ...clean(brand),
+      claims: [
+        {
+          quote: "Fastlane",
+          subject: brand.brief.subject,
+          factIds: ["brand-name"],
+          verdict: "supported",
+          reason: "Confirmed brand name",
+        },
+      ],
+    };
+    transport.mockResolvedValueOnce(completion(reply));
+    expect(await model.validate(brand, "🌱 Fastlane", "allowed")).toMatchObject(
+      {
+        status: "response",
+        value: { claims: [{ start: 2, end: 10, quote: "Fastlane" }] },
+      },
+    );
+    for (const text of ["A different brand.", "Fastlane and Fastlane"]) {
+      transport.mockResolvedValueOnce(completion(reply));
+      expect((await model.validate(brand, text, "allowed")).status).toBe(
+        "invalid_response",
+      );
+    }
+  });
+
+  it.each([{ id: undefined }, { model: "other" }])(
+    "rejects unverified receipts without retry or gateway fallback %j",
+    async (override) => {
+      transport.mockResolvedValueOnce(
+        completion(proof.generate.output, override),
+      );
+      expect(await createSocialTextModel(config()).generate(brand)).toEqual({
+        status: "provider_unknown",
+      });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("requires native dimensions and a provider receipt for retrieval", async () => {
+    const embedding = {
+      version: policy.version,
+      provider: "mistral",
+      id: "mistral/mistral-embed",
+      servedId: "mistral-embed",
+      dimensions: 1024,
+    };
+    vi.stubEnv("DATASET_AI_PROVIDER", "mistral");
+    vi.stubEnv(
+      "SOCIAL_GENERATION_MODEL_EVIDENCE",
+      JSON.stringify({
+        ...proof,
+        embedding: {
+          modelId: embedding.id,
+          servedModelId: embedding.servedId,
+          responseId: "embed",
+          output: { dimensions: 1024 },
+        },
+      }),
+    );
+    vi.stubEnv("DATASET_EMBEDDING_MODEL", embedding.servedId);
+    vi.stubEnv(
+      "SOCIAL_GENERATION_EMBEDDING",
+      JSON.stringify({ ...embedding, dimensions: 1536 }),
+    );
+    expect(config().embedding).toBeUndefined();
+    vi.stubEnv("SOCIAL_GENERATION_EMBEDDING", JSON.stringify(embedding));
+    vi.stubEnv("DATASET_EMBEDDING_MODEL", "text-embedding-3-small");
+    vi.stubEnv("OPENAI_API_KEY", "existing-index-key");
+    expect(config().embedding).toBeUndefined();
+    vi.stubEnv("DATASET_EMBEDDING_MODEL", embedding.servedId);
+    const model = createSocialTextModel(config());
+    const response = {
+      model: embedding.servedId,
+      data: [{ embedding: Array(1024).fill(0.1) }],
+      usage: { prompt_tokens: 2 },
+    };
+    transport.mockResolvedValueOnce(Response.json(response));
+    expect(await model.embedQuery("query", "allowed")).toEqual({
+      status: "provider_unknown",
+    });
+    transport.mockResolvedValueOnce(
+      Response.json(response, {
+        headers: { "x-request-id": "native-embedding" },
+      }),
+    );
+    expect(await model.embedQuery("query", "allowed")).toMatchObject({
+      status: "response",
+      observation: { responseId: "native-embedding" },
+    });
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(transport.mock.calls[1][0]).toBe(
+      "https://api.mistral.ai/v1/embeddings",
+    );
+  });
+});
