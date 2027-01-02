@@ -42,11 +42,32 @@ hydration error. The HTTP failures do not identify a unique root cause.
 No ready asset or private URL was issued. Attachment, playback, audio
 confirmation, replacement, removal and denial of an old URL remain unverified.
 
+## Follow-up on the report branch
+
+A third isolated launch on [b532cbbd](https://github.com/f1shyfang/pitstop/commit/b532cbbd952be51c376ad2762cd1487fdcd435a2)
+changed only this report relative to the first browser revision. Doctor
+started at 52 migrations and zero workspaces. Two later Doctor requests
+timed out. Each drive ran after a successful check. Four independent
+development sign-ins reached bootstrap (200).
+
+- The first two workspace creation requests returned 401. After waiting for
+  bootstrap before opening Settings, the two subsequent creations succeeded.
+- On the third attempt the Name save returned 200, then the profile GET
+  returned 500 on reload before any audio selection. The reload fault can
+  occur independently of Creative uploads.
+- On the fourth attempt pronunciation save and confirmation returned 200,
+  then an uncached profile read returned 401. The session did not reach the
+  planned second WAV or stale-text retry control. Neither is credited.
+
+Identity should trace the intermittent 401s with Brand on a stable development
+session. Brand should reproduce the profile reload separately from uploads.
+The first browser results above stand on their own.
+
 ## Cleanup and local controls
 
-Both runs closed their browser contexts, deleted the exact owned Clerk
-fixtures and then used the launcher cleanup. Both manifests report cleanup,
-both disposable directories are gone, and Doctor, network and result records
+All six drives closed their browser contexts and cleaned up the exact owned
+Clerk fixtures before launcher cleanup. All three manifests report cleanup,
+all disposable directories are gone, and Doctor, network and result records
 remain outside Git with screenshots and ARIA snapshots.
 
 The required Brand media service suite passed 30/30. The Brand client, Creative
@@ -65,9 +86,13 @@ These checks do not establish provider acceptance.
   read and hydration failure before assigning a cause. The final Name
   assertion timed out while the full web shards were running.
 - **Creative private media owner ([#394](https://github.com/f1shyfang/pitstop/issues/394)).**
-  Supply the approved isolated private storage and session configuration and
-  verify the decoder on the target host. The default launcher omits storage
-  secrets. Independently, `createDecodedMediaProbe()` failed before inspecting
+  [Draft #506](https://github.com/f1shyfang/pitstop/pull/506) documents the
+  shared runtime check at `631d4170`. Both factories require private R2.
+  A generic S3 endpoint cannot select that path. Its filesystem adapter
+  exercise did not establish a browser upload. No approved configuration
+  is available to reuse. Resume only with the approved private test bucket,
+  origin-specific CORS, session secret, quota and recovery wiring and a
+  compatible decoder host. The default launcher omits storage secrets. Independently, `createDecodedMediaProbe()` failed before inspecting
   bytes. Its first sandbox check (even `/usr/bin/true` under the probe limits)
   returned a namespace creation error (resource temporarily unavailable).
   The required bind source `/etc/ImageMagick-6` is also absent on this
@@ -82,7 +107,8 @@ fresh profile read. Play the private bytes, confirm, reload and check playback
 and confirmation again. Replace the sample, check confirmation invalidation,
 then reconfirm, remove and reload. Verify authorized playback before revocation
 and denial of the same old URL after revocation, including a fresh request
-without cached bytes. Detaching a Brand reference alone cannot prove revocation.
+without cached bytes. Record denial immediately and after the documented
+120-second URL lifetime, distinguishing the app route from any issued URL. Detaching a Brand reference alone cannot prove revocation.
 
 [Merged retry work](https://github.com/f1shyfang/pitstop/pull/162) covers
 attachment recovery. [#301](https://github.com/f1shyfang/pitstop/pull/301)
