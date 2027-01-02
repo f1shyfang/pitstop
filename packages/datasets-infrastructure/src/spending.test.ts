@@ -10,17 +10,20 @@ import {
   it,
   vi,
 } from "vitest";
-import { createOpenAIIntelligence } from "./ai";
+import { createDatasetIntelligence, createOpenAIIntelligence } from "./ai";
 import type { Database, Row } from "./db";
+import { MISTRAL_PRICING_POLICY } from "./pricing";
 import {
+  assertPricedEmbedding,
   ROUTING_RESERVE,
   reserveSpending,
+  routingReserve,
   settleSpending,
   spendingFetch,
   spendingUsage,
 } from "./spending";
 
-describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
+describe("strict USD gate at the actual provider dispatch boundary", () => {
   let pg: PGlite, db: Database, workspace: string;
   beforeAll(async () => {
     pg = new PGlite();
@@ -200,6 +203,146 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
     });
     expect(dispatch).not.toHaveBeenCalled();
   });
+  it("meters real SDK Mistral routing, answers, vision and embeddings in one shared budget", async () => {
+    await db.query(
+      "INSERT INTO dataset_pricing_validation(policy,status,checked_at,valid_until,next_attempt_at,fingerprint) VALUES($1,'verified',now(),now()+interval '72 hours',now()+interval '24 hours',$2) ON CONFLICT DO NOTHING",
+      [MISTRAL_PRICING_POLICY, "a".repeat(64)],
+    );
+    const plan = {
+      intent: "general",
+      response: "Hello",
+      query: "",
+      purpose: "answer",
+      reusePrevious: false,
+    };
+    const dispatch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const body = JSON.parse(String(init?.body));
+        const key = new Headers(init?.headers).get("authorization");
+        if (String(input) === "https://api.openai.com/v1/embeddings") {
+          expect(key).toBe("Bearer fixture-openai");
+          return Response.json({
+            data: [{ embedding: [1, 0], index: 0 }],
+            usage: { prompt_tokens: 100, total_tokens: 100 },
+          });
+        }
+        expect(key).toBe("Bearer fixture-mistral");
+        if (String(input) === "https://api.mistral.ai/v1/embeddings") {
+          expect(body.model).toBe("mistral-embed");
+          return Response.json({
+            data: body.input.map(() => ({ embedding: [0, 1] })),
+            usage: { prompt_tokens: 100 },
+          });
+        }
+        expect(String(input)).toBe(
+          "https://api.mistral.ai/v1/chat/completions",
+        );
+        expect(body.model).toBe("mistral-small-2603");
+        expect(body.response_format.type).toBe("json_schema");
+        expect(body.tools).toBeUndefined();
+        if (body.max_tokens === 14000)
+          expect(JSON.stringify(body.messages)).toContain(
+            "data:image/jpeg;base64,",
+          );
+        const content =
+          body.max_tokens === 1800
+            ? plan
+            : body.max_tokens === 14000
+              ? { posts: [] }
+              : { status: "insufficient_evidence", statements: [] };
+        return Response.json({
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              finish_reason: "stop",
+              message: { role: "assistant", content: JSON.stringify(content) },
+            },
+          ],
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 10,
+            total_tokens: 110,
+          },
+        });
+      });
+    const build = (embeddingId: string) =>
+      createDatasetIntelligence({
+        provider: "mistral",
+        apiKey: "fixture-mistral",
+        openAiEmbeddingKey: "fixture-openai",
+        visionId: "mistral-small-2603",
+        classificationId: "mistral-small-2603",
+        answerId: "mistral-small-2603",
+        embeddingId,
+        enabled: true,
+        spending: { db, ceilingMicrousd: 5_000_000 },
+      }).forWorkspace?.(workspace);
+    const ai = build("mistral-embed");
+    expect(await ai?.planChat?.("hello")).toEqual(plan);
+    expect((await ai?.answer?.("question", []))?.value.status).toBe(
+      "insufficient_evidence",
+    );
+    expect(
+      (
+        await ai?.extract([
+          { id: "f", key: "a", timestampMs: 0, bytes: new Uint8Array([1]) },
+        ])
+      )?.value,
+    ).toEqual([]);
+    expect(await ai?.embedMany?.(["a", "b"])).toMatchObject({
+      model: "mistral-embed",
+      vectors: [
+        [0, 1],
+        [0, 1],
+      ],
+    });
+    await expect(ai?.embedMany?.(Array(33).fill("a"))).rejects.toMatchObject({
+      code: "INVALID_BATCH",
+    });
+    expect(await build("text-embedding-3-small")?.embed("a")).toMatchObject({
+      model: "text-embedding-3-small",
+      vector: [1, 0],
+    });
+    expect(dispatch).toHaveBeenCalledTimes(5);
+    expect(
+      await spendingUsage(db, workspace, undefined, "mistral"),
+    ).toMatchObject({
+      committedMicrousd: 3 * 24 + 11 + 3,
+      minimumRequestMicrousd: routingReserve("mistral"),
+    });
+  });
+  it("rejects unapproved Mistral requests and insufficient funds before dispatch", async () => {
+    const dispatch = vi.fn<typeof fetch>();
+    const metered = spendingFetch(
+      db,
+      workspace,
+      routingReserve("mistral") - 1,
+      dispatch,
+    );
+    const url = "https://api.mistral.ai/v1/chat/completions";
+    const options = { model: "mistral-small-2603", max_tokens: 1800 };
+    for (const extra of [
+      { stream: true },
+      { tools: [{}] },
+      { n: 2 },
+      { model: "mistral-small-latest" },
+      { max_tokens: 14001 },
+    ]) {
+      await expect(
+        metered(url, request({ ...options, ...extra })),
+      ).rejects.toMatchObject({ code: "AI_SPEND_REQUIRED" });
+    }
+    await db.query(
+      "INSERT INTO dataset_pricing_validation(policy,status,checked_at,valid_until,next_attempt_at,fingerprint) VALUES($1,'verified',now(),now()+interval '72 hours',now()+interval '24 hours',$2) ON CONFLICT DO NOTHING",
+      [MISTRAL_PRICING_POLICY, "a".repeat(64)],
+    );
+    await expect(metered(url, request(options))).rejects.toMatchObject({
+      code: "AI_SPEND_EXHAUSTED",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
   it("blocks an unscoped production adapter before using its credential", async () => {
     const ai = createOpenAIIntelligence({
       apiKey: "fixture-key",
@@ -216,4 +359,17 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
     ).rejects.toThrow();
     expect((await spendingUsage(db, workspace)).committedMicrousd).toBe(0);
   });
+});
+
+it("rejects unpriced import models before admission and allows a retained OpenAI index", () => {
+  expect(() =>
+    assertPricedEmbedding("openai", "text-embedding-3-large"),
+  ).toThrow(/verified pricing/);
+  expect(() => assertPricedEmbedding("openai", "mistral-embed")).toThrow();
+  expect(() =>
+    assertPricedEmbedding("mistral", "text-embedding-3-small"),
+  ).toThrow();
+  assertPricedEmbedding("mistral", "text-embedding-3-small", "fixture");
+  assertPricedEmbedding("mistral", "mistral-embed");
+  assertPricedEmbedding("openai", "text-embedding-3-small");
 });

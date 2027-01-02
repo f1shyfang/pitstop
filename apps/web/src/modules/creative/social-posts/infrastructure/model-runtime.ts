@@ -1,4 +1,5 @@
 import "server-only";
+import { createMistral } from "@ai-sdk/mistral";
 import { socialGenerationConfiguration } from "@repo/env/social-generation";
 import { createGateway, wrapEmbeddingModel, wrapLanguageModel } from "ai";
 import { z } from "zod";
@@ -19,7 +20,7 @@ const responseId = z
   .max(200)
   .regex(/^[\w.:/-]+$/);
 
-// Local, operator-reviewed Gateway evidence from synthetic staging requests.
+// Local, operator-reviewed provider evidence from synthetic staging requests.
 // Check actual output against each current schema before enabling the adapter.
 // No capability request may perform a live test or consult the model catalog.
 function stage(pin: Pin, schema: z.ZodType) {
@@ -35,6 +36,7 @@ function verified({ text, evidence }: Policy) {
   const result = z
     .strictObject({
       version: z.literal(text.version),
+      ...(text.transport ? { transport: z.literal(text.transport) } : {}),
       ...(text.promptVersion === "social-prompts-v2"
         ? { promptVersion: z.literal(text.promptVersion) }
         : {}),
@@ -85,16 +87,40 @@ function receipt(body: unknown, pin: Pin) {
   return { id, modelId };
 }
 
-function textModel(gateway: ReturnType<typeof createGateway>, pin: Pin) {
+// Check native wire IDs before the SDK can synthesize missing metadata.
+function mistralReceipt(body: unknown, pin: Pin, requestId?: string) {
+  const result = z
+    .object({
+      id: responseId.optional(),
+      model: z.literal(pin.servedId),
+    })
+    .safeParse(body);
+  if (!result.success) throw new SocialPostError("UNVERIFIED_MODEL_RESPONSE");
+  return {
+    id: responseId.parse(result.data.id ?? requestId),
+    modelId: result.data.model,
+  };
+}
+
+function textModel(
+  gateway: ReturnType<typeof createGateway>,
+  pin: Pin,
+  mistral?: ReturnType<typeof createMistral>,
+) {
   return wrapLanguageModel({
-    model: gateway.languageModel(pin.id),
+    model: mistral
+      ? mistral.chat(pin.id.slice("mistral/".length))
+      : gateway.languageModel(pin.id),
     middleware: {
-      transformParams: async ({ params }) => ({
-        ...params,
-        providerOptions: {
-          gateway: { only: [pin.provider], has: ["structured-output"] },
-        },
-      }),
+      transformParams: async ({ params }) =>
+        mistral
+          ? params
+          : {
+              ...params,
+              providerOptions: {
+                gateway: { only: [pin.provider], has: ["structured-output"] },
+              },
+            },
       async wrapGenerate({ params, doGenerate }) {
         if (
           params.responseFormat?.type !== "json" ||
@@ -104,26 +130,44 @@ function textModel(gateway: ReturnType<typeof createGateway>, pin: Pin) {
         const result = await doGenerate();
         if (result.warnings.length)
           throw new SocialPostError("UNVERIFIED_MODEL_RESPONSE");
-        const identity = receipt(result.response?.body, pin);
+        const identity = (mistral ? mistralReceipt : receipt)(
+          result.response?.body,
+          pin,
+        );
         return { ...result, response: { ...result.response, ...identity } };
       },
     },
   });
 }
 
-function embeddingModel(gateway: ReturnType<typeof createGateway>, pin: Pin) {
+function embeddingModel(
+  gateway: ReturnType<typeof createGateway>,
+  pin: Pin,
+  mistral?: ReturnType<typeof createMistral>,
+) {
   return wrapEmbeddingModel({
-    model: gateway.embeddingModel(pin.id),
+    model: mistral
+      ? mistral.embeddingModel(pin.servedId)
+      : gateway.embeddingModel(pin.id),
     middleware: {
-      transformParams: async ({ params }) => ({
-        ...params,
-        providerOptions: { gateway: { only: [pin.provider] } },
-      }),
+      transformParams: async ({ params }) =>
+        mistral
+          ? { ...params, dimensions: undefined }
+          : {
+              ...params,
+              providerOptions: { gateway: { only: [pin.provider] } },
+            },
       async wrapEmbed({ doEmbed }) {
         const result = await doEmbed();
         if (result.warnings?.length)
           throw new SocialPostError("UNVERIFIED_MODEL_RESPONSE");
-        const identity = receipt(result.response?.body, pin);
+        const identity = mistral
+          ? mistralReceipt(
+              result.response?.body,
+              pin,
+              result.response?.headers?.["x-request-id"],
+            )
+          : receipt(result.response?.body, pin);
         return { ...result, providerMetadata: { social: identity } };
       },
     },
@@ -158,12 +202,21 @@ export function loadSocialModelConfig(
   // version. A changed prompt must never inherit the old identity even if
   // an operator accidentally reuses the version label. ':' is excluded
   // from configured labels, so a legacy version cannot collide.
-  const version =
+  const promptVersion =
     text.promptVersion === "social-prompts-v2"
       ? `${text.promptVersion}:${text.version}`
       : text.version;
+  const version = text.transport
+    ? `${text.transport}:${promptVersion}`
+    : promptVersion;
   if (version.length > 200) return null;
   const gateway = createGateway();
+  const mistral =
+    text.transport === "mistral"
+      ? createMistral({
+          fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
+        })
+      : undefined;
   const manifest: ModelManifest = Object.freeze({
     version,
     promptVersion: text.promptVersion,
@@ -197,9 +250,15 @@ export function loadSocialModelConfig(
     platforms: text.platforms && Object.freeze(text.platforms),
     manifest,
     pins,
-    generator: textModel(gateway, text.generator),
-    checker: textModel(gateway, text.checker),
-    embedding: embedding ? embeddingModel(gateway, embedding) : undefined,
+    generator: textModel(gateway, text.generator, mistral),
+    checker: textModel(gateway, text.checker, mistral),
+    embedding: embedding
+      ? embeddingModel(
+          gateway,
+          embedding,
+          embedding.provider === "mistral" ? mistral : undefined,
+        )
+      : undefined,
   };
   const model = createSocialTextModel(config);
   if (!model.available(platform, "brand_only")) return null;

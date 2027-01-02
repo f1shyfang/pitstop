@@ -36,10 +36,15 @@ Next.js loads app environment files from `apps/web`. Keep local secrets in the i
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Browser key for the same Clerk development instance |
 | `CLERK_SECRET_KEY` | Server credential for the selected Clerk instance |
 | `CLERK_DISABLE_AUTO_PROXY` | Example configuration sets `true`; keep aligned with Clerk/hosting setup |
-| `OPENAI_API_KEY` | Optional general Relay provider credential; also the fallback dataset credential |
-| `CHAT_MODEL` | Optional general Relay model override; code default is `gpt-6.1-sol` |
+| `MISTRAL_API_KEY` | Server credential for direct Mistral chat and dataset processing |
+| `CHAT_PROVIDER`, `DATASET_AI_PROVIDER` | Independent overrides accepting `mistral` or `openai`. Both prefer Mistral when its key is present |
+| `MISTRAL_CHAT_MODEL` | General chat model, defaults to `mistral-small-2603` |
+| `OPENAI_API_KEY` | OpenAI chat, datasets, existing OpenAI indexes and configured Creative image generation |
+| `CHAT_MODEL` | OpenAI general chat model, defaults to `gpt-6.1-sol` |
 | `DATASETS_ENABLED` | Dataset feature flag; example defaults to `false` |
 | `DATASET_MAX_AI_CALLS` | Dataset call ceiling; example defaults to `0`, blocking external attempts |
+
+To use Mistral, add `MISTRAL_API_KEY` to `apps/web/.env.local` and restart the app and any dataset workers. General chat uses the selected provider directly. When an authorized post library is available, the dataset provider handles routing and synthesis under the existing workspace budget. The app never retries a failed Mistral call with OpenAI. See [index migration](dataset-pipeline-operations.md#mistral-and-existing-post-libraries) before changing embedding providers. Creative social drafts require a [reviewed model configuration](social-generation-runbook.md). Planning's funded gateway and Intelligence permissions remain separate.
 
 The shared server validator accepts local PostgreSQL hosts without TLS parameters; remote URLs require `sslmode=verify-full`. An empty optional direct URL should be omitted rather than set to an empty string.
 
