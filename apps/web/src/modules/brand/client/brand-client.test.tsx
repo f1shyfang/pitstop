@@ -371,10 +371,21 @@ afterEach(() => {
 });
 
 describe("Brand promotion expiry", () => {
-  async function mountOffer({ delayProfile = false } = {}) {
+  async function mountOffer({
+    delayProfile = false,
+    promotion = { text: "Two for one", lastDay: "2026-03-08" },
+    promotionExpiresAt = "2026-03-09T04:00:00.000Z",
+    timezone = "America/New_York",
+    timezoneSource = "workspace",
+  }: {
+    delayProfile?: boolean;
+    promotion?: { text: string; lastDay: string | null };
+    promotionExpiresAt?: string | null;
+    timezone?: string;
+    timezoneSource?: "workspace" | "utc-fallback";
+  } = {}) {
     vi.useFakeTimers();
     const pending = mockFetch();
-    const promotion = { text: "Two for one", lastDay: "2026-03-08" };
     const profile = {
       ...createEmptyProfile("workspace-a"),
       revision: 7,
@@ -383,9 +394,9 @@ describe("Brand promotion expiry", () => {
     const context = {
       ...profile,
       observedAt: "2026-03-09T03:59:59.000Z",
-      promotionExpiresAt: "2026-03-09T04:00:00.000Z",
-      timezone: "America/New_York",
-      timezoneSource: "workspace",
+      promotionExpiresAt,
+      timezone,
+      timezoneSource,
       media: [],
       mediaAvailable: false,
       mediaNextCursor: null,
@@ -397,6 +408,20 @@ describe("Brand promotion expiry", () => {
     });
     return { pending, profile, context };
   }
+
+  it("shows the exact active offer wording when its optional end date is cleared", async () => {
+    const wording = "Two for one, exact wording";
+    const { pending } = await mountOffer({
+      promotion: { text: wording, lastDay: null },
+      promotionExpiresAt: null,
+      timezone: "UTC",
+      timezoneSource: "utc-fallback",
+    });
+
+    expect(screen.getByText(wording, { exact: true })).toBeTruthy();
+    expect(screen.getByText(/Active .*· no end date/)).toBeTruthy();
+    expect(pending).toHaveLength(2);
+  });
 
   it("rechecks context at midnight even while the profile is still loading", async () => {
     const { pending, profile, context } = await mountOffer({
