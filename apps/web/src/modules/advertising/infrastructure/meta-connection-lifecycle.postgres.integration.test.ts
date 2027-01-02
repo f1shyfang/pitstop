@@ -331,6 +331,62 @@ describe.skipIf(!url)(
       ).toMatchObject([{ revoked: false }, { revoked: true }]);
     });
 
+    it("counts only saved accounts for each workspace connection after reconnect", async () => {
+      const foreign = await setup();
+      await foreign.callback(await foreign.start());
+      const [other] = (await foreign.pending()).items;
+      await foreign.service.selectAccount(foreign.context, other.selectionId);
+
+      const f = await setup();
+      const first = await f.callback(await f.start());
+      if (first.status !== "connected") throw new Error("connection required");
+      const { connectionId } = first;
+      const reconnect = await f.start({
+        mode: "reconnect",
+        connectionId,
+        expectedRevision: 1,
+      });
+      expect(await f.callback(reconnect)).toEqual(first);
+      const siblingId = randomUUID();
+      await h.client`insert into advertising_connections
+        (id, workspace_id, provider, provider_connection_subject, state)
+        values (${siblingId}, ${f.workspaceId}, 'meta', ${numericId()}, 'disconnected')`;
+
+      const page = {
+        actor: f.actor,
+        workspaceId: f.workspaceId,
+        limit: 10,
+        cursor: null,
+      };
+      const connections = async () =>
+        (
+          await f.store.list({
+            ...page,
+            kind: "connections",
+            connectionId: null,
+          })
+        ).items;
+      const accounts = async () =>
+        (await f.store.list({ ...page, kind: "accounts", connectionId })).items;
+
+      const [choice] = (await f.pending()).items;
+      expect(await accounts()).toEqual([]);
+      expect(await connections()).toMatchObject([
+        { id: connectionId, revision: 2, accountCount: 0 },
+        { id: siblingId, accountCount: 0 },
+      ]);
+
+      const saved = await f.service.selectAccount(
+        f.context,
+        choice.selectionId,
+      );
+      expect(await accounts()).toMatchObject([{ id: saved.id, connectionId }]);
+      expect(await connections()).toMatchObject([
+        { id: connectionId, revision: 2, accountCount: 1 },
+        { id: siblingId, accountCount: 0 },
+      ]);
+    });
+
     function shortStart(f: Awaited<ReturnType<typeof setup>>) {
       return f.store.createState({
         workspaceId: f.workspaceId,

@@ -945,7 +945,7 @@ export function createMetaOAuthStore(input: {
                 createdAt: advertisingConnections.createdAt,
                 cursorTimestamp: sql<string>`to_char(${advertisingConnections.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
                 secretRef: advertisingConnections.secretRef,
-                accountCount: sql<number>`(select count(*)::int from advertising_accounts aa where aa.workspace_id = ${input.workspaceId} and aa.connection_id = ${advertisingConnections.id})`,
+                accountCount: sql<number>`(select count(*)::int from advertising_accounts aa where aa.workspace_id = ${input.workspaceId} and aa.connection_id = ${advertisingConnections}.id)`,
               })
               .from(advertisingConnections)
               .where(
