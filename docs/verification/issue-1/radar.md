@@ -81,14 +81,25 @@ from UI actions. No app responses or sign-ins were mocked.
 | Failure after that edit | “The latest refresh failed” and “Previous research findings are shown separately.” No previous finding was visible. The count stayed at 1 delivered and 0 unavailable. |
 | Archive both targets | 0 active, no excerpt and 0 delivered. The failure and previous-findings message remained. |
 
-**Open finding.** The stale record was withheld, but the panel gave no stale
+**Finding on `a690fb5e`.** The stale record was withheld, but the panel gave no stale
 label or explanation for the missing result. This leaves the
-[AC2 stale-label requirement](../../slowlane/feature-planning/intelligence/prd.md#L33)
-unmet in this UI flow. The [legacy projection](../../../apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts#L2378)
-flags stale rows and counts them as delivered. The [client filter](../../../apps/web/src/modules/intelligence/presentation/competitor-radar.tsx#L700)
-drops those rows while the [footer](../../../apps/web/src/modules/intelligence/presentation/competitor-radar.tsx#L1252)
+[AC2 stale-label requirement](https://github.com/f1shyfang/pitstop/blob/a690fb5e774fbfd78a5d665c41d355b249c8fae6/docs/slowlane/feature-planning/intelligence/prd.md#L33)
+unmet on the tested revision. The [legacy projection](https://github.com/f1shyfang/pitstop/blob/a690fb5e774fbfd78a5d665c41d355b249c8fae6/apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts#L2378)
+flags stale rows and counts them as delivered. The [client filter](https://github.com/f1shyfang/pitstop/blob/a690fb5e774fbfd78a5d665c41d355b249c8fae6/apps/web/src/modules/intelligence/presentation/competitor-radar.tsx#L700)
+drops those rows while the [footer](https://github.com/f1shyfang/pitstop/blob/a690fb5e774fbfd78a5d665c41d355b249c8fae6/apps/web/src/modules/intelligence/presentation/competitor-radar.tsx#L1252)
 uses the snapshot counts. This finding concerns legacy history. The Pilot
 delivery ledger was outside this run.
+
+## Remaining acceptance for #377
+
+A separate [Radar recovery change](https://github.com/f1shyfang/pitstop/commit/3ca7e5e9133d7ce4f2a0cce92f8c619441c3d164)
+adds stale-result messaging and component coverage for a failed refresh.
+The browser run above predates that change. Keep #377 open until a follow-up
+run on a revision containing the fix verifies the edit, failed refresh and
+archive across initial navigation, **Reload Radar** and a full page reload.
+Check that stale excerpts stay hidden, the panel explains unavailable findings,
+counts agree with visible results and a failure never claims to show missing
+history. Record the tested revision and compare the UI with the legacy GET.
 
 ## Isolation and cleanup
 
@@ -112,7 +123,7 @@ in total. No organizations were created. Each manifest confirmed cleanup and
 the absence of its scratch directory. Doctor, action and network records,
 screenshots and ARIA snapshots remain outside Git.
 
-## Local checks
+## Local checks on the original application revision
 
 - Node 24.22.1 and pnpm 12.14.0. `pnpm install --frozen-lockfile` succeeded.
 - `pnpm --filter @repo/web exec vitest run src/modules/intelligence/presentation/competitor-radar.test.tsx`
