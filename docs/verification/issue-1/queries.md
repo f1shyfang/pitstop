@@ -12,7 +12,7 @@ Neither grants source access.
 
 ## Signed-in Radar baseline
 
-On 2 January 2027 the [isolated launcher](../../../.agents/skills/verify-slowlane/SKILL.md)
+On 2 January 2027 the [isolated launcher](../../../.cursor/skills/verify-slowlane/SKILL.md)
 and Doctor verified the owned listener, Node 24.22.1, PostgreSQL 17.12,
 52 migrations and zero workspaces at launch. The final pre-drive Doctor
 counted three workspaces from earlier attempts on this cluster. The new
@@ -56,10 +56,10 @@ Authentication, policy, allowance and the Tavily response were controlled.
 The mounted routes, worker and persistence ran locally. These are API rereads,
 separate from the browser run.
 
-| Type | Job prefix | Evidence prefix | Revision | Reference URL | Capture time (UTC+11) on 2 Jan 2027 |
+| Type | Job prefix | Evidence prefix | Revision | Reference URL | Capture time (UTC+11) on 3 Jan 2027 |
 | --- | --- | --- | ---: | --- | --- |
-| customer_sources | `fa40c722` | `3f5f413d` | 1 | `https://example.test/customer_sources` | 21:57:26.54127 |
-| trend_sources | `5f223dc8` | `bda2f4ca` | 1 | `https://example.test/trend_sources` | 21:57:34.133656 |
+| customer_sources | `47c9e1ac` | `e14b5953` | 1 | `https://example.test/customer_sources` | 01:01:55.105818 |
+| trend_sources | `0f9c0f91` | `4f7a545f` | 1 | `https://example.test/trend_sources` | 01:01:57.355082 |
 
 1. For each row, admit `synthetic routed <type> query` with a fresh key.
    The POST and exact replay returned 202 with the same job ID. Changing the
@@ -84,20 +84,26 @@ separate from the browser run.
 
 ### Verification limits
 
-The table records the first run. Six selected tests passed their assertions
+The table records the final focused run after the full gate finished.
+Both the two-kind trace and existing exact-reopen test passed (39 filtered)
+with the same five-second worker budget. The schema check returned zero
+remaining fixture namespaces. The owned server stopped and its data
+directory was removed.
+
+In the first run six selected tests passed their assertions
 (35 filtered), then schema teardown hit a PostgreSQL statement timeout.
 The owned schema was removed and its absence checked. Two subsequent
 runs failed the trace and existing exact-reopen case. Under the fixture's
 five-second worker budget, the trace claimed one job but finished none on
 the first retry and claimed none on the focused retry. The latter also hit
 a statement timeout. The disposable clusters were stopped and removed.
-The initial observations do not establish a repeatable native pass.
+The focused result does not clear the wider native gate.
 
 The prescribed component suite passed 31/31. Its trend submission receives
 a customer job fixture, so it cannot establish matching trend provenance.
 Eight portable infrastructure suites passed 224/224. A separate agent
 checked the browser captures, capability and history snapshots, SQL counts,
-trace assertions and initial output. Configured discovery had no evidence
+trace assertions and both the initial and final output. Configured discovery had no evidence
 to review.
 
 ## Configured discovery still required
@@ -113,6 +119,6 @@ capabilities and allowance. For each approved query use **Search public
 sources** once. Match the admitted workspace, type and job ID to the worker
 attempt, terminal accounting and deliveries. Refresh history, reload Radar
 and reopen each job. Compare every citation field above with the job's own
-observation and revision. Check the other workspace cannot read it. Retain
+observation and revision. Check that a different workspace cannot read it. Retain
 private captures and scoped readbacks, then clean up owned Clerk fixtures
 before the instance. Review the baseline and configured discovery separately.
