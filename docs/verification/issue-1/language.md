@@ -108,6 +108,22 @@ Final SQL counts in A were 17 creatives, 17 variants and 16 scripts.
 Both workspaces had zero creative quotes, creative jobs, Pilot Relay operations
 and Pilot Relay effects. The final Settings reload still showed Spanish v18.
 
+## Remaining acceptance for #368
+
+Keep #368 open after merging this report. The signed-in observations apply
+only to the application revision above. Two checks still need evidence from
+a configured, isolated run without dispatching work.
+
+- **Quote.** With an eligible video model that offers a language option,
+  inspect the actual quote request and compare its language with the saved
+  workspace preference. Stop before generation approval. The prompt-only
+  draft did not exercise quoting.
+- **Relay.** With the runner available, inspect the language instruction in
+  the actual admitted request for the selected workspace before dispatch.
+  Compare it with the preference read back for that workspace and version.
+  The 202 response recorded an unavailable request, and the separate helper
+  rendered a diagnostic prompt only.
+
 ## Reproduction and cleanup
 
 `pnpm install --frozen-lockfile` passed with pnpm 12.14.0.
