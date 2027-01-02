@@ -56,6 +56,7 @@ type Radar = {
   pageCount: number;
   openRefreshes: Job[];
 };
+type RadarSnapshot = Radar & { staleCount: number };
 type ResearchReceipt = {
   id: string;
   type?: string;
@@ -159,17 +160,9 @@ const notes: Record<string, { title: string; description: string }> = {
     title: "Research failed",
     description: "Reload the current status before starting another request.",
   },
-  failed_previous_results: {
-    title: "The latest refresh failed",
-    description: "Previous research findings are shown separately.",
-  },
   cancelled: {
     title: "Research was cancelled",
     description: "Reload the current status before starting another request.",
-  },
-  cancelled_previous_results: {
-    title: "The latest refresh was cancelled",
-    description: "Previous research findings are shown separately.",
   },
   cancellation_requested: {
     title: "Cancellation requested",
@@ -239,7 +232,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
     minimumGeneration = useRef(0),
     commands = useRef<Command[]>([]),
     busy = useRef(new Set<Command>()),
-    snapshotRef = useRef<Radar | null>(null),
+    snapshotRef = useRef<RadarSnapshot | null>(null),
     targetsRef = useRef<Competitor[]>([]),
     selectedRef = useRef<string[]>([]),
     confirmedRef = useRef(false);
@@ -268,7 +261,7 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       }
     >(),
   );
-  const [snapshot, setSnapshot] = useState<Radar | null>(null),
+  const [snapshot, setSnapshot] = useState<RadarSnapshot | null>(null),
     [openJobs, setOpenJobs] = useState<Job[]>([]),
     [competitors, setCompetitors] = useState<Competitor[]>([]),
     [selected, setSelected] = useState<string[]>([]),
@@ -423,9 +416,13 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         }
         const previous = snapshotRef.current;
         if (previous?.observations.some((item) => !currentTarget(item))) {
+          const observations = previous.observations.filter(currentTarget);
           const next = {
             ...previous,
-            observations: previous.observations.filter(currentTarget),
+            staleCount:
+              previous.staleCount +
+              (previous.observations.length - observations.length),
+            observations,
           };
           snapshotRef.current = next;
           setSnapshot(next);
@@ -693,6 +690,12 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
           status,
           newestRefresh: newest,
           openRefreshes: open,
+          staleCount: value.observations.filter(
+            (item) =>
+              item.stale ||
+              item.target_version !== item.current_target_version ||
+              !currentTarget(item),
+          ).length,
           observations: advanced
             ? []
             : value.observations.filter(
@@ -975,6 +978,12 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         snapshot.newestRefresh.id !== snapshot.resultJobId) ||
         snapshot.status.endsWith("_previous_results")),
   );
+  const refreshStatus =
+    snapshot?.status === "failed_previous_results"
+      ? "The latest refresh failed"
+      : snapshot?.status === "cancelled_previous_results"
+        ? "The latest refresh was cancelled"
+        : null;
   const empty = !radarTrusted
     ? null
     : snapshot &&
@@ -990,7 +999,9 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       : findingsInvalidated
         ? notes.results_unavailable
         : snapshot &&
-            snapshot.unavailableCount > 0 &&
+            (refreshStatus ||
+              snapshot.unavailableCount > 0 ||
+              snapshot.staleCount > 0) &&
             !snapshot.observations.length
           ? notes.results_unavailable
           : notes[snapshot?.status ?? ""];
@@ -1005,7 +1016,11 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
       {radarTrusted && snapshot && (
         <p>
           {snapshot.activeCompetitorCount} active competitors ·{" "}
-          {snapshot.status.replaceAll("_", " ")}
+          {refreshStatus ? (
+            <span>{refreshStatus}</span>
+          ) : (
+            snapshot.status.replaceAll("_", " ")
+          )}
         </p>
       )}
       {radarTrusted &&
@@ -1186,6 +1201,12 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
           remaining research was cancelled.
         </p>
       )}
+      {radarTrusted && snapshot && snapshot.staleCount > 0 && (
+        <p role="status">
+          {snapshot.staleCount} stale on this page. Findings are hidden when the
+          competitor or its evidence has changed since capture.
+        </p>
+      )}
       {radarTrusted && targetsLoaded && snapshot?.observations.length ? (
         <div className="field-list">
           <h3>
@@ -1250,8 +1271,11 @@ function CompetitorRadar({ notify }: { notify: (message: string) => void }) {
         <div className="inline wrap">
           <p>
             {snapshot.deliveredCount} delivered observations ·{" "}
-            {snapshot.unavailableCount} unavailable · Page {snapshot.page} of{" "}
-            {snapshot.pageCount}
+            {snapshot.pageCount === 1
+              ? snapshot.unavailableCount + snapshot.staleCount
+              : snapshot.unavailableCount}{" "}
+            unavailable{snapshot.pageCount > 1 ? " at source" : ""} · Page{" "}
+            {snapshot.page} of {snapshot.pageCount}
           </p>
           <Button
             disabled={loading || firstPageRequired || snapshot.page <= 1}
