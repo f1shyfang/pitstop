@@ -1259,7 +1259,7 @@ native(
     // wait, worker ticks and late evidence reconciliation.
     async function prepareReviewOnly(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 18000,
+      delayMs = 20000,
     ) {
       const { POST: creator } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
@@ -1322,7 +1322,7 @@ native(
     it("cardinality: two genuine single-ID originals block new confirmation when their IDs differ", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f);
+        { reviewed, scheduled } = await schedule(f, 10000);
       const nextReview = await prepareReviewOnly(f),
         originalFetch = globalThis.fetch;
       await due(reviewed);
@@ -1469,7 +1469,7 @@ native(
     it("cardinality: a repeated same public ID across winning and late originals preserves admission", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f);
+        { reviewed, scheduled } = await schedule(f, 10000);
       const nextReview = await prepareReviewOnly(f),
         originalFetch = globalThis.fetch;
       await due(reviewed);
