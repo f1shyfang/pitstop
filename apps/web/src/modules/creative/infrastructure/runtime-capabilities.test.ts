@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { formats } from "@/components/fastlane/data";
+import {
+  createGenerationService,
+  type GenerationRepository,
+} from "../application/generation-jobs";
+import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
 import type { StudioCapability as CapabilityRow } from "../domain/studio-catalog";
 import { resolveRenderEntry } from "./render/registry";
@@ -506,4 +511,45 @@ it("refuses an approval without a funding transaction", async () => {
   expect(identity.withWorkspaceMutation).toHaveBeenCalledOnce();
   expect(query).not.toHaveBeenCalled();
   expect(transport).not.toHaveBeenCalled();
+});
+
+it("does not enqueue an approved static quote when Billing denies funding", async () => {
+  const actorId = "10000000-0000-4000-8000-000000000002";
+  const input = bindings();
+  input.billing.reserveForApproval.mockRejectedValue(
+    new Error("insufficient credits"),
+  );
+  const consumeQuoteAndEnqueue = vi.fn();
+  const service = createGenerationService({
+    repository: {
+      getQuoteForApproval: async () => ({
+        operation: card.operation,
+        snapshot: card,
+        inputHash: "a".repeat(64),
+        capabilityVersion: "card-v1",
+        billingQuoteId: quoteId,
+        expiresAt: new Date("2026-02-01"),
+      }),
+      consumeQuoteAndEnqueue,
+    } as unknown as GenerationRepository,
+    now: () => new Date("2026-01-01"),
+    access: { resolveAndAuthorize: vi.fn(), revalidateBeforeDispatch: vi.fn() },
+    capabilities: studioRuntimeCapabilities(input),
+    billing: input.billing,
+  });
+  await expect(
+    service.approve({
+      tx: {
+        appTx: {},
+        workspaceContext: { workspaceId, actor: { userId: actorId } },
+      } as unknown as CreativeTransaction,
+      actorId,
+      workspaceId,
+      quoteId,
+      approved: true,
+      idempotencyKey: "denied-static-approval",
+    }),
+  ).rejects.toThrow("insufficient credits");
+  expect(input.billing.reserveForApproval).toHaveBeenCalledOnce();
+  expect(consumeQuoteAndEnqueue).not.toHaveBeenCalled();
 });

@@ -383,7 +383,9 @@ describe("slideshow and words-over-clip generation inputs", () => {
         }),
       };
       await expect(useCase.prepareQuote(input)).rejects.toBeInstanceOf(
-        GenerationUnavailableError,
+        formatKey === "wall-of-text"
+          ? GenerationValidationError
+          : GenerationUnavailableError,
       );
       expect(resolveAndAuthorize).not.toHaveBeenCalled();
       expect(quote).not.toHaveBeenCalled();
