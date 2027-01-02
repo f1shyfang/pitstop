@@ -472,9 +472,11 @@ function plan(timeline: RenderTimeline, lookup: ReturnType<typeof snapshot>) {
     );
     return `[a${index}]`;
   });
+  // FFmpeg 7.1 can emit missing timestamps on delayed, padded audio.
+  // Count samples (including delay silence) before trimming to the timeline.
   if (tracks.length)
     filters.push(
-      `${tracks.join("")}amix=inputs=${tracks.length}:normalize=0,apad,atrim=duration=${durationMs / 1000}[mix]`,
+      `${tracks.join("")}amix=inputs=${tracks.length}:normalize=0,apad,asetpts=N/SR/TB,atrim=duration=${durationMs / 1000}[mix]`,
     );
 
   // A longer secondary input can keep overlay running beyond the canvas.
@@ -576,6 +578,10 @@ async function encode(job: ReturnType<typeof plan>, timeoutMs: number) {
           "--setenv",
           "LANG",
           "C",
+          // Keep glibc's per-thread arenas within the address-space limit.
+          "--setenv",
+          "MALLOC_ARENA_MAX",
+          "2",
           ...[
             "/usr",
             "/lib",
