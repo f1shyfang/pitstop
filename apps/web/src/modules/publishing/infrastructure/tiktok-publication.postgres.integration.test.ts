@@ -1255,11 +1255,9 @@ native(
         vi.stubGlobal("fetch", originalFetch);
       }
     }, 30000);
-    // These reviews must remain in the future through the first job's due
-    // wait, worker ticks and late evidence reconciliation.
     async function prepareReviewOnly(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 20000,
+      delayMs = 10000,
     ) {
       const { POST: creator } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
@@ -1323,8 +1321,7 @@ native(
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
         { reviewed, scheduled } = await schedule(f, 10000);
-      const nextReview = await prepareReviewOnly(f),
-        originalFetch = globalThis.fetch;
+      const originalFetch = globalThis.fetch;
       await due(reviewed);
       await tick(scheduled.jobId);
       await tick(scheduled.jobId);
@@ -1382,6 +1379,9 @@ native(
           state: "published",
         });
         expect(afterWinner).toEqual({ used: "1", held: "0" });
+        // Review before the late result can change admission, without spending
+        // the confirmation window waiting for the first publication.
+        const nextReview = await prepareReviewOnly(f);
         release();
         const lateRun = await oldWorker;
         const known = await h.client`SELECT DISTINCT id FROM (
@@ -1470,8 +1470,7 @@ native(
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
         { reviewed, scheduled } = await schedule(f, 10000);
-      const nextReview = await prepareReviewOnly(f),
-        originalFetch = globalThis.fetch;
+      const originalFetch = globalThis.fetch;
       await due(reviewed);
       await tick(scheduled.jobId);
       await tick(scheduled.jobId);
@@ -1529,6 +1528,9 @@ native(
           state: "published",
         });
         expect(afterWinner).toEqual({ used: "1", held: "0" });
+        // Review before the late result can change admission, without spending
+        // the confirmation window waiting for the first publication.
+        const nextReview = await prepareReviewOnly(f);
         release();
         const lateRun = await oldWorker;
         const known = await h.client`SELECT DISTINCT id FROM (
