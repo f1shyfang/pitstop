@@ -29,9 +29,26 @@ Throughout the observed lifecycle, the base ID, media version, review time, trai
 
 The required `persona-workspace.test.tsx` run passed 36/36. Three additional persona cases passed in the Studio, media runtime and PGlite deletion suites (65 unrelated tests filtered). The component checks use controlled responses for preview and exact review. [#161's original review](../../slowlane/backend-completion-20261211/w05-persona-draft-review.md) also separates controlled media from live acceptance. [#201](https://github.com/f1shyfang/pitstop/pull/201) covers recovery of previously submitted training jobs. New training admission remains deferred.
 
+The native `pilot-storage-runtime.postgres.integration.test.ts` suite passed 20/20 on both core runs. With controlled media and real PostgreSQL, a wrong media version returned 409. Exact review advanced version 1 to 2 and reloaded with training unavailable. Stale edit, review and archive returned 409. Editing cleared review at version 3. A fresh review allowed archive at version 4, and detail then returned 404 with zero jobs recorded. Separate tests covered pagination and locked quoted profiles. These results do not establish the browser upload, preview or revocation paths.
+
+## Local checks
+
+The fast gate passed. The full local runner used the report tree committed as `1af5ffb7` on the browser source above. The following results predate this verification summary. Main later reached `64a3d344` with eight other reports and a Publishing scheduling test change. No persona or private media code changed in that interval.
+
+| Check | Local outcome |
+| --- | --- |
+| Install, trust, policy, lint, types, workspace and build | Passed. Workspace suites had 185 passes and six skipped dataset history PostgreSQL cases. |
+| Web 1 | One PGlite pool teardown exceeded 15 seconds. The isolated `--only web-1` rerun passed 2,046 with 347 skipped. |
+| Web 2 and 3 | Passed 2,264 and 2,247 respectively, with 413 and 396 skipped. One Advertising Meta connections case remains TODO. The standard environment omits separately gated native suites. |
+| Supplemental `--only core` | Publishing lease suite hit a statement timeout. On rerun that suite passed. Advertising remote stop then read fence 0 instead of 1 at `remote-stop.postgres.integration.test.ts:1161`. Later groups did not run. The Advertising owner should isolate the claim timing and rerun core. |
+
+The combined run remains red. Separate reruns do not establish a clean full run.
+
 ## Remaining checks and ownership
 
 The [#394 branch report at 631d4170](https://github.com/f1shyfang/pitstop/blob/631d4170c2709e475bed9a9d133782c50dfc80cf/docs/verification/issue-1/media.md) also records failed uploads. Its evidence is separate from this run. [#452](https://github.com/f1shyfang/pitstop/pull/452) resolved the Clerk prerequisite. [#495](https://github.com/f1shyfang/pitstop/pull/495) changed decoder provisioning checks and did not establish private upload readiness.
+
+[Draft #506](https://github.com/f1shyfang/pitstop/pull/506) documents that the unchanged app requires private R2 and that the Cloud host failed the Bubblewrap decoder requirements. Michael confirmed there is no approved configuration to reuse. The shared transport test did not establish a browser upload. No populated media or provider outcome is claimed here.
 
 1. The #394 Creative media owner needs to demonstrate an approved isolated multipart upload, sandboxed decode, ready image, private preview and cleanup. The default launcher omits storage keys. The read-only producer fixture cannot demonstrate this upload.
 2. The #401 verifier should use the owner UI with both a fresh upload and an existing gallery image. Reopen after each change. Match the preview and confirmation to the exact media ID, media version and persona version. Check that only confirmation records review, that editing invalidates it, and that a stale confirmation cannot restore it.
