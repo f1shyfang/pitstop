@@ -290,7 +290,7 @@ it("rejects mixed currencies within one platform with the exact message", () => 
     recordingId: "eur",
     receipt: { ...row.receipt, currency: "EUR" },
   };
-  expect(() => run(row, eur)).toThrow("Mixed currencies within platform");
+  expect(() => run(row, eur)).toThrow(/^Mixed currencies within platform$/);
   // Different platforms may use different currencies without conflict.
   const linkedinEur = { ...eur, recordingId: "li", platform: "linkedin" };
   expect(run(row, linkedinEur).x.costs.currency).toBe("USD");

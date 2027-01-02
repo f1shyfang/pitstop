@@ -341,10 +341,18 @@ describe("observationSchema nested constraints", () => {
       value: 1,
       precision: "exact",
     }));
-    expect(
-      observationSchema.safeParse({ ...validObservation, metrics: five })
-        .success,
-    ).toBe(false);
+    // A fifth metric necessarily repeats a kind. Check the array limit itself.
+    const overflow = observationSchema.safeParse({
+      ...validObservation,
+      metrics: five,
+    });
+    expect(overflow.error?.issues).toContainEqual(
+      expect.objectContaining({
+        code: "too_big",
+        path: ["metrics"],
+        maximum: 4,
+      }),
+    );
     expect(
       observationSchema.safeParse({
         ...validObservation,
@@ -497,7 +505,10 @@ describe("exported schemas", () => {
       patchSchema.parse({ ...base, patterns: validPatterns }).patterns,
     ).toEqual(validPatterns);
     expect(
-      patchSchema.safeParse({ ...base, patterns: { hook: 1 } }).success,
+      patchSchema.safeParse({
+        ...base,
+        patterns: { ...validPatterns, hook: 1 },
+      }).success,
     ).toBe(false);
   });
   it("defaults review reasons to an empty string", () => {
@@ -688,14 +699,23 @@ describe("diversify grouping and limits", () => {
       { id: "3", author: "a" },
       { id: "4", author: null },
       { id: "5", author: null },
+      { id: "6", author: null },
     ];
-    expect(diversify(rows, 10).map((r) => r.id)).toEqual(["1", "2", "4", "5"]);
+    expect(diversify(rows, 10).map((r) => r.id)).toEqual([
+      "1",
+      "2",
+      "4",
+      "5",
+      "6",
+    ]);
   });
   it("applies the limit after filtering", () => {
-    const rows = Array.from({ length: 5 }, (_, i) => ({
-      id: String(i),
-      author: null,
-    }));
-    expect(diversify(rows, 2).map((r) => r.id)).toEqual(["0", "1"]);
+    const rows = [
+      { id: "1", author: "a", threadId: "same" },
+      { id: "2", author: "b", threadId: "same" },
+      { id: "3", author: "c" },
+      { id: "4", author: "d" },
+    ];
+    expect(diversify(rows, 2).map((r) => r.id)).toEqual(["1", "3"]);
   });
 });

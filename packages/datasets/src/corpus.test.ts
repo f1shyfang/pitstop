@@ -102,17 +102,17 @@ describe("parseCorpus", () => {
   });
 
   it("rejects a corpus whose UTF-8 byte length exceeds 8 MiB", () => {
-    const error = capture(() => parseCorpus("a".repeat(8 * 1024 * 1024 + 1)));
+    const error = capture(() => parseCorpus(`${"é".repeat(4 * 1024 * 1024)}a`));
     expect(error.code).toBe("CORPUS_TOO_LARGE");
     expect(error.status).toBe(413);
     expect(error.message).toBe("Corpus must be at most 8 MiB.");
   });
 
-  it("accepts a corpus at exactly 8 MiB and only fails on the empty-corpus gate", () => {
-    const error = capture(() => parseCorpus(" ".repeat(8 * 1024 * 1024)));
-    expect(error.code).toBe("INVALID_CORPUS");
-    expect(error.status).toBe(422);
-    expect(error.message).toBe("Corpus has no posts.");
+  it("accepts a valid corpus at exactly 8 MiB", () => {
+    const post = record(uuid(1));
+    const text = line(post);
+    const padding = 8 * 1024 * 1024 - new TextEncoder().encode(text).length;
+    expect(parseCorpus(text + " ".repeat(padding))).toEqual([post]);
   });
 
   it("rejects more than 1000 posts but accepts exactly 1000", () => {
