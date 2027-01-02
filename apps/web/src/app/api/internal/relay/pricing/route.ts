@@ -6,5 +6,8 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 export const GET = createPricingRefreshHandler({
   secret: () => process.env.CRON_SECRET,
-  refresh: () => refreshPricing(datasetService().db),
+  refresh: () => {
+    const service = datasetService();
+    return refreshPricing(service.db, fetch, service.ai.pricingProvider);
+  },
 });

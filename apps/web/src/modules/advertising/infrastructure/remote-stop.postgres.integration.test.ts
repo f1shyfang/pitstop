@@ -19,6 +19,7 @@ import type { KeyringPort } from "@/modules/publishing/application/ports";
 import { createAdvertisingCredentialReference } from "@/modules/publishing/infrastructure/advertising-credential-reference";
 import { createCredentialVault } from "@/modules/publishing/infrastructure/credential-vault";
 import { sha256, stableJson } from "../application/operations";
+import { createPerformanceConnectionLookup } from "../application/performance-lookup";
 import type { ProviderDispatchStep } from "../domain/provider";
 import {
   retainOriginalDispatchResultInTransaction,
@@ -53,6 +54,7 @@ import {
 } from "./remote-stop-repository";
 
 import { createRemoteAdvertisingStopRuntime } from "./remote-stop-runtime";
+import { cancelLocalAdvertisingInTransaction } from "./stopping-repository";
 
 const mounted = vi.hoisted(() => ({ actor: vi.fn(), runtime: vi.fn() }));
 vi.mock("@/lib/auth/actor", async (original) => ({
@@ -231,6 +233,9 @@ describe.skipIf(!url)(
       await h.client`INSERT INTO advertising_operation_steps(workspace_id,operation_id,ordinal,kind,stable_provider_key,request_hash,request,state,fence) VALUES(${f.workspaceId},${operation},0,'campaign',${request.providerKey},${requestHash},${JSON.stringify(request)}::jsonb,'prepared',1)`;
       let remoteStatus: "PAUSED" | "ACTIVE" = "PAUSED";
       let creationBarrier: (() => Promise<void>) | null = null;
+      let pauseFailure: "none" | "response" | "transport" = pauseUnknown
+        ? "response"
+        : "none";
       const calls: Array<{ path: string; method: string; body: string }> = [];
       const transport = async (url: URL | string, options?: RequestInit) => {
         const parsed = new URL(String(url)),
@@ -258,8 +263,12 @@ describe.skipIf(!url)(
           const status = new URLSearchParams(body).get("status");
           if (status !== "PAUSED" && status !== "ACTIVE")
             throw new Error("unconfigured_controlled_status");
+          // A lost transport never reaches the provider; a lost response applies
+          // the status and then drops only its acknowledgement.
+          if (status === "PAUSED" && pauseFailure === "transport")
+            throw new Error("controlled lost original transport");
           remoteStatus = status;
-          if (status === "PAUSED" && pauseUnknown)
+          if (status === "PAUSED" && pauseFailure === "response")
             return Response.json(
               { error: "controlled lost original response" },
               { status: 503 },
@@ -362,6 +371,9 @@ describe.skipIf(!url)(
         },
         setRemoteStatus: (status: "PAUSED" | "ACTIVE") => {
           remoteStatus = status;
+        },
+        setPauseFailure: (mode: "none" | "response" | "transport") => {
+          pauseFailure = mode;
         },
         calls,
         provider: createMetaStopProvider(
@@ -595,6 +607,87 @@ describe.skipIf(!url)(
           (c) => c.method === "POST" && c.path === `/v26.0/${f.remoteCampaign}`,
         ),
       ).toHaveLength(0);
+    }
+    async function currentVersions(f: F) {
+      const [version] =
+        await h.client`SELECT revision::text,intent_generation::text FROM advertising_campaigns WHERE id=${f.campaign}`;
+      return {
+        revision: Number(version.revision),
+        intentGeneration: Number(version.intent_generation),
+      };
+    }
+    /** Actual owner local cancellation in a caller-selected connection, so a
+     * second client can race it against a stop decision. */
+    async function localCancel(
+      f: F,
+      options: {
+        database?: AppDb;
+        requestKey?: string;
+        expected?: { revision: number; intentGeneration: number };
+      } = {},
+    ) {
+      const expected = options.expected ?? (await currentVersions(f));
+      return ownerTx(
+        f,
+        (tx, context) =>
+          cancelLocalAdvertisingInTransaction(tx, context, f.campaign, {
+            expectedRevision: expected.revision,
+            expectedIntentGeneration: expected.intentGeneration,
+            requestKey: options.requestKey ?? randomUUID(),
+          }),
+        options.database ?? h.db,
+      );
+    }
+    const pauseWrites = (f: F) =>
+      f.calls.filter(
+        (c) => c.method === "POST" && c.path === `/v26.0/${f.remoteCampaign}`,
+      );
+    const creations = (f: F) =>
+      f.calls.filter(
+        (c) =>
+          c.method === "POST" &&
+          c.path === `/v26.0/act_${f.remoteAccount}/campaigns`,
+      );
+    /** The persisted placement a later Performance ingestion binds; a stop may
+     * observe it but must never create another remote campaign. */
+    async function placement(f: F) {
+      const [row] =
+        await h.client`SELECT s.ordinal,s.provider_id,o.id AS operation_id FROM advertising_operation_steps s JOIN advertising_operations o ON o.workspace_id=s.workspace_id AND o.id=s.operation_id WHERE s.workspace_id=${f.workspaceId} AND o.campaign_id=${f.campaign} ORDER BY s.ordinal`;
+      return row;
+    }
+    async function performanceLinkage(f: F) {
+      vi.stubEnv(
+        "INTERNAL_JOB_SCOPES",
+        "advertising.jobs.run,intelligence.jobs.run,performance.jobs.run",
+      );
+      try {
+        return await h.db.transaction(async (tx) =>
+          createPerformanceConnectionLookup({
+            read: async () => ({
+              plaintext: "controlled-performance-token",
+              expiresAt: new Date(Date.now() + 3_600_000),
+            }),
+          }).resolve(tx, {
+            workspaceId: f.workspaceId,
+            sourceId: f.account,
+            initiatorUserId: f.owner.actor.userId,
+            serviceContext: await requireServiceWorkspaceInTransaction(
+              tx,
+              serviceCapabilityForCli("performance.jobs.run"),
+              {
+                workspaceId: f.workspaceId,
+                initiatorUserId: f.owner.actor.userId,
+              },
+              "owner",
+            ),
+          }),
+        );
+      } finally {
+        vi.stubEnv(
+          "INTERNAL_JOB_SCOPES",
+          "advertising.jobs.run,intelligence.jobs.run",
+        );
+      }
     }
     it("stop access rejects missingmanagement, expired/revoked credentials and actual key loss", async () => {
       for (const mode of ["grant", "expiry", "revoke", "key"]) {
@@ -1675,6 +1768,339 @@ describe.skipIf(!url)(
           (c) => c.method === "POST" && c.path === `/v26.0/${f.remoteCampaign}`,
         ),
       ).toHaveLength(1);
+    });
+    it("racing an actual local cancellation against the first remote-stop decision leaves one authority and no pause write", async () => {
+      const f = await fixture("error"),
+        before = await currentVersions(f),
+        r = await review(f);
+      const [cancelled, confirmed] = await Promise.allSettled([
+        localCancel(f, { database: dbB, expected: before }),
+        confirm(f, r, randomUUID(), h.db),
+      ]);
+      // Both clients take the same workspace/connection/account/campaign lock
+      // order, so exactly one decision commits and the other sees it.
+      expect(
+        [cancelled, confirmed].filter(
+          (outcome) => outcome.status === "fulfilled",
+        ),
+      ).toHaveLength(1);
+      const [campaign] =
+        await h.client`SELECT cancellation_state,remote_stop_required,stop_state,current_stop_id,revision::text AS revision,intent_generation::text AS intent_generation FROM advertising_campaigns WHERE id=${f.campaign}`;
+      const [stops] =
+        await h.client`SELECT count(*)::int AS count FROM advertising_stop_intents WHERE workspace_id=${f.workspaceId}`;
+      const [cancellations] =
+        await h.client`SELECT count(*)::int AS count FROM advertising_local_cancellations WHERE workspace_id=${f.workspaceId}`;
+      expect(stops.count + cancellations.count).toBe(1);
+      expect(Number(campaign.revision)).toBe(before.revision + 1);
+      expect(Number(campaign.intent_generation)).toBe(
+        before.intentGeneration + 1,
+      );
+      if (cancelled.status === "fulfilled") {
+        expect(cancelled.value).toMatchObject({
+          cancellationState: "local_cancelled",
+          remoteStop: "required",
+          remotePaused: false,
+          replayed: false,
+        });
+        expect(confirmed.status).toBe("rejected");
+        expect((confirmed as PromiseRejectedResult).reason).toMatchObject({
+          code: "CONFLICT",
+        });
+        expect(stops.count).toBe(0);
+        expect(campaign).toMatchObject({
+          cancellation_state: "local_cancelled",
+          remote_stop_required: true,
+          stop_state: "none",
+          current_stop_id: null,
+        });
+      } else {
+        expect(cancelled.status).toBe("rejected");
+        expect((cancelled as PromiseRejectedResult).reason).toMatchObject({
+          code: "CONFLICT",
+        });
+        expect(confirmed.status).toBe("fulfilled");
+        expect(cancellations.count).toBe(0);
+        expect(campaign).toMatchObject({
+          cancellation_state: "none",
+          remote_stop_required: false,
+          stop_state: "requested",
+        });
+        expect(campaign.current_stop_id).toBeTruthy();
+      }
+      // A committed decision is not yet a provider write; nothing recreates the
+      // existing campaign.
+      expect(pauseWrites(f)).toHaveLength(0);
+      expect(creations(f)).toHaveLength(1);
+    });
+    it("a committed local cancellation rejects the prepared stop review, and the still required remote pause then issues exactly one PAUSED write", async () => {
+      const f = await fixture("error"),
+        stale = await review(f);
+      const cancelled = await localCancel(f);
+      expect(cancelled).toMatchObject({
+        cancellationState: "local_cancelled",
+        remoteStop: "required",
+        remotePaused: false,
+      });
+      await expect(confirm(f, stale, randomUUID())).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      await noStopRows(f);
+      // Existing remote effects still need an explicit stop, from a fresh review.
+      const fresh = await review(f),
+        stop = await confirm(f, fresh);
+      expect(stop).toMatchObject({
+        recorded: true,
+        remotePauseConfirmed: false,
+        deliveryOrSpendStopped: false,
+      });
+      expect(pauseWrites(f)).toHaveLength(0);
+      expect(await completePause(f, stop.id)).toMatchObject({
+        state: "configured_paused_observed",
+        remotePauseConfirmed: true,
+        originalDispatchesQuiescent: true,
+        deliveryOrSpendStopped: false,
+      });
+      expect(pauseWrites(f)).toHaveLength(1);
+      const [written] = pauseWrites(f);
+      expect(written.body).toContain("status=PAUSED");
+      const [campaign] =
+        await h.client`SELECT cancellation_state,remote_stop_required FROM advertising_campaigns WHERE id=${f.campaign}`;
+      expect(campaign).toEqual({
+        cancellation_state: "local_cancelled",
+        remote_stop_required: true,
+      });
+      expect(creations(f)).toHaveLength(1);
+    });
+    it("stale and fresh local cancellation after a confirmed pause preserve the immutable receipt and observation without another write", async () => {
+      const f = await fixture("error"),
+        before = await currentVersions(f),
+        stop = await confirm(f, await review(f));
+      expect(await completePause(f, stop.id)).toMatchObject({
+        state: "configured_paused_observed",
+        remotePauseConfirmed: true,
+        originalDispatchesQuiescent: true,
+        deliveryOrSpendStopped: false,
+      });
+      const receipts =
+        await h.client`SELECT r.id,r.outcome,r.provider_id FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id WHERE d.stop_id=${stop.id}`;
+      const observations =
+        await h.client`SELECT id,authoritative,original_dispatches_quiescent,configured_status FROM advertising_stop_observations WHERE stop_id=${stop.id}`;
+      // Versions captured before the stop decision are now stale.
+      await expect(localCancel(f, { expected: before })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(
+        await h.client`SELECT id FROM advertising_local_cancellations WHERE workspace_id=${f.workspaceId}`,
+      ).toHaveLength(0);
+      expect(await localCancel(f)).toMatchObject({
+        cancellationState: "local_cancelled",
+        remoteStop: "required",
+        remotePaused: false,
+      });
+      // The original write and its evidence are neither repeated nor rewritten.
+      expect(pauseWrites(f)).toHaveLength(1);
+      expect(creations(f)).toHaveLength(1);
+      expect(
+        await h.client`SELECT r.id,r.outcome,r.provider_id FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id WHERE d.stop_id=${stop.id}`,
+      ).toEqual(receipts);
+      expect(
+        await h.client`SELECT id,authoritative,original_dispatches_quiescent,configured_status FROM advertising_stop_observations WHERE stop_id=${stop.id}`,
+      ).toEqual(observations);
+      // The current decision is superseded by the local cancellation, so public
+      // truth is manual resolution and never a reissued confirmation.
+      expect(
+        await ownerTx(f, (tx, current) =>
+          getRemoteAdvertisingStopForOwnerInTransaction(
+            tx,
+            current,
+            f.campaign,
+          ),
+        ),
+      ).toMatchObject({
+        state: "superseded",
+        remotePauseConfirmed: false,
+        manualResolutionRequired: true,
+        deliveryOrSpendStopped: false,
+      });
+      const runtime = createRemoteAdvertisingStopRuntime({
+          db: h.db,
+          keyring: keys,
+          provider: f.provider,
+        }),
+        reads = f.calls.length;
+      expect(await runtime.run(cap(), stop.id)).toMatchObject({
+        processed: false,
+        reason: "busy_or_superseded",
+      });
+      expect(f.calls).toHaveLength(reads);
+    });
+    it("a lost PAUSED transport is recorded unknown and a restarted worker may only look up, never certify it", async () => {
+      const f = await fixture("error");
+      f.setPauseFailure("transport");
+      const runtime = createRemoteAdvertisingStopRuntime({
+          db: h.db,
+          keyring: keys,
+          provider: f.provider,
+        }),
+        stop = await confirm(f, await review(f));
+      expect(await runtime.run(cap(), stop.id)).toMatchObject({
+        processed: true,
+        remotePauseConfirmed: false,
+        originalDispatchesQuiescent: false,
+        deliveryOrSpendStopped: false,
+      });
+      expect(pauseWrites(f)).toHaveLength(1);
+      const [receipt] =
+        await h.client`SELECT r.outcome,r.provider_id,d.source_kind FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id WHERE d.stop_id=${stop.id}`;
+      expect(receipt).toEqual({
+        outcome: "unknown",
+        provider_id: null,
+        source_kind: "pause",
+      });
+      // The controlled campaign starts PAUSED, so an observed PAUSED alone must
+      // never certify the unknown original write.
+      expect(
+        await runtime.status(f.owner.actor, f.workspaceId, f.campaign),
+      ).toMatchObject({
+        configuredStatus: "PAUSED",
+        remotePauseConfirmed: false,
+        originalDispatchesQuiescent: false,
+        manualResolutionRequired: true,
+      });
+      // A restarted process inherits the durable decision and may only read.
+      f.setPauseFailure("none");
+      const restarted = createRemoteAdvertisingStopRuntime({
+          db: h.db,
+          keyring: keys,
+          provider: f.provider,
+        }),
+        reads = f.calls.length;
+      expect(await restarted.run(cap(), stop.id)).toMatchObject({
+        processed: true,
+        authoritative: true,
+        remotePauseConfirmed: false,
+        originalDispatchesQuiescent: false,
+        deliveryOrSpendStopped: false,
+      });
+      // One lookup and no second write; the read PAUSED is still not proof.
+      expect(f.calls.slice(reads)).toEqual([
+        { path: `/v26.0/${f.remoteCampaign}`, method: "GET", body: "" },
+      ]);
+      expect(pauseWrites(f)).toHaveLength(1);
+      const claim = await service(f, (tx, ctx) =>
+        claimRemoteAdvertisingStopInTransaction(tx, ctx, {
+          stopId: stop.id,
+          workerId: "restarted-readonly",
+          leaseMs: 60000,
+        }),
+      );
+      expect(claim).toMatchObject({ mode: "read" });
+      const [persisted] =
+        await h.client`SELECT state,remote_campaign_id FROM advertising_stop_intents WHERE id=${stop.id}`;
+      expect(persisted).toEqual({
+        state: "manual_resolution_required",
+        remote_campaign_id: f.remoteCampaign,
+      });
+      expect(
+        await h.client`SELECT original_dispatches_quiescent FROM advertising_stop_observations WHERE stop_id=${stop.id}`,
+      ).toEqual([
+        { original_dispatches_quiescent: false },
+        { original_dispatches_quiescent: false },
+      ]);
+      expect(
+        await ownerTx(f, (tx, current) =>
+          getRemoteAdvertisingStopForOwnerInTransaction(
+            tx,
+            current,
+            f.campaign,
+          ),
+        ),
+      ).toMatchObject({
+        state: "manual_resolution_required",
+        configuredStatus: "PAUSED",
+        remotePauseConfirmed: false,
+        manualResolutionRequired: true,
+        deliveryOrSpendStopped: false,
+      });
+      expect(creations(f)).toHaveLength(1);
+    });
+    it("a completed pause stays quiescent, replays idempotently and keeps the exact Performance placement without a new creation", async () => {
+      const f = await fixture(),
+        key = randomUUID(),
+        r = await review(f),
+        stop = await confirm(f, r, key);
+      expect(await completePause(f, stop.id)).toMatchObject({
+        id: stop.id,
+        state: "configured_paused_observed",
+        configuredStatus: "PAUSED",
+        remotePauseConfirmed: true,
+        originalDispatchesQuiescent: true,
+        deliveryOrSpendStopped: false,
+      });
+      const [observation] =
+        await h.client`SELECT authoritative,original_dispatches_quiescent,configured_status,(quiescence_checked_at IS NOT NULL) AS quiescence_checked FROM advertising_stop_observations WHERE stop_id=${stop.id}`;
+      expect(observation).toEqual({
+        authoritative: true,
+        original_dispatches_quiescent: true,
+        configured_status: "PAUSED",
+        quiescence_checked: true,
+      });
+      const evidence = await placement(f);
+      expect(evidence).toEqual({
+        ordinal: 0,
+        provider_id: f.remoteCampaign,
+        operation_id: f.operation,
+      });
+      // The command replay is idempotent: the same decision, no second write.
+      expect(await confirm(f, r, key)).toMatchObject({
+        id: stop.id,
+        intentGeneration: stop.intentGeneration,
+        replayed: true,
+        deliveryOrSpendStopped: false,
+      });
+      const runtime = createRemoteAdvertisingStopRuntime({
+          db: h.db,
+          keyring: keys,
+          provider: f.provider,
+        }),
+        reads = f.calls.length;
+      expect(await runtime.run(cap(), stop.id)).toMatchObject({
+        processed: true,
+        remotePauseConfirmed: true,
+        originalDispatchesQuiescent: true,
+        deliveryOrSpendStopped: false,
+      });
+      expect(f.calls.slice(reads).map((call) => call.method)).toEqual(["GET"]);
+      expect(pauseWrites(f)).toHaveLength(1);
+      expect(
+        await runtime.status(f.owner.actor, f.workspaceId, f.campaign),
+      ).toMatchObject({
+        state: "configured_paused_observed",
+        remoteCampaignId: f.remoteCampaign,
+        configuredStatus: "PAUSED",
+        remotePauseConfirmed: true,
+        originalDispatchesQuiescent: true,
+        manualResolutionRequired: false,
+        deliveryOrSpendStopped: false,
+      });
+      // Performance still resolves the same persisted account placement and the
+      // stop created no second remote campaign.
+      const linkage = await performanceLinkage(f);
+      expect(linkage).toMatchObject({
+        sourceId: f.account,
+        provider: "meta",
+        externalAccountId: `act_${f.remoteAccount}`,
+        apiVersion: "v26.0",
+        reportingTimeZone: "UTC",
+      });
+      const [connection] =
+        await h.client`SELECT connection_revision::text AS revision FROM advertising_connections WHERE id=${f.connection}`;
+      expect(linkage?.connectionVersion).toBe(connection.revision);
+      expect(await placement(f)).toEqual(evidence);
+      expect(creations(f)).toHaveLength(1);
+      expect(
+        await h.client`SELECT count(*)::int AS count FROM advertising_stop_intents WHERE workspace_id=${f.workspaceId}`,
+      ).toEqual([{ count: 1 }]);
     });
   },
 );

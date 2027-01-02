@@ -1,7 +1,7 @@
 import { DatasetError, type Intelligence } from "@repo/datasets";
 import {
   connect,
-  createOpenAIIntelligence,
+  createDatasetIntelligence,
   DatasetService,
   DEFAULT_USD_LIMIT,
   databaseCorpusStore,
@@ -17,6 +17,8 @@ export function datasetService(
   options: { cleanupOnly?: boolean } = {},
 ) {
   const config = datasetConfiguration();
+  const apiKey =
+    config.provider === "mistral" ? config.mistralKey : config.openAiKey;
   if (config.enabled !== "true" && !options.cleanupOnly)
     throw new DatasetError(
       "DATASETS_DISABLED",
@@ -44,7 +46,7 @@ export function datasetService(
     throw new DatasetError(
       "AI_NOT_CONFIGURED",
       503,
-      "Configure OpenAI authentication and dataset model IDs.",
+      "Configure provider authentication and dataset model IDs.",
     );
   };
   let ai: Intelligence = {
@@ -59,13 +61,15 @@ export function datasetService(
   );
   if (
     !options.cleanupOnly &&
-    config.openAiKey &&
+    apiKey &&
     config.visionModel &&
     config.classificationModel &&
     config.embeddingModel
   ) {
-    ai = createOpenAIIntelligence({
-      apiKey: config.openAiKey,
+    ai = createDatasetIntelligence({
+      apiKey,
+      provider: config.provider,
+      openAiEmbeddingKey: config.openAiKey,
       visionId: config.visionModel,
       classificationId: config.classificationModel,
       embeddingId: config.embeddingModel,
