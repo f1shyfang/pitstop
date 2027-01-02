@@ -17,6 +17,7 @@ import type {
 } from "@/lib/api/contracts";
 import { ApiError, apiFetch, NetworkError } from "@/lib/client/api-fetch";
 import { WorkspaceRenameScope } from "@/modules/identity/client/workspace-rename-recovery";
+import { OrganicRecoveryScope } from "@/modules/planning/client/organic-recovery";
 import { WorkspaceFence } from "./workspace-fence";
 
 export type WorkspaceState = {
@@ -618,7 +619,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={value}>
       <WorkspaceRenameScope identity={value} subject={authBinding.subject}>
-        {children}
+        <OrganicRecoveryScope identity={value} subject={authBinding.subject}>
+          {children}
+        </OrganicRecoveryScope>
       </WorkspaceRenameScope>
     </Context.Provider>
   );

@@ -75,6 +75,7 @@ function statusOf(error: unknown) {
 }
 export function CampaignResearchPanel<T extends CampaignIdentity>({
   campaign,
+  recoverChoices,
   dirty,
   blocked,
   onLockChange,
@@ -83,12 +84,13 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
   onReload,
 }: {
   campaign: T;
+  recoverChoices?: boolean;
   dirty: boolean;
   blocked: boolean;
   onLockChange: (locked: boolean) => void;
   onReadinessChange?: (readiness: ResearchReadiness | null) => void;
   onDetached: (version: number) => void;
-  onReload: (current: T) => void;
+  onReload: (current: T, keepChoices?: boolean) => void;
 }) {
   const workspace = useWorkspace();
   const auth = useAuth();
@@ -381,7 +383,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
       }
     }
   }
-  async function reloadCurrent() {
+  async function reloadCurrent(keepChoices = false) {
     if (
       !ready ||
       !valid() ||
@@ -425,7 +427,8 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
       const reconciled = Boolean(command.current);
       unlock();
       setResult({ scope, value: ref });
-      props.current.onReload(current);
+      if (keepChoices) props.current.onReload(current, true);
+      else props.current.onReload(current);
       setNotice(
         reconciled
           ? "Current readback confirms no research link. The current campaign is loaded; earlier briefs remain unchanged."
@@ -453,6 +456,12 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
         <p role="status">Loading research use…</p>
       </section>
     );
+  const confirmationTitle =
+    confirm === "detach"
+      ? "Detach research from this campaign?"
+      : recoverChoices
+        ? "Reload current campaign?"
+        : "Discard unsaved campaign changes and reload?";
   return (
     <section className="surface section-space" aria-label="Campaign research">
       <h2>Campaign research</h2>
@@ -543,7 +552,7 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
           Retry exact detach
         </button>
       )}
-      {(error || !matches || pending) && (
+      {(error || !matches || pending || recoverChoices) && (
         <button
           type="button"
           disabled={writing || loading || (blocked && !pending)}
@@ -553,25 +562,31 @@ export function CampaignResearchPanel<T extends CampaignIdentity>({
         </button>
       )}
       {confirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            confirm === "detach"
-              ? "Detach research from this campaign?"
-              : "Discard unsaved campaign changes and reload?"
-          }
-        >
-          <h3>
-            {confirm === "detach"
-              ? "Detach research from this campaign?"
-              : "Discard unsaved campaign changes and reload?"}
-          </h3>
+        <div role="dialog" aria-modal="true" aria-label={confirmationTitle}>
+          <h3>{confirmationTitle}</h3>
           <p>
             {confirm === "detach"
               ? "Remove this campaign’s current research link. This does not delete evidence or rewrite any earlier brief. Review the resulting draft explicitly."
-              : "Reloading replaces your unsaved planner fields with the current saved campaign."}
+              : recoverChoices
+                ? "Discard and reload replaces all unsaved changes with the saved campaign."
+                : "Reloading replaces your unsaved planner fields with the current saved campaign."}
           </p>
+          {confirm === "reload" && recoverChoices && (
+            <>
+              <p>
+                For an Organic draft, you can keep changed format, pace and
+                caption choices. All other fields reload from the saved
+                campaign. Browser reload loses unsaved changes.
+              </p>
+              <button
+                type="button"
+                disabled={writing || loading || blocked}
+                onClick={() => void reloadCurrent(true)}
+              >
+                Reload and keep my choices
+              </button>
+            </>
+          )}
           <button type="button" onClick={() => setConfirm(null)}>
             {confirm === "detach" ? "Keep research" : "Keep editing"}
           </button>
