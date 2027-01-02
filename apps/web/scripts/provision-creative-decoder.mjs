@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Sandbox } from "@vercel/sandbox";
 import decoderPolicy from "../src/modules/creative/infrastructure/media/decoded-media-policy-id.json" with {
   type: "json",
 };
@@ -14,6 +13,9 @@ if (!image || !/@sha256:[a-f0-9]{64}$/.test(image))
   throw new Error(
     "Set a reviewed clean managed or custom base image pinned by sha256 digest.",
   );
+
+// Reject invalid images before loading the sandbox SDK and its dependencies.
+const { Sandbox } = await import("@vercel/sandbox");
 let credentials = {};
 if (process.argv.includes("--local-cli-auth")) {
   if (process.env.VERCEL || process.env.NODE_ENV === "production")
