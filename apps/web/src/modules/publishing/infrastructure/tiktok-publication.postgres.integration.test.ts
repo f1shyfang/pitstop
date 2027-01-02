@@ -385,9 +385,11 @@ native(
         await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='publishing.posts'`;
       return r;
     }
+    // Confirmation rechecks PostgreSQL time after review. Allow for a busy
+    // runner and whole-second truncation, then wait for the approved instant.
     async function schedule(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 3000,
+      delayMs = 7000,
     ) {
       const { POST: creator } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
@@ -568,7 +570,7 @@ native(
     it("cancels after acknowledged creator-only reads without any content create", async () => {
       const initialCreates = contentCreates;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000);
+        { reviewed, scheduled } = await schedule(f);
       await due(reviewed);
       expect((await tick(scheduled.jobId)).advanced).toBe(1);
       expect((await cancel(f, scheduled.placementId)).status).toBe(200);
@@ -580,7 +582,7 @@ native(
     }, 30000);
     it("releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter", async () => {
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000);
+        { reviewed, scheduled } = await schedule(f);
       await due(reviewed);
       expect((await tick(scheduled.jobId)).advanced).toBe(1);
       const { POST: reschedule } = await import(
@@ -635,7 +637,7 @@ native(
     }, 30000);
     it("retains an unknown initialized original and refuses cancel without a second create", async () => {
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000);
+        { reviewed, scheduled } = await schedule(f);
       await due(reviewed);
       await tick(scheduled.jobId);
       const initialCreates = contentCreates;
@@ -690,7 +692,7 @@ native(
     it("regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         originalFetch = globalThis.fetch;
       vi.stubGlobal(
         "fetch",
@@ -736,7 +738,7 @@ native(
     it("regression: original private pull capability is origin-bound and current-grant-bound after initialize", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         originalFetch = globalThis.fetch;
       let sourceUrl = "";
       vi.stubGlobal(
@@ -783,7 +785,7 @@ native(
     it("regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         originalFetch = globalThis.fetch;
       vi.stubGlobal(
         "fetch",
@@ -839,7 +841,7 @@ native(
     it("regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         originalFetch = globalThis.fetch;
       try {
         await due(reviewed);
@@ -1107,7 +1109,7 @@ native(
     }, 30000);
     it("mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content", async () => {
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         clerk = current.clerkUserId;
       current.sessionId = "";
       try {
@@ -1158,7 +1160,7 @@ native(
     }, 30000);
     it("mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence", async () => {
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000),
+        { reviewed, scheduled } = await schedule(f),
         originalFetch = globalThis.fetch,
         initialCreates = contentCreates;
       let ids = Array.from({ length: 100 }, (_, i) =>
@@ -1253,9 +1255,11 @@ native(
         vi.stubGlobal("fetch", originalFetch);
       }
     }, 30000);
+    // These reviews must remain in the future through the first job's due
+    // wait, worker ticks and late evidence reconciliation.
     async function prepareReviewOnly(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 3000,
+      delayMs = 18000,
     ) {
       const { POST: creator } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
@@ -1318,8 +1322,8 @@ native(
     it("cardinality: two genuine single-ID originals block new confirmation when their IDs differ", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000);
-      const nextReview = await prepareReviewOnly(f, 10000),
+        { reviewed, scheduled } = await schedule(f);
+      const nextReview = await prepareReviewOnly(f),
         originalFetch = globalThis.fetch;
       await due(reviewed);
       await tick(scheduled.jobId);
@@ -1465,8 +1469,8 @@ native(
     it("cardinality: a repeated same public ID across winning and late originals preserves admission", async () => {
       creatorReads = statusReads = contentCreates = pullBytes = 0;
       const f = await owner(),
-        { reviewed, scheduled } = await schedule(f, 3000);
-      const nextReview = await prepareReviewOnly(f, 10000),
+        { reviewed, scheduled } = await schedule(f);
+      const nextReview = await prepareReviewOnly(f),
         originalFetch = globalThis.fetch;
       await due(reviewed);
       await tick(scheduled.jobId);
@@ -1609,9 +1613,9 @@ native(
 
     it("cardinality: different single public IDs on separate original operations do not block another confirmation", async () => {
       const f = await owner(),
-        first = await schedule(f, 3000),
-        next = await prepareReviewOnly(f, 10000),
-        third = await prepareReviewOnly(f, 20000);
+        first = await schedule(f),
+        next = await prepareReviewOnly(f),
+        third = await prepareReviewOnly(f, 60000);
       const { POST: confirm } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
       );

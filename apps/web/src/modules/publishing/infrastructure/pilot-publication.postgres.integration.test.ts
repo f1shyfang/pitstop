@@ -299,9 +299,12 @@ native(
           await tx`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${f.workspaceId}`;
       });
     }
+    // Confirmation rechecks PostgreSQL time after review. Allow for a busy
+    // runner and whole-second truncation, then wait for the approved instant.
+    const reviewLeadMs = 7000;
     async function reviewResponse(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 3000,
+      delayMs = reviewLeadMs,
       duplicateRiskAcknowledgement?: {
         warningDigest: string;
         acknowledged: true;
@@ -340,7 +343,7 @@ native(
     }
     async function review(
       f: Awaited<ReturnType<typeof owner>>,
-      delayMs = 3000,
+      delayMs = reviewLeadMs,
       ack?: { warningDigest: string; acknowledged: true },
     ) {
       return data(await reviewResponse(f, delayMs, ack));
@@ -562,7 +565,7 @@ native(
           warningDigest: warning.duplicateRiskDigest,
           acknowledged: true as const,
         },
-        reviewed = await review(f, 3000, ack);
+        reviewed = await review(f, reviewLeadMs, ack);
       expect(reviewed.duplicateRiskWarning).toEqual({
         digest: ack.warningDigest,
         count: 1,
