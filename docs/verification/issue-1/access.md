@@ -4,6 +4,10 @@
 
 At [8ac98ccb](https://github.com/f1shyfang/pitstop/commit/8ac98ccb0cfd1410663ddaf753bd45352c365cc8), a rename already waiting in PostgreSQL returned **403** after ownership transferred. A waiting goal save returned **404** after membership removal. The original owner reloaded the same saved name and goal. Neither rejected write added an audit event.
 
+## Scope of the evidence
+
+The signed-out 401s cover workspace detail and rename. The goal checks used signed-in sessions, including B's session after removal. This run did not test signed-out goal requests or establish access behavior on later revisions. Acceptance of other consumers and the deferred checks in #1 remains open.
+
 ## Setup and controls
 
 The isolated multi-member recipe ran on Node 24.22.1, pnpm 12.14.0 and PostgreSQL 17.12. Doctor verified the owned Next.js listener, landing page, revision, all 52 migrations and zero initial workspaces. Two separate Chromium contexts signed in through the real development Clerk form. Both bootstrap requests returned 200. The application actor IDs and Clerk sessions were distinct.
@@ -28,7 +32,7 @@ The checks used workspace detail and rename at `/api/identity/workspaces/{id}` a
 
 For each race, a separate connection briefly took a `SHARE` lock on `identity_audit_events` in the owned database. It changed no rows. With the transfer or removal waiting to append its audit event, the other tab submitted the save. In both cases `pg_stat_activity` and `pg_blocking_pids` showed the membership transaction blocked on the audit table and the save blocked behind that transaction at `SELECT … FROM identity_workspaces … FOR UPDATE`. Releasing the lock allowed the membership change to commit before the save checked authority.
 
-The [rename handler](../../../apps/web/src/modules/identity/application/workspaces.ts) and [Planning objective handler](../../../apps/web/src/modules/planning/infrastructure/identity-runtime.ts) use the [AppTx membership check](../../../apps/web/src/lib/auth/workspace.ts). The pending goal update had already passed Planning's route-level membership check. The observed wait and subsequent 404 exercise the second check inside the transaction. Signed-out requests stopped at the authentication boundary.
+The [rename handler](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/modules/identity/application/workspaces.ts) and [Planning objective handler](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/modules/planning/infrastructure/identity-runtime.ts) use the [AppTx membership check](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/apps/web/src/lib/auth/workspace.ts). The pending goal update had already passed Planning's route-level membership check. The observed wait and subsequent 404 exercise the second check inside the transaction. Signed-out requests stopped at the authentication boundary.
 
 Read-only SQL checked the following six shared-workspace audit rows in order, including actor kind `user` and exact metadata. Actor aliases replace identifiers.
 
@@ -43,7 +47,7 @@ The total across all shared-workspace audit actions moved from 11 after B's goal
 
 ## Verification and cleanup
 
-The focused `service-workspace-provenance.test.ts` suite passed all four cases. The native wait observations above came from the browser run. The private driver extended the [workspace recipe](../../../.cursor/skills/verify-slowlane/features/workspace-identity.md) and [two-user fixture](../../../.cursor/skills/verify-slowlane/features/brand.md).
+The focused `service-workspace-provenance.test.ts` suite passed all four cases. The native wait observations above came from the browser run. The private driver extended the [workspace recipe](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/.cursor/skills/verify-slowlane/features/workspace-identity.md) and [two-user fixture](https://github.com/f1shyfang/pitstop/blob/8ac98ccb0cfd1410663ddaf753bd45352c365cc8/.cursor/skills/verify-slowlane/features/brand.md).
 
 An initial run timed out because the response listener still expected the original URL of the foreign PATCH. A fresh run with the corrected listener completed the matrix. It recorded no page exceptions. All 88 aborted API requests were GETs. Every asserted write returned a response. The completed run retained 20 screenshot and ARIA pairs, network and action records, Doctor and cleanup receipts outside Git.
 
