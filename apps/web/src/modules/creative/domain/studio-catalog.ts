@@ -51,9 +51,10 @@ export function studioCapabilities(
     const mode = studioMode(format.slug);
     const modes = mode === "custom" ? ["image", "video"] : [mode];
     return modes.map((modeKey) => {
-      const supported = models.filter(
-        (model) => modeKey === `ai:${model.operation}`,
-      );
+      const supported =
+        formatKey === "ai"
+          ? models.filter((model) => modeKey === `ai:${model.operation}`)
+          : [];
       const available = supported.length > 0;
       return {
         formatKey,
@@ -66,3 +67,5 @@ export function studioCapabilities(
     });
   });
 }
+
+export type StudioCapability = ReturnType<typeof studioCapabilities>[number];

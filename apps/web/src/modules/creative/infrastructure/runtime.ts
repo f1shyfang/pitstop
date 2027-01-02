@@ -17,6 +17,7 @@ import {
   type GenerationCapabilityPort,
   type GenerationOutputAdmissionPort,
   type GenerationReferenceImagePort,
+  type GenerationRenderPort,
   type GenerationRepository,
   type GenerationTerminalSettlementPort,
   GenerationUnavailableError,
@@ -32,7 +33,10 @@ import type {
   CreativeIdentityPort,
   CreativeRepository,
 } from "../domain/contracts";
-import { studioCapabilities } from "../domain/studio-catalog";
+import {
+  type StudioCapability,
+  studioCapabilities,
+} from "../domain/studio-catalog";
 import { createAnnotationHandlers } from "../presentation/annotation-handlers";
 import {
   createCreativeCollectionHandlers,
@@ -73,6 +77,7 @@ import {
 } from "./providers/openai-brand-image-reference";
 import { createOpenAIProviderFromEnv } from "./providers/openai-provider";
 import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
+import { resolveRenderEntryForMode } from "./render/registry";
 import { sharedCreativeIdentity } from "./shared-identity";
 
 export type CreativeRuntime = {
@@ -88,6 +93,114 @@ export type CreativeRuntime = {
   media: ReturnType<typeof createCreativeMediaRuntime>;
 };
 
+/** Project trusted adapter metadata onto the catalog. The registry describes
+ * shapes only. A matching row still needs a funded, runnable binding. */
+export function studioRuntimeCapabilities(
+  input: Pick<
+    Parameters<typeof createCreativeRuntime>[0],
+    | "capabilities"
+    | "renders"
+    | "fundingQuotes"
+    | "billing"
+    | "outputAdmission"
+    | "terminalSettlement"
+    | "providerFor"
+  >,
+) {
+  async function list(): Promise<StudioCapability[]> {
+    const fallback = studioCapabilities();
+    try {
+      const configured = await input.capabilities.list?.();
+      if (
+        !configured ||
+        typeof input.fundingQuotes?.quote !== "function" ||
+        typeof input.billing.reserveForApproval !== "function" ||
+        typeof input.outputAdmission?.holdInTransaction !== "function" ||
+        typeof input.outputAdmission.prepareInTransaction !== "function" ||
+        typeof input.terminalSettlement?.assertHeld !== "function" ||
+        typeof input.terminalSettlement.capture !== "function" ||
+        typeof input.terminalSettlement.release !== "function"
+      )
+        return fallback;
+      return fallback.map((row) => {
+        const matches = configured.filter(
+          (candidate) =>
+            candidate.formatKey === row.formatKey &&
+            candidate.modeKey === row.modeKey,
+        );
+        if (matches.length !== 1 || matches[0].available !== true) return row;
+        const entry = resolveRenderEntryForMode(row);
+        const ai = row.formatKey === "ai";
+        if (!ai && (!entry || typeof input.renders?.prepare !== "function"))
+          return row;
+        const operation =
+          row.modeKey === "ai:image" || entry?.mime === "image/png"
+            ? "image"
+            : "video";
+        const models = matches[0].models
+          .filter(
+            (model) =>
+              model.operation === operation &&
+              model.id.trim() === model.id &&
+              model.id.length > 0 &&
+              model.id.length <= 120 &&
+              model.label.trim() &&
+              (!ai || input.providerFor({ operation, model: model.id })),
+          )
+          .map(({ id, label, operation }) => ({ id, label, operation }));
+        if (!models.length) return row;
+        return {
+          formatKey: row.formatKey,
+          modeKey: row.modeKey,
+          available: true,
+          models,
+          options: row.modeKey === "ai:video" ? matches[0].options : [],
+        };
+      });
+    } catch {
+      return fallback;
+    }
+  }
+  return {
+    list,
+    async resolve(request) {
+      const row = (await list()).find(
+        ({ formatKey, modeKey }) =>
+          formatKey === request.formatKey && modeKey === request.modeKey,
+      );
+      const operation =
+        request.operation === "persona_base" && request.formatKey === "ai"
+          ? "image"
+          : request.operation;
+      if (
+        row?.available &&
+        row.models.some(
+          (model) =>
+            model.operation === operation && model.id === request.model,
+        )
+      ) {
+        try {
+          const capability = await input.capabilities.resolve(request);
+          if (
+            capability.enabled === true &&
+            capability.version.trim() &&
+            capability.version.trim() === capability.version &&
+            capability.version !== "unavailable"
+          )
+            return capability;
+        } catch {
+          // A failed version check cannot authorize a quote.
+        }
+      }
+      return {
+        enabled: false,
+        version: "unavailable",
+        reason: row?.reason ?? "This generation format is unavailable.",
+      };
+    },
+  } satisfies GenerationCapabilityPort;
+}
+
 /** Build from the real shared Identity adapters and explicit provider/storage ports. */
 export function createCreativeRuntime(input: {
   identity: CreativeIdentityPort;
@@ -95,6 +208,7 @@ export function createCreativeRuntime(input: {
   generationRepository: GenerationRepository;
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
+  renders?: GenerationRenderPort;
   referenceImages?: GenerationReferenceImagePort;
   billing: GenerationBillingPort;
   fundingQuotes?: Parameters<
@@ -126,14 +240,15 @@ export function createCreativeRuntime(input: {
   };
   logError?: (error: unknown) => void;
 }): CreativeRuntime {
+  const capabilities = studioRuntimeCapabilities(input);
   const creativeService = createCreativeService(
     input.creativeRepository,
-    input.capabilities,
+    capabilities,
   );
   const generationService = createGenerationService({
     repository: input.generationRepository,
     access: input.access,
-    capabilities: input.capabilities,
+    capabilities,
     referenceImages: input.referenceImages,
     billing: input.billing,
     fundingQuotes: input.fundingQuotes,
@@ -142,6 +257,7 @@ export function createCreativeRuntime(input: {
     outputAdmission: input.outputAdmission,
   });
   const runner = createGenerationRunner({
+    renders: input.renders,
     repository: input.generationRepository,
     access: input.access,
     referenceImages: input.referenceImages,
