@@ -104,6 +104,15 @@ const readyMedia: CreativeReadyMedia = {
   },
 };
 
+// PGlite reads Date.now() for clock_timestamp(). Advance it inside the
+// dependency being tested so setup time cannot consume the expiry window.
+function pinDatabaseClock() {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  onTestFinished(() => clock.mockRestore());
+  return (elapsedMs: number) => clock.mockReturnValue(start + elapsedMs);
+}
+
 function setup(
   options: {
     media?: CreativeReadyMedia;
@@ -112,7 +121,6 @@ function setup(
     campaignBriefId?: string;
     entitlementError?: Error | null;
     retainError?: Error | null;
-    retainDelayMs?: number;
     releaseError?: Error | null;
     releaseDelayMs?: number;
     campaignAccountIds?: string[];
@@ -123,11 +131,6 @@ function setup(
   const creative: CreativePort = {
     loadReadyVersion: vi.fn(async () => options.media ?? readyMedia),
     retain: vi.fn(async () => {
-      if (options.retainDelayMs) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, options.retainDelayMs),
-        );
-      }
       if (options.retainError) throw options.retainError;
     }),
     release: vi.fn(async () => {
@@ -1155,6 +1158,7 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
     const { db, client } = await createDatabase();
     const { service } = setup();
     const reviewed = await review(db, service);
+    const advanceClock = pinDatabaseClock();
     await client.query(
       "UPDATE publishing_placement_snapshots SET review_expires_at=clock_timestamp()+interval '500 milliseconds' WHERE placement_id=$1",
       [reviewed.placementId],
@@ -1163,10 +1167,16 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
       "UPDATE publishing_review_retentions SET expires_at=clock_timestamp()+interval '500 milliseconds' WHERE placement_id=$1",
       [reviewed.placementId],
     );
-    const slowCreative = setup({ retainDelayMs: 700 });
+    const reserve = vi.fn(async () => {});
+    const slowCreative = setup({}, { reserveConfirmedPost: reserve });
+    vi.mocked(slowCreative.creative.retain).mockImplementationOnce(async () => {
+      advanceClock(500);
+    });
     await expect(
       confirm(db, slowCreative.service, reviewed),
     ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(slowCreative.creative.retain).toHaveBeenCalledTimes(1);
+    expect(reserve).not.toHaveBeenCalled();
     const state = await client.query<{
       state: string;
       reviews: number;
@@ -1894,15 +1904,8 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_accounts SET provider='instagram' WHERE id=$1",
         [accountId],
       );
-    // PGlite reads Date.now() for clock_timestamp(). Keep the schedule valid
-    // through review and confirmation until the reservation has been written.
-    const start = Date.now();
-    const scheduledAt = start + 1000;
-    const clock =
-      boundary === "schedule"
-        ? vi.spyOn(Date, "now").mockReturnValue(start)
-        : null;
-    if (clock) onTestFinished(() => clock.mockRestore());
+    const advanceClock = boundary === "schedule" ? pinDatabaseClock() : null;
+    const scheduleDelayMs = 1000;
     let deadline = Date.now() + 600000;
     const approved = vi.fn(async () => deadline);
     const reserve = vi.fn(
@@ -1914,7 +1917,7 @@ describe("single confirmation completion boundaries", () => {
         await tx.execute(
           sql`INSERT INTO single_confirmation_reservations VALUES(${input.jobId}::uuid,${input.placementId}::uuid)`,
         );
-        if (clock) clock.mockReturnValue(scheduledAt);
+        if (advanceClock) advanceClock(scheduleDelayMs);
         else await new Promise((resolve) => setTimeout(resolve, 1250));
       },
     );
@@ -1948,7 +1951,7 @@ describe("single confirmation completion boundaries", () => {
             : { disableComments: true },
         ...(boundary === "schedule"
           ? {
-              localDateTime: new Date(scheduledAt)
+              localDateTime: new Date(Date.now() + scheduleDelayMs)
                 .toISOString()
                 .replace(/Z$/u, ""),
             }
