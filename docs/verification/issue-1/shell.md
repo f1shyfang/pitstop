@@ -4,7 +4,9 @@
 
 ## Outstanding acceptance for #365
 
-This report records evidence only. Keep #365 open pending both checks on a follow-up revision.
+The sign-in prerequisite [#363](https://github.com/f1shyfang/pitstop/issues/363) was completed through [#452](https://github.com/f1shyfang/pitstop/pull/452). Its [sign-in evidence](login.md) covers access and actor bootstrap. The two remaining findings occurred after successful sign-in.
+
+[#454](https://github.com/f1shyfang/pitstop/pull/454) owns the evidence for #365. Keep #365 open and blocked pending authorization for the Identity team to address sign-out recovery and the deferred Members action, then repeat the affected checks in an authorized isolated development session. This report changes no product behavior.
 
 - Repeat the interrupted sidebar sign-out below. Verify that the user can recover from an incomplete sign-out and that reopening Workspaces without signing in cannot restore C after sign-out completes. Check the Clerk session and workspace API together.
 - Repeat the owner Members check on entry and after reload. Verify that a valid address cannot enable an invitation action while administration is deferred. No submission is needed.
