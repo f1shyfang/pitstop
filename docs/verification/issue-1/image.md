@@ -36,6 +36,18 @@ With PGlite and controlled provider, billing and materialization boundaries, fre
 
 These tests cannot establish a configured provider cancellation, a real output byte count, a billed action or queue age under load.
 
+## PostgreSQL settlement and recovery
+
+The standard web shards skipped the two suites below. A separate run at [d43c7917](https://github.com/f1shyfang/pitstop/commit/d43c791785601165b432c07041498809d6dce9a9), with only this report added to the tested source, passed all 25 tests. The run supplied `CREATIVE_TERMINAL_TEST_DATABASE_URL` and `PILOT_GENERATED_OUTPUT_TEST_DATABASE_URL` for a fresh loopback PostgreSQL 17 test database. It used no application database or live provider.
+
+```bash
+pnpm --filter @repo/web exec vitest run --no-file-parallelism src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts
+```
+
+The Brand reference edit used controlled OpenAI HTTP, storage and media probes. The adapter submitted one edit. PostgreSQL held one dispatch intent, one provider observation and one media record. Preparation, quote and job input snapshots and hashes agreed. The stored reference version and provider model matched the fixture. The signed object claim matched the workspace, job, checksum and four synthetic JPEG bytes. It contained no storage version ID. The fixture captured seven credit units, committed reference plus output bytes and left zero bytes held. These are fixture values only.
+
+An unresolved write stayed pending across claims. Recovery rejected stale evidence and deleted only the exact late version. Interrupted cleanup reused its committed deletion receipt. A late dispatch acknowledgement retained the original holds. The ledger rollback test reversed the byte transition when credit settlement failed. The run stopped the separate cluster and removed its data directory.
+
 ## Remaining acceptance
 
 [PR #452](https://github.com/f1shyfang/pitstop/pull/452) established development sign-in for #363. [PR #150](https://github.com/f1shyfang/pitstop/pull/150) covered capability display with controlled responses. [PR #440](https://github.com/f1shyfang/pitstop/pull/440) covered simulated multipart recovery and [PR #495](https://github.com/f1shyfang/pitstop/pull/495) checked decoder configuration before SDK loading. None supplies the missing private media or generation evidence.
