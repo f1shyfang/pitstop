@@ -294,7 +294,7 @@ describe("Identity actor preference native target guards", () => {
       ),
     );
     expect(createHash("sha256").update(lockfile).digest("hex")).toBe(
-      "4370fac3805d44c82fbaae442995760385c5513a36fe3f46ec662080c01098a2",
+      "6ba0c47fba614e2d7d3864f4c554631a0f9c4db1629c370a0dd3650605afc449",
     );
     expect(createHash("sha256").update(rootPackage).digest("hex")).toBe(
       "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
@@ -316,7 +316,7 @@ const migrationHashes: Record<string, string> = {
 };
 const pinnedInputHashes: Record<string, string> = {
   "pnpm-lock.yaml":
-    "4370fac3805d44c82fbaae442995760385c5513a36fe3f46ec662080c01098a2",
+    "6ba0c47fba614e2d7d3864f4c554631a0f9c4db1629c370a0dd3650605afc449",
   "package.json":
     "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
