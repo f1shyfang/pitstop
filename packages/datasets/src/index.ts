@@ -234,6 +234,7 @@ export type AnswerContext = {
   conversation?: string;
 };
 export interface Intelligence {
+  pricingProvider?: "openai" | "mistral";
   forWorkspace?: (workspace: string) => Intelligence;
   planChat?(history: string, signal?: AbortSignal): Promise<RelayPlan>;
   embedMany?(

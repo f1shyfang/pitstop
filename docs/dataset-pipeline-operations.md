@@ -7,7 +7,7 @@ The internal dataset workspace is available at `/datasets` (also linked in the S
 - Trusted Clerk-ID memberships and cumulative roles; operator-only initial administrator provisioning.
 - Private local-disk development storage and S3-compatible production adapter, immutable finalized sources, upload validation and permission review before upload/model use.
 - PostgreSQL durable stage jobs with leases, heartbeats, generation fencing, retries, per-workspace call allowance, resumable checkpoints and bounded adaptive OpenCV sampling.
-- Vercel AI SDK **7.0.153** with the official OpenAI provider. It uses `generateText` with `Output.object` for vision extraction/classification and `embed` for vectors; credentials stay in ignored local environment files.
+- AI SDK 7 with the Mistral and OpenAI providers. It uses `generateText` with `Output.object` for vision extraction/classification and `embed` for vectors; credentials stay in ignored local environment files.
 - Reviewable revisions, provenance/metric observations, duplicate comparison/resolution, approval/rejection/reopening, reprocessing/cancellation, filtered keyword/semantic/hybrid retrieval, asynchronous CSV/JSONL export and authenticated evidence/download streams.
 - Immediate tombstone exclusion, dependent content erasure, retryable cleanup, 24-hour export expiry and hourly orphan/idempotency maintenance. Cleanup-only worker mode remains usable during rollback.
 - An offline occurrence/CER evaluator, deterministic AI SDK tests and embedded PostgreSQL/pgvector workflow tests. These do not prove extraction accuracy on real social feeds.
@@ -51,6 +51,22 @@ Provision the initial dataset administrator with `dataset:bootstrap` before
 testing. Test a synthetic recording through upload, validation and sampling,
 then inspect the job results and stored evidence. Keep external-model permission
 separate from storage permission; do not process real recordings without it.
+
+## Mistral and existing post libraries
+
+Set `MISTRAL_API_KEY` in the ignored `apps/web/.env.local` and restart the app and worker. This selects [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03) for library routing, grounded answers, frame extraction and classification. Set `DATASET_AI_PROVIDER=openai` to keep those calls on OpenAI. The dataset path requires enabled datasets, approved inputs, workspace call allowance, dollar reservations and verified pricing. The web app and workers should use the same settings.
+
+With only a Mistral key, indexing and semantic search use [Mistral Embed](https://docs.mistral.ai/models/mistral-embed-23-12). If an OpenAI key and `DATASET_EMBEDDING_MODEL=text-embedding-3-small` are present, the existing OpenAI index stays active and embeddings still incur OpenAI usage. Keyword queries can use Mistral synthesis without embedding calls.
+
+To prepare a separate Mistral index for an existing JSONL corpus or an uploaded recording, preview one source using its dataset administrator ID, workspace ID and source ID. Use the recording UUID for MP4 or QuickTime sources. The command embeds eligible approved revisions directly, without repeating video extraction or approval. The command uses the direct database URL when available and otherwise uses `DATABASE_URL`.
+
+```sh
+DATASET_AI_PROVIDER=mistral DATASET_EMBEDDING_MODEL=mistral-embed \
+  pnpm --filter @repo/web dataset:reindex-corpus \
+  --actor user_ID --workspace WORKSPACE_UUID --source SOURCE_UUID
+```
+
+Append `--admit` only with permission to send eligible posts and spend the workspace allowance. The command skips matching vectors and retains existing OpenAI vectors. Repeat for every recording and JSONL source, confirm indexed and eligible counts match, then set `DATASET_EMBEDDING_MODEL=mistral-embed` in the app and worker environments and restart both. To switch back, restore the previous model and its credentials.
 
 ## OpenAI API configuration
 

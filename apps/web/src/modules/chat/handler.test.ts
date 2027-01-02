@@ -28,6 +28,8 @@ const request = (body: unknown) =>
     body: JSON.stringify(body),
   });
 beforeEach(() => {
+  vi.stubEnv("MISTRAL_API_KEY", "");
+  vi.stubEnv("CHAT_PROVIDER", "");
   get.mockResolvedValue({ id, messages: [], version: 0 });
   begin.mockResolvedValue({});
   finish.mockResolvedValue({});
@@ -120,6 +122,21 @@ describe("persistent chat HTTP boundary", () => {
     vi.stubEnv("OPENAI_API_KEY", "");
     expect((await handle(request(input()))).status).toBe(503);
     expect(begin).not.toHaveBeenCalled();
+  });
+  it("fails closed when the selected provider is missing", async () => {
+    vi.stubEnv("CHAT_PROVIDER", "mistral");
+    vi.stubEnv("OPENAI_API_KEY", "test-only");
+    expect((await handle(request(input()))).status).toBe(503);
+    expect(begin).not.toHaveBeenCalled();
+  });
+  it("honors explicit OpenAI selection with both keys", async () => {
+    vi.stubEnv("CHAT_PROVIDER", "openai");
+    vi.stubEnv("MISTRAL_API_KEY", "other-key");
+    vi.stubEnv("OPENAI_API_KEY", "test-only");
+    vi.stubEnv("CHAT_MODEL", "gpt-test");
+    stream("Hello");
+    await (await handle(request(input()))).text();
+    expect(generate.mock.calls[0][0].model.modelId).toBe("gpt-test");
   });
   it("rejects concurrent device updates before generation", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-only");
