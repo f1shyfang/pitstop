@@ -1969,7 +1969,7 @@ describe("Publishing calendar client", () => {
       ["2026-03-12", "failed"],
     ]) {
       fireEvent.click(screen.getByRole("button", { name: date }));
-      await screen.findByText(new RegExp(state));
+      await screen.findByText(`10:00:00 -04:00 · ${state}`);
     }
   });
 
