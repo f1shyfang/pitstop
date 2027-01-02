@@ -749,6 +749,20 @@ export class OutputVerificationError extends Error {
   }
 }
 
+// Prepared and persisted quotes can reach later stages without prepareQuote.
+function assertGenerationAdmission<T extends string>(
+  operation: T,
+  snapshotOperation?: unknown,
+): asserts operation is Exclude<T, "persona_training"> {
+  if (
+    operation === "persona_training" ||
+    snapshotOperation === "persona_training"
+  )
+    throw new GenerationUnavailableError(
+      "Persona training is not enabled until its reviewed training adapter and settlement workflow are connected.",
+    );
+}
+
 export function createGenerationService(dependencies: {
   fundingQuotes?: {
     quote(
@@ -777,11 +791,7 @@ export function createGenerationService(dependencies: {
       request: GenerationRequest;
       idempotencyKey?: string;
     }) {
-      if (input.request.operation === "persona_training") {
-        throw new GenerationUnavailableError(
-          "Persona training is not enabled until its reviewed training adapter and settlement workflow are connected.",
-        );
-      }
+      assertGenerationAdmission(input.request.operation);
       const formatInput = validateGenerationFormatInput({
         formatKey: input.request.formatKey,
         modeKey: input.request.modeKey,
@@ -1085,6 +1095,10 @@ export function createGenerationService(dependencies: {
       },
       transaction?: CreativeTransaction,
     ) {
+      assertGenerationAdmission(
+        prepared.request.operation,
+        prepared.snapshot.operation,
+      );
       if (prepared.existingQuote)
         return {
           prepared,
@@ -1206,6 +1220,10 @@ export function createGenerationService(dependencies: {
       },
     ) {
       const { prepared, billingQuote } = issued;
+      assertGenerationAdmission(
+        prepared.request.operation,
+        prepared.snapshot.operation,
+      );
       if (issued.existingQuote) {
         if (
           !dependencies.access.revalidateInTransaction ||
@@ -1385,6 +1403,8 @@ export function createGenerationService(dependencies: {
             reused: true,
           };
         }
+        // Replaying a submitted job above does not admit new training work.
+        assertGenerationAdmission(quote.operation, quote.snapshot.operation);
         if (new Date(quote.expiresAt) <= now())
           throw new GenerationConflictError("Quote has expired.");
         if (!quote.billingQuoteId && !quote.pilotFunding)
