@@ -799,7 +799,7 @@ export class PlanningPostgresRepository {
     if (current.version !== input.expectedVersion)
       throw new PlanningError(
         "VERSION_CONFLICT",
-        "Campaign changed. Reload to keep both edits.",
+        "Campaign changed. Review the latest saved campaign before trying again.",
         409,
       );
     const audienceId =
@@ -994,7 +994,7 @@ export class PlanningPostgresRepository {
     if (!result)
       throw new PlanningError(
         "VERSION_CONFLICT",
-        "Campaign changed. Reload to keep both edits.",
+        "Campaign changed. Review the latest saved campaign before trying again.",
         409,
       );
     if (audienceChanged) {

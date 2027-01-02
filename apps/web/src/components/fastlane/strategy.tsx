@@ -1,7 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { BrandProfile } from "@/modules/brand/domain/model";
@@ -10,6 +16,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
+import { useOrganicRecovery } from "@/modules/planning/client/organic-recovery";
 import { AngleSuggestions } from "@/modules/planning/presentation/angle-suggestions";
 import {
   CampaignResearchPanel,
@@ -674,19 +681,68 @@ function Planner({
     "Review",
   ];
 
+  const recovery = useOrganicRecovery();
+  const [restored, setRestored] = useState(false);
+  const organic =
+    campaign?.state === "draft" &&
+    campaign.channel === "organic" &&
+    channel === "organic";
+  const formatChanged = organic && format !== (campaign.format ?? "");
+  const paceChanged = organic && pace !== (campaign.pace ?? "");
+  const captionsChanged =
+    organic && captions !== null && captions !== campaign.spokenCaptions;
+  const hasChoices = formatChanged || paceChanged || captionsChanged;
+  useLayoutEffect(() => {
+    if (!isCurrent(generation)) return;
+    if (!campaign) {
+      if (recovery.current?.campaignId !== campaignId) recovery.current = null;
+      return;
+    }
+    recovery.current = hasChoices
+      ? {
+          campaignId,
+          format: formatChanged ? format : undefined,
+          pace: paceChanged ? pace : undefined,
+          captions: captionsChanged ? captions : undefined,
+        }
+      : null;
+  }, [
+    campaign,
+    campaignId,
+    recovery,
+    generation,
+    isCurrent,
+    hasChoices,
+    formatChanged,
+    format,
+    paceChanged,
+    pace,
+    captionsChanged,
+    captions,
+  ]);
+
   const applyCampaign = useCallback(
-    (loaded: Campaign, fallbackObjective = "") => {
+    (loaded: Campaign, fallbackObjective = "", discard = false) => {
+      const edits =
+        !discard &&
+        loaded.state === "draft" &&
+        loaded.channel === "organic" &&
+        recovery.current?.campaignId === loaded.id
+          ? recovery.current
+          : null;
+      if (!edits) recovery.current = null;
+      setRestored(Boolean(edits));
       setCampaign(loaded);
-      setStep(loaded.currentStep);
+      setStep(edits ? 4 : loaded.currentStep);
       setObjective(loaded.objectiveText ?? fallbackObjective);
       setAudienceId(loaded.audienceId ?? "");
       setAngleIds(loaded.angleIds ?? []);
       restoreAccounts(loaded.channel ?? "", loaded.accountRefs ?? []);
-      setFormat(loaded.format ?? "");
-      setPace(loaded.pace ?? "");
-      setCaptions(loaded.spokenCaptions);
+      setFormat(edits?.format ?? loaded.format ?? "");
+      setPace(edits?.pace ?? loaded.pace ?? "");
+      setCaptions(edits?.captions ?? loaded.spokenCaptions);
     },
-    [restoreAccounts],
+    [restoreAccounts, recovery],
   );
   const detailRevision = useRef(0);
   const load = useCallback(async () => {
@@ -704,9 +760,16 @@ function Planner({
         ]);
       if (!current()) return;
       if (campaignResult.status === "rejected") {
-        throw campaignResult.reason;
+        const cause = campaignResult.reason;
+        if (cause?.status === 403 || cause?.status === 404)
+          recovery.current = null;
+        throw cause;
       }
       const loaded = campaignResult.value;
+      if (loaded.id !== campaignId) {
+        recovery.current = null;
+        throw new Error("The loaded campaign did not match this draft.");
+      }
       if (audienceResult.status === "fulfilled")
         setAudiencesList(audienceResult.value.items);
       else setError("Audience details are unavailable right now.");
@@ -727,6 +790,7 @@ function Planner({
     planningFetch,
     readResource,
     applyCampaign,
+    recovery,
     generation,
     isCurrent,
   ]);
@@ -1103,6 +1167,8 @@ function Planner({
           "The saved draft did not match this campaign. Reload the current campaign.",
         );
       const research = readAfterSave?.(saved.version, audienceId);
+      recovery.current = null;
+      setRestored(false);
       setCampaign(savedCampaign);
       if (nextStep !== step) setStep(nextStep);
       notify("Draft saved.");
@@ -1110,7 +1176,14 @@ function Planner({
     } catch (cause) {
       if (!current()) return null;
       setError(
-        cause instanceof Error ? cause.message : "Draft could not save.",
+        hasChoices &&
+          cause instanceof Error &&
+          "status" in cause &&
+          cause.status === 409
+          ? "Campaign changed. Choose Reload current campaign to review your unsaved choices against the latest draft. Reloading the browser loses unsaved changes."
+          : cause instanceof Error
+            ? cause.message
+            : "Draft could not save.",
       );
       return null;
     } finally {
@@ -1690,7 +1763,21 @@ function Planner({
           {error}
         </div>
       )}
+      {restored && hasChoices && (
+        <p role="status">
+          Your unsaved choices are shown below. The saved draft uses{" "}
+          {campaign.format ?? "no format"}, {campaign.pace ?? "no pace"},
+          captions{" "}
+          {campaign.spokenCaptions === null
+            ? "unset"
+            : campaign.spokenCaptions
+              ? "on"
+              : "off"}
+          . Review before saving.
+        </p>
+      )}
       <CampaignResearchPanel
+        recoverChoices={hasChoices}
         campaign={campaign}
         dirty={researchDirty}
         blocked={busy || transitioning || pendingAngleId !== null}
@@ -1704,14 +1791,14 @@ function Planner({
               : current,
           );
         }}
-        onReload={(current) => {
+        onReload={(current, keepChoices) => {
           setError("");
           setAngleName("");
           setAngleDescription("");
           setEditingAngle(null);
           setArchiveAngle(null);
           setAngleMutationError(null);
-          applyCampaign(current);
+          applyCampaign(current, "", !keepChoices);
         }}
       />
       {campaign.state !== "draft" ? (
