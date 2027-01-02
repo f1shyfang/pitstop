@@ -1,4 +1,5 @@
 import { formats } from "@/components/fastlane/data";
+import { studioMode } from "./studio-catalog";
 
 export type FormatInputOperation = "image" | "video";
 export type VersionedAssetRef = { assetId: string; version: number };
@@ -18,7 +19,7 @@ export type FormatInput = {
 };
 export type CanonicalFormatInput = {
   formatKey: string;
-  modeKey: "ai:image" | "ai:video" | "video" | "slideshow";
+  modeKey: "ai:image" | "ai:video" | "image" | "video" | "slideshow";
   operation: FormatInputOperation;
   prompt: string;
   options: {
@@ -78,21 +79,23 @@ function validRef(ref: VersionedAssetRef) {
 export function validateGenerationFormatInput(
   input: FormatInput,
 ): FormatInputValidation {
-  const formatKey = input.formatKey.trim();
+  const formatKey = input.formatKey;
   const format = definitions.get(formatKey);
   if (!format) return invalid("Unknown creative format.");
 
   const validMode =
-    (formatKey === "ai" &&
-      (input.modeKey === "ai:image" || input.modeKey === "ai:video")) ||
-    (formatKey === "slideshow" && input.modeKey === "slideshow") ||
-    (formatKey !== "ai" &&
-      formatKey !== "slideshow" &&
-      input.modeKey === "video");
+    formatKey === "ai"
+      ? input.modeKey === "ai:image" || input.modeKey === "ai:video"
+      : formatKey === "custom"
+        ? input.modeKey === "video"
+        : input.modeKey === studioMode(format.slug);
   if (!validMode)
     return invalid("This mode is not supported for the selected format.");
 
-  const operation = input.modeKey === "ai:image" ? "image" : "video";
+  const operation =
+    input.modeKey === "ai:image" || input.modeKey === "image"
+      ? "image"
+      : "video";
   if (input.operation !== operation) {
     return invalid("Operation does not match the selected format mode.");
   }
@@ -179,7 +182,7 @@ export function validateGenerationFormatInput(
   if (input.modeKey === "ai:image") {
     allowed.add("aspectRatio");
     allowed.add("seed");
-  } else {
+  } else if (input.modeKey !== "image") {
     allowed.add("language");
     allowed.add("captionStyle");
     allowed.add("mentionBrand");
