@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
@@ -104,6 +104,15 @@ const readyMedia: CreativeReadyMedia = {
   },
 };
 
+// PGlite reads Date.now() for clock_timestamp(). Advance it inside the
+// dependency being tested so setup time cannot consume the expiry window.
+function pinDatabaseClock() {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  onTestFinished(() => clock.mockRestore());
+  return (elapsedMs: number) => clock.mockReturnValue(start + elapsedMs);
+}
+
 function setup(
   options: {
     media?: CreativeReadyMedia;
@@ -112,7 +121,6 @@ function setup(
     campaignBriefId?: string;
     entitlementError?: Error | null;
     retainError?: Error | null;
-    retainDelayMs?: number;
     releaseError?: Error | null;
     releaseDelayMs?: number;
     campaignAccountIds?: string[];
@@ -123,11 +131,6 @@ function setup(
   const creative: CreativePort = {
     loadReadyVersion: vi.fn(async () => options.media ?? readyMedia),
     retain: vi.fn(async () => {
-      if (options.retainDelayMs) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, options.retainDelayMs),
-        );
-      }
       if (options.retainError) throw options.retainError;
     }),
     release: vi.fn(async () => {
@@ -1155,6 +1158,7 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
     const { db, client } = await createDatabase();
     const { service } = setup();
     const reviewed = await review(db, service);
+    const advanceClock = pinDatabaseClock();
     await client.query(
       "UPDATE publishing_placement_snapshots SET review_expires_at=clock_timestamp()+interval '500 milliseconds' WHERE placement_id=$1",
       [reviewed.placementId],
@@ -1163,10 +1167,16 @@ describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlit
       "UPDATE publishing_review_retentions SET expires_at=clock_timestamp()+interval '500 milliseconds' WHERE placement_id=$1",
       [reviewed.placementId],
     );
-    const slowCreative = setup({ retainDelayMs: 700 });
+    const reserve = vi.fn(async () => {});
+    const slowCreative = setup({}, { reserveConfirmedPost: reserve });
+    vi.mocked(slowCreative.creative.retain).mockImplementationOnce(async () => {
+      advanceClock(500);
+    });
     await expect(
       confirm(db, slowCreative.service, reviewed),
     ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(slowCreative.creative.retain).toHaveBeenCalledTimes(1);
+    expect(reserve).not.toHaveBeenCalled();
     const state = await client.query<{
       state: string;
       reviews: number;
@@ -1894,6 +1904,8 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_accounts SET provider='instagram' WHERE id=$1",
         [accountId],
       );
+    const advanceClock = pinDatabaseClock();
+    const expiryMs = 1000;
     let deadline = Date.now() + 600000;
     const approved = vi.fn(async () => deadline);
     const reserve = vi.fn(
@@ -1905,7 +1917,7 @@ describe("single confirmation completion boundaries", () => {
         await tx.execute(
           sql`INSERT INTO single_confirmation_reservations VALUES(${input.jobId}::uuid,${input.placementId}::uuid)`,
         );
-        await new Promise((resolve) => setTimeout(resolve, 1250));
+        advanceClock(expiryMs);
       },
     );
     const { service, creative } = setup(
@@ -1938,7 +1950,7 @@ describe("single confirmation completion boundaries", () => {
             : { disableComments: true },
         ...(boundary === "schedule"
           ? {
-              localDateTime: new Date(Date.now() + 1000)
+              localDateTime: new Date(Date.now() + expiryMs)
                 .toISOString()
                 .replace(/Z$/u, ""),
             }
@@ -1955,7 +1967,7 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_review_retentions SET expires_at=clock_timestamp()+interval '1 second' WHERE placement_id=$1",
         [reviewed.placementId],
       );
-    if (boundary === "provider") deadline = Date.now() + 1000;
+    if (boundary === "provider") deadline = Date.now() + expiryMs;
     const before = await client.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM identity_audit_events",
     );
