@@ -38,7 +38,13 @@ async function source(db: Database, workspaceId: string, sourceId: string) {
     "SELECT *, COALESCE((metadata->'indexLease'->>'until')::timestamptz>now(),false) AS index_busy FROM dataset_recordings WHERE id=$1 AND workspace_id=$2",
     [sourceId, workspaceId],
   );
-  if (!row || row.deleted_at || (row.metadata as Row).kind !== "jsonl-corpus")
+  if (
+    !row ||
+    row.deleted_at ||
+    ((row.metadata as Row).kind !== "jsonl-corpus" &&
+      row.media_type !== "video/mp4" &&
+      row.media_type !== "video/quicktime")
+  )
     throw new DatasetError("NOT_FOUND", 404, "Corpus source not found.");
   return row;
 }
@@ -297,7 +303,7 @@ export async function corpusStats(
         Number(budget?.call_limit ?? service.callLimit),
         service.callLimit,
       ),
-      sourceRef: String((original.metadata as Row).sourceRef),
+      sourceRef: String((original.metadata as Row).sourceRef ?? sourceId),
     };
   });
 }
@@ -364,8 +370,13 @@ export async function indexCorpus(
               "Corpus source permission is unavailable.",
             );
           const pending = await db.query(
-            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT 64`,
-            [workspaceId, sourceId, service.embeddingModel],
+            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT $4`,
+            [
+              workspaceId,
+              sourceId,
+              service.embeddingModel,
+              embeddingBatchLimit(service.embeddingModel),
+            ],
           );
           let bytes = 0;
           const count = pending.findIndex((row) => {
@@ -501,4 +512,9 @@ export async function indexCorpus(
       [sourceId, workspaceId, token],
     );
   }
+}
+
+// Match the SDK batch limit so one call reservation always covers one dispatch.
+export function embeddingBatchLimit(embeddingModel?: string) {
+  return embeddingModel === "mistral-embed" ? 32 : 64;
 }

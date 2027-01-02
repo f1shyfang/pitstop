@@ -94,9 +94,9 @@ const migrationHashes: Record<(typeof migrationFiles)[number], string> = {
     "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
 };
 const pinnedAppPackageHash =
-  "9001f4b7851f865b012f46a80737c5f4bbfb50934e9ebb5684a2b071473e5ba5";
+  "dfbb0234e3f1ab14c5bdb42f56e457091cdd2c1d31f511de7b38779f774a20dd";
 const pinnedLockHash =
-  "24d74b35851f4f217f839bdf41d97cab73a6cbdbd8426041612a5d0416877a57";
+  "6ba0c47fba614e2d7d3864f4c554631a0f9c4db1629c370a0dd3650605afc449";
 const pinnedRootPackageHash =
   "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9";
 const pinnedRunnerSourceHash =

@@ -38,7 +38,7 @@ const text = z.object({
   version: z
     .string()
     .max(200)
-    .regex(/^(?:social-prompts-v2:)?[\w.-]+(?:\/[\w.-]+)?$/),
+    .regex(/^(?:mistral:)?(?:social-prompts-v2:)?[\w.-]+(?:\/[\w.-]+)?$/),
   generator: model,
   checker: model,
   promptVersion: id,
