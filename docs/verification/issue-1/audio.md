@@ -61,7 +61,6 @@ development sign-ins reached bootstrap (200).
 
 Identity should trace the intermittent 401s with Brand on a stable development
 session. Brand should reproduce the profile reload separately from uploads.
-The first browser results above stand on their own.
 
 ## Cleanup and local controls
 
@@ -74,6 +73,32 @@ The required Brand media service suite passed 30/30. The Brand client, Creative
 upload adapter, pronunciation receipt route and Brand service suites passed
 119/119 together. The fast gate passed install, trust, policy, lint and types.
 These checks do not establish provider acceptance.
+
+## Local gate results
+
+The full gate on `92c6030b` failed in 8756s. Install, trust, policy, lint,
+types, workspace and build passed. Each failed shard was rerun separately
+with `/workspace/pitstop-tools/pr --only web-N` on
+[868e057c](https://github.com/f1shyfang/pitstop/commit/868e057c1ec329947c164f8507ee64ab345dc0cc).
+Only this report changed between revisions.
+
+| Check | Passed | Failed | Skipped | TODO |
+| --- | ---: | ---: | ---: | ---: |
+| Full web-1 | 1899 | 80 | 414 | 0 |
+| Full web-2 | 2183 | 64 | 430 | 0 |
+| Full web-3 | 2090 | 82 | 471 | 1 |
+| Workspace | 185 | 0 | 6 | 0 |
+| Rerun web-1 | 2043 | 3 | 347 | 0 |
+| Rerun web-2 | 2263 | 1 | 413 | 0 |
+| Rerun web-3 | 2247 | 0 | 396 | 1 |
+
+The Brand telemetry, snapshot, migration and receipt failures cleared on
+rerun. Four 15-second timeouts remained. Creative owns generation jobs
+and generated-output terminal evidence, Intelligence owns insight citation
+edits, and Planning owns angle lifecycle SQL. Reproduce those files under
+shard load. Running the four files together with `--no-file-parallelism`
+passed 86/86 at the same SHA. The full gate remains red. Skips and TODOs
+are unverified. Native and all modes were outside this report-only change.
 
 ## Outstanding work
 
@@ -92,7 +117,8 @@ These checks do not establish provider acceptance.
   exercise did not establish a browser upload. No approved configuration
   is available to reuse. Resume only with the approved private test bucket,
   origin-specific CORS, session secret, quota and recovery wiring and a
-  compatible decoder host. The default launcher omits storage secrets. Independently, `createDecodedMediaProbe()` failed before inspecting
+  compatible decoder host. The default launcher omits storage secrets.
+  Independently, `createDecodedMediaProbe()` failed before inspecting
   bytes. Its first sandbox check (even `/usr/bin/true` under the probe limits)
   returned a namespace creation error (resource temporarily unavailable).
   The required bind source `/etc/ImageMagick-6` is also absent on this
@@ -108,7 +134,8 @@ and confirmation again. Replace the sample, check confirmation invalidation,
 then reconfirm, remove and reload. Verify authorized playback before revocation
 and denial of the same old URL after revocation, including a fresh request
 without cached bytes. Record denial immediately and after the documented
-120-second URL lifetime, distinguishing the app route from any issued URL. Detaching a Brand reference alone cannot prove revocation.
+120-second URL lifetime, distinguishing the app route from any issued URL.
+Detaching a Brand reference alone cannot prove revocation.
 
 [Merged retry work](https://github.com/f1shyfang/pitstop/pull/162) covers
 attachment recovery. [#301](https://github.com/f1shyfang/pitstop/pull/301)
