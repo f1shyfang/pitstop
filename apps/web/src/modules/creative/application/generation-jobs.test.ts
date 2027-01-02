@@ -1417,6 +1417,8 @@ describe("Brand Billing quote retry", () => {
   });
 });
 
+const approvalTime = "2026-12-31T23:59:00.000Z";
+
 function approvalFixture(
   options: {
     workspaceId?: string;
@@ -1481,6 +1483,7 @@ function approvalFixture(
   );
   const revalidateInTransaction = vi.fn(async () => true);
   const useCase = createGenerationService({
+    now: () => new Date(approvalTime),
     repository: {
       getQuoteForApproval,
       consumeQuoteAndEnqueue,
@@ -1555,6 +1558,24 @@ describe("member generation approval and Billing reservation", () => {
         billingReservationId: "40000000-0000-4000-8000-000000000099",
       }),
     );
+  });
+
+  it("rejects approval at the exact quote expiry before reserving or enqueueing", async () => {
+    const fixture = approvalFixture({
+      quote: { expiresAt: new Date(approvalTime) },
+    });
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "50000000-0000-4000-8000-000000000099",
+        approved: true,
+        idempotencyKey: "member-approval-expired",
+      }),
+    ).rejects.toThrow("Quote has expired.");
+    expect(fixture.reserveForApproval).not.toHaveBeenCalled();
+    expect(fixture.consumeQuoteAndEnqueue).not.toHaveBeenCalled();
   });
 
   it("does not persist a job when Billing reservation fails", async () => {
