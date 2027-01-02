@@ -65,8 +65,8 @@ vi.mock("@/lib/client/api-fetch", async (original) => {
   const actual = await original<typeof import("@/lib/client/api-fetch")>();
   return {
     ...actual,
-    useWorkspaceApi: () => {
-      const api = actual.useWorkspaceApi();
+    useWorkspaceApi: (...args: Parameters<typeof actual.useWorkspaceApi>) => {
+      const api = actual.useWorkspaceApi(...args);
       return mock.realApi ? api : { request: mock.request };
     },
   };
@@ -1775,6 +1775,82 @@ describe("Publishing calendar client", () => {
           screen.queryByRole("button", { name: "Retry saved confirmation" }),
         ).toBeNull();
       }
+    },
+  );
+
+  it.each([404, 401, 403])(
+    "handles a cancelled row's delivery %s on a selected day outside the current month",
+    async (status) => {
+      installRealWorkspaceTransport();
+      vi.setSystemTime(new Date("2026-02-28T12:00:00Z"));
+      let secondCancelled = false;
+      mock.request.mockImplementation(async (path: string) => {
+        if (path.endsWith("/delivery"))
+          throw Object.assign(Error("Delivery unavailable"), { status });
+        return pageForRequest(
+          path,
+          new URL(path, "https://local").searchParams
+            .get("from")
+            ?.startsWith("2026-03-01")
+            ? [
+                utcItem({ state: "cancelled" }),
+                utcItem({
+                  placementId,
+                  state: secondCancelled ? "cancelled" : "draft",
+                }),
+              ]
+            : [],
+        );
+      });
+      const view = render(<CalendarClient />);
+      fireEvent.click(screen.getByTitle("Next month"));
+      await screen.findByText("1 planned draft");
+      fire(/2026-03-08/);
+      await screen.findByText("Delivery details are unavailable.");
+      if (status === 401) {
+        expect(mock.clear).toHaveBeenCalledOnce();
+        return;
+      }
+      if (status === 403) {
+        expect(mock.refresh.mock.calls).toEqual([[undefined]]);
+        return;
+      }
+      expect(mock.refresh.mock.calls).toEqual([["resource-denied"]]);
+      expect(mock.clear).not.toHaveBeenCalled();
+      expect(screen.getByText("2026-03-08")).toBeTruthy();
+      expect(screen.getByText(/07:30:00 .* · cancelled/)).toBeTruthy();
+      expect(screen.getByText(/07:30:00 .* · Planned draft/)).toBeTruthy();
+      window.dispatchEvent(new Event("pagehide"));
+      view.unmount();
+      secondCancelled = true;
+      vi.stubGlobal(
+        "performance",
+        Object.assign(Object.create(performance), {
+          getEntriesByType: () => [{ type: "reload" }],
+          now: performance.now.bind(performance),
+        }),
+      );
+      const reloaded = render(<CalendarClient />);
+      await waitFor(() =>
+        expect(
+          screen.getAllByText("Delivery details are unavailable."),
+        ).toHaveLength(2),
+      );
+      expect(screen.getAllByText(/07:30:00 .* · cancelled/)).toHaveLength(2);
+      expect(screen.getByText("2026-03-08")).toBeTruthy();
+      expect(mock.refresh.mock.calls).toEqual([
+        ["resource-denied"],
+        ["resource-denied"],
+        ["resource-denied"],
+      ]);
+      mock.workspace = {
+        ...mock.workspace,
+        generation: 2,
+        selectedWorkspace: { id: "workspace-b" },
+      };
+      reloaded.rerender(<CalendarClient />);
+      expect(screen.queryByText("2026-03-08")).toBeNull();
+      expect(screen.getByText("February 2026")).toBeTruthy();
     },
   );
 

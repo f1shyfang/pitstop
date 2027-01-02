@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { Temporal } from "@js-temporal/polyfill";
 import { useSearchParams } from "next/navigation";
 import {
@@ -223,6 +224,76 @@ function CalendarContent() {
     preferenceVersion,
     explicitZone === null ? "preferred" : "override",
   ].join("\u0000");
+  // Restore only the day on a tab reload. Rows and cursors always come from
+  // a fresh Calendar read, and placement links keep their own selection rules.
+  const { sessionId } = useAuth();
+  const dayScope = JSON.stringify([
+    sessionId,
+    actorId,
+    workspaceId,
+    actorZone,
+    preferenceVersion,
+  ]);
+  const checkedReload = useRef(false);
+  const [restoredDay, setRestoredDay] = useState<{
+    scope: string;
+    date: string;
+  } | null>(null);
+  useEffect(() => {
+    if (checkedReload.current || workspace.status !== "ready") return;
+    checkedReload.current = true;
+    try {
+      const saved = sessionStorage.getItem("calendar.day");
+      sessionStorage.removeItem("calendar.day");
+      if (
+        !saved ||
+        !sessionId ||
+        linkKey ||
+        !actorZone ||
+        (
+          performance.getEntriesByType?.("navigation")[0] as
+            | PerformanceNavigationTiming
+            | undefined
+        )?.type !== "reload"
+      )
+        return;
+      const { scope, date } = JSON.parse(saved);
+      if (
+        scope !== dayScope ||
+        typeof date !== "string" ||
+        !/^(20\d{2}|2100)-\d{2}-\d{2}$/.test(date)
+      )
+        return;
+      const { year, month } = Temporal.PlainDate.from(date);
+      setRestoredDay({ scope: preferenceKey, date });
+      setNavigation({ scope: preferenceKey, linkKey, year, month });
+    } catch {
+      // Storage can be disabled or contain an invalid date.
+    }
+  }, [
+    workspace.status,
+    sessionId,
+    linkKey,
+    actorZone,
+    dayScope,
+    preferenceKey,
+  ]);
+  useEffect(() => {
+    if (!sessionId || linkKey || explicitZone || selectedDay?.key !== key)
+      return;
+    const save = () => {
+      try {
+        sessionStorage.setItem(
+          "calendar.day",
+          JSON.stringify({ scope: dayScope, date: selectedDay.date }),
+        );
+      } catch {
+        // Calendar also works without session storage.
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, [sessionId, linkKey, explicitZone, selectedDay, key, dayScope]);
   const bounds = useMemo(
     () =>
       canonicalZone
@@ -453,6 +524,13 @@ function CalendarContent() {
       busy.current = false;
     };
   }, [key]);
+
+  useEffect(() => {
+    if (!restoredDay) return;
+    if (restoredDay.scope === preferenceKey && !linkKey)
+      setSelectedDay({ key, date: restoredDay.date });
+    setRestoredDay(null);
+  }, [restoredDay, preferenceKey, linkKey, key]);
 
   const retireReadyEditors = useCallback(() => {
     for (const [token, owner] of commandOwners.current) {
@@ -869,6 +947,7 @@ function CalendarContent() {
                     />
                     {item.state !== "draft" && (
                       <PublicationDelivery
+                        optionalDelivery
                         placementId={item.placementId}
                         refreshKey={`${item.revision}:${item.state}`}
                       />

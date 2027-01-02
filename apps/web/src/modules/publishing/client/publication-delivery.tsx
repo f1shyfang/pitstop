@@ -32,12 +32,17 @@ type Delivery = {
 export function PublicationDelivery({
   placementId,
   refreshKey = "",
+  optionalDelivery = false,
 }: {
   placementId: string;
   refreshKey?: string | number;
+  optionalDelivery?: boolean;
 }) {
   const workspace = useWorkspace(),
     api = useWorkspaceApi(),
+    readApi = useWorkspaceApi(
+      optionalDelivery ? "resource-missing" : undefined,
+    ),
     scope = `${workspace.status}:${workspace.actorId}:${workspace.id}:${workspace.generation}:${placementId}:${refreshKey}`,
     latest = useRef(scope),
     ordinal = useRef(0);
@@ -60,13 +65,13 @@ export function PublicationDelivery({
     setSnapshot(null);
     setBusy("load");
     try {
-      const value = await api.request<Delivery>(
+      const value = await readApi.request<Delivery>(
         `/api/publishing/workspaces/:workspaceId/placements/${placementId}/delivery`,
       );
       if (
         latest.current !== captured ||
         ordinal.current !== n ||
-        api.isCurrent?.() === false
+        readApi.isCurrent?.() === false
       )
         return;
       if (
@@ -104,7 +109,7 @@ export function PublicationDelivery({
     } finally {
       if (latest.current === captured && ordinal.current === n) setBusy("");
     }
-  }, [api, scope, placementId]);
+  }, [readApi, scope, placementId]);
   useEffect(() => {
     setSnapshot(null);
     setError("");
