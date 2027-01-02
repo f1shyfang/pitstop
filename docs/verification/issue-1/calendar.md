@@ -2,7 +2,15 @@
 
 Planning-P13 and Publishing-P05 in [#1](https://github.com/f1shyfang/pitstop/issues/1) · 28 December 2026 · tested `a690fb5e774fbfd78a5d665c41d355b249c8fae6`
 
-**Two findings keep #390 open.** Opening a day with cancelled reviews reset Calendar to the current month and closed the day. Strategy → Calendar had no Key or legend on entry or on the populated month. I checked rendered text, accessible names, titles and the ARIA snapshots. The day cells distinguish planned drafts and placements by count, but there was no Key to open. This report changes no product code.
+**Two findings on the tested revision keep [#390](https://github.com/f1shyfang/pitstop/issues/390) open.** Opening a day with cancelled reviews reset Calendar to the current month and closed the day. Strategy → Calendar had no Key or legend on entry or on the populated month. I checked rendered text, accessible names, titles and the ARIA snapshots. The day cells distinguish planned drafts and placements by count, but there was no Key to open. This report changes no product code.
+
+## Related work and outstanding acceptance
+
+The tested revision already included [#257](https://github.com/f1shyfang/pitstop/pull/257). Its Calendar guard skips delivery reads for drafts. A cancelled row still triggers a read, which explains why the January 16 case below differs from the mixed day covered by #257.
+
+The separate [day recovery change at `89ffc52f`](https://github.com/f1shyfang/pitstop/commit/89ffc52f7abf38ed3982f4c516d6384f7883225c) adds client tests for a delivery 404 with one cancelled row and with two after reload. It was outside this browser run and was absent from `main` at `15e891c239538d241191e8dbadada2243ed7f8e1`.
+
+For #390, verify the Key on entry and on a populated month, then repeat the January 16 checks after retry and reload on the revision proposed for acceptance. Confirm that the selected month and day stay open and the rows match the persisted cancellations. Merging this report leaves both checks open.
 
 ## Setup and evidence boundary
 
