@@ -41,3 +41,11 @@ For the second user, compare the `upload`, `retry`, `removed`, `created` and `ma
 ## Local verification
 
 The required Brand media library suite passed 68 of 68 tests on the source revision above. The fast gate passed all five checks. The standard gate passed install, trust, policy, lint, types and build. All three web shards stopped at PostgreSQL readiness before running tests. The workspace check timed out in the Datasets corpus and scorecard cases. These are local gate failures. The draft PR tracks individual reruns and supplemental checks.
+
+### Controlled photo ordering on PostgreSQL
+
+On report commit `15d0a8f3` (same application code), the [native Brand media tests](../../../apps/web/src/modules/creative/infrastructure/media/brand-bytes.postgres.integration.test.ts) passed 3/3 in a separate disposable PostgreSQL 16 run. The first isolated setup lacked vector and pgcrypto and stopped at the fixture assertion. The repeat enabled both with the CI helper. The fixture confirmed its schema was gone after cleanup.
+
+The product case read two photos with A main. Saving order B, A promoted B. The fixture archived B and incremented its version directly. A fresh list marked B unavailable with no preview URL and promoted A. A new Planning snapshot included only A. After product archive, current Planning and Creative reads omitted the product. The previously captured snapshot retained B, A.
+
+The test uses generated files, local private storage, a controlled decoder launcher, mocked Clerk and route calls. It covers ordering and fallback logic without a browser reload, live R2 or the production decoder sandbox. The separate `--only core` rerun reached 409 passing Brand tests with five skips. The passes included all 33 consumer snapshot tests and all six media repository tests. It stopped during the five-minute Pilot quota group before this native media group.
