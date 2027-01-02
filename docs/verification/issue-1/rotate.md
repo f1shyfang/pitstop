@@ -78,7 +78,7 @@ case, even where the containing command failed.
 | Refresh twice, then disconnect at account revision 3 | The account ID was stable with one used slot and zero held. Disconnect returned local revocation, the vault row had a revocation timestamp and the original reservation line showed one release. Used and held returned to zero. |
 | Make v2 active, retain v1 and retry the original disconnect without provider configuration | The receipt replayed. Another session received 409. Removing v1 produced 503. Replay alone cannot show present access. |
 | Restore with both keys available and check a late original refresh | Restore reused the account ID at allocation generation 2 with one used slot and zero held. A separate late-refresh case left the restored generation, account and credential unchanged. |
-| Expire an offered selection or a pending refresh after disconnect | The recovery suite verified revocation of candidate references before releasing held capacity and no reactivation of the disabled account. All 14 recovery and 10 expiry-progress cases passed individually by file. |
+| Expire an offered selection or a pending refresh after disconnect | After expiry, no unrevoked candidate references or held slots remained. The disabled account stayed disabled. All 14 recovery and 10 expiry-progress cases passed individually by file. |
 | Ask the read-only service vault to load another tenant's reference, an expired credential and a revoked credential | Each returned no credential. A missing key rejected the read. All seven service-vault cases passed, as did five metadata and four Advertising reference cases. |
 
 Reproduce with the [native core groups](../../../tools/ci/brand-core.sh)
