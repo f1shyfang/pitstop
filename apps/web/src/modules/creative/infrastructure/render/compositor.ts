@@ -107,15 +107,21 @@ function invalidSource(): never {
   );
 }
 
+function sourceKey(assetId: string) {
+  if (typeof assetId !== "string") invalidSource();
+  return assetId.toLowerCase();
+}
+
 // Own a bounded snapshot. Neither the timeline nor the effect adapter sees bytes.
 function snapshot(sources: readonly LocalRenderSource[]) {
   const pins = new Map<string, LocalRenderSource>();
   let total = 0;
   if (sources.length > renderLimits.maxVisualSources + maxAudioTracks)
     invalidSource();
-  for (const { assetId, version, role, mime, byteLength, bytes } of sources) {
+  for (const source of sources) {
+    const assetId = sourceKey(source.assetId);
+    const { version, role, mime, byteLength, bytes } = source;
     if (
-      typeof assetId !== "string" ||
       pins.has(assetId) ||
       !Number.isSafeInteger(version) ||
       version < 1 ||
@@ -141,7 +147,7 @@ function snapshot(sources: readonly LocalRenderSource[]) {
     });
   }
   return (pin: RenderSource) => {
-    const source = pins.get(pin.assetId);
+    const source = pins.get(sourceKey(pin.assetId));
     if (!source || source.version !== pin.version || source.role !== pin.role)
       invalidSource();
     return source;

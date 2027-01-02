@@ -244,6 +244,41 @@ describe("captureBrandSnapshot", () => {
     expect(result.pronunciation.confirmed).toBe(false);
   });
 
+  it("keeps a generated offer snapshot intact when later captures are expired or cleared", async () => {
+    const expectedPromotion = {
+      text: "Winter offer exact wording",
+      lastDay: "2026-01-02",
+    };
+    const source = profile({ promotion: { ...expectedPromotion } });
+    const beforeExpiry = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      7,
+      new Date("2026-01-02T23:59:59.999Z"),
+      services(source),
+    );
+    expect(beforeExpiry.promotion).toEqual(expectedPromotion);
+
+    const expired = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      7,
+      new Date("2026-01-03T00:00:00.000Z"),
+      services(source),
+    );
+    const cleared = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      8,
+      new Date("2026-01-03T00:00:00.000Z"),
+      services(profile({ revision: 8, promotion: null })),
+    );
+
+    expect(expired.promotion).toBeNull();
+    expect(cleared.promotion).toBeNull();
+    expect(beforeExpiry.promotion).toEqual(expectedPromotion);
+  });
+
   it("marks an expired promotion from the supplied UTC capture date", async () => {
     const result = await captureBrandSnapshot(
       transaction,
