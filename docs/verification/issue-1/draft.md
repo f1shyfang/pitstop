@@ -36,6 +36,21 @@ left the old version in the editor. **Discard and reload** explicitly
 restored v8. The member had to re-enter the three choices to save v9.
 That manual recovery does not satisfy lossless conflict recovery.
 
+## Outstanding acceptance for #387
+
+[PR #332](https://github.com/f1shyfang/pitstop/pull/332) covered saved
+account versions across reload and Back. [PR #167](https://github.com/f1shyfang/pitstop/pull/167)
+protected unsaved edits during research changes. Neither check establishes
+that unsaved Format and pace choices survive the two paths above.
+
+Keep [#387](https://github.com/f1shyfang/pitstop/issues/387) open for
+PLANNING-C11. On a revision with a recovery fix, repeat both paths separately.
+After a 409, follow the alert using the keyboard and verify that the member
+can reconcile and save without retyping or silently overwriting the owner's
+changes. On a current draft, verify that tabbing out and back preserves all
+three choices without writing to the server. Record the revision and scoped
+readbacks for each retest.
+
 ## Saved choices and resume
 
 The owner created two workspaces in Settings, saved the goal “Reach urban
