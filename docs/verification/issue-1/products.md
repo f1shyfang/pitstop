@@ -49,3 +49,17 @@ On report commit `15d0a8f3` (same application code), the [native Brand media tes
 The product case read two photos with A main. Saving order B, A promoted B. The fixture archived B and incremented its version directly. A fresh list marked B unavailable with no preview URL and promoted A. A new Planning snapshot included only A. After product archive, current Planning and Creative reads omitted the product. The previously captured snapshot retained B, A.
 
 The test uses generated files, local private storage, a controlled decoder launcher, mocked Clerk and route calls. It covers ordering and fallback logic without a browser reload, live R2 or the production decoder sandbox. The separate `--only core` rerun reached 409 passing Brand tests with five skips. The passes included all 33 consumer snapshot tests and all six media repository tests. It stopped during the five-minute Pilot quota group before this native media group.
+
+### Individual gate reruns
+
+The application source stayed at `92c6030b`. The workspace rerun began before the first report commit. Core and web-1 ran on `15d0a8f3`, and web-2 and web-3 ran on `ed634b5f`. The later commits changed only this report. The full gate remains red.
+
+| Check with `--only` | Result |
+| --- | --- |
+| workspace | Datasets passed 76/76 and Env passed 27/27. Four 30-second setup timeouts in Datasets Infrastructure left 35 passed and 53 skipped. |
+| core | The first attempt missed PostgreSQL readiness. The rerun reached the Pilot quota group as described above. |
+| web-1 | 2,034 passed, 12 failed, 347 skipped. Nine 15-second timeouts included the Brand promotion boundary test. Two Relay policy assertions and one Strategy access assertion failed. |
+| web-2 | 2,264 passed, 413 skipped. The required media library suite passed again. |
+| web-3 | 2,244 passed, 3 failed, 396 skipped, one Meta connections case marked todo. The actor provisioning dependency scan exceeded its deadline. Advertising lookup and Performance draft destination timed out. |
+
+The standard web shards skip separately gated native suites and provider checks. In the native Brand group, the legacy upgrade ran separately. Social attestations, PDF review, PDF extraction and public website acceptance remained outside that group. No skipped case counts as acceptance. See [draft #511](https://github.com/f1shyfang/pitstop/pull/511) for local output.
