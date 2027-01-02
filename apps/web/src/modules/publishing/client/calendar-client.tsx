@@ -32,6 +32,38 @@ import { CalendarReviewQueue } from "./calendar-review-queue";
 import { PlacementEditor } from "./placement-editor";
 import { PublicationDelivery } from "./publication-delivery";
 
+const calendarKey = {
+  draft: { marker: "○", label: "Draft" },
+  scheduled: { marker: "●", label: "Scheduled" },
+  attention: { marker: "■", label: "Needs you" },
+};
+
+function CalendarStatus({ state }: { state: string }) {
+  const attention = [
+    "awaiting_user_action",
+    "blocked",
+    "failed",
+    "outcome_unknown",
+  ].includes(state);
+  const status = attention ? "attention" : state;
+  const label = state.replaceAll("_", " ");
+  if (status !== "draft" && status !== "scheduled" && status !== "attention")
+    return <span>{label}</span>;
+  const entry = calendarKey[status];
+  return (
+    <span>
+      <span
+        aria-hidden="true"
+        className={status === "attention" ? "orange" : undefined}
+      >
+        {entry.marker}
+      </span>{" "}
+      {entry.label}
+      {attention && ` (${label})`}
+    </span>
+  );
+}
+
 type Snapshot = Readonly<{
   key: string;
   items: readonly PublishingCalendarItem[];
@@ -557,12 +589,17 @@ function CalendarContent() {
     );
     setCommandRevision((value) => value + 1);
   }
-  const days = new Map<string, { placements: number; plannedDrafts: number }>();
+  const days = new Map<
+    string,
+    { placements: number; plannedDrafts: number; states: Set<string> }
+  >();
   for (const item of visible?.items ?? []) {
     const counts = days.get(item.displayDate) ?? {
       placements: 0,
       plannedDrafts: 0,
+      states: new Set<string>(),
     };
+    counts.states.add(item.state);
     if (item.state === "draft") counts.plannedDrafts++;
     else counts.placements++;
     days.set(item.displayDate, counts);
@@ -710,6 +747,12 @@ function CalendarContent() {
               )}
             </div>
           )}
+          <section className="inline wrap" aria-labelledby="calendar-key">
+            <strong id="calendar-key">Key</strong>
+            {Object.keys(calendarKey).map((state) => (
+              <CalendarStatus key={state} state={state} />
+            ))}
+          </section>
           <div className="calendar-grid">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
               (weekday) => (
@@ -742,6 +785,9 @@ function CalendarContent() {
                         retireReadyEditors();
                       setSelectedDay({ key, date: day });
                     }}
+                    aria-describedby={
+                      counts ? `calendar-status-${day}` : undefined
+                    }
                     aria-label={`${day}${day === today ? ", Today" : ""}`}
                   >
                     <span>{dayNumber}</span>
@@ -756,6 +802,13 @@ function CalendarContent() {
                       <small>
                         {counts?.plannedDrafts} planned draft
                         {counts?.plannedDrafts === 1 ? "" : "s"}
+                      </small>
+                    )}
+                    {counts && (
+                      <small id={`calendar-status-${day}`}>
+                        {Array.from(counts.states, (state) => (
+                          <CalendarStatus key={state} state={state} />
+                        ))}
                       </small>
                     )}
                   </button>
