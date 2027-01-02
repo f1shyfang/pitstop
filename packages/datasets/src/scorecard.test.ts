@@ -272,3 +272,76 @@ it("breaks overlap ties consistently for distinct IDs with the same collation", 
   expect(reversed).toEqual(forward);
   expect(forward.x.scores.characterAccuracy).toBe(1);
 });
+
+it("throws when a platform cost total exceeds safe integer precision", () => {
+  // Number.MAX_SAFE_INTEGER passes the z.int().nonnegative() receipt schema,
+  // but summing two of them overflows the safe-integer check in sum().
+  const maxed = { ...row.receipt, knownMicros: Number.MAX_SAFE_INTEGER };
+  const a = { ...row, recordingId: "a", receipt: maxed };
+  const b = { ...row, recordingId: "b", receipt: maxed };
+  expect(() => run(a, b)).toThrow(
+    "Scorecard total exceeds safe integer precision",
+  );
+});
+
+it("rejects mixed currencies within one platform with the exact message", () => {
+  const eur = {
+    ...row,
+    recordingId: "eur",
+    receipt: { ...row.receipt, currency: "EUR" },
+  };
+  expect(() => run(row, eur)).toThrow(/^Mixed currencies within platform$/);
+  // Different platforms may use different currencies without conflict.
+  const linkedinEur = { ...eur, recordingId: "li", platform: "linkedin" };
+  expect(run(row, linkedinEur).x.costs.currency).toBe("USD");
+  expect(run(row, linkedinEur).linkedin.costs.currency).toBe("EUR");
+});
+
+it("reports null cost fields for missing receipts, unresolved attempts, and empty platforms", () => {
+  // A missing receipt alongside a present one hides the final bill.
+  const missing = { ...row, recordingId: "missing", receipt: null };
+  expect(run(row, missing).x.costs).toEqual({
+    sourceMinutes: 2,
+    currency: "USD",
+    missingReceipts: 1,
+    unresolvedAttempts: 0,
+    knownMicros: 3000,
+    totalMicros: null,
+    microsPerSourceMinute: null,
+  });
+  // Unresolved attempts also hide the final bill and the per-minute rate.
+  const unresolved = {
+    ...row,
+    recordingId: "unresolved",
+    receipt: { ...row.receipt, unresolvedAttempts: 3 },
+  };
+  expect(run(row, unresolved).x.costs).toEqual({
+    sourceMinutes: 2,
+    currency: "USD",
+    missingReceipts: 0,
+    unresolvedAttempts: 3,
+    knownMicros: 6000,
+    totalMicros: null,
+    microsPerSourceMinute: null,
+  });
+  // A platform with no recordings at all has no receipts to summarize.
+  expect(run().x.costs).toEqual({
+    sourceMinutes: 0,
+    currency: null,
+    missingReceipts: 0,
+    unresolvedAttempts: null,
+    knownMicros: null,
+    totalMicros: null,
+    microsPerSourceMinute: null,
+  });
+  // A single recording without a receipt: receipts empty, rows present.
+  expect(run(missing).x.costs).toEqual({
+    sourceMinutes: 1,
+    currency: null,
+    missingReceipts: 1,
+    unresolvedAttempts: null,
+    knownMicros: null,
+    totalMicros: null,
+    microsPerSourceMinute: null,
+  });
+});
