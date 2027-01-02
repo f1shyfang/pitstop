@@ -3,7 +3,7 @@
 set -euo pipefail
 check=$1
 trap 'echo "${SECONDS}s" > "$RUNNER_TEMP/duration"' EXIT
-if (( $2 > 1 )); then
+if (( $2 )); then
   rsync -a --exclude=.next --exclude='*.tsbuildinfo' ./ "$RUNNER_TEMP/src/"
   cd "$RUNNER_TEMP/src"
 fi

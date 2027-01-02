@@ -3,8 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 fast=(trust policy lint types)
-standard=("${fast[@]}" "web-1 web-2 web-3" workspace build)
-native=("core creative-deletion research" "linked-draft parity social" biome web-types)
+# Bound concurrent installed trees and PostgreSQL servers. Keep the shard
+# containing the full Identity closure scan and the Research group unpaired.
+standard=("${fast[@]}" "web-1 web-2" web-3 workspace build)
+native=("core creative-deletion" research "linked-draft parity" social biome web-types)
 all=("${standard[@]}" "${native[@]}" worker)
 usage() {
   echo "Usage: tools/ci/pr.sh [--fast | --native | --all | --only CHECK]"
@@ -131,7 +133,12 @@ for group in install "${checks[@]}"; do
       done
       if [[ -n ${CODEX_PROXY_CERT:-} ]]; then job_env+=("CODEX_PROXY_CERT=$CODEX_PROXY_CERT"); fi
     fi
-    "${clean[@]}" "${job_env[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "${#jobs[@]}" \
+    # Even a singleton matrix job must not write into the shared source.
+    isolate=0
+    case $job in
+      web-[123]|core|creative-deletion|research|linked-draft|parity|social) isolate=1 ;;
+    esac
+    "${clean[@]}" "${job_env[@]}" RUNNER_TEMP="$scratch/$job" setsid tools/ci/local-job.sh "$job" "$isolate" \
       > "$scratch/$job/log" 2>&1 &
     pids+=("$!")
   done

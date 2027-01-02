@@ -3,9 +3,20 @@
 set -euo pipefail
 suite=$1
 pg18=pgvector/pgvector:0.8.7-pg18-bookworm
-container=
+cidfile="${RUNNER_TEMP:?}/postgres.cid"
+[[ ! -e $cidfile ]] || exit 1
 cleanup() {
-  if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
+  # Docker writes the ID before starting the container. A failed or
+  # interrupted start can leave an ID even when run produced no stdout.
+  if [[ -s $cidfile ]]; then
+    local id
+    id=$(<"$cidfile")
+    [[ $id =~ ^[0-9a-f]{64}$ ]] || exit 1
+    timeout -k 1 8 docker rm -f "$id" >/dev/null || {
+      echo "Could not remove $suite PostgreSQL container $id" >&2
+      exit 1
+    }
+  fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -41,8 +52,8 @@ PY
 )
     password=$(openssl rand -hex 24)
     user=postgres db=test_fastlane
-    container=$(docker run --rm -d --network host -e POSTGRES_PASSWORD="$password" \
-      -e POSTGRES_DB="$db" "$pg18" postgres -h 127.0.0.1 -p "$port")
+    docker run --cidfile "$cidfile" --rm -d --network host -e POSTGRES_PASSWORD="$password" \
+      -e POSTGRES_DB="$db" "$pg18" postgres -h 127.0.0.1 -p "$port" >/dev/null
     ;;
   social|core|creative-deletion|research|linked-draft)
     if [[ $suite == social ]]; then
@@ -53,26 +64,36 @@ PY
       password=brand_kit_ci_password
     fi
     port=5432
-    container=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_USER="$user" \
-      -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB="$db" "$image")
+    docker run --cidfile "$cidfile" --rm -d -p 127.0.0.1::5432 -e POSTGRES_USER="$user" \
+      -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB="$db" "$image" >/dev/null
     ;;
   *) exit 2 ;;
 esac
 
+container=$(<"$cidfile")
+[[ $container =~ ^[0-9a-f]{64}$ ]]
 # The temporary initdb server only listens on a Unix socket. Even after TCP
 # is ready inside Docker, Desktop may still be setting up host forwarding.
 deadline=$((SECONDS + 60))
-until docker exec "$container" pg_isready -q -h 127.0.0.1 -p "$port" -U "$user" -d "$db"; do
-  if (( SECONDS >= deadline )); then
+startup() {
+  local remaining=$((deadline - SECONDS))
+  if (( remaining <= 0 )); then return 124; fi
+  timeout -k 1 "$remaining" "$@"
+}
+until startup docker exec "$container" pg_isready -q -h 127.0.0.1 -p "$port" -U "$user" -d "$db"; do
+  status=$?
+  if (( status == 124 || SECONDS >= deadline )); then
     echo "PostgreSQL did not become ready inside the $suite container" >&2
     exit 1
   fi
+  # pg_isready reports rejecting (1) or no response (2) during startup.
+  if (( status != 1 && status != 2 )); then exit "$status"; fi
   sleep 1
 done
 sql=(docker exec "$container" psql -X -v ON_ERROR_STOP=1 -p "$port" -U "$user" -d "$db")
-started=$("${sql[@]}" -Atc 'SELECT extract(epoch FROM pg_postmaster_start_time())')
+started=$(startup "${sql[@]}" -Atc 'SELECT extract(epoch FROM pg_postmaster_start_time())')
 if [[ $suite != web-* ]]; then
-  mapping=$(docker port "$container" 5432/tcp)
+  mapping=$(startup docker port "$container" 5432/tcp)
   [[ "$mapping" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
   port=${BASH_REMATCH[1]}
 fi
