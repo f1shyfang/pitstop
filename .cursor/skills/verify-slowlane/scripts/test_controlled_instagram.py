@@ -80,6 +80,48 @@ class LauncherTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):helper.activate_controlled_instagram_after_migration({'migrations':26},Path(tmp)/'run.json',web,env)
             self.assertEqual(env,{'NODE_OPTIONS':'original-r2-guard'})
 
+    def test_reviewed_sources_and_applied_history(self):
+        source = ROOT.parents[3] / 'apps/web'
+        baseline = json.loads((source / 'drizzle-native-baseline.json').read_text())
+        expected = [[i, row['when'], row['sha256']]
+                    for i, row in enumerate(baseline['canonicalSql'], 1)]
+        self.assertEqual(helper.reviewed_history(source), expected)
+        with tempfile.TemporaryDirectory() as tmp:
+            web = Path(tmp) / 'repo/apps/web'
+            shutil.copytree(source / 'drizzle', web / 'drizzle',
+                            ignore=shutil.ignore_patterns('*snapshot.json'))
+            state = dict(migrations=52, scratch=tmp, pgbin=tmp,
+                         database='postgresql://owner@127.0.0.1:55401/slowlane_verify',
+                         controlled_meta_transport={'helper_directory': tmp})
+            actual = dict(name='slowlane_verify', role='owner', oid='123', version='170012',
+                          address='127.0.0.1', port=55401, directory=str(Path(tmp)/'pg'),
+                          migrations=52, history=expected)
+            def activate():
+                helper.activate_controlled_instagram_after_migration(
+                    state, Path(tmp)/'run.json', web, env)
+            env = {'NODE_OPTIONS': 'original-r2-guard'}
+            for change in [dict(history=expected[::-1]), dict(directory=tmp), dict(migrations=26)]:
+                with patch.object(helper.subprocess, 'check_output', return_value=json.dumps(actual | change)):
+                    with self.assertRaisesRegex(RuntimeError, 'identity mismatch'):
+                        activate()
+            with patch.object(helper.subprocess, 'check_output', return_value=json.dumps(actual)):
+                activate()
+            self.assertTrue(state['controlled_meta_transport']['ready_after_migration'])
+            env = {'NODE_OPTIONS': 'original-r2-guard'}
+            journal = web / 'drizzle/meta/_journal.json'
+            original = journal.read_bytes()
+            changed = json.loads(original)
+            changed['entries'][10]['tag'] = 'foreign'
+            journal.write_text(json.dumps(changed))
+            with patch.object(helper.subprocess, 'check_output', side_effect=AssertionError):
+                with self.assertRaisesRegex(RuntimeError, 'journal'):
+                    activate()
+                journal.write_bytes(original)
+                (web / 'drizzle/0000_create_users.sql').write_text('-- changed')
+                with self.assertRaisesRegex(RuntimeError, 'SQL mismatch'):
+                    activate()
+            self.assertEqual(env, {'NODE_OPTIONS': 'original-r2-guard'})
+
     def test_python_and_node_fixture_contracts_match(self):
         node=os.environ.get('VERIFY_NODE','node');module=(SCRIPTS/'instagram/controlled-instagram-attestation.mjs').as_uri();meta=(SCRIPTS/'instagram/controlled-meta.mjs').as_uri()
         code='import {controlledPgQuery,controlledFixtureUse,controlledFixtureQualification} from '+json.dumps(module)+'; import {fixtureMeta} from '+json.dumps(meta)+';console.log(JSON.stringify({query:controlledPgQuery,use:controlledFixtureUse(),qualification:controlledFixtureQualification,appId:fixtureMeta.appId,appSecret:fixtureMeta.appSecret,version:fixtureMeta.version}));'
@@ -89,6 +131,7 @@ class LauncherTests(unittest.TestCase):
         actual_sdk=subprocess.check_output([node,'-e',"console.log(require.resolve('@aws-sdk/client-s3'))"],cwd=actual_web,text=True).strip()
         with tempfile.TemporaryDirectory() as tmp:
             scratch=Path(tmp)/'slowlane-verify-unit';repo=scratch/'repo';web=repo/'apps/web';folder=repo/'.cursor/skills/verify-slowlane/scripts/instagram';folder.mkdir(parents=True);web.mkdir(parents=True);(web/'node_modules').symlink_to(actual_web/'node_modules',target_is_directory=True);shutil.copyfile(package,web/'package.json')
+            shutil.copytree(actual_web/'drizzle', web/'drizzle', ignore=shutil.ignore_patterns('*snapshot.json'))
             for name in helper.HELPERS:shutil.copyfile(SCRIPTS/'instagram'/name,folder/name)
             state={'scratch':str(scratch),'producer_fixtures':True,'live_relay':False,'brand_refresh':{'enabled':False},'synthetic_producer_environment':{'GOOGLE_CLIENT_ID':'dummy','GOOGLE_CLIENT_SECRET':'dummy'},'controlled_r2_transport':{}}
             env={**os.environ,'GOOGLE_CLIENT_ID':'dummy','GOOGLE_CLIENT_SECRET':'dummy','NODE_OPTIONS':'original-r2-guard'};wrapper=scratch/'fixture-client-s3.mjs';manifest=Path(tmp)/'run.json'

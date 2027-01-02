@@ -7,8 +7,31 @@ import subprocess
 from urllib.parse import urlparse, unquote
 
 QUALIFICATION = 'CONTROLLED_FIXTURE_ONLY_NOT_REAL_META_LOGIN_APP_REVIEW_BUSINESS_VERIFICATION_OR_OPERATOR_APPROVAL'
-PG_QUERY = "SELECT json_build_object('name',current_database(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'version',current_setting('server_version_num'),'directory',current_setting('data_directory'),'migrations',(SELECT count(*) FROM drizzle.__drizzle_migrations));"
+PG_QUERY = "SELECT json_build_object('name',current_database(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'version',current_setting('server_version_num'),'directory',current_setting('data_directory'),'migrations',(SELECT count(*) FROM drizzle.__drizzle_migrations),'history',(SELECT json_agg(json_build_array(id,created_at,hash) ORDER BY id) FROM drizzle.__drizzle_migrations));"
 HELPERS = ('controlled-meta.mjs', 'fixture-r2-state.mjs', 'fixture-r2-transport.mjs', 'fixture-r2-presigner.mjs', 'fixture-r2-network-guard.mjs', 'fixture-r2-browser.mjs', 'controlled-instagram-attestation.mjs', 'controlled-instagram-network.mjs', 'controlled-instagram-preload.mjs', 'controlled-instagram-browser-args.mjs')
+
+# Reviewed through 0065_creative_deletion_join_planning. Keep both gates in sync.
+MIGRATIONS = 52
+JOURNAL_SHA256 = '722602089ed54dadf056447eb57c3b4fa9a321c66ba4ba4efd5f7e6f7ad19f3b'
+HISTORY_SHA256 = '3a65317293fc4c627b548c2ffa06ab38dee4918db4ac4466d7ccb152a3d14273'
+
+
+def reviewed_history(web):
+    folder = web / 'drizzle'
+    journal = (folder / 'meta/_journal.json').read_bytes()
+    if hashlib.sha256(journal).hexdigest() != JOURNAL_SHA256:
+        raise RuntimeError('Controlled Instagram requires the reviewed 52-entry journal')
+    rows = []
+    digest = hashlib.sha256()
+    for entry in json.loads(journal)['entries']:
+        sql = (folder / (entry['tag'] + '.sql')).read_bytes()
+        sha = hashlib.sha256(sql).hexdigest()
+        digest.update(f"{entry['when']}:{sha}\n".encode())
+        rows.append([entry['idx'] + 1, entry['when'], sha])
+    if digest.hexdigest() != HISTORY_SHA256:
+        raise RuntimeError('Controlled Instagram migration SQL mismatch')
+    return rows
+
 
 def validate_controlled_instagram_opt_in(environ):
     if environ.get('VERIFY_POPULATED_PRODUCERS') != '1':
@@ -30,6 +53,7 @@ def prepare_controlled_instagram(repo, scratch, web, node, state, path, env, act
     assert web == scratch / 'repo/apps/web' and repo == scratch / 'repo'
     assert state['producer_fixtures'] is True and state['live_relay'] is False
     assert not state.get('brand_refresh', {}).get('enabled')
+    reviewed_history(web)  # Refuse unreviewed SQL before the migrator runs.
     folder = repo / '.cursor/skills/verify-slowlane/scripts/instagram'
     pins = {}
     for name in HELPERS:
@@ -58,20 +82,28 @@ def prepare_controlled_instagram(repo, scratch, web, node, state, path, env, act
 def activate_controlled_instagram_after_migration(state, path, web, env):
     """Read-only real identity check after the actual complete migrator."""
     path, web = Path(path).resolve(), Path(web).resolve()
-    if state['migrations'] != 26:
-        raise RuntimeError('Controlled Instagram requires actual registered chain26')
-    journal = json.loads((web / 'drizzle/meta/_journal.json').read_text())['entries']
-    if len(journal) != 26 or journal[-1]['tag'] != '0033_instagram_publication_v3':
-        raise RuntimeError('Controlled Instagram requires the original26-entry journal')
+    if state['migrations'] != MIGRATIONS:
+        raise RuntimeError('Controlled Instagram requires 52 migrations')
+    expected = reviewed_history(web)
     parsed = urlparse(state['database'])
     if parsed.scheme not in ('postgres', 'postgresql') or parsed.hostname != '127.0.0.1' or parsed.password or parsed.query or parsed.fragment:
         raise RuntimeError('Owned loopback database required')
     psql = str(Path(state['pgbin']).resolve() / 'psql')
     actual = json.loads(subprocess.check_output([psql, '-X', state['database'], '-v', 'ON_ERROR_STOP=1', '-Atc', PG_QUERY], cwd=web, env=env, text=True, timeout=10).strip())
-    if actual['name'] != parsed.path.lstrip('/') or actual['role'] != unquote(parsed.username or '') or actual['address'] != '127.0.0.1' or actual['port'] != parsed.port or not str(actual['oid']).isdigit() or not re.fullmatch(r'17[0-9]{4}', str(actual['version'])) or Path(actual['directory']).resolve() != (Path(state['scratch']) / 'pg').resolve() or actual['migrations'] != 26:
+    if (
+        actual['name'] != parsed.path.lstrip('/')
+        or actual['role'] != unquote(parsed.username or '')
+        or actual['address'] != '127.0.0.1'
+        or actual['port'] != parsed.port
+        or not str(actual['oid']).isdigit()
+        or not re.fullmatch(r'17[0-9]{4}', str(actual['version']))
+        or Path(actual['directory']).resolve() != (Path(state['scratch']) / 'pg').resolve()
+        or actual['migrations'] != MIGRATIONS
+        or actual.get('history') != expected
+    ):
         raise RuntimeError('Owned controlled Instagram PostgreSQL identity mismatch')
     meta = state['controlled_meta_transport']
-    meta.update(ready_after_migration=True, postgres_identity={key: actual[key] for key in ('name', 'oid', 'role', 'address', 'port', 'version', 'directory')}, migrations=26, actual_psql=psql, query_sha256=hashlib.sha256(PG_QUERY.encode()).hexdigest())
+    meta.update(ready_after_migration=True, postgres_identity={key: actual[key] for key in ('name', 'oid', 'role', 'address', 'port', 'version', 'directory')}, migrations=MIGRATIONS, actual_psql=psql, query_sha256=hashlib.sha256(PG_QUERY.encode()).hexdigest())
     env['VERIFY_CONTROLLED_INSTAGRAM'] = '1'
     env['VERIFY_CONTROLLED_INSTAGRAM_MANIFEST'] = str(path)
     # New Node processes load the matching R2 guard FIRST from this preload.
