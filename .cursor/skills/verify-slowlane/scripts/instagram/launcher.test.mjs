@@ -39,7 +39,7 @@ const helpers = [
   "controlled-instagram-preload.mjs",
   "controlled-instagram-browser-args.mjs",
 ];
-function fixture() {
+function fixture({ corruptHistory = false } = {}) {
   const directory = mkdtempSync(
       path.join(tmpdir(), "controlled-instagram-unit-"),
     ),
@@ -59,6 +59,17 @@ function fixture() {
     copyFileSync(new URL(name, import.meta.url), path.join(folder, name));
     pins[name] = sha(readFileSync(path.join(folder, name)));
   }
+  const source = path.resolve(import.meta.dirname, "../../../../../apps/web/drizzle");
+  const journal = "meta/_journal.json";
+  copyFileSync(path.join(source, journal), path.join(web, "drizzle", journal));
+  const history = JSON.parse(readFileSync(path.join(source, journal))).entries.map(
+    ({ idx, when, tag }) => {
+      const file = path.join(source, tag + ".sql");
+      copyFileSync(file, path.join(web, "drizzle", tag + ".sql"));
+      return [idx + 1, when, sha(readFileSync(file))];
+    },
+  );
+  if (corruptHistory) history[25][2] = "0".repeat(64);
   const identity = {
     name: "slowlane_verify",
     oid: "12345",
@@ -76,7 +87,7 @@ function fixture() {
     "#!/usr/bin/env python3\nimport json,sys\nwith open(" +
       JSON.stringify(calls) +
       ',"a") as out: out.write(json.dumps(sys.argv[1:])+"\\n")\nprint(' +
-      JSON.stringify(JSON.stringify({ ...identity, migrations: 26 })) +
+      JSON.stringify(JSON.stringify({ ...identity, migrations: 52, history })) +
       ")\n",
   );
   chmodSync(psql, 0o700);
@@ -86,7 +97,7 @@ function fixture() {
     database: "postgresql://fixture_owner@127.0.0.1:55401/slowlane_verify",
     port: 54321,
     url: "http://127.0.0.1:54321",
-    migrations: 26,
+    migrations: 52,
     producer_fixtures: true,
     live_relay: false,
     brand_refresh: { enabled: false },
@@ -103,7 +114,7 @@ function fixture() {
       ready_after_migration: true,
       worker_started: false,
       content_fetch_endpoint_approved: false,
-      migrations: 26,
+      migrations: 52,
       run_manifest: manifest,
       owned_web_root: web,
       helper_directory: folder,
@@ -113,13 +124,6 @@ function fixture() {
       postgres_identity: identity,
     },
   };
-  const entries = Array.from({ length: 26 }, (_, i) => ({
-    tag: i === 25 ? "0033_instagram_publication_v3" : "prior_" + i,
-  }));
-  writeFileSync(
-    path.join(web, "drizzle/meta/_journal.json"),
-    JSON.stringify({ entries }),
-  );
   writeFileSync(manifest, JSON.stringify(state));
   const previous = {
     cwd: process.cwd(),
@@ -184,10 +188,10 @@ test("portable owned-run attestation invokes psql-X and rejects identity/CWD/jou
     process.chdir(fx.directory);
     assert.throws(attestControlledInstagram, /attestation_failed/);
     process.chdir(fx.state.controlled_meta_transport.owned_web_root);
-    fx.state.migrations = 25;
+    fx.state.migrations = 26;
     fx.write();
     assert.throws(attestControlledInstagram, /attestation_failed/);
-    fx.state.migrations = 26;
+    fx.state.migrations = 52;
     fx.write();
     writeFileSync(
       path.join(
@@ -197,6 +201,39 @@ test("portable owned-run attestation invokes psql-X and rejects identity/CWD/jou
       "changed",
     );
     assert.throws(attestControlledInstagram, /attestation_failed/);
+  } finally {
+    fx.close();
+  }
+});
+test("rejects stale, reordered or modified sources before psql", () => {
+  const fx = fixture();
+  try {
+    const file = "drizzle/meta/_journal.json";
+    const original = readFileSync(file);
+    const journal = JSON.parse(original);
+    const { entries } = journal;
+    for (const changed of [
+      entries.slice(0, 26),
+      [entries[1], entries[0], ...entries.slice(2)],
+      [{ ...entries[0], when: entries[0].when + 1 }, ...entries.slice(1)],
+      [...entries, entries.at(-1)],
+    ]) {
+      writeFileSync(file, JSON.stringify({ ...journal, entries: changed }, null, 2));
+      assert.throws(attestControlledInstagram, /attestation_failed/);
+    }
+    writeFileSync(file, original);
+    writeFileSync("drizzle/0033_instagram_publication_v3.sql", "-- changed");
+    assert.throws(attestControlledInstagram, /attestation_failed/);
+    assert.throws(() => readFileSync(fx.calls), { code: "ENOENT" });
+  } finally {
+    fx.close();
+  }
+});
+test("rejects a foreign applied hash even with matching count and identity", () => {
+  const fx = fixture({ corruptHistory: true });
+  try {
+    assert.throws(attestControlledInstagram, /attestation_failed/);
+    assert.ok(readFileSync(fx.calls).length);
   } finally {
     fx.close();
   }

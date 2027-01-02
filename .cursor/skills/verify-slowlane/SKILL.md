@@ -104,7 +104,7 @@ VERIFY_FOCUS=studio,planning,instagram "$VERIFY_NODE" .cursor/skills/verify-slow
 This profile rejects live Relay and Brand worker opt-ins. It supplies only dummy
 Meta/keyring/storage configuration and a controlled external consent/Graph
 boundary; production app APIs and authorization remain real. It requires the
-exact registered26 migration chain and owned database attestation before its
+exact 52-entry migration chain and owned database attestation before its
 preload can run. The app URL uses literal `localhost`, which the production OAuth
 validator permits for HTTP, after requiring loopback-only DNS; the owned listener
 and database still bind127.0.0.1. The default profile keeps its original origin

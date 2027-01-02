@@ -30,14 +30,40 @@ export function controlledFixtureUse() {
   return result;
 }
 export const controlledPgQuery =
-  "SELECT json_build_object('name',current_database(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'version',current_setting('server_version_num'),'directory',current_setting('data_directory'),'migrations',(SELECT count(*) FROM drizzle.__drizzle_migrations));";
+  "SELECT json_build_object('name',current_database(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'version',current_setting('server_version_num'),'directory',current_setting('data_directory'),'migrations',(SELECT count(*) FROM drizzle.__drizzle_migrations),'history',(SELECT json_agg(json_build_array(id,created_at,hash) ORDER BY id) FROM drizzle.__drizzle_migrations));";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const deny = () => {
   throw Error("controlled_instagram_owned_run_attestation_failed");
 };
-export function validateControlledPgIdentity(state, actual) {
+// Same reviewed journal bytes and ordered timestamp:SQL SHA-256 lines as Python.
+const migrations = 52;
+const journalSha = "722602089ed54dadf056447eb57c3b4fa9a321c66ba4ba4efd5f7e6f7ad19f3b";
+const historySha = "3a65317293fc4c627b548c2ffa06ab38dee4918db4ac4466d7ccb152a3d14273";
+
+function reviewedHistory(web) {
+  const folder = path.join(web, "drizzle");
+  const journal = readFileSync(path.join(folder, "meta/_journal.json"));
+  if (hash(journal) !== journalSha) deny();
+  const digest = createHash("sha256");
+  const rows = JSON.parse(journal).entries.map(({ idx, when, tag }) => {
+    const sha = hash(readFileSync(path.join(folder, tag + ".sql")));
+    digest.update(when + ":" + sha + "\n");
+    return [idx + 1, when, sha];
+  });
+  if (digest.digest("hex") !== historySha) deny();
+  return rows;
+}
+
+export function validateControlledPgIdentity(state, actual, expected) {
   const original = state.controlled_meta_transport?.postgres_identity;
-  if (!original || !actual || actual.migrations !== 26) deny();
+  if (
+    !original ||
+    !actual ||
+    actual.migrations !== migrations ||
+    !expected ||
+    JSON.stringify(actual.history) !== JSON.stringify(expected)
+  )
+    deny();
   for (const key of [
     "name",
     "oid",
@@ -103,7 +129,7 @@ export function attestControlledInstagram() {
       state.live_relay !== false ||
       state.brand_refresh?.enabled ||
       state.publishing_factory_scope?.worker_started !== false ||
-      state.migrations !== 26 ||
+      state.migrations !== migrations ||
       !path.basename(scratch).startsWith("slowlane-verify-") ||
       actualManifest.startsWith(scratch + path.sep) ||
       realpathSync(process.cwd()) !== web ||
@@ -112,7 +138,7 @@ export function attestControlledInstagram() {
       meta.ready_after_migration !== true ||
       meta.worker_started !== false ||
       meta.content_fetch_endpoint_approved !== false ||
-      meta.migrations !== 26 ||
+      meta.migrations !== migrations ||
       meta.run_manifest !== actualManifest ||
       realpathSync(meta.owned_web_root) !== web ||
       meta.query_sha256 !== hash(controlledPgQuery)
@@ -149,14 +175,7 @@ export function attestControlledInstagram() {
         deny();
     }
     if (Object.keys(meta.helper_sha256 ?? {}).length !== 10) deny();
-    const journal = JSON.parse(
-      readFileSync(path.join(web, "drizzle/meta/_journal.json"), "utf8"),
-    ).entries;
-    if (
-      journal?.length !== 26 ||
-      journal[25]?.tag !== "0033_instagram_publication_v3"
-    )
-      deny();
+    const expected = reviewedHistory(web);
     if (meta.actual_psql !== path.join(realpathSync(state.pgbin), "psql"))
       deny();
     const result = execFileSync(
@@ -179,6 +198,7 @@ export function attestControlledInstagram() {
     const identity = validateControlledPgIdentity(
       state,
       JSON.parse(result.trim()),
+      expected,
     );
     return Object.freeze({
       state,

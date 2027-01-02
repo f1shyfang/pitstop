@@ -3,8 +3,12 @@
 Launch a fresh disposable instance with both `VERIFY_POPULATED_PRODUCERS=1` and
 `VERIFY_CONTROLLED_INSTAGRAM=1`, then drive `VERIFY_FOCUS=studio,planning,instagram`.
 Read the skill's isolation, dependencies, evidence and cleanup instructions.
-This optional profile requires the exact registered26 chain; changes to that
-chain require a reviewed attestation update, not a generic version bypass.
+This optional profile requires the exact 52-entry PostgreSQL v7 journal through
+`0065_creative_deletion_join_planning`. Before updating both pins in Python and
+Node, compare every ordered tag, timestamp and SQL SHA-256 with `canonicalSql`
+in `apps/web/drizzle-native-baseline.json`. Pin the raw journal bytes and the
+SHA-256 of the concatenated `when:sqlSha256` lines (LF after every line).
+The fresh database must match every one-based ID, timestamp and hash in order.
 
 1. Sign in through real development Clerk and create/select the workspace in UI.
 2. Open Settings → Integrations and start Instagram connection. Preserve the
