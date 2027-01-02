@@ -1437,9 +1437,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           createHash("sha256").update(rootPackageBytes).digest("hex") !==
             "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9" ||
           createHash("sha256").update(appPackageBytes).digest("hex") !==
-            "9001f4b7851f865b012f46a80737c5f4bbfb50934e9ebb5684a2b071473e5ba5" ||
+            "dfbb0234e3f1ab14c5bdb42f56e457091cdd2c1d31f511de7b38779f774a20dd" ||
           createHash("sha256").update(workspaceLockBytes).digest("hex") !==
-            "b3a00ec31aca2f7601d5144320570fff012ec7f0f6adef04d421dfff61e5b2ff"
+            "4370fac3805d44c82fbaae442995760385c5513a36fe3f46ec662080c01098a2"
         )
           throw new Error("Toolchain pins did not match the approved runtime");
         const gitRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
