@@ -40,8 +40,10 @@ export function useWorkspace(): IdentityWorkspaceSnapshot {
   };
 }
 
-export function useWorkspaceApi(): CreativeWorkspaceApi {
-  const api = useIdentityWorkspaceApi();
+export function useWorkspaceApi(
+  denial?: "resource-missing",
+): CreativeWorkspaceApi {
+  const api = useIdentityWorkspaceApi(denial);
   const workspace = useIdentityWorkspace();
   const actorId = workspace.actor?.id ?? null;
   const workspaceId = workspace.selectedWorkspace?.id ?? null;
