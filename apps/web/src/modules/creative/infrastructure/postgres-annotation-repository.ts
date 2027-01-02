@@ -26,6 +26,19 @@ function mapRow(row: AnnotationRow): AnnotationRecord {
 
 export const postgresAnnotationRepository: AnnotationRepository = {
   async append(tx, { principal, variantId, snapshot }) {
+    // Hold both lifecycle checks through the head update so archive cannot
+    // commit between checking the parent and appending the revision.
+    const [active] = await tx.unsafe<{ id: string }>(
+      `SELECT c.id
+         FROM creative_creatives c
+         JOIN creative_variants v ON v.workspace_id=c.workspace_id AND v.creative_id=c.id
+        WHERE c.workspace_id=$1 AND v.id=$2
+          AND c.archived_at IS NULL AND v.lifecycle <> 'archived'
+        FOR SHARE OF c,v`,
+      [principal.workspaceId, variantId],
+    );
+    if (!active) throw new AnnotationConflictError();
+
     const [head] = await tx.unsafe<{
       version: number;
       revision_id: string;
@@ -48,8 +61,7 @@ export const postgresAnnotationRepository: AnnotationRepository = {
       created_at: Date | string;
     }>(
       `INSERT INTO creative_annotation_revisions(workspace_id,variant_id,revision,caption,feedback,edited_by)
-       SELECT $1,$2,$3,$4,$5,$6
-        WHERE EXISTS (SELECT 1 FROM creative_variants WHERE workspace_id=$1 AND id=$2 AND lifecycle <> 'archived')
+       VALUES ($1,$2,$3,$4,$5,$6)
        RETURNING id,created_at`,
       [
         principal.workspaceId,
