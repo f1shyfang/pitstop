@@ -275,7 +275,10 @@ function StudioBuilderForm({
       currentIdentity.current === capturedIdentity &&
       api.isCurrent?.() !== false;
     return {
-      signal: api.signal,
+      // Strict Mode can replace the controller while keeping this scoped API.
+      get signal() {
+        return api.signal;
+      },
       isCurrent,
       async request<T>(path: string, init?: RequestInit): Promise<T> {
         if (!isCurrent())
