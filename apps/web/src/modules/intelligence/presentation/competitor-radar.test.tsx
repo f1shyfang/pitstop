@@ -82,7 +82,10 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-function fixture(initialRead?: (path: string) => Promise<unknown>) {
+function fixture(
+  initialRead?: (path: string) => Promise<unknown>,
+  version = 1,
+) {
   const data = {
     radar: radar(),
     competitors: ids.map((id, index) => ({
@@ -91,7 +94,7 @@ function fixture(initialRead?: (path: string) => Promise<unknown>) {
       website: null,
       description: "",
       metaPageId: String(1000 + index),
-      version: 1,
+      version,
     })),
     available: true,
     capError: null as Error | null,
@@ -341,6 +344,47 @@ describe("explicit scoped competitor Radar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload first page" }));
     await screen.findByText("First-page ad");
   });
+  it("explains stale findings on mount, reload and remount after a failed refresh", async () => {
+    const stale = radar({
+      status: "observations",
+      resultJobId,
+      resultState: "succeeded",
+      deliveredCount: 1,
+      observations: [
+        finding("Old excerpt", { stale: true, current_target_version: 2 }),
+      ],
+    });
+    const f = fixture(async () => stale, 2);
+    async function expectStale() {
+      await screen.findByText("Findings are unavailable");
+      expect(screen.getByText(/1 stale on this page/)).toBeTruthy();
+      expect(screen.getByText(/1 unavailable · Page 1 of 1/)).toBeTruthy();
+      expect(screen.queryByText("Old excerpt")).toBeNull();
+      expect(screen.queryByText("No ads returned")).toBeNull();
+    }
+    await expectStale();
+    fireEvent.click(screen.getByRole("button", { name: "Reload Radar" }));
+    await expectStale();
+    f.view.unmount();
+    fixture(
+      async () =>
+        radar({
+          ...stale,
+          status: "failed_previous_results",
+          newestRefresh: {
+            id: jobId,
+            state: "failed",
+            unresolved: false,
+            cancelRequested: false,
+            unknownCount: 0,
+          },
+        }),
+      2,
+    );
+    await expectStale();
+    expect(screen.getByText("The latest refresh failed")).toBeTruthy();
+    expect(screen.queryByText(/Previous research findings/i)).toBeNull();
+  });
   it("withholds unsafe links and stale citations, and distinguishes unavailable findings from a true zero", async () => {
     const f = fixture();
     f.data.radar = radar({
@@ -364,6 +408,8 @@ describe("explicit scoped competitor Radar", () => {
       screen.queryByRole("link", { name: "View Meta Ad Library source" }),
     ).toBeNull();
     expect(screen.queryByText("Stale private excerpt")).toBeNull();
+    expect(screen.getByText(/2 unavailable · Page 1 of 1/)).toBeTruthy();
+    expect(screen.getByText(/1 stale on this page/)).toBeTruthy();
     expect(screen.queryByText("No ads returned")).toBeNull();
   });
   it("clears pending commands and findings on role or workspace changes including late completion", async () => {
