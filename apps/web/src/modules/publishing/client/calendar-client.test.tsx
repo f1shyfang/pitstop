@@ -1778,6 +1778,49 @@ describe("Publishing calendar client", () => {
     },
   );
 
+  it("keeps the status Key available on an empty calendar", async () => {
+    render(<CalendarClient />);
+    await screen.findByRole("link", { name: "Library" });
+    const key = within(screen.getByRole("region", { name: "Key" }));
+    expect(key.getByText("Key")).toBeTruthy();
+    expect(key.getByText("Draft")).toBeTruthy();
+    expect(key.getByText("Scheduled")).toBeTruthy();
+    expect(key.getByText("Needs you")).toBeTruthy();
+  });
+
+  it("matches grid markers to the Key and describes actual day states", async () => {
+    mock.request.mockResolvedValue(
+      page(
+        [
+          "draft",
+          "scheduled",
+          "blocked",
+          "processing",
+          "published",
+          "cancelled",
+        ].map((state, index) =>
+          utcItem({
+            state,
+            placementId: `10000000-0000-4000-8000-00000000000${index}`,
+          }),
+        ),
+      ),
+    );
+    render(<CalendarClient />);
+    const day = await screen.findByRole("button", {
+      name: /2026-03-08/,
+      description:
+        /Draft.*Scheduled.*Needs you.*blocked.*processing.*published.*cancelled/,
+    });
+    const key = screen.getByRole("region", { name: "Key" });
+    for (const marker of ["○", "●", "■"]) {
+      const symbol = within(key).getByText(marker);
+      expect(symbol.getAttribute("aria-hidden")).toBe("true");
+      expect(within(day).getByText(marker).className).toBe(symbol.className);
+    }
+    expect(within(key).getByText("■").classList.contains("orange")).toBe(true);
+  });
+
   it("labels dated planned drafts distinctly in month and day without implying approval", async () => {
     mock.request.mockResolvedValue({
       ...page([

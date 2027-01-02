@@ -1830,6 +1830,13 @@ textarea {
 .calendar-blank {
   background: #f4f0e966;
 }
+.calendar-day {
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.calendar-day small > span {
+  display: block;
+}
 .calendar-day.today {
   box-shadow: inset 0 0 0 1px #191916;
 }
