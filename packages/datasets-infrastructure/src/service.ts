@@ -36,7 +36,7 @@ import {
   rankGenerationExamples,
 } from "./generation";
 import { ensurePricing } from "./pricing";
-import { ROUTING_RESERVE, spendingUsage } from "./spending";
+import { routingReserve, spendingUsage } from "./spending";
 import { type ObjectStore, parseRange } from "./storage";
 
 export const manifest = "dataset-v1";
@@ -763,7 +763,12 @@ export class DatasetService {
         used,
         limit,
         remaining: Math.max(0, limit - used),
-        dollars: await spendingUsage(db, workspace),
+        dollars: await spendingUsage(
+          db,
+          workspace,
+          undefined,
+          this.ai.pricingProvider,
+        ),
       };
     });
   }
@@ -803,7 +808,7 @@ export class DatasetService {
       );
     if (this.ai.forWorkspace) {
       await this.authorize(this.db, user, workspaceId, "consumer");
-      await ensurePricing(this.db);
+      await ensurePricing(this.db, this.ai.pricingProvider);
     }
     await this.scope(user, workspaceId, "consumer", async (db) => {
       if (!this.ai.planChat)
@@ -815,8 +820,14 @@ export class DatasetService {
       signal.throwIfAborted();
       if (
         this.ai.forWorkspace &&
-        (await spendingUsage(db, workspaceId)).remainingMicrousd <
-          ROUTING_RESERVE
+        (
+          await spendingUsage(
+            db,
+            workspaceId,
+            undefined,
+            this.ai.pricingProvider,
+          )
+        ).remainingMicrousd < routingReserve(this.ai.pricingProvider)
       )
         throw new DatasetError(
           "AI_SPEND_EXHAUSTED",
