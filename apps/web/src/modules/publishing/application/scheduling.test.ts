@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
@@ -1894,6 +1894,15 @@ describe("single confirmation completion boundaries", () => {
         "UPDATE publishing_accounts SET provider='instagram' WHERE id=$1",
         [accountId],
       );
+    // PGlite reads Date.now() for clock_timestamp(). Keep the schedule valid
+    // through review and confirmation until the reservation has been written.
+    const start = Date.now();
+    const scheduledAt = start + 1000;
+    const clock =
+      boundary === "schedule"
+        ? vi.spyOn(Date, "now").mockReturnValue(start)
+        : null;
+    if (clock) onTestFinished(() => clock.mockRestore());
     let deadline = Date.now() + 600000;
     const approved = vi.fn(async () => deadline);
     const reserve = vi.fn(
@@ -1905,7 +1914,8 @@ describe("single confirmation completion boundaries", () => {
         await tx.execute(
           sql`INSERT INTO single_confirmation_reservations VALUES(${input.jobId}::uuid,${input.placementId}::uuid)`,
         );
-        await new Promise((resolve) => setTimeout(resolve, 1250));
+        if (clock) clock.mockReturnValue(scheduledAt);
+        else await new Promise((resolve) => setTimeout(resolve, 1250));
       },
     );
     const { service, creative } = setup(
@@ -1938,7 +1948,7 @@ describe("single confirmation completion boundaries", () => {
             : { disableComments: true },
         ...(boundary === "schedule"
           ? {
-              localDateTime: new Date(Date.now() + 1000)
+              localDateTime: new Date(scheduledAt)
                 .toISOString()
                 .replace(/Z$/u, ""),
             }
